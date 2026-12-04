@@ -2,11 +2,11 @@ rpc_hybrid: post-quantum hybrid (ML-DSA-87 + P-521) RPC for Go/golang
 ==========
 
 * 2026 Dec 04: Given the warnings that 256-bit cryptography is
-borked, we forked this project from rpc25519 into rpc_hybrid and we now use 
-a post-quantum hybrid (ML-DSA-87 + P-521) certificate approach
+borked, we forked the parent project rpc25519 into this repo, rpc_hybrid,
+and we now use a post-quantum hybrid (ML-DSA-87 + P-521) certificate approach
 to cryptoraphy. The old name, rpc25519, remains in the README
 below, but the Go import path is now github.com/glycerine/rpc_hybrid
-for the post-quantum protected RPC. 
+for post-quantum protected RPC. 
 
 Note this is not either/or, but rather a double barrier. 
 BOTH the post-quantum ML-DSA and the long P-521 elliptic
