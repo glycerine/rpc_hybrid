@@ -2,7 +2,6 @@ package selfcert
 
 import (
 	"crypto/mldsa"
-	"crypto/x509"
 	"fmt"
 )
 
@@ -39,14 +38,4 @@ func AsMLDSA87PublicKey(key any) (*mldsa.PublicKey, error) {
 		return nil, fmt.Errorf("not an ML-DSA-87 public key, but: %v", params)
 	}
 	return pub, nil
-}
-
-// parsePKCS8MLDSA87 parses DER-encoded PKCS#8 bytes
-// and insists on an ML-DSA-87 private key.
-func parsePKCS8MLDSA87(der []byte) (*mldsa.PrivateKey, error) {
-	key, err := x509.ParsePKCS8PrivateKey(der)
-	if err != nil {
-		return nil, fmt.Errorf("failed to parse private key: %w", err)
-	}
-	return AsMLDSA87PrivateKey(key)
 }

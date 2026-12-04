@@ -192,71 +192,67 @@ func AsP521PublicKey(key any) (*ecdsa.PublicKey, error) {
 	return pub, nil
 }
 
-// MarshalHybridPrivateKeyPEM encodes k as exactly two
-// "PRIVATE KEY" (PKCS#8) PEM blocks: ML-DSA-87 first, then P-521.
+// HybridPrivateKeyPEMType is the PEM block type of a hybrid private key file.
+const HybridPrivateKeyPEMType = "RPC25519 HYBRID PRIVATE KEY"
+
+// MarshalHybridPrivateKeyPEM encodes k as one PEM block of type
+// HybridPrivateKeyPEMType whose bytes are the greenpack
+// hybridKeyWire: the ML-DSA-87 seed and the raw P-521 scalar.
 func MarshalHybridPrivateKeyPEM(k *HybridPrivateKey) ([]byte, error) {
 	if err := k.validate(); err != nil {
 		return nil, err
 	}
-	mlDER, err := x509.MarshalPKCS8PrivateKey(k.MLDSA87)
+	d, err := k.P521.Bytes()
 	if err != nil {
-		return nil, fmt.Errorf("marshal ML-DSA-87 private key: %w", err)
+		return nil, fmt.Errorf("P-521 private key: %w", err)
 	}
-	ecDER, err := x509.MarshalPKCS8PrivateKey(k.P521)
+	w := hybridKeyWire{MLDSA87Seed: k.MLDSA87.Bytes(), P521D: d}
+	b, err := w.MarshalMsg(nil)
 	if err != nil {
-		return nil, fmt.Errorf("marshal P-521 private key: %w", err)
+		return nil, err
 	}
-	var buf bytes.Buffer
-	pem.Encode(&buf, &pem.Block{Type: "PRIVATE KEY", Bytes: mlDER})
-	pem.Encode(&buf, &pem.Block{Type: "PRIVATE KEY", Bytes: ecDER})
-	return buf.Bytes(), nil
+	return pem.EncodeToMemory(&pem.Block{Type: HybridPrivateKeyPEMType, Bytes: b}), nil
 }
 
 // ParseHybridPrivateKeyPEM is the strict inverse of
-// MarshalHybridPrivateKeyPEM. Exactly two header-less
-// "PRIVATE KEY" blocks, ML-DSA-87 then P-521, and nothing
-// else but whitespace, are accepted.
+// MarshalHybridPrivateKeyPEM: exactly one header-less
+// HybridPrivateKeyPEMType block, nothing else but surrounding
+// whitespace, and a canonical greenpack payload.
 func ParseHybridPrivateKeyPEM(data []byte) (*HybridPrivateKey, error) {
-	var blocks []*pem.Block
-	rest := data
-	for {
-		rest = bytes.TrimLeft(rest, " \t\r\n")
-		if len(rest) == 0 {
-			break
-		}
-		if !bytes.HasPrefix(rest, []byte("-----BEGIN ")) {
-			return nil, errors.New("hybrid private key: unexpected data outside of PEM blocks")
-		}
-		var b *pem.Block
-		b, rest = pem.Decode(rest)
-		if b == nil {
-			return nil, errors.New("hybrid private key: malformed PEM block")
-		}
-		if b.Type != "PRIVATE KEY" {
-			return nil, fmt.Errorf("hybrid private key: unexpected PEM block type %q", b.Type)
-		}
-		if len(b.Headers) != 0 {
-			return nil, errors.New("hybrid private key: unexpected PEM headers")
-		}
-		blocks = append(blocks, b)
-		if len(blocks) > 2 {
-			return nil, errors.New("hybrid private key: more than two PEM blocks")
-		}
+	rest := bytes.TrimLeft(data, " \t\r\n")
+	if !bytes.HasPrefix(rest, []byte("-----BEGIN ")) {
+		return nil, errors.New("hybrid private key: unexpected data outside of the PEM block")
 	}
-	if len(blocks) != 2 {
-		return nil, fmt.Errorf("hybrid private key: need exactly two PEM blocks (ML-DSA-87 then P-521), got %v", len(blocks))
+	b, rest := pem.Decode(rest)
+	if b == nil {
+		return nil, errors.New("hybrid private key: malformed PEM block")
 	}
-	ml, err := parsePKCS8MLDSA87(blocks[0].Bytes)
+	if b.Type != HybridPrivateKeyPEMType {
+		return nil, fmt.Errorf("hybrid private key: unexpected PEM block type %q, want %q", b.Type, HybridPrivateKeyPEMType)
+	}
+	if len(b.Headers) != 0 {
+		return nil, errors.New("hybrid private key: unexpected PEM headers")
+	}
+	if len(bytes.TrimSpace(rest)) != 0 {
+		return nil, errors.New("hybrid private key: unexpected data after the PEM block")
+	}
+	var w hybridKeyWire
+	if err := decodeGreenpackStrict(&w, b.Bytes); err != nil {
+		return nil, fmt.Errorf("hybrid private key: %w", err)
+	}
+	if len(w.MLDSA87Seed) != mldsa.PrivateKeySize {
+		return nil, fmt.Errorf("hybrid private key: ML-DSA-87 seed has length %v", len(w.MLDSA87Seed))
+	}
+	if len(w.P521D) != p521ScalarSize {
+		return nil, fmt.Errorf("hybrid private key: P-521 scalar has length %v", len(w.P521D))
+	}
+	ml, err := mldsa.NewPrivateKey(mldsa.MLDSA87(), w.MLDSA87Seed)
 	if err != nil {
-		return nil, fmt.Errorf("hybrid private key, first block: %w", err)
+		return nil, fmt.Errorf("hybrid private key: ML-DSA-87: %w", err)
 	}
-	anyKey, err := x509.ParsePKCS8PrivateKey(blocks[1].Bytes)
+	ec, err := ecdsa.ParseRawPrivateKey(elliptic.P521(), w.P521D)
 	if err != nil {
-		return nil, fmt.Errorf("hybrid private key, second block: %w", err)
-	}
-	ec, err := AsP521PrivateKey(anyKey)
-	if err != nil {
-		return nil, fmt.Errorf("hybrid private key, second block: %w", err)
+		return nil, fmt.Errorf("hybrid private key: P-521: %w", err)
 	}
 	return &HybridPrivateKey{MLDSA87: ml, P521: ec}, nil
 }

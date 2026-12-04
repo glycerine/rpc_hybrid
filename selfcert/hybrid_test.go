@@ -946,57 +946,78 @@ func TestHybridPrivateKeyPEM(t *testing.T) {
 		t.Fatalf("whitespace should be fine: %v", err)
 	}
 
-	blocks := func(p []byte) []*pem.Block {
-		var out []*pem.Block
-		for {
-			var b *pem.Block
-			b, p = pem.Decode(p)
-			if b == nil {
-				return out
-			}
-			out = append(out, b)
-		}
+	blk, _ := pem.Decode(p)
+	if blk == nil || blk.Type != HybridPrivateKeyPEMType {
+		t.Fatalf("unexpected PEM: %s", p)
 	}
-	bs := blocks(p)
-	enc := func(bs ...*pem.Block) []byte {
-		var buf bytes.Buffer
-		for _, b := range bs {
-			pem.Encode(&buf, b)
-		}
-		return buf.Bytes()
+	var w hybridKeyWire
+	if err := decodeGreenpackStrict(&w, blk.Bytes); err != nil {
+		t.Fatal(err)
 	}
-	ml65, _ := mldsa.GenerateKey(mldsa.MLDSA65())
-	ml65DER, _ := x509.MarshalPKCS8PrivateKey(ml65)
-	p384, _ := ecdsa.GenerateKey(elliptic.P384(), rand.Reader)
-	p384DER, _ := x509.MarshalPKCS8PrivateKey(p384)
+	if len(w.MLDSA87Seed) != mldsa.PrivateKeySize || len(w.P521D) != p521ScalarSize {
+		t.Fatalf("unexpected sizes %v %v", len(w.MLDSA87Seed), len(w.P521D))
+	}
+	asPEM := func(typ string, hdr map[string]string, payload []byte) []byte {
+		return pem.EncodeToMemory(&pem.Block{Type: typ, Headers: hdr, Bytes: payload})
+	}
+	withWire := func(w hybridKeyWire) []byte {
+		b, err := w.MarshalMsg(nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return asPEM(HybridPrivateKeyPEMType, nil, b)
+	}
+	n := elliptic.P521().Params().N
+	scalar := func(v *big.Int) []byte { return v.FillBytes(make([]byte, p521ScalarSize)) }
+
+	// the old two-block PKCS#8 format must be rejected.
+	mlDER, _ := x509.MarshalPKCS8PrivateKey(k.MLDSA87)
 	ecDER, _ := x509.MarshalPKCS8PrivateKey(k.P521)
-	sec1, _ := x509.MarshalECPrivateKey(k.P521)
+	oldFormat := append(asPEM("PRIVATE KEY", nil, mlDER), asPEM("PRIVATE KEY", nil, ecDER)...)
+
+	// the same value with a wider (bin16 instead of bin8) length
+	// for the 32-byte seed: decodes fine, but is not canonical.
+	var wide []byte
+	if i := bytes.Index(blk.Bytes, []byte{0xc4, 0x20}); i < 0 {
+		t.Fatal("test setup: bin8 header of the seed not found")
+	} else {
+		wide = append(append(append([]byte(nil), blk.Bytes[:i]...), 0xc5, 0x00, 0x20), blk.Bytes[i+2:]...)
+	}
 
 	bad := map[string][]byte{
-		"empty":               nil,
-		"only ML-DSA":         enc(bs[0]),
-		"only P-521":          enc(bs[1]),
-		"swapped order":       enc(bs[1], bs[0]),
-		"three blocks":        enc(bs[0], bs[1], bs[1]),
-		"two ML-DSA":          enc(bs[0], bs[0]),
-		"two P-521":           enc(bs[1], bs[1]),
-		"ML-DSA-65 first":     enc(&pem.Block{Type: "PRIVATE KEY", Bytes: ml65DER}, bs[1]),
-		"P-384 second":        enc(bs[0], &pem.Block{Type: "PRIVATE KEY", Bytes: p384DER}),
-		"SEC1 EC second":      enc(bs[0], &pem.Block{Type: "EC PRIVATE KEY", Bytes: sec1}),
-		"wrong type":          enc(&pem.Block{Type: "RSA PRIVATE KEY", Bytes: bs[0].Bytes}, bs[1]),
-		"headers":             enc(&pem.Block{Type: "PRIVATE KEY", Headers: map[string]string{"X": "y"}, Bytes: bs[0].Bytes}, bs[1]),
-		"leading junk":        append([]byte("junk\n"), p...),
-		"trailing junk":       append(append([]byte(nil), p...), "junk"...),
-		"junk between blocks": append(append(enc(bs[0]), "junk\n"...), enc(bs[1])...),
-		"truncated":           p[:len(p)-10],
-		"garbage DER":         enc(&pem.Block{Type: "PRIVATE KEY", Bytes: []byte{0x30, 0x03, 0x02, 0x01, 0x00}}, bs[1]),
-		"EC DER in block 1":   enc(&pem.Block{Type: "PRIVATE KEY", Bytes: ecDER}, bs[1]),
+		"empty":             nil,
+		"two blocks":        append(append([]byte(nil), p...), p...),
+		"old PKCS#8 format": oldFormat,
+		"wrong type":        asPEM("PRIVATE KEY", nil, blk.Bytes),
+		"headers":           asPEM(HybridPrivateKeyPEMType, map[string]string{"X": "y"}, blk.Bytes),
+		"leading junk":      append([]byte("junk\n"), p...),
+		"trailing junk":     append(append([]byte(nil), p...), "junk"...),
+		"truncated":         p[:len(p)-10],
+		"garbage payload":   asPEM(HybridPrivateKeyPEMType, nil, []byte{0x30, 0x03, 0x02, 0x01, 0x00}),
+		"empty payload":     asPEM(HybridPrivateKeyPEMType, nil, nil),
+		"trailing byte":     asPEM(HybridPrivateKeyPEMType, nil, append(append([]byte(nil), blk.Bytes...), 0)),
+		"non-canonical":     asPEM(HybridPrivateKeyPEMType, nil, wide),
+		"no seed":           withWire(hybridKeyWire{P521D: w.P521D}),
+		"no scalar":         withWire(hybridKeyWire{MLDSA87Seed: w.MLDSA87Seed}),
+		"short seed":        withWire(hybridKeyWire{MLDSA87Seed: w.MLDSA87Seed[1:], P521D: w.P521D}),
+		"long seed":         withWire(hybridKeyWire{MLDSA87Seed: append(append([]byte(nil), w.MLDSA87Seed...), 0), P521D: w.P521D}),
+		"short scalar":      withWire(hybridKeyWire{MLDSA87Seed: w.MLDSA87Seed, P521D: w.P521D[1:]}),
+		"long scalar":       withWire(hybridKeyWire{MLDSA87Seed: w.MLDSA87Seed, P521D: append([]byte{0}, w.P521D...)}),
+		"zero scalar":       withWire(hybridKeyWire{MLDSA87Seed: w.MLDSA87Seed, P521D: scalar(big.NewInt(0))}),
+		"scalar = n":        withWire(hybridKeyWire{MLDSA87Seed: w.MLDSA87Seed, P521D: scalar(n)}),
+		"scalar > n":        withWire(hybridKeyWire{MLDSA87Seed: w.MLDSA87Seed, P521D: scalar(new(big.Int).Add(n, big.NewInt(1)))}),
+		"fields swapped":    withWire(hybridKeyWire{MLDSA87Seed: w.P521D, P521D: w.MLDSA87Seed}),
 	}
 	for name, data := range bad {
 		if _, err := ParseHybridPrivateKeyPEM(data); err == nil {
 			t.Errorf("%v: accepted", name)
 		}
 	}
+	// the strictness checks are what catch these, specifically.
+	_, err = ParseHybridPrivateKeyPEM(bad["non-canonical"])
+	mustFail(t, err, "non-canonical")
+	_, err = ParseHybridPrivateKeyPEM(bad["trailing byte"])
+	mustFail(t, err, "trailing data")
 
 	_, err = MarshalHybridPrivateKeyPEM(&HybridPrivateKey{MLDSA87: k.MLDSA87})
 	mustFail(t, err, "incomplete")
@@ -1037,7 +1058,7 @@ func TestHybridPrivateKeyEncryptedRoundtrip(t *testing.T) {
 		t.Fatal(err)
 	}
 	_, _, err = decryptPrivateKey(enc1, pw)
-	mustFail(t, err, "exactly two PEM blocks")
+	mustFail(t, err, "unexpected PEM block type")
 }
 
 func mustPKCS8(t testing.TB, k any) []byte {

@@ -169,8 +169,8 @@ func decryptPrivateKey(encryptedPEM []byte, password []byte) (priv *HybridPrivat
 	fmt.Printf("decrypt good.\n")
 	//fmt.Printf("%v\n", string(decryptedData))
 
-	// The plaintext is the PEM text of the hybrid
-	// private key: two PKCS#8 blocks, ML-DSA-87 then P-521.
+	// The plaintext is the PEM text of the hybrid private key
+	// (see MarshalHybridPrivateKeyPEM).
 	priv, err = ParseHybridPrivateKeyPEM(decryptedData)
 	if err != nil {
 		return nil, nil, fmt.Errorf("failed to parse decrypted private key: %w", err)

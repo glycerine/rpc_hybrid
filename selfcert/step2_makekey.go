@@ -44,8 +44,8 @@ func GenerateHybridKeyToPath(privateKeyPath string, verbose, encrypt bool, name 
 	return privKey, nil
 }
 
-// SaveHybridPrivateKey writes k to path as two PKCS#8
-// PEM blocks (ML-DSA-87 then P-521). If encrypt, the
+// SaveHybridPrivateKey writes k to path as one greenpack
+// PEM block (see MarshalHybridPrivateKeyPEM). If encrypt, the
 // PEM text is encrypted under a pass phrase read
 // from the terminal (Argon2id + AES-GCM).
 func SaveHybridPrivateKey(k *HybridPrivateKey, path string, encrypt bool) error {
