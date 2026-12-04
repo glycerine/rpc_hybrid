@@ -45,6 +45,7 @@ import (
 	"encoding/pem"
 	"errors"
 	"fmt"
+	"math/big"
 
 	"golang.org/x/crypto/cryptobyte"
 	cbasn1 "golang.org/x/crypto/cryptobyte/asn1"
@@ -262,11 +263,57 @@ func ParseHybridPrivateKeyPEM(data []byte) (*HybridPrivateKey, error) {
 
 // ======================= signatures over messages =======================
 
-// hybridSignature is the wire form of a composite
-// signature: both halves must verify.
-type hybridSignature struct {
-	MLDSA87 []byte
-	P521    []byte // ASN.1 DER ECDSA-Sig-Value
+// P521RawSignatureSize is the size of a raw r || s P-521 signature.
+const P521RawSignatureSize = 2 * p521ScalarSize
+
+const p521ScalarSize = 66 // bytes in a P-521 scalar (521 bits)
+
+// signP521Raw signs digest and returns the fixed-width r || s form.
+func signP521Raw(k *ecdsa.PrivateKey, digest []byte) ([]byte, error) {
+	r, s, err := ecdsa.Sign(rand.Reader, k, digest)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]byte, P521RawSignatureSize)
+	r.FillBytes(out[:p521ScalarSize])
+	s.FillBytes(out[p521ScalarSize:])
+	return out, nil
+}
+
+// verifyP521Raw checks a fixed-width r || s signature. Being
+// fixed-width, the encoding is unique; ecdsa.Verify rejects r or
+// s outside [1, n-1].
+func verifyP521Raw(pub *ecdsa.PublicKey, digest, sig []byte) bool {
+	if len(sig) != P521RawSignatureSize {
+		return false
+	}
+	r := new(big.Int).SetBytes(sig[:p521ScalarSize])
+	s := new(big.Int).SetBytes(sig[p521ScalarSize:])
+	return ecdsa.Verify(pub, digest, r, s)
+}
+
+// greenpackMsg is implemented by our generated wire structs.
+type greenpackMsg interface {
+	MarshalMsg([]byte) ([]byte, error)
+	UnmarshalMsg([]byte) ([]byte, error)
+}
+
+// decodeGreenpackStrict decodes b into m, and insists that b is
+// exactly the canonical encoding of the result: no trailing data,
+// no alternative encodings of the same value.
+func decodeGreenpackStrict(m greenpackMsg, b []byte) error {
+	rest, err := m.UnmarshalMsg(b)
+	if err != nil {
+		return fmt.Errorf("malformed: %w", err)
+	}
+	if len(rest) != 0 {
+		return errors.New("trailing data")
+	}
+	canon, err := m.MarshalMsg(nil)
+	if err != nil || !bytes.Equal(canon, b) {
+		return errors.New("non-canonical encoding")
+	}
+	return nil
 }
 
 // p521Digest domain-separates the ECDSA half exactly as
@@ -281,8 +328,10 @@ func p521Digest(context string, msg []byte) []byte {
 	return h.Sum(nil)
 }
 
-// Sign returns a composite signature over msg. Context must
-// be at most 255 bytes, and must be the same on Verify.
+// Sign returns a composite signature over msg: a greenpack
+// hybridSigWire holding an ML-DSA-87 signature and a raw
+// (r || s) P-521 signature. Context must be at most 255 bytes,
+// and must be the same on Verify.
 func (k *HybridPrivateKey) Sign(msg []byte, context string) ([]byte, error) {
 	if err := k.validate(); err != nil {
 		return nil, err
@@ -291,11 +340,12 @@ func (k *HybridPrivateKey) Sign(msg []byte, context string) ([]byte, error) {
 	if err != nil {
 		return nil, fmt.Errorf("ML-DSA-87 sign: %w", err)
 	}
-	ecSig, err := ecdsa.SignASN1(rand.Reader, k.P521, p521Digest(context, msg))
+	ecSig, err := signP521Raw(k.P521, p521Digest(context, msg))
 	if err != nil {
 		return nil, fmt.Errorf("P-521 sign: %w", err)
 	}
-	return asn1.Marshal(hybridSignature{MLDSA87: mlSig, P521: ecSig})
+	w := hybridSigWire{MLDSA87: mlSig, P521: ecSig}
+	return w.MarshalMsg(nil)
 }
 
 // Verify checks a composite signature from Sign. Both
@@ -304,24 +354,20 @@ func (p *HybridPublicKey) Verify(msg, sig []byte, context string) error {
 	if err := p.validate(); err != nil {
 		return err
 	}
-	var hs hybridSignature
-	rest, err := asn1.Unmarshal(sig, &hs)
-	if err != nil {
-		return fmt.Errorf("hybrid signature: malformed: %w", err)
+	var w hybridSigWire
+	if err := decodeGreenpackStrict(&w, sig); err != nil {
+		return fmt.Errorf("hybrid signature: %w", err)
 	}
-	if len(rest) != 0 {
-		return errors.New("hybrid signature: trailing data")
+	if len(w.MLDSA87) != mldsa.MLDSA87SignatureSize {
+		return fmt.Errorf("hybrid signature: ML-DSA-87 signature has length %v", len(w.MLDSA87))
 	}
-	if canon, err := asn1.Marshal(hs); err != nil || !bytes.Equal(canon, sig) {
-		return errors.New("hybrid signature: non-canonical encoding")
+	if len(w.P521) != P521RawSignatureSize {
+		return fmt.Errorf("hybrid signature: P-521 signature has length %v", len(w.P521))
 	}
-	if len(hs.MLDSA87) != mldsa.MLDSA87SignatureSize {
-		return fmt.Errorf("hybrid signature: ML-DSA-87 signature has length %v", len(hs.MLDSA87))
-	}
-	if err := mldsa.Verify(p.MLDSA87, msg, hs.MLDSA87, &mldsa.Options{Context: context}); err != nil {
+	if err := mldsa.Verify(p.MLDSA87, msg, w.MLDSA87, &mldsa.Options{Context: context}); err != nil {
 		return fmt.Errorf("hybrid signature: ML-DSA-87 half failed: %w", err)
 	}
-	if !ecdsa.VerifyASN1(p.P521, p521Digest(context, msg), hs.P521) {
+	if !verifyP521Raw(p.P521, p521Digest(context, msg), w.P521) {
 		return errors.New("hybrid signature: P-521 half failed")
 	}
 	return nil

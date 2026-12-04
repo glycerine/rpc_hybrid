@@ -798,44 +798,81 @@ func TestHybridSignVerify(t *testing.T) {
 	mustFail(t, pub.Verify(append(msg, 0), sig, ctx), "")
 	mustFail(t, f.otherKey.Public().Verify(msg, sig, ctx), "")
 
-	var hs hybridSignature
-	if _, err := asn1.Unmarshal(sig, &hs); err != nil {
+	var hs hybridSigWire
+	if err := decodeGreenpackStrict(&hs, sig); err != nil {
 		t.Fatal(err)
+	}
+	if len(hs.P521) != P521RawSignatureSize || len(hs.MLDSA87) != mldsa.MLDSA87SignatureSize {
+		t.Fatalf("unexpected sizes %v %v", len(hs.MLDSA87), len(hs.P521))
+	}
+	enc := func(w hybridSigWire) []byte {
+		b, err := w.MarshalMsg(nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return b
 	}
 
 	// each half alone is not enough
 	other, _ := f.otherKey.Sign(msg, ctx)
-	var ohs hybridSignature
-	asn1.Unmarshal(other, &ohs)
-	for name, mix := range map[string]hybridSignature{
+	var ohs hybridSigWire
+	if err := decodeGreenpackStrict(&ohs, other); err != nil {
+		t.Fatal(err)
+	}
+	d := sha512.Sum512(msg)
+	bare, _ := signP521Raw(k.P521, d[:])
+	derSig, _ := ecdsa.SignASN1(rand.Reader, k.P521, p521Digest(ctx, msg))
+	n := elliptic.P521().Params().N
+	fixed := func(r, s *big.Int) []byte {
+		out := make([]byte, P521RawSignatureSize)
+		r.FillBytes(out[:p521ScalarSize])
+		s.FillBytes(out[p521ScalarSize:])
+		return out
+	}
+	r0 := new(big.Int).SetBytes(hs.P521[:p521ScalarSize])
+	s0 := new(big.Int).SetBytes(hs.P521[p521ScalarSize:])
+	for name, mix := range map[string]hybridSigWire{
 		"wrong ML-DSA half": {MLDSA87: ohs.MLDSA87, P521: hs.P521},
 		"wrong P-521 half":  {MLDSA87: hs.MLDSA87, P521: ohs.P521},
 		"empty P-521 half":  {MLDSA87: hs.MLDSA87, P521: nil},
 		"empty ML-DSA half": {MLDSA87: nil, P521: hs.P521},
 		"halves swapped":    {MLDSA87: hs.P521, P521: hs.MLDSA87},
+		// the P-521 half must be context-bound too: an ECDSA
+		// signature over the bare SHA-512(msg) must not verify.
+		"P-521 over bare SHA-512(msg)": {MLDSA87: hs.MLDSA87, P521: bare},
+		// DER is not accepted any more, only fixed-width r || s.
+		"P-521 half as DER":     {MLDSA87: hs.MLDSA87, P521: derSig},
+		"P-521 half truncated":  {MLDSA87: hs.MLDSA87, P521: hs.P521[:P521RawSignatureSize-1]},
+		"P-521 half extended":   {MLDSA87: hs.MLDSA87, P521: append(append([]byte(nil), hs.P521...), 0)},
+		"P-521 r = 0":           {MLDSA87: hs.MLDSA87, P521: fixed(big.NewInt(0), s0)},
+		"P-521 s = 0":           {MLDSA87: hs.MLDSA87, P521: fixed(r0, big.NewInt(0))},
+		"P-521 r + n":           {MLDSA87: hs.MLDSA87, P521: fixed(new(big.Int).Add(r0, n), s0)},
+		"P-521 s + n":           {MLDSA87: hs.MLDSA87, P521: fixed(r0, new(big.Int).Add(s0, n))},
+		"ML-DSA half truncated": {MLDSA87: hs.MLDSA87[:len(hs.MLDSA87)-1], P521: hs.P521},
 	} {
-		b, _ := asn1.Marshal(mix)
-		if err := pub.Verify(msg, b, ctx); err == nil {
+		if err := pub.Verify(msg, enc(mix), ctx); err == nil {
 			t.Fatalf("%v: accepted", name)
 		}
 	}
-
-	// the P-521 half must be context-bound too: an ECDSA signature
-	// over the bare SHA-512(msg) must not verify.
-	d := sha512.Sum512(msg)
-	bare, _ := ecdsa.SignASN1(rand.Reader, k.P521, d[:])
-	b, _ := asn1.Marshal(hybridSignature{MLDSA87: hs.MLDSA87, P521: bare})
-	mustFail(t, pub.Verify(msg, b, ctx), "P-521 half")
+	// r + n and s + n still fit in 66 bytes, so they really reach ecdsa.Verify.
+	if new(big.Int).Add(r0, n).BitLen() > 8*p521ScalarSize {
+		t.Fatal("test setup: r + n does not fit")
+	}
 
 	// encoding strictness
 	mustFail(t, pub.Verify(msg, append(append([]byte(nil), sig...), 0), ctx), "trailing")
 	mustFail(t, pub.Verify(msg, nil, ctx), "")
 	mustFail(t, pub.Verify(msg, sig[:len(sig)-1], ctx), "")
-
-	// non-canonical (long-form) length on the outer SEQUENCE.
-	if sig[1] == 0x82 {
-		nc := append([]byte{0x30, 0x83, 0x00}, sig[2:]...)
-		mustFail(t, pub.Verify(msg, nc, ctx), "")
+	// the same value, re-encoded with a wider (bin32 instead of bin16)
+	// length for the ML-DSA bytes: decodes fine, but is not canonical.
+	mlLen := mldsa.MLDSA87SignatureSize
+	bin16 := []byte{0xc5, byte(mlLen >> 8), byte(mlLen & 0xff)}
+	if i := bytes.Index(sig, bin16); i < 0 {
+		t.Fatal("test setup: bin16 header of the ML-DSA signature not found")
+	} else {
+		wide := append(append(append([]byte(nil), sig[:i]...),
+			0xc6, 0, 0, bin16[1], bin16[2]), sig[i+3:]...)
+		mustFail(t, pub.Verify(msg, wide, ctx), "non-canonical")
 	}
 
 	// every bit flip rejected
