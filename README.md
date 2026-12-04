@@ -1,6 +1,10 @@
 rpc25519: post-quantum hybrid (ML-DSA-87 + P-521) RPC for Go/golang
 ==========
 
+* 2026 Dec 04: Given the warnings that 256-bit cryptography is
+borked, we now use post-quantum hybrid (ML-DSA-87 + P-521) certificates.
+The name of the project remains the same. RIP Ed25519.
+
 * 2026 Oct 17: Tube, our RAFT implementation at rpc25519/tube,
 now provides Protocol Aware Recovery (PAR), to avoid
 data loss when storage faults occur.
