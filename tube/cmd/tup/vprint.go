@@ -15,7 +15,7 @@ import (
 	"time"
 
 	_ "time/tzdata"
-	rpc "github.com/glycerine/rpc25519"
+	rpc "github.com/glycerine/rpc_hybrid"
 )
 
 // for tons of debug output

@@ -7,7 +7,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	rpc "github.com/glycerine/rpc25519"
+	rpc "github.com/glycerine/rpc_hybrid"
 )
 
 func Test201_raftWriteAheadLogSaveLoad(t *testing.T) {

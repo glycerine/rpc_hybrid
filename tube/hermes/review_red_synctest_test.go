@@ -3,7 +3,7 @@
 package hermes
 
 // Regression tests for REVIEW.md findings that need real Tube membership and
-// rpc25519 circuits. Each was red on the reviewed tree and is green with the
+// rpc_hybrid circuits. Each was red on the reviewed tree and is green with the
 // fix described there.
 //
 //	go test -tags synctest -count=1 -run '^TestReview' .
@@ -18,8 +18,8 @@ import (
 	"testing/synctest"
 	"time"
 
-	rpc "github.com/glycerine/rpc25519"
-	"github.com/glycerine/rpc25519/tube"
+	rpc "github.com/glycerine/rpc_hybrid"
+	"github.com/glycerine/rpc_hybrid/tube"
 )
 
 // startMemberSplit is startMember with the service context and the Tube
@@ -209,7 +209,7 @@ func TestReviewH10_SurvivorsRecoverWhileOneVoterStaysIsolated(t *testing.T) {
 
 // T1, root cause. A non-czar member's membership loop calls
 // TubeNode.closeAutoClientSockets after every heartbeat, once a second. That
-// closes every auto-client connection on the member's rpc25519 server, and
+// closes every auto-client connection on the member's rpc_hybrid server, and
 // Hermes' outbound circuits ride on exactly those connections. So each
 // second every non-czar replica lost all its outbound links: whatever INV,
 // ACK, VAL or forwarded request was in flight on them was dropped and left

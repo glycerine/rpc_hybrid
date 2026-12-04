@@ -11,11 +11,11 @@ import (
 	"time"
 
 	// check-summing utilities.
-	rpc "github.com/glycerine/rpc25519"
+	rpc "github.com/glycerine/rpc_hybrid"
 
 	cristalbase64 "github.com/cristalhq/base64"
 	"github.com/glycerine/blake3"
-	myblake3 "github.com/glycerine/rpc25519/hash"
+	myblake3 "github.com/glycerine/rpc_hybrid/hash"
 )
 
 //msgp:ignore PerCallID_FileToDiskState

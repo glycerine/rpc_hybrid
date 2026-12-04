@@ -10,14 +10,14 @@ import (
 	"testing"
 	"time"
 
-	"github.com/glycerine/rpc25519/tube"
-	"github.com/glycerine/rpc25519/tube/storesync"
+	"github.com/glycerine/rpc_hybrid/tube"
+	"github.com/glycerine/rpc_hybrid/tube/storesync"
 )
 
-// Pre-copy by jsync over real rpc25519 connections, real directories and
+// Pre-copy by jsync over real rpc_hybrid connections, real directories and
 // real time: a node copies the founder's megabyte while it is outside the
 // roster and the founder takes transactions, and then joins. Everything
-// travels through the jsync API, on whatever transport rpc25519 is
+// travels through the jsync API, on whatever transport rpc_hybrid is
 // configured for. The simulated-network tests cover the protocol; this one
 // covers a real network, and it is where the time a transaction takes at a
 // member that is giving a pre-copy is a real time. It waits out real leases,

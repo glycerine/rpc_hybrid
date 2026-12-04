@@ -1,6 +1,6 @@
-package rpc25519
+package rpc_hybrid
 
-// Regression tests for the rpc25519-level bugs found by
+// Regression tests for the rpc_hybrid-level bugs found by
 // Specular in tube (see bug-report.md).
 
 import (

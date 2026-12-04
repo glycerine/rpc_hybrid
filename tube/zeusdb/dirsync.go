@@ -5,9 +5,9 @@ import (
 	"fmt"
 	"strings"
 
-	rpc "github.com/glycerine/rpc25519"
-	"github.com/glycerine/rpc25519/tube"
-	"github.com/glycerine/rpc25519/tube/storesync"
+	rpc "github.com/glycerine/rpc_hybrid"
+	"github.com/glycerine/rpc_hybrid/tube"
+	"github.com/glycerine/rpc_hybrid/tube/storesync"
 )
 
 // Directory sync. A member whose store cannot be advanced to a view's image

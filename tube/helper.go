@@ -13,7 +13,7 @@ import (
 
 	"github.com/glycerine/idem"
 	"github.com/glycerine/ipaddr"
-	rpc "github.com/glycerine/rpc25519"
+	rpc "github.com/glycerine/rpc_hybrid"
 )
 
 type set struct {

@@ -22,8 +22,8 @@ import (
 	"time"
 
 	porc "github.com/glycerine/porcupine"
-	rpc "github.com/glycerine/rpc25519"
-	"github.com/glycerine/rpc25519/tube"
+	rpc "github.com/glycerine/rpc_hybrid"
+	"github.com/glycerine/rpc_hybrid/tube"
 )
 
 func startMember(t *testing.T, cfg tube.TubeConfig, name string) (*Service, func()) {

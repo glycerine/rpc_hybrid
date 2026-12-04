@@ -23,7 +23,7 @@ import (
 	"io"
 	"os"
 
-	"github.com/glycerine/rpc25519/jsync/sparsified"
+	"github.com/glycerine/rpc_hybrid/jsync/sparsified"
 )
 
 // stay consistent with

@@ -1,4 +1,4 @@
-package rpc25519
+package rpc_hybrid
 
 // returns empty string on error.
 func getFileOwnerName(filepath string) string {

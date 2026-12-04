@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/glycerine/rpc25519/tube"
+	"github.com/glycerine/rpc_hybrid/tube"
 )
 
 // ramOnlyForTest makes every member started through startMemberWithConfig a

@@ -28,8 +28,8 @@ import (
 const fixtureDir = "testdata/hybrid"
 
 var (
-	fuzzMsg = []byte("rpc25519 hybrid fuzz fixture message")
-	fuzzCtx = "rpc25519 fuzz context"
+	fuzzMsg = []byte("rpc_hybrid hybrid fuzz fixture message")
+	fuzzCtx = "rpc_hybrid fuzz context"
 )
 
 func TestRegenerateHybridFuzzFixture(t *testing.T) {

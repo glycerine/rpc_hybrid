@@ -1,4 +1,4 @@
-package rpc25519
+package rpc_hybrid
 
 import (
 	"bytes"
@@ -13,14 +13,14 @@ import (
 
 	// for the nice base58 (version-checked) encoding of public keys
 	"github.com/glycerine/base58"
-	"github.com/glycerine/rpc25519/selfcert"
+	"github.com/glycerine/rpc_hybrid/selfcert"
 )
 
 var errPubKeyMismath = fmt.Errorf("remote host pubkey does not match that on file!")
 var errPubKeyUnknown = fmt.Errorf("remote host pubkey is not on file, and TOFU is off!")
 
 // KnownKey saved to a file results in lines like
-// 127.0.0.1 pubkey@rpc25519-mldsa87-p521-b58c-{base58check of the 64 byte SHA-512 hybrid key fingerprint}:froggy@example.com
+// 127.0.0.1 pubkey@rpc_hybrid-mldsa87-p521-b58c-{base58check of the 64 byte SHA-512 hybrid key fingerprint}:froggy@example.com
 //
 // The fingerprint (see selfcert.HybridPublicKey.Fingerprint) covers
 // both the ML-DSA-87 and the P-521 public keys.
@@ -32,15 +32,15 @@ type knownKey struct {
 	Line    int
 }
 
-const knownKeyPrefix = "pubkey@rpc25519-" + selfcert.HybridKeyTypeName + "-b58c-"
+const knownKeyPrefix = "pubkey@rpc_hybrid-" + selfcert.HybridKeyTypeName + "-b58c-"
 
 func (kh *knownKey) String() string {
 	return fmt.Sprintf("%v %v", kh.Addr, kh.IdentityString())
 }
 
-// e.g. "pubkey@rpc25519-mldsa87-p521-b58c-{fingerprint}:froggy@example.com"
+// e.g. "pubkey@rpc_hybrid-mldsa87-p521-b58c-{fingerprint}:froggy@example.com"
 func (kh *knownKey) IdentityString() string {
-	return fmt.Sprintf("pubkey@rpc25519-%v-b58c-%v:%v", kh.KeyType, kh.PubKey, kh.Emails)
+	return fmt.Sprintf("pubkey@rpc_hybrid-%v-b58c-%v:%v", kh.KeyType, kh.PubKey, kh.Emails)
 }
 
 type known struct {
@@ -114,7 +114,7 @@ func readknownKeys(path string) (kn *known, err error) {
 			continue // skip comments
 		}
 		// addr      pubkey-identity-string (artificially shorted for readability)
-		// 127.0.0.1 pubkey@rpc25519-mldsa87-p521-b58c-9aTjVYv1K:froggy@example.com
+		// 127.0.0.1 pubkey@rpc_hybrid-mldsa87-p521-b58c-9aTjVYv1K:froggy@example.com
 		splt := strings.Fields(l)
 		//vv("splt = '%#v'", splt)
 		if len(splt) >= 2 {

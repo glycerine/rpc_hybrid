@@ -10,11 +10,11 @@ import (
 	"sync"
 	"time"
 
-	rpc "github.com/glycerine/rpc25519"
-	bytes0 "github.com/glycerine/rpc25519/bytes"
-	"github.com/glycerine/rpc25519/hash"
-	"github.com/glycerine/rpc25519/jcdc"
-	"github.com/glycerine/rpc25519/jsync/sparsified"
+	rpc "github.com/glycerine/rpc_hybrid"
+	bytes0 "github.com/glycerine/rpc_hybrid/bytes"
+	"github.com/glycerine/rpc_hybrid/hash"
+	"github.com/glycerine/rpc_hybrid/jcdc"
+	"github.com/glycerine/rpc_hybrid/jsync/sparsified"
 )
 
 // job delegates file chunkinging duties

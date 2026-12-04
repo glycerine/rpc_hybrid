@@ -4,8 +4,8 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/glycerine/rpc25519/tube"
-	"github.com/glycerine/rpc25519/tube/storesync"
+	"github.com/glycerine/rpc_hybrid/tube"
+	"github.com/glycerine/rpc_hybrid/tube/storesync"
 )
 
 // Directory sync. A replica that cannot be brought to a view's image by

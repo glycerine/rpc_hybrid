@@ -10,8 +10,8 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	"github.com/glycerine/rpc25519/tube"
-	"github.com/glycerine/rpc25519/tube/dbclient"
+	"github.com/glycerine/rpc_hybrid/tube"
+	"github.com/glycerine/rpc_hybrid/tube/dbclient"
 )
 
 const commonHelp = `key | .key | get key              read a record

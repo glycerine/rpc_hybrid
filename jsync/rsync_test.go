@@ -13,10 +13,10 @@ import (
 	"time"
 
 	cv "github.com/glycerine/goconvey/convey"
-	rpc "github.com/glycerine/rpc25519"
-	//"github.com/glycerine/rpc25519/hash"
+	rpc "github.com/glycerine/rpc_hybrid"
+	//"github.com/glycerine/rpc_hybrid/hash"
 
-	"github.com/glycerine/rpc25519/jsync/sparsified"
+	"github.com/glycerine/rpc_hybrid/jsync/sparsified"
 )
 
 func Test201_rsync_style_chunking_and_hash_generation(t *testing.T) {

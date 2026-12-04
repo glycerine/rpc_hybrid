@@ -17,9 +17,9 @@ import (
 
 	"github.com/glycerine/idem"
 	"github.com/glycerine/ipaddr"
-	rpc "github.com/glycerine/rpc25519"
-	rsync "github.com/glycerine/rpc25519/jsync"
-	"github.com/glycerine/rpc25519/progress"
+	rpc "github.com/glycerine/rpc_hybrid"
+	rsync "github.com/glycerine/rpc_hybrid/jsync"
+	"github.com/glycerine/rpc_hybrid/progress"
 
 	// alternative progress reporting, might work outside emacs.
 	"github.com/apoorvam/goterminal"

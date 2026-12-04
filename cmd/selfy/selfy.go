@@ -13,8 +13,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/glycerine/rpc25519"
-	"github.com/glycerine/rpc25519/selfcert"
+	"github.com/glycerine/rpc_hybrid"
+	"github.com/glycerine/rpc_hybrid/selfcert"
 
 	// for the nice base58 (version-checked) encoding of public keys
 	"github.com/glycerine/base58"
@@ -50,8 +50,8 @@ var sep = string(os.PathSeparator)
 
 func (c *SelfCertConfig) DefineFlags(fs *flag.FlagSet) {
 
-	certdir := rpc25519.GetCertsDir()
-	cadir := rpc25519.GetPrivateCertificateAuthDir()
+	certdir := rpc_hybrid.GetCertsDir()
+	cadir := rpc_hybrid.GetPrivateCertificateAuthDir()
 
 	fs.StringVar(&c.OdirCA_privateKey, "p", cadir, "directory to find the CA in. If doing -ca, we will save the newly created Certificate Authority (CA) private key to this directory. If doing -k to create a new key, we'll look for the CA here.")
 
@@ -104,7 +104,7 @@ func (c *SelfCertConfig) ValidateConfig(fs *flag.FlagSet) (err error) {
 
 func main() {
 
-	rpc25519.Exit1IfVersionReq()
+	rpc_hybrid.Exit1IfVersionReq()
 
 	log.SetFlags(log.LstdFlags | log.Lshortfile) // Add Lshortfile for short file names
 

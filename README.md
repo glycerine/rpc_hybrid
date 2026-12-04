@@ -1,15 +1,18 @@
-rpc25519: post-quantum hybrid (ML-DSA-87 + P-521) RPC for Go/golang
+rpc_hybrid: post-quantum hybrid (ML-DSA-87 + P-521) RPC for Go/golang
 ==========
 
 * 2026 Dec 04: Given the warnings that 256-bit cryptography is
-borked, we now use post-quantum hybrid (ML-DSA-87 + P-521) certificates.
-The name of the project remains the same. RIP Ed25519.
+borked, we forked this project from rpc_hybrid and we now use 
+a post-quantum hybrid (ML-DSA-87 + P-521) certificate approach
+to cryptoraphy. The old name, rpc_hybrid, remains in the README
+below, but the Go import path is now github.com/glycerine/rpc_hybrid
+for the post-quantum protected RPC.
 
-* 2026 Oct 17: Tube, our RAFT implementation at rpc25519/tube,
+* 2026 Oct 17: Tube, our RAFT implementation at rpc_hybrid/tube,
 now provides Protocol Aware Recovery (PAR), to avoid
 data loss when storage faults occur.
 
-* 2026 Feb 26: rpc25519 v1.44.0: rpc and tube have been hardened
+* 2026 Feb 26: rpc_hybrid v1.44.0: rpc and tube have been hardened
 by additional network "kinda-determinstic simulation
 testing" (kDST). The "kinda" is because the standard
 Go runtime heartily resists reproducible and deterministic
@@ -23,12 +26,12 @@ Go v1.26 version, a note: since the GOEXPERIMENT=synctest
 automatic build tag (goexperiment.synctest) has 
 been retired as of Go v1.26, we have now defined our 
 own "synctest" build tag instead as 
-a replacement, as of rpc25519 v1.43.7. 
+a replacement, as of rpc_hybrid v1.43.7. 
 
 Hence you can now use "go test -v -tags=synctest"
 to run all tests under synctest, or "go test -v" to
-run without synctest, in both the rpc25519/ top directory
-and in the rpc25519/tube sub-directoy. Similarly,
+run without synctest, in both the rpc_hybrid/ top directory
+and in the rpc_hybrid/tube sub-directoy. Similarly,
 use "go test -c -tags=synctest" to build a test
 binary that will run its tests under synctest (since
 we feature the ability to run some tests -- see the
@@ -46,15 +49,15 @@ undergone extensive network fuzz-testing with
 https://github.com/glycerine/gosimnet (our DST framework) and the
 [porcupine linearizability checker](https://github.com/anishathalye/porcupine).
 
-The rpc25519 repository now includes two example applications 
-built on top of rpc25519/tube: 
+The rpc_hybrid repository now includes two example applications 
+built on top of rpc_hybrid/tube: 
 
-a) rpc25519/tube/cmd/member 
+a) rpc_hybrid/tube/cmd/member 
 
 Member demonstrates a Reliable Membership service, such
 as that needed by Hermes.
 
-b) rpc25519/tube/cmd/hermes
+b) rpc_hybrid/tube/cmd/hermes
 
 Hermes is a RAM-based key-value store design
 inspired by multiprocessor cache-coherence protocols.
@@ -69,16 +72,16 @@ the paper, presentations, Q&A, and other details.
 * (2026 Feb 5) Tube is our production grade Raft distributed
 consensus implementation.
 
-As of v1.41.0 our Raft implementation rpc25519/tube, has undergone
+As of v1.41.0 our Raft implementation rpc_hybrid/tube, has undergone
 extensive testing and use, and is deemed fit for production.
 
 An introduction and overview is here:
 
-https://github.com/glycerine/rpc25519/blob/master/tube/README.md
+https://github.com/glycerine/rpc_hybrid/blob/master/tube/README.md
 
 A getting started tutorial is here:
 
-https://github.com/glycerine/rpc25519/blob/master/tube/example/local/README.md
+https://github.com/glycerine/rpc_hybrid/blob/master/tube/example/local/README.md
 
 * (2025 Oct 13) More on Deterministic Simulation Testing (DST)
 
@@ -136,7 +139,7 @@ The trick, now implemented and available in
 the latest release of my network package and 
 its simulation engine
 
-https://github.com/glycerine/rpc25519 and
+https://github.com/glycerine/rpc_hybrid and
 https://github.com/glycerine/gosimnet
 
 is to use one additional goroutine to 
@@ -175,7 +178,7 @@ independently of the main scheduler
 goroutine (the one that will sleep and 
 call synctest.Wait).
 ~~~
-See background startMEQacceptor goroutine https://github.com/glycerine/rpc25519/blob/f94d38f1c6f0cf615d8b400a2b457b3429bdcd59/simnet.go#L3748
+See background startMEQacceptor goroutine https://github.com/glycerine/rpc_hybrid/blob/f94d38f1c6f0cf615d8b400a2b457b3429bdcd59/simnet.go#L3748
 ~~~
 Let that background accumulator goroutine 
 be the one with your big for/select 
@@ -194,7 +197,7 @@ the MEQ so the background goroutine
 will have access when the scheduler 
 restarts the clock (with their next sleep). 
 ~~~
-See the simple scheduler loop https://github.com/glycerine/rpc25519/blob/f94d38f1c6f0cf615d8b400a2b457b3429bdcd59/simnet.go#L2608
+See the simple scheduler loop https://github.com/glycerine/rpc_hybrid/blob/f94d38f1c6f0cf615d8b400a2b457b3429bdcd59/simnet.go#L2608
 ~~~
 Astute readers may well ask why a lock
 for the MEQ is even needed, since the
@@ -460,16 +463,16 @@ Config.SetScenarioSeed(43) // seed can be any uint64
 
 * Recent News (2025 Sept 18): v1.29.2 includes Tube, our RAFT implementation.
 
-The rpc25519/tube/ subdirectory contains Tube, 
+The rpc_hybrid/tube/ subdirectory contains Tube, 
 a tested and working implementation of Diego Ongaro's Raft algorithm
 for distributed consensus (https://raft.github.io/). 
 Raft is a better organized and more concretely 
 specified version of Multi-Paxos.
 
 There is a getting started with Tube guide here:
-https://github.com/glycerine/rpc25519/blob/master/tube/example/local/README.md
+https://github.com/glycerine/rpc_hybrid/blob/master/tube/example/local/README.md
 
-From the Tube introduction in [tube.go](https://github.com/glycerine/rpc25519/blob/master/tube/tube.go#L5), the central implementation file, the
+From the Tube introduction in [tube.go](https://github.com/glycerine/rpc_hybrid/blob/master/tube/tube.go#L5), the central implementation file, the
 name Tube is midwestern shorthand for "innertube",
 and is referring the the sport of "tubing", which
 involves rafting down rivers.
@@ -531,8 +534,8 @@ The cmd/jsrv provides a jsync server, and cmd/jcp is an
 rsync client. After `make` to install the
 example commands to ~/go/bin, then `selfy -k node -nopass` 
 should be run first to generate certs on one node; and then the
-~/.config/rpc25519/certs/ should be scp-ed up
-to the other node (in the same ~/.config/rpc25519/certs) 
+~/.config/rpc_hybrid/certs/ should be scp-ed up
+to the other node (in the same ~/.config/rpc_hybrid/certs) 
 to set up the certificates. A simple transfer is then:
 
 ~~~
@@ -558,7 +561,7 @@ using the convenient zygo s-expression format. See
 the https://github.com/glycerine/zygomys/wiki/Language 
 zygomys language wiki for full details. The zygo_test.go
 file shows what these look like in practice;
-https://github.com/glycerine/rpc25519/blob/master/zygo_test.go#L59
+https://github.com/glycerine/rpc_hybrid/blob/master/zygo_test.go#L59
 
 * Recent News (2025 May 30): v1.21.55 simnet network simulator features!
 
@@ -690,14 +693,14 @@ zstd:07    121.209097 MB/sec; total time for upload: 12.5 seconds
 zstd:11     27.766271 MB/sec; total time for upload: 54.4 seconds
 ~~~
 
-The default compressor in rpc25519, at the moment, is S2.
+The default compressor in rpc_hybrid, at the moment, is S2.
 It is the fastest of the bunch. Use the -press flag in
 the cli / srv demo commands to set the compression in 
 your own benchmarks.
 
 Users implementing application-specific compression
 strategies can opt out of compression, if desired.
-To disable all rpc25519 system-level compression 
+To disable all rpc_hybrid system-level compression 
 on a per-Message basis, simply set the HDR flag 
 NoSystemCompression to true. This may be
 useful if you already know your data is incompressible.
@@ -758,7 +761,7 @@ for the remote cancellation message to have effect.
 Motivation: I needed a small, simple, and compact RPC system
 with modern, strong cryptography 
 for [goq](https://github.com/glycerine/goq). 
-To that end, `rpc25519` uses only hybrid
+To that end, `rpc_hybrid` uses only hybrid
 ML-DSA-87 + ECDSA P-521 keys for its public-key
 cryptography, so an attacker must break both the
 post-quantum ML-DSA-87 signature and the classical
@@ -792,7 +795,7 @@ throughput of TLS can be much better (4-5x greater).
 If client port re-use and conservation is a needed, then
 QUIC may be your only choice.
 
-The [rpc25519 package docs are here](https://pkg.go.dev/github.com/glycerine/rpc25519). 
+The [rpc_hybrid package docs are here](https://pkg.go.dev/github.com/glycerine/rpc_hybrid). 
 
 Benchmarks versus other rpc systems are here: https://github.com/glycerine/rpcx-benchmark
 
@@ -822,18 +825,18 @@ and partially implemented solutions.
 
  git clone https://github.com/glycerine/greenpack ## pre-req
  cd greenpack; make; cd ..
- git clone https://github.com/glycerine/rpc25519
- cd rpc25519;  make
+ git clone https://github.com/glycerine/rpc_hybrid
+ cd rpc_hybrid;  make
  
- # make test keys and CA: saved to ~/.config/rpc25519/certs
- # and ~/.config/rpc25519/my-keep-private-dir
+ # make test keys and CA: saved to ~/.config/rpc_hybrid/certs
+ # and ~/.config/rpc_hybrid/my-keep-private-dir
  ./selfy -k client -nopass; ./selfy -k node -nopass 
  ./selfy -gensym psk.binary ## saved to my-keep-private-dir/psk.binary
  make run && make runq  ## verify TLS over TCP and QUIC
  
 ~~~
 
-For getting started, see the small example programs here: https://github.com/glycerine/rpc25519/tree/master/cmd . These illustrate client (`cli`), server (`srv`), and QUIC port sharing 
+For getting started, see the small example programs here: https://github.com/glycerine/rpc_hybrid/tree/master/cmd . These illustrate client (`cli`), server (`srv`), and QUIC port sharing 
 by a client and a server (`samesame`). The tests in srv_test.go and 
 cli_test.go also make great starting points. Use, e.g. `cli -h` or `srv -h`
 to see the flag guidance.
@@ -841,7 +844,7 @@ to see the flag guidance.
 overview
 --------
 
-[`rpc25519`](https://github.com/glycerine/rpc25519) is a Remote Procedure Call (RPC) system with two APIs.
+[`rpc_hybrid`](https://github.com/glycerine/rpc_hybrid) is a Remote Procedure Call (RPC) system with two APIs.
 
 We offer both a traditional [net/rpc](https://pkg.go.dev/net/rpc) 
 style API, and a generic []byte oriented API for carrying
@@ -860,7 +863,7 @@ generated methods. Typically this means adding
 `//go:generate greenpack` to the files that define the
 structs that will go over the wire, and running `go generate`.
 
-`rpc25519` was built originally for the distributed job management 
+`rpc_hybrid` was built originally for the distributed job management 
 use-case, and so uses TLS/QUIC directly. It does not use http,
 except perhaps in the very first contact:
 like `net/rpc`, there is limited support for 
@@ -871,17 +874,17 @@ not work with (https/http2/http3) encrypted protocols.
 
 The generic byte-slice API is designed to work smoothly 
 with our [greenpack serialization format](https://github.com/glycerine/greenpack)
-that requires no extra IDL file. See the https://github.com/glycerine/rpc25519/blob/master/hdr.go#L18 file herein, for example.
+that requires no extra IDL file. See the https://github.com/glycerine/rpc_hybrid/blob/master/hdr.go#L18 file herein, for example.
 
-Using the rpc25519.Message based API:
+Using the rpc_hybrid.Message based API:
 
- * [`Server.Register1Func()`](https://pkg.go.dev/github.com/glycerine/rpc25519#Server.Register1Func) registers one-way (no reply) callbacks on the server. They look like this:
+ * [`Server.Register1Func()`](https://pkg.go.dev/github.com/glycerine/rpc_hybrid#Server.Register1Func) registers one-way (no reply) callbacks on the server. They look like this:
 
 ~~~
   func ExampleOneWayFunc(req *Message) { ... }
 ~~~
 
- * [`Server.Register2Func()`](https://pkg.go.dev/github.com/glycerine/rpc25519#Server.Register2Func) registers traditional two-way callbacks. They look like this:
+ * [`Server.Register2Func()`](https://pkg.go.dev/github.com/glycerine/rpc_hybrid#Server.Register2Func) registers traditional two-way callbacks. They look like this:
 
 ~~~
   func ExampleTwoWayFunc(req *Message, reply *Message) error { ... }
@@ -924,7 +927,7 @@ The central Message struct itself is simple.
 
 Using the net/rpc API:
 
- * [`Server.Register()`](https://pkg.go.dev/github.com/glycerine/rpc25519#Server.Register) registers structs with callback methods on them. For a struct called `Service`, this method would be identified and registered:
+ * [`Server.Register()`](https://pkg.go.dev/github.com/glycerine/rpc_hybrid#Server.Register) registers structs with callback methods on them. For a struct called `Service`, this method would be identified and registered:
 
 ~~~
   func (s *Service) NoContext(args *Args, reply *Reply) error { ... }
@@ -939,11 +942,11 @@ style traditionally look like the `NoContext` method above.
 We also allow a ctx context.Context as an additional first
 parameter. This is an extension to what `net/rpc` provides.
 The ctx will have an "HDR" value set on it giving a pointer to
-the `rpc25519.HDR` header from the incoming Message. 
+the `rpc_hybrid.HDR` header from the incoming Message. 
 
 ~~~
 func (s *Service) GetsContext(ctx context.Context, args *Args, reply *Reply) error {
-   if hdr, ok := rpc25519.HDRFromContext(ctx); ok {
+   if hdr, ok := rpc_hybrid.HDRFromContext(ctx); ok {
         fmt.Printf("GetsContext called with HDR = '%v'; "+
            "HDR.Nc.RemoteAddr() gives '%v'; HDR.Nc.LocalAddr() gives '%v'\n", 
            hdr.String(), hdr.Nc.RemoteAddr(), hdr.Nc.LocalAddr())
@@ -955,13 +958,13 @@ func (s *Service) GetsContext(ctx context.Context, args *Args, reply *Reply) err
 }
 ~~~
 
-The net/rpc API is implemented as a layer on top of the rpc25519.Message
+The net/rpc API is implemented as a layer on top of the rpc_hybrid.Message
 based API. Both can be used concurrently if desired.
 
-In the Message API, server push is available. Use [Client.GetReadIncomingCh](https://pkg.go.dev/github.com/glycerine/rpc25519#Client.GetReadIncomingCh) or [Client.GetReads](https://pkg.go.dev/github.com/glycerine/rpc25519#Client.GetReads) on the client side to receive server initiated messages. To push from the server (in a callback func), see [Server.SendMessage](https://pkg.go.dev/github.com/glycerine/rpc25519#Server.SendMessage). An live application [example of server push is here](https://github.com/glycerine/goq/blob/master/xs.go#L186), in the `ServerCallbackMgr.pushToClient()` method.
+In the Message API, server push is available. Use [Client.GetReadIncomingCh](https://pkg.go.dev/github.com/glycerine/rpc_hybrid#Client.GetReadIncomingCh) or [Client.GetReads](https://pkg.go.dev/github.com/glycerine/rpc_hybrid#Client.GetReads) on the client side to receive server initiated messages. To push from the server (in a callback func), see [Server.SendMessage](https://pkg.go.dev/github.com/glycerine/rpc_hybrid#Server.SendMessage). An live application [example of server push is here](https://github.com/glycerine/goq/blob/master/xs.go#L186), in the `ServerCallbackMgr.pushToClient()` method.
 
 See [the full source for my distributed job-queuing server `goq`](https://github.com/glycerine/goq)
-as an example application that uses most all features of this, the `rpc25519` package.
+as an example application that uses most all features of this, the `rpc_hybrid` package.
 
 In the following we'll look at choice of transport, why
 public-key certs are preferred, and how to use the included `selfy`
@@ -1043,7 +1046,7 @@ known_client_keys file is writable.
 When the file is writable and a new client arrives,
 their key fingerprint and email (if available)
 are stored, one per line, as
-`pubkey@rpc25519-mldsa87-p521-b58c-{base58check of the SHA-512 key fingerprint}:{emails}`.
+`pubkey@rpc_hybrid-mldsa87-p521-b58c-{base58check of the SHA-512 key fingerprint}:{emails}`.
 The fingerprint covers both the ML-DSA-87 and the P-521 public keys.
 Lines in any older format (such as ed25519) are rejected. This is similar to how the classic
 ~/.ssh/known_hosts file works, but with a twist.
@@ -1071,7 +1074,7 @@ Circuit/Fragment/Peer API Design overview
 
 The Circuit/Fragment/Peer API is an alternative API 
 to the Message and net/rpc APIs
-provided by the rpc25519 package. It is a layer
+provided by the rpc_hybrid package. It is a layer
 on top of the Message API.
 
 Motivated by filesystem syncing, we envision a system that can
@@ -1257,7 +1260,7 @@ much difficulty.
 
 The pre-shared-key file format is just raw random binary bytes. See
 the srv_test.go `Test011_PreSharedKey_over_TCP` test in
-https://github.com/glycerine/rpc25519/blob/master/srv_test.go#L297
+https://github.com/glycerine/rpc_hybrid/blob/master/srv_test.go#L297
 for an example of using `NewChaCha20CryptoRandKey()`
 to generate a key programmatically. Or just use
 ~~~
@@ -1560,7 +1563,7 @@ tls.Config.ServerName field.
 This is much more like the convenience and
 usability `ssh`. To me `ssh` has 
 always been so much easier to deal with than
-certificates. rpc25519 aims for
+certificates. rpc_hybrid aims for
 usability on par with `ssh`. Leveraging
 SNI is one way we get there.
 

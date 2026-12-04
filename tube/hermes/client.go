@@ -5,7 +5,7 @@ import (
 	"crypto/rand"
 	"encoding/binary"
 
-	"github.com/glycerine/rpc25519/tube/dbclient"
+	"github.com/glycerine/rpc_hybrid/tube/dbclient"
 )
 
 func clientValue(v *dbclient.Record) *Value {

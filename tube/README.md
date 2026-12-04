@@ -8,16 +8,16 @@ Initial release: 2025 September 18
 news: Protocol Aware Recovery (PAR) to avoid data loss when storage faults occur
 was implemented 2026 October 17.
 
-The rpc25519/tube/ subdirectory contains Tube, 
+The rpc_hybrid/tube/ subdirectory contains Tube, 
 a tested and working implementation of Diego Ongaro's Raft algorithm
 for distributed consensus (https://raft.github.io/). 
 Raft is a better organized and more concretely 
 specified version of Multi-Paxos.
 
 There is a getting started with Tube guide here:
-https://github.com/glycerine/rpc25519/blob/master/tube/example/local/README.md
+https://github.com/glycerine/rpc_hybrid/blob/master/tube/example/local/README.md
 
-From the Tube introduction in [tube.go](https://github.com/glycerine/rpc25519/blob/master/tube/tube.go#L5), the central implementation file, the
+From the Tube introduction in [tube.go](https://github.com/glycerine/rpc_hybrid/blob/master/tube/tube.go#L5), the central implementation file, the
 name Tube is midwestern shorthand for "innertube",
 and is referring the the sport of "tubing", which
 involves rafting down rivers.
@@ -63,7 +63,7 @@ or `GOEXPERIMENT=synctest go test -v -race`.
 
 Run `launch zeus` or `launch hermes` at the `tup` prompt. The leader sends the request to its current, connected voters and non-voting shadows. Each recipient remembers its selection in its own Tube data directory and resumes those services after a restart. A new node or one that was offline needs a subsequent explicit launch. Repeating a command includes newly eligible nodes and preserves existing services.
 
-A successful reply means the selected nodes acknowledged their local launch requests. Run `tubels` to see the services actually launched on each responding node. Each service inherits its host's Tube configuration, binds its own rpc25519 listener and advertises its address through Tube membership. By default its YogaDB directory sits beside the host's `tube.yogadb`. A service can accept client work once its membership lease is active.
+A successful reply means the selected nodes acknowledged their local launch requests. Run `tubels` to see the services actually launched on each responding node. Each service inherits its host's Tube configuration, binds its own rpc_hybrid listener and advertises its address through Tube membership. By default its YogaDB directory sits beside the host's `tube.yogadb`. A service can accept client work once its membership lease is active.
 
 ### Exploring ZeusDB and Hermes
 

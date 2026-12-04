@@ -288,8 +288,8 @@ import (
 	"github.com/glycerine/idem"
 	"runtime/debug"
 
-	rpc "github.com/glycerine/rpc25519"
-	"github.com/glycerine/rpc25519/tube/leased"
+	rpc "github.com/glycerine/rpc_hybrid"
+	"github.com/glycerine/rpc_hybrid/tube/leased"
 )
 
 //go:generate greenpack
@@ -763,7 +763,7 @@ func (s *TubeNode) Start(
 
 ) (err0 error) {
 
-	// rpc25519 starts a new LocalPeer, and calls Start again, for
+	// rpc_hybrid starts a new LocalPeer, and calls Start again, for
 	// a circuit-start naming a stale PeerID. The event loop owns
 	// s, so a second concurrent loop must not touch it.
 	if !s.startRunning.CompareAndSwap(false, true) {
@@ -1599,7 +1599,7 @@ s.nextElection='%v' < shouldHaveElectTO '%v'`,
 			_ = err // don't panic on halting.
 			if err != nil {
 				//alwaysPrintf("%v non nil error '%v' on s.requestRemoteInspectCh -> SendOneWay to '%v'", s.me(), err, itkt.ckt.RemotePeerID)
-				//example: non nil error 'rpc25519 error: context cancelled: Circuit.' on s.requestRemoteInspectCh -> SendOneWay to 'wC5O55-FGjwF59iHxzH5XbA3VNMq'
+				//example: non nil error 'rpc_hybrid error: context cancelled: Circuit.' on s.requestRemoteInspectCh -> SendOneWay to 'wC5O55-FGjwF59iHxzH5XbA3VNMq'
 
 				//return rpc.ErrHaltRequested
 				continue
@@ -2726,7 +2726,7 @@ func (cfg *TubeConfig) Init(quiet, isTest bool) {
 		rpcCfg.QuietTestMode = isTest
 
 		// be sure we only start one replica peer per process.
-		// rpc25519 will give us back an error if we try to
+		// rpc_hybrid will give us back an error if we try to
 		// by accident (each server or client on its own gets one).
 		// Clients and hermes members too: each runs the Start of
 		// one specific TubeNode, which must never run twice, as
@@ -2746,7 +2746,7 @@ func (cfg *TubeConfig) Init(quiet, isTest bool) {
 
 // tubeSendChannelBufferSlots is how many messages may wait
 // for each connection's send loop before sends to that peer
-// are refused (rpc25519 ErrSendQueueFull): Raft treats
+// are refused (rpc_hybrid ErrSendQueueFull): Raft treats
 // those as lost messages and resends on later heartbeats.
 const tubeSendChannelBufferSlots = 64
 
@@ -5306,7 +5306,7 @@ func (s *TubeNode) redirectToLeader(tkt *Ticket) (redirected bool) {
 	err = s.SendOneWay(ckt, frag, tkt.waitForValid, 0)
 	_ = err // don't panic on halting.
 	if err != nil {
-		if err.Error() != "rpc25519 error: context cancelled: Circuit." { // avoid noise in tests, this is common when node is isolated in fault simulation.
+		if err.Error() != "rpc_hybrid error: context cancelled: Circuit." { // avoid noise in tests, this is common when node is isolated in fault simulation.
 			alwaysPrintf("%v non nil error '%v' on Redirect to '%v'", s.me(), err, ckt.RemotePeerID)
 		}
 		tkt.Stage += ":redirectToLeader_error_on_SendOneWay"
@@ -9133,7 +9133,7 @@ func (s *TubeNode) sendAppendEntriesEmptyHeartbeat(peerID, peerName, peerService
 	err = s.SendOneWay(ckt, aeFrag, -1, 0)
 	_ = err // don't panic on halting.
 	if err != nil {
-		if err.Error() != "rpc25519 error: context cancelled: Circuit." { // avoid noise in tests, this is the common shutdown path.
+		if err.Error() != "rpc_hybrid error: context cancelled: Circuit." { // avoid noise in tests, this is the common shutdown path.
 			alwaysPrintf("%v non nil error on heartbeat to '%v': '%v'", s.me(), ckt.RemotePeerName, err)
 		}
 		// saw lots of trying to reconnect to auto-cli, which
@@ -9272,7 +9272,7 @@ func (s *TubeNode) bcastAppendEntries(es []*RaftLogEntry, prevLogIndex, prevLogT
 
 		_ = err // don't panic on halting.
 		if err != nil {
-			if err.Error() != "rpc25519 error: context cancelled: Circuit." { // avoid noise in tests, this is common when node is isolated in fault simulation.
+			if err.Error() != "rpc_hybrid error: context cancelled: Circuit." { // avoid noise in tests, this is common when node is isolated in fault simulation.
 				alwaysPrintf("%v non nil error '%v' on heartbeat to '%v'", s.me(), err, ckt.RemotePeerID)
 			}
 		}
@@ -17108,7 +17108,7 @@ func (s *TubeNode) SendOneWay(ckt *rpc.Circuit, frag *rpc.Fragment, errWriteDur 
 	}
 	if errWriteDur == -1 {
 		// Specular Bug 8: our fire-and-forget sends opt in to
-		// rpc25519's non-blocking hand-off plus a write deadline
+		// rpc_hybrid's non-blocking hand-off plus a write deadline
 		// (HDR.Deadline) of tubeSendDeadlineHeartbeats heartbeats.
 		// The deadline also ends the operation on the remote, so
 		// it is generous: Raft's own resends on later heartbeats,
@@ -19529,7 +19529,7 @@ func (s *TubeNode) handleCloseAutoClientSockets() {
 	}
 }
 
-// autoClientIsToRaftNode reports whether an auto-client of our rpc25519
+// autoClientIsToRaftNode reports whether an auto-client of our rpc_hybrid
 // server, identified by its remote address, is a connection this Tube client
 // opened toward a configured Raft node. Only those are ours to close. The
 // same server carries other peer services' circuits: a Hermes replica's

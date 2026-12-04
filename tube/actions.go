@@ -23,7 +23,7 @@ import (
 	//"github.com/glycerine/greenpack/msgp"
 	//"github.com/glycerine/blake3"
 	//"github.com/glycerine/idem"
-	"github.com/glycerine/rpc25519/tube/leased"
+	"github.com/glycerine/rpc_hybrid/tube/leased"
 )
 
 var ErrNeedNewSession = fmt.Errorf("need new session")

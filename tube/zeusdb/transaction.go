@@ -10,7 +10,7 @@ import (
 	"slices"
 	"time"
 
-	"github.com/glycerine/rpc25519/tube"
+	"github.com/glycerine/rpc_hybrid/tube"
 	"github.com/glycerine/yogadb"
 )
 

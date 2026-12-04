@@ -1,4 +1,4 @@
-package rpc25519
+package rpc_hybrid
 
 // modified from net/rpc client.go
 

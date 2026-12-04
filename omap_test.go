@@ -1,4 +1,4 @@
-package rpc25519
+package rpc_hybrid
 
 import (
 	"fmt"
@@ -494,7 +494,7 @@ func BenchmarkOmapVsBuiltin(b *testing.B) {
 /*
 goos: darwin
 goarch: amd64
-pkg: github.com/glycerine/rpc25519
+pkg: github.com/glycerine/rpc_hybrid
 cpu: Intel(R) Core(TM) i7-1068NG7 CPU @ 2.30GHz
 BenchmarkOmapVsBuiltin
 BenchmarkOmapVsBuiltin/Set
@@ -520,7 +520,7 @@ BenchmarkOmapVsBuiltin/Range/Omap_ordercache-8  2984863    396.2 ns/op
 BenchmarkOmapVsBuiltin/Range/Builtin
 BenchmarkOmapVsBuiltin/Range/Builtin-8           143560   8109 ns/op
 PASS
-ok    github.com/glycerine/rpc25519  13.470s
+ok    github.com/glycerine/rpc_hybrid  13.470s
 
 Compilation finished at Sun May 25 22:51:33
 */

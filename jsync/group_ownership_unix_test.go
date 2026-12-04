@@ -13,7 +13,7 @@ import (
 	"testing"
 	"time"
 
-	rpc "github.com/glycerine/rpc25519"
+	rpc "github.com/glycerine/rpc_hybrid"
 )
 
 // Run as root. The source account database assigns a different GID to a

@@ -3,7 +3,7 @@ package zeusdb
 import (
 	"context"
 
-	"github.com/glycerine/rpc25519/tube/dbclient"
+	"github.com/glycerine/rpc_hybrid/tube/dbclient"
 )
 
 func clientValue(v *dbclient.Record) *Value {

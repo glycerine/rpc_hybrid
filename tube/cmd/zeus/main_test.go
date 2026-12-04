@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/glycerine/rpc25519/tube"
+	"github.com/glycerine/rpc_hybrid/tube"
 )
 
 func TestFirstRunConfig(t *testing.T) {

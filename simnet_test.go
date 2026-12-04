@@ -1,4 +1,4 @@
-package rpc25519
+package rpc_hybrid
 
 // build/run with:
 // GOTRACEBACK=all GOEXPERIMENT=synctest go test -v
@@ -24,7 +24,7 @@ func Test701_simnetonly_RoundTrip_SendAndGetReply_SimNet(t *testing.T) {
 
 	onlyBubbled(t, func(t *testing.T) { // fast
 		//bubbleOrNot(func() { // slow, also :85 assertion incorrect from realtime
-		//cv.Convey("basic SimNet channel based remote procedure call with rpc25519: register a callback on the server, and have the client call it.", t, func() {
+		//cv.Convey("basic SimNet channel based remote procedure call with rpc_hybrid: register a callback on the server, and have the client call it.", t, func() {
 
 		cfg := NewConfig()
 		cfg.UseSimNet = true
@@ -216,7 +216,7 @@ func Test706_simnetonly_RoundTrip_Using_NetRPC(t *testing.T) {
 
 	onlyBubbled(t, func(t *testing.T) {
 
-		// basic SimNet with rpc25519 using the net/rpc API: register a callback on the server, and have the client call it.
+		// basic SimNet with rpc_hybrid using the net/rpc API: register a callback on the server, and have the client call it.
 		cfg := NewConfig()
 		//orig cfg.TCPonly_no_TLS = true
 		cfg.UseSimNet = true
@@ -878,7 +878,7 @@ func Test101_gosimnet_basics(t *testing.T) {
 		//srv := network.NewSimServer("srv_" + t.Name())
 		//defer srv.Close()
 
-		// standard rpc25519 startup.
+		// standard rpc_hybrid startup.
 		cfg := NewConfig()
 		cfg.UseSimNet = true
 
@@ -985,7 +985,7 @@ func Test101_gosimnet_basics(t *testing.T) {
 		//cli := network.NewSimClient("cli_" + t.Name())
 		//defer cli.Close()
 
-		// stardard rpc25519
+		// stardard rpc_hybrid
 		cfg.ClientDialToHostPort = serverAddr.String()
 		cli, err := NewClient("cli_"+t.Name(), cfg)
 		panicOn(err)

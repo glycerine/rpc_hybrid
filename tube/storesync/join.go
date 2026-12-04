@@ -5,7 +5,7 @@ import (
 	"errors"
 	"net/url"
 
-	"github.com/glycerine/rpc25519/tube"
+	"github.com/glycerine/rpc_hybrid/tube"
 )
 
 // Why a node did not pre-copy. None of these is an error: the node joins as

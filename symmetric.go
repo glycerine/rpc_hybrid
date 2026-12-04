@@ -1,4 +1,4 @@
-package rpc25519
+package rpc_hybrid
 
 import (
 	"bytes"
@@ -14,7 +14,7 @@ import (
 	"time"
 
 	"github.com/glycerine/greenpack/msgp"
-	"github.com/glycerine/rpc25519/selfcert"
+	"github.com/glycerine/rpc_hybrid/selfcert"
 	"golang.org/x/crypto/chacha20poly1305"
 	"golang.org/x/crypto/curve25519"
 	"golang.org/x/crypto/hkdf"
@@ -283,8 +283,8 @@ const maxHandshakeBytes = 16384
 // for the signatures over the ephemeral keys. Distinct
 // per role, so a signature cannot be reflected.
 const (
-	clientEphemSigContext = "rpc25519 verifiedHandshake client ephemeral key v1"
-	serverEphemSigContext = "rpc25519 verifiedHandshake server ephemeral key v1"
+	clientEphemSigContext = "rpc_hybrid verifiedHandshake client ephemeral key v1"
+	serverEphemSigContext = "rpc_hybrid verifiedHandshake server ephemeral key v1"
 )
 
 // symmetricServerVerifiedHandshake

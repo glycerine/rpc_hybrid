@@ -17,8 +17,8 @@ import (
 	"testing/synctest"
 	"time"
 
-	rpc "github.com/glycerine/rpc25519"
-	"github.com/glycerine/rpc25519/tube"
+	rpc "github.com/glycerine/rpc_hybrid"
+	"github.com/glycerine/rpc_hybrid/tube"
 )
 
 // Z5. When Service.Run returns, the data plane is closed for good (Attach

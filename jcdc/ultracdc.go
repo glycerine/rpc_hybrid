@@ -28,7 +28,7 @@ import (
 	"math/bits"
 	"os"
 
-	"github.com/glycerine/rpc25519/jsync/sparsified"
+	"github.com/glycerine/rpc_hybrid/jsync/sparsified"
 )
 
 type Cutpointer interface {

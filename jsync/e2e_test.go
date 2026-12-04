@@ -13,8 +13,8 @@ import (
 	"time"
 
 	cv "github.com/glycerine/goconvey/convey"
-	rpc "github.com/glycerine/rpc25519"
-	"github.com/glycerine/rpc25519/jsync/sparsified"
+	rpc "github.com/glycerine/rpc_hybrid"
+	"github.com/glycerine/rpc_hybrid/jsync/sparsified"
 )
 
 var _ = time.Time{}

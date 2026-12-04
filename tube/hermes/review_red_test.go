@@ -8,7 +8,7 @@ package hermes
 //
 //	go test -count=1 -run '^TestReview' .
 //
-// The findings that need real Tube membership or rpc25519 circuits (H8, H9)
+// The findings that need real Tube membership or rpc_hybrid circuits (H8, H9)
 // are in review_red_synctest_test.go, and H7 is in ../czar_hermes_review_red_test.go.
 
 import (
@@ -24,7 +24,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/glycerine/rpc25519/tube"
+	"github.com/glycerine/rpc_hybrid/tube"
 )
 
 // H1. A read reply is parked at the replica under the caller-chosen ID and

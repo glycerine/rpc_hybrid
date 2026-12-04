@@ -18,8 +18,8 @@ import (
 	"time"
 
 	"github.com/glycerine/ipaddr"
-	//rpc "github.com/glycerine/rpc25519"
-	"github.com/glycerine/rpc25519/tube"
+	//rpc "github.com/glycerine/rpc_hybrid"
+	"github.com/glycerine/rpc_hybrid/tube"
 )
 
 var sep = string(os.PathSeparator)

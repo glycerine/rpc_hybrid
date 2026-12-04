@@ -33,25 +33,25 @@ Then we will connect to all three using `tup`, the "tube
 updater" CLI command for reading and writing
 the key/value store.
 
-From this directory (rpc25519/tube/example/local):
+From this directory (rpc_hybrid/tube/example/local):
 
 1. install the default tup config file to its default location (one time task).
 ~~~
-$ cd rpc25519/tube/example/local
+$ cd rpc_hybrid/tube/example/local
 $ mkdir -p ~/.config/tube
 $ cp tup.default.config ~/.config/tube/
 ~~~
 
 2. generate TLS certs for service 'tube' (one time task)
 ~~~
-$ cd rpc25519
+$ cd rpc_hybrid
 $ make # installs selfy key creation tool (only run if selfy not already on hand)
 $ selfy -k tube -nopass
 ~~~
 
-selfy generated tube.crt and placed it in ~/.config/rpc25519/certs/tube.crt
+selfy generated tube.crt and placed it in ~/.config/rpc_hybrid/certs/tube.crt
 
-It saved the private key to ~/.config/rpc25519/certs/tube.key
+It saved the private key to ~/.config/rpc_hybrid/certs/tube.key
 
 3. Be sure that your $GOPATH/bin is on your $PATH, so
 that `go install` will leave `tube` in $GOPATH/bin/tube
@@ -61,7 +61,7 @@ and its PATH settings if need be.
 4. run `make magic` which automates building and starting
 a three node cluster
 ~~~
-$ cd rpc25519/tube/example/local
+$ cd rpc_hybrid/tube/example/local
 $ make magic
 ~~~
 

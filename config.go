@@ -1,4 +1,4 @@
-package rpc25519
+package rpc_hybrid
 
 import (
 	"fmt"
@@ -53,9 +53,9 @@ func createHostCID_onDisk() string {
 // It also creates the directory if it
 // does not exist, and panics if it cannot.
 //
-// Use $HOME/.config/rpc25519/certs to store keys now,
+// Use $HOME/.config/rpc_hybrid/certs to store keys now,
 // so we can find them in one location.
-// (Actually use $XDG_CONFIG_HOME/rpc25519/certs
+// (Actually use $XDG_CONFIG_HOME/rpc_hybrid/certs
 // if XDG_CONFIG_HOME is set, but that is less
 // common).
 //
@@ -69,7 +69,7 @@ func GetCertsDir() (path string) {
 	dir := os.Getenv("XDG_CONFIG_HOME")
 	home := os.Getenv("HOME")
 	base := "certs"
-	suffix := sep + ".config" + sep + "rpc25519" + sep + base
+	suffix := sep + ".config" + sep + "rpc_hybrid" + sep + base
 	switch {
 	case dir != "":
 		path = dir + suffix
@@ -91,10 +91,10 @@ func GetCertsDir() (path string) {
 // It also creates the directory if it
 // does not exist, and panics if it cannot.
 //
-// Use $HOME/.config/rpc25519/certs to store keys now,
+// Use $HOME/.config/rpc_hybrid/certs to store keys now,
 // so we can find them in one location.
 // (Actually use
-// $XDG_CONFIG_HOME/rpc25519/certs/my-keep-private-dir
+// $XDG_CONFIG_HOME/rpc_hybrid/certs/my-keep-private-dir
 // if XDG_CONFIG_HOME is set, but that is less common).
 //
 // If we cannot find either of those, we
@@ -107,7 +107,7 @@ func GetPrivateCertificateAuthDir() (path string) {
 	dir := os.Getenv("XDG_CONFIG_HOME")
 	home := os.Getenv("HOME")
 	base := "my-keep-private-dir"
-	suffix := sep + ".config" + sep + "rpc25519" + sep + base
+	suffix := sep + ".config" + sep + "rpc_hybrid" + sep + base
 	switch {
 	case dir != "":
 		path = dir + suffix
@@ -130,7 +130,7 @@ func GetPrivateCertificateAuthDir() (path string) {
 func GetConfigDir() (path string) {
 	dir := os.Getenv("XDG_CONFIG_HOME")
 	home := os.Getenv("HOME")
-	suffix := sep + ".config" + sep + "rpc25519"
+	suffix := sep + ".config" + sep + "rpc_hybrid"
 	switch {
 	case dir != "":
 		path = dir + suffix
@@ -170,8 +170,8 @@ func GetHostCIDpath() string {
 // So we return, in order of preference:
 //
 //	$RPC25519_SERVER_DATA_DIR
-//	$XDG_DATA_HOME/rpc25519
-//	$HOME/.local/share/rpc25519
+//	$XDG_DATA_HOME/rpc_hybrid
+//	$HOME/.local/share/rpc_hybrid
 //
 // If none of these is available, we will report an error
 // to let the user know how to set the server's data directory.
@@ -179,7 +179,7 @@ func GetServerDataDir() (path string, err error) {
 	app := os.Getenv("RPC25519_SERVER_DATA_DIR")
 	dir := os.Getenv("XDG_DATA_HOME")
 	home := os.Getenv("HOME")
-	suffix := sep + "rpc25519"
+	suffix := sep + "rpc_hybrid"
 	switch {
 	case app != "":
 		path = app
@@ -188,7 +188,7 @@ func GetServerDataDir() (path string, err error) {
 	case home != "":
 		path = home + sep + ".local" + sep + "share" + suffix
 	default:
-		return "", fmt.Errorf("rpc25519.GetDataDir() error: " +
+		return "", fmt.Errorf("rpc_hybrid.GetDataDir() error: " +
 			"could not determine server data directory. " +
 			"We must have one of RPC25519_SERVER_DATA_DIR, XDG_DATA_HOME," +
 			" or HOME environment variable set (in that order of preference).")

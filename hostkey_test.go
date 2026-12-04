@@ -1,4 +1,4 @@
-package rpc25519
+package rpc_hybrid
 
 import (
 	"crypto/ecdsa"
@@ -14,7 +14,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/glycerine/rpc25519/selfcert"
+	"github.com/glycerine/rpc_hybrid/selfcert"
 )
 
 // makeHybridPair makes a hybrid CA and a leaf it signed.
@@ -67,7 +67,7 @@ func TestHostKeyVerifiesHybridTOFU(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	wantID := "pubkey@rpc25519-mldsa87-p521-b58c-" + toBase58Check(fp[:])
+	wantID := "pubkey@rpc_hybrid-mldsa87-p521-b58c-" + toBase58Check(fp[:])
 
 	path := filepath.Join(t.TempDir(), "known_server_keys")
 	// TOFU recording is enabled by the file's existence.

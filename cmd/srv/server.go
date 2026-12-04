@@ -18,7 +18,7 @@ import (
 	_ "net/http/pprof" // for web based profiling while running
 
 	"github.com/glycerine/ipaddr"
-	"github.com/glycerine/rpc25519"
+	"github.com/glycerine/rpc_hybrid"
 )
 
 var quiet *bool
@@ -43,16 +43,16 @@ func noticeControlC() {
 
 func main() {
 
-	rpc25519.Exit1IfVersionReq()
+	rpc_hybrid.Exit1IfVersionReq()
 
-	fmt.Printf("%v", rpc25519.GetCodeVersion("srv"))
+	fmt.Printf("%v", rpc_hybrid.GetCodeVersion("srv"))
 
 	log.SetFlags(log.LstdFlags | log.Lshortfile) // Add Lshortfile for short file names
 
 	noticeControlC()
 
-	certdir := rpc25519.GetCertsDir()
-	//cadir := rpc25519.GetPrivateCertificateAuthDir()
+	certdir := rpc_hybrid.GetCertsDir()
+	//cadir := rpc_hybrid.GetPrivateCertificateAuthDir()
 
 	hostIP := ipaddr.GetExternalIP() // e.g. 100.x.x.x
 	_ = hostIP
@@ -96,7 +96,7 @@ func main() {
 	flag.Parse()
 
 	if *verboseDebugCompress {
-		rpc25519.DebugVerboseCompress = true
+		rpc_hybrid.DebugVerboseCompress = true
 	}
 
 	if *max > 0 {
@@ -110,7 +110,7 @@ func main() {
 		}()
 	}
 
-	cfg := rpc25519.NewConfig()
+	cfg := rpc_hybrid.NewConfig()
 	cfg.ServerAddr = *addr // "0.0.0.0:8443"
 	cfg.TCPonly_no_TLS = *tcp
 	cfg.UseQUIC = *quic
@@ -122,24 +122,24 @@ func main() {
 	cfg.CompressionOff = *compressOff
 	cfg.CompressAlgo = *compressAlgo
 
-	srv := rpc25519.NewServer("srv", cfg)
+	srv := rpc_hybrid.NewServer("srv", cfg)
 	defer srv.Close()
 
 	if *echo {
 		streamerName := "echoBistreamFunc"
-		srv.RegisterBistreamFunc(streamerName, rpc25519.EchoBistreamFunc)
+		srv.RegisterBistreamFunc(streamerName, rpc_hybrid.EchoBistreamFunc)
 	}
 
 	if *servefile {
 		// serve downloads
 		downloaderName := "__downloaderName" // must match client.go:163
-		ssss := rpc25519.NewServerSendsDownloadState()
+		ssss := rpc_hybrid.NewServerSendsDownloadState()
 		srv.RegisterServerSendsDownloadFunc(downloaderName, ssss.ServerSendsDownload)
 
 	}
 
 	if *readfile {
-		streamer := rpc25519.NewServerSideUploadState()
+		streamer := rpc_hybrid.NewServerSideUploadState()
 		// use the example.go example.
 		srv.RegisterUploadReaderFunc("__fileUploader", streamer.ReceiveFileInParts)
 	} else {
@@ -149,10 +149,10 @@ func main() {
 	//vv("cfg.ServerAddr='%v'", cfg.ServerAddr)
 	serverAddr, err := srv.Start()
 	if err != nil {
-		panic(fmt.Sprintf("could not start rpc25519.Server with config = '%#v'; err='%v'", cfg, err))
+		panic(fmt.Sprintf("could not start rpc_hybrid.Server with config = '%#v'; err='%v'", cfg, err))
 	}
 
-	log.Printf("rpc25519.server Start() returned serverAddr = '%v'", serverAddr)
+	log.Printf("rpc_hybrid.server Start() returned serverAddr = '%v'", serverAddr)
 	fmt.Printf("compression: %v; compressionAlgo: '%v'\n",
 		!*compressOff, *compressAlgo)
 
@@ -169,8 +169,8 @@ func main() {
 	}
 }
 
-// echo implements rpc25519.TwoWayFunc
-func customEcho(req, reply *rpc25519.Message) error {
+// echo implements rpc_hybrid.TwoWayFunc
+func customEcho(req, reply *rpc_hybrid.Message) error {
 	if !*quiet {
 		log.Printf("server customEcho called, Seqno=%v, msg='%v'", req.HDR.Seqno, string(req.JobSerz))
 	}

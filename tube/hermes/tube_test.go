@@ -11,7 +11,7 @@ import (
 	"testing/synctest"
 	"time"
 
-	"github.com/glycerine/rpc25519/tube"
+	"github.com/glycerine/rpc_hybrid/tube"
 )
 
 func startMember(t *testing.T, clus *tube.TubeCluster, name string) (*Service, func()) {

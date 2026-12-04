@@ -1,4 +1,4 @@
-package rpc25519
+package rpc_hybrid
 
 import (
 	"bytes"
@@ -16,7 +16,7 @@ import (
 	cristalbase64 "github.com/cristalhq/base64"
 	"github.com/glycerine/greenpack/msgp"
 	"github.com/glycerine/loquet"
-	//blakehash "github.com/glycerine/rpc25519/hash"
+	//blakehash "github.com/glycerine/rpc_hybrid/hash"
 	//mathrand2 "math/rand/v2"
 )
 
@@ -414,7 +414,7 @@ type HDR struct {
 	StreamPart int64 `zid:"15"`
 
 	// NoSystemCompression turns off any usual
-	// compression that the rpc25519 system
+	// compression that the rpc_hybrid system
 	// applies, for just sending this one Message.
 	//
 	// Not normally a needed (or a good idea),
@@ -473,7 +473,7 @@ func NewHDR(from, to, serviceName string, typ CallType, streamPart int64) (m *HD
 
 func NewCallID(name string) (cid string) {
 	// Our first call is from an init() func in
-	// zygo to cli.go:1378 rpc25519.NewConfig() to get
+	// zygo to cli.go:1378 rpc_hybrid.NewConfig() to get
 	// a new &rpc.Config{} whose configBaseID
 	// is a NewCallID() cid.
 	if faketime {
@@ -565,7 +565,7 @@ func (a *HDR) Equal(b *HDR) bool {
 
 func (m *HDR) String() string {
 	//return m.Pretty()
-	return fmt.Sprintf(`&rpc25519.HDR{
+	return fmt.Sprintf(`&rpc_hybrid.HDR{
          Created: %q
             From: %q
               To: %q
@@ -696,7 +696,7 @@ func (hdr *HDR) AsGreenpack(scratch []byte) (o []byte, err error) {
 // See the public access func below for setting and getting.
 type hdrKeyType int
 
-// hdrKey is the key for *rpc25519.HDR values in Contexts. It is
+// hdrKey is the key for *rpc_hybrid.HDR values in Contexts. It is
 // unexported; clients use user.NewContext and user.FromContext
 // instead of using this key directly.
 var hdrKey hdrKeyType = 43

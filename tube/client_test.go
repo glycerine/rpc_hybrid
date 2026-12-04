@@ -9,7 +9,7 @@ import (
 	"testing"
 
 	"github.com/glycerine/idem"
-	rpc "github.com/glycerine/rpc25519"
+	rpc "github.com/glycerine/rpc_hybrid"
 )
 
 func TestCircuit_cleanup_identity(t *testing.T) {

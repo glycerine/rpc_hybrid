@@ -12,10 +12,10 @@ import (
 	"testing/synctest"
 	"time"
 
-	"github.com/glycerine/rpc25519/tube"
-	"github.com/glycerine/rpc25519/tube/dbclient"
-	"github.com/glycerine/rpc25519/tube/hermes"
-	"github.com/glycerine/rpc25519/tube/zeusdb"
+	"github.com/glycerine/rpc_hybrid/tube"
+	"github.com/glycerine/rpc_hybrid/tube/dbclient"
+	"github.com/glycerine/rpc_hybrid/tube/hermes"
+	"github.com/glycerine/rpc_hybrid/tube/zeusdb"
 )
 
 // Exercise the same parser, circuit handler, membership grants, and data
@@ -145,7 +145,7 @@ func TestRunningDatabases(t *testing.T) {
 				defer other.Close()
 				shell.execute = other.Execute
 				contains("pear", "Vtyp=")
-				// A scan result larger than one rpc25519 fragment must arrive complete.
+				// A scan result larger than one rpc_hybrid fragment must arrive complete.
 				payload := strings.Repeat("a", 420000)
 				for i := 0; i < 3; i++ {
 					contains(fmt.Sprintf("!large%d %s", i, payload), "previous absent")

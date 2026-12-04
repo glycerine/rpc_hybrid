@@ -1,4 +1,4 @@
-package rpc25519
+package rpc_hybrid
 
 import (
 	"fmt"
@@ -23,10 +23,10 @@ func Test000_config_directories_from_env_var(t *testing.T) {
 		GetPrivateCertificateAuthDir())
 	fmt.Printf("GetCertsDir() = '%v'\n", GetCertsDir())
 
-	if !dirExists(tmp + "/.config/rpc25519/certs") {
+	if !dirExists(tmp + "/.config/rpc_hybrid/certs") {
 		panic("certs dir not made!")
 	}
-	if !dirExists(tmp + "/.config/rpc25519/my-keep-private-dir") {
+	if !dirExists(tmp + "/.config/rpc_hybrid/my-keep-private-dir") {
 		panic("CA dir not made!")
 	}
 
@@ -43,7 +43,7 @@ func Test999_config_dir(t *testing.T) {
 	configDir := GetConfigDir()
 	fmt.Printf("GetConfigDir() = '%v'\n", configDir)
 
-	if !dirExists(tmp + "/.config/rpc25519/") {
+	if !dirExists(tmp + "/.config/rpc_hybrid/") {
 		panic("config dir not made!")
 	}
 }

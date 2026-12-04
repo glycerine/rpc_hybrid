@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/glycerine/rpc25519/tube"
+	"github.com/glycerine/rpc_hybrid/tube"
 )
 
 type fixture struct {

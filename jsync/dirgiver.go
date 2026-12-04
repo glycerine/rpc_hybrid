@@ -11,9 +11,9 @@ import (
 	"sync/atomic"
 	"time"
 
-	//"github.com/glycerine/rpc25519/progress"
+	//"github.com/glycerine/rpc_hybrid/progress"
 	"github.com/glycerine/idem"
-	rpc "github.com/glycerine/rpc25519"
+	rpc "github.com/glycerine/rpc_hybrid"
 )
 
 var _ = fmt.Printf

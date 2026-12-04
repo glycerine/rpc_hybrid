@@ -1,4 +1,4 @@
-package rpc25519
+package rpc_hybrid
 
 import (
 	"bytes"
@@ -8,7 +8,7 @@ import (
 	"sync"
 
 	cristalbase64 "github.com/cristalhq/base64"
-	blakehash "github.com/glycerine/rpc25519/hash"
+	blakehash "github.com/glycerine/rpc_hybrid/hash"
 	//mathrand2 "math/rand/v2"
 )
 

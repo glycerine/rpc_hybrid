@@ -1,4 +1,4 @@
-package rpc25519
+package rpc_hybrid
 
 import (
 	"context"
@@ -16,9 +16,9 @@ import (
 
 	//tdigest "github.com/caio/go-tdigest"
 	"github.com/glycerine/loquet"
-	myblake3 "github.com/glycerine/rpc25519/hash"
+	myblake3 "github.com/glycerine/rpc_hybrid/hash"
 
-	"github.com/glycerine/rpc25519/progress"
+	"github.com/glycerine/rpc_hybrid/progress"
 )
 
 // 2025 Jan 15 Note: why are there immediate returns after

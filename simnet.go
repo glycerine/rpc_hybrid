@@ -1,4 +1,4 @@
-package rpc25519
+package rpc_hybrid
 
 // build/run with:
 // GOTRACEBACK=all go test -v -tags synctest
@@ -18,7 +18,7 @@ import (
 	cristalbase64 "github.com/cristalhq/base64"
 	"github.com/glycerine/blake3"
 	"github.com/glycerine/idem"
-	//blakehash "github.com/glycerine/rpc25519/hash"
+	//blakehash "github.com/glycerine/rpc_hybrid/hash"
 	//mathrand2 "math/rand/v2"
 	//rb "github.com/glycerine/rbtree"
 )

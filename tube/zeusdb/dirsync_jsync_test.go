@@ -11,14 +11,14 @@ import (
 	"testing"
 	"time"
 
-	"github.com/glycerine/rpc25519/tube"
+	"github.com/glycerine/rpc_hybrid/tube"
 	"github.com/glycerine/vfs"
 )
 
-// Directory sync by jsync over real rpc25519 connections and real
+// Directory sync by jsync over real rpc_hybrid connections and real
 // directories: a second member joins a tablespace that holds a megabyte and
 // is given the founder's store directory through the jsync API, on whatever
-// transport rpc25519 is configured for. The simulated-network tests cover
+// transport rpc_hybrid is configured for. The simulated-network tests cover
 // the protocol; this one covers a real network. It waits out real leases, so
 // it is skipped with -short.
 func TestDirectorySyncByJsyncOverRealConnections(t *testing.T) {

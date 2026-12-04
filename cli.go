@@ -1,4 +1,4 @@
-package rpc25519
+package rpc_hybrid
 
 // cli.go: simple TCP client, with TLS encryption.
 
@@ -27,7 +27,7 @@ import (
 	"github.com/glycerine/idem"
 	"github.com/glycerine/ipaddr"
 	"github.com/glycerine/loquet"
-	"github.com/glycerine/rpc25519/selfcert"
+	"github.com/glycerine/rpc_hybrid/selfcert"
 	"github.com/quic-go/quic-go"
 	"golang.org/x/crypto/hkdf"
 	//"golang.org/x/time/rate"
@@ -506,7 +506,7 @@ func (c *Client) runReadLoop(conn net.Conn, cpair *cliPairState) {
 
 		now := time.Now()
 		if msg.HDR.Typ == CallKeepAlive {
-			//vv("client got an rpc25519 keep alive.")
+			//vv("client got an rpc_hybrid keep alive.")
 			// nothing more to do, the keepalive just keeps the
 			// middle boxes on the internet from dropping
 			// our network connection.
@@ -704,7 +704,7 @@ func (c *Client) runSendLoop(conn net.Conn, cpair *cliPairState) {
 				// transmit the EpochID as the StreamPart in keepalives.
 				c.keepAliveMsg.HDR.StreamPart = atomic.LoadInt64(&c.epochV.EpochID)
 				err := w.sendMessage(conn, &c.keepAliveMsg, &keepAliveWriteTimeout)
-				//vv("cli sent rpc25519 keep alive. err='%v'; keepAliveWriteTimeout='%v'", err, keepAliveWriteTimeout)
+				//vv("cli sent rpc_hybrid keep alive. err='%v'; keepAliveWriteTimeout='%v'", err, keepAliveWriteTimeout)
 				if err != nil {
 					alwaysPrintf("client had problem sending keep alive: '%v'", err)
 					if errors.Is(err, ErrPartialFrameWritten) {
@@ -1416,15 +1416,15 @@ func (s *Server) DataDir() string {
 }
 
 // NewConfigWithServerDataDir allows libraries
-// that use rpc25519 to set the server
+// that use rpc_hybrid to set the server
 // data directory without using the
 // traditional env variables. Traditionally
 // one would use the env variables described
 // in config.go herein:
 //
 // RPC25519_SERVER_DATA_DIR
-// $XDG_DATA_HOME/rpc25519
-// $HOME/.local/share/rpc25519
+// $XDG_DATA_HOME/rpc_hybrid
+// $HOME/.local/share/rpc_hybrid
 //
 // This function may be more convenient for
 // some libraries. See also NewConfig() which we call.
@@ -1612,7 +1612,7 @@ type Client struct {
 	rateLimiter *rate.Limiter
 }
 
-var ErrNoSimconnAvail = fmt.Errorf("rpc25519.Client error: no simconn available")
+var ErrNoSimconnAvail = fmt.Errorf("rpc_hybrid.Client error: no simconn available")
 
 func (c *Client) GetSimconn() (simconn *simconn, err error) {
 	c.mut.Lock()
@@ -2070,7 +2070,7 @@ func (c *Client) StartWithCtx(ctx context.Context) (err error) {
 	//vv("top Client.Start() c.cfg.ClientDialToHostPort='%v'; \n stack='%v'", c.cfg.ClientDialToHostPort, stack())
 	c.cfg.cliStartingDir, err = os.Getwd()
 	if err != nil {
-		return fmt.Errorf("rpc25519.Client.Start() could not Getwd(): '%v'", err)
+		return fmt.Errorf("rpc_hybrid.Client.Start() could not Getwd(): '%v'", err)
 	}
 
 	if c.cfg.UseSimNet {
@@ -2172,7 +2172,7 @@ func ErrShutdown() error {
 	return ErrShutdown2
 }
 
-var ErrCancelChanClosed = fmt.Errorf("rpc25519 error: request cancelled/done channel closed")
+var ErrCancelChanClosed = fmt.Errorf("rpc_hybrid error: request cancelled/done channel closed")
 var ErrTimeout = fmt.Errorf("time-out waiting for call to complete")
 var ErrCancelReqSent = fmt.Errorf("cancellation request sent")
 

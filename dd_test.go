@@ -1,4 +1,4 @@
-package rpc25519
+package rpc_hybrid
 
 // build/run with:
 // GOTRACEBACK=all GOEXPERIMENT=synctest go test -v

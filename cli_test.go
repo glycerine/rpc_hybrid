@@ -1,4 +1,4 @@
-package rpc25519
+package rpc_hybrid
 
 import (
 	"context"
@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	myblake3 "github.com/glycerine/rpc25519/hash"
+	myblake3 "github.com/glycerine/rpc_hybrid/hash"
 )
 
 var _ = ioutil.TempDir
@@ -38,7 +38,7 @@ func TestMain(m *testing.M) {
 
 		// create a temp dir for certs/ca,
 		// and configure to uset it.
-		tmp, err := ioutil.TempDir("", "rpc25519-tests-temp-dir")
+		tmp, err := ioutil.TempDir("", "rpc_hybrid-tests-temp-dir")
 		panicOn(err)
 		//vv("running tests in tmp dir: %v", tmp)
 		//vv("comment this next line to preserve the tmp dir for inspection.")
@@ -167,7 +167,7 @@ func (BuiltinTypes) Array(args *Args, reply *[2]int) error {
 
 // mimic Array's reply
 func (BuiltinTypes) WantsContext(ctx context.Context, args *Args, reply *[2]int) error {
-    if hdr, ok := rpc25519.HDRFromContext(ctx); ok {
+    if hdr, ok := rpc_hybrid.HDRFromContext(ctx); ok {
 		if ok {
 			fmt.Printf("WantsContext called with HDR = '%v'; HDR.Nc.RemoteAddr() gives '%v'; HDR.Nc.LocalAddr() gives '%v'\n", hdr.String(), hdr.Nc.RemoteAddr(), hdr.Nc.LocalAddr())
 
@@ -191,7 +191,7 @@ func Test006_RoundTrip_Using_NetRPC_API_TCP(t *testing.T) {
 		return
 	}
 
-	//cv.Convey("basic TCP with rpc25519 using the net/rpc API: register a callback on the server, and have the client call it.", t, func() {
+	//cv.Convey("basic TCP with rpc_hybrid using the net/rpc API: register a callback on the server, and have the client call it.", t, func() {
 
 	cfg := NewConfig()
 	cfg.TCPonly_no_TLS = true
@@ -428,7 +428,7 @@ func Test009_RoundTrip_Using_NetRPC_API_TLS(t *testing.T) {
 		return
 	}
 
-	//cv.Convey("TLS over TCP with rpc25519 using the net/rpc API: register a callback on the server, and have the client call it.", t, func() {
+	//cv.Convey("TLS over TCP with rpc_hybrid using the net/rpc API: register a callback on the server, and have the client call it.", t, func() {
 
 	cfg := NewConfig()
 	cfg.TCPonly_no_TLS = false
@@ -640,7 +640,7 @@ func Test008_RoundTrip_Using_NetRPC_API_QUIC(t *testing.T) {
 		return
 	}
 
-	//cv.Convey("QUIC with rpc25519 using the net/rpc API: register a callback on the server, and have the client call it.", t, func() {
+	//cv.Convey("QUIC with rpc_hybrid using the net/rpc API: register a callback on the server, and have the client call it.", t, func() {
 
 	cfg := NewConfig()
 	cfg.UseQUIC = true

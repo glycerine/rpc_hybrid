@@ -11,7 +11,7 @@ import (
 	//"time"
 
 	cv "github.com/glycerine/goconvey/convey"
-	rpc "github.com/glycerine/rpc25519"
+	rpc "github.com/glycerine/rpc_hybrid"
 )
 
 func Test1234_empty_files_sync(t *testing.T) {

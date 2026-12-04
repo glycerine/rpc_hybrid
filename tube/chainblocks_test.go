@@ -14,8 +14,8 @@ import (
 	"testing"
 	"time"
 
-	rpc "github.com/glycerine/rpc25519"
-	"github.com/glycerine/rpc25519/tube/leased"
+	rpc "github.com/glycerine/rpc_hybrid"
+	"github.com/glycerine/rpc_hybrid/tube/leased"
 )
 
 // Chain of Blocks keeps one leaf per replica. Version counts application

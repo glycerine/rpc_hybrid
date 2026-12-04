@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	rpc "github.com/glycerine/rpc25519"
+	rpc "github.com/glycerine/rpc_hybrid"
 )
 
 // This exercises the same service used by cmd/jsrv and cmd/jcp. Run with

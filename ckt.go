@@ -1,4 +1,4 @@
-package rpc25519
+package rpc_hybrid
 
 import (
 	"bytes"
@@ -104,7 +104,7 @@ type Circuit struct {
 //msgp:ignore LoopComm
 
 // LoopComm is a handle to the underlying stream (TCP/QUIC)
-// communication loops in rpc25519. It helps the system to tell
+// communication loops in rpc_hybrid. It helps the system to tell
 // the user of a Circuit when they can safely garbage collect
 // their own Circuit monitoring goroutines by closing
 // the Circuit.Halt.ReqStop.Chan when the TCP/QUIC stream
@@ -364,7 +364,7 @@ func (f *Fragment) GetUserArg(key string) (val string, ok bool) {
 	return
 }
 
-// SetSysArgs is for rpc25519 internals. User code
+// SetSysArgs is for rpc_hybrid internals. User code
 // should use SetUserArg instead to avoid colliding
 // with system keys.
 // Empty string keys are not allowed, and will panic.
@@ -378,7 +378,7 @@ func (f *Fragment) SetSysArg(key, val string) {
 	f.Args["#"+key] = val
 }
 
-// GetSysArg is for rpc25519 internals. User code
+// GetSysArg is for rpc_hybrid internals. User code
 // should use GetUserArg instead. This avoids
 // collisions between user and system keys.
 func (f *Fragment) GetSysArg(key string) (val string, ok bool) {
@@ -390,7 +390,7 @@ func (f *Fragment) GetSysArg(key string) (val string, ok bool) {
 }
 
 func (f *Fragment) String() string {
-	return fmt.Sprintf(`&rpc25519.Fragment{
+	return fmt.Sprintf(`&rpc_hybrid.Fragment{
     "Created": %v,
     "FromPeerID": %q %v,
     "FromPeerName": "%v",
@@ -2078,7 +2078,7 @@ func (s *peerAPI) bootstrapCircuit(isCli bool, msg *Message, ctx context.Context
 		//vv("back from unlockedStartLocalPeer; err='%v'", err) // not seen
 		if err != nil {
 			// we are probably shutting down; Test408 gets here with
-			// "rpc25519 error: halt requested".
+			// "rpc_hybrid error: halt requested".
 			//vv("err = %v", err)
 			return err
 		}

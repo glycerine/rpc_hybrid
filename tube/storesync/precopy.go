@@ -16,7 +16,7 @@ import (
 	"sync/atomic"
 	"time"
 
-	rpc "github.com/glycerine/rpc25519"
+	rpc "github.com/glycerine/rpc_hybrid"
 )
 
 // Pre-copy. A member that has to be given a store directory holds up its
@@ -501,7 +501,7 @@ const errBusy = "busy with another pre-copy"
 //
 // The node that asks is not a member; the request says where to push. Like
 // everything else on the server, a request arrives on a connection that
-// rpc25519 has authenticated, and that is all that is asked of it: whoever
+// rpc_hybrid has authenticated, and that is all that is asked of it: whoever
 // may connect to a member may be given what it holds.
 func ServePrecopy(src Source) error {
 	if src.Srv == nil || src.ID == "" || src.Begin == nil || src.End == nil || src.Names.Sync == "" || src.Names.Precopy == "" {
@@ -684,7 +684,7 @@ func (src Source) push(ctx context.Context, c *rpc.Circuit, q precopyAsk, from, 
 }
 
 // Giver is a member to ask for a pre-copy: its incarnation id and the URL
-// of its rpc25519 server.
+// of its rpc_hybrid server.
 type Giver struct {
 	ID, Addr string
 }

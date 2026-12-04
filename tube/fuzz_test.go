@@ -26,7 +26,7 @@ import (
 
 	porc "github.com/glycerine/porcupine"
 	//porc "github.com/anishathalye/porcupine"
-	rpc "github.com/glycerine/rpc25519"
+	rpc "github.com/glycerine/rpc_hybrid"
 )
 
 func Test101_userFuzz(t *testing.T) {

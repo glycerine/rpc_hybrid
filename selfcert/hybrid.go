@@ -155,7 +155,7 @@ func (p *HybridPublicKey) Fingerprint() ([64]byte, error) {
 		return [64]byte{}, err
 	}
 	h := sha512.New()
-	h.Write([]byte("rpc25519 hybrid key fingerprint v1: " + HybridKeyTypeName))
+	h.Write([]byte("rpc_hybrid hybrid key fingerprint v1: " + HybridKeyTypeName))
 	var n [8]byte
 	binary.BigEndian.PutUint64(n[:], uint64(len(mlSPKI)))
 	h.Write(n[:])

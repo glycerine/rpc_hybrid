@@ -1,4 +1,4 @@
-package rpc25519
+package rpc_hybrid
 
 import (
 	"context"
@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/glycerine/rpc25519/selfcert"
+	"github.com/glycerine/rpc_hybrid/selfcert"
 )
 
 func Test001_RoundTrip_SendAndGetReply_TCP(t *testing.T) {
@@ -21,7 +21,7 @@ func Test001_RoundTrip_SendAndGetReply_TCP(t *testing.T) {
 		return
 	}
 
-	//cv.Convey("basic TCP remote procedure call with rpc25519: register a callback on the server, and have the client call it.", t, func() {
+	//cv.Convey("basic TCP remote procedure call with rpc_hybrid: register a callback on the server, and have the client call it.", t, func() {
 
 	cfg := NewConfig()
 	cfg.TCPonly_no_TLS = true
@@ -71,7 +71,7 @@ func Test002_RoundTrip_SendAndGetReply_TLS(t *testing.T) {
 		return
 	}
 
-	//cv.Convey("basic TLS remote procedure call with rpc25519: register a callback on the server, and have the client call it.", t, func() {
+	//cv.Convey("basic TLS remote procedure call with rpc_hybrid: register a callback on the server, and have the client call it.", t, func() {
 
 	cfg := NewConfig()
 	cfg.TCPonly_no_TLS = false
@@ -136,7 +136,7 @@ func Test002_RoundTrip_SendAndGetReply_TLS(t *testing.T) {
 	//})
 }
 
-// echo implements rpc25519.TwoWayFunc
+// echo implements rpc_hybrid.TwoWayFunc
 func customEcho(in *Message, out *Message) error {
 	//vv("customEcho called, Seqno=%v, msg='%v'", in.HDR.Seqno, string(in.JobSerz))
 	//vv("callback to echo: with msg='%#v'", in)
@@ -319,7 +319,7 @@ func Test005_RoundTrip_SendAndGetReply_QUIC(t *testing.T) {
 		return
 	}
 
-	//cv.Convey("basic QUIC remote procedure call with rpc25519: register a callback on the server, and have the client call it.", t, func() {
+	//cv.Convey("basic QUIC remote procedure call with rpc_hybrid: register a callback on the server, and have the client call it.", t, func() {
 
 	cfg := NewConfig()
 	cfg.UseQUIC = true

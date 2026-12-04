@@ -1,5 +1,5 @@
 //go:build !race
 
-package rpc25519
+package rpc_hybrid
 
 const raceDetectorOn = false

@@ -5,7 +5,7 @@ import (
 	"math"
 	"testing"
 
-	"github.com/glycerine/rpc25519/tube"
+	"github.com/glycerine/rpc_hybrid/tube"
 )
 
 func requireRecord(t *testing.T, got *Value, key string, val []byte, vtyp uint64, hlc tube.HLC) {

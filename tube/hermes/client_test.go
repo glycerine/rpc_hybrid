@@ -4,7 +4,7 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/glycerine/rpc25519/tube/dbclient"
+	"github.com/glycerine/rpc_hybrid/tube/dbclient"
 )
 
 func TestClientScanRequiresValidatedKeysAndLease(t *testing.T) {

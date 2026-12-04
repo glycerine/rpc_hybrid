@@ -17,8 +17,8 @@ import (
 	"time"
 
 	"github.com/glycerine/ipaddr"
-	//rpc "github.com/glycerine/rpc25519"
-	"github.com/glycerine/rpc25519/tube"
+	//rpc "github.com/glycerine/rpc_hybrid"
+	"github.com/glycerine/rpc_hybrid/tube"
 	//"github.com/glycerine/zygomys/zygo"
 )
 
@@ -89,7 +89,7 @@ func main() {
 %v
  -- for your convenience. Please fill in at least the :port of your nodes.
  -- An example can be found at
-https://github.com/glycerine/rpc25519/blob/41cdfa8b5f81a35e0b7e59f44785b61d7ad850c1/tube/example/local/tup.default.config
+https://github.com/glycerine/rpc_hybrid/blob/41cdfa8b5f81a35e0b7e59f44785b61d7ad850c1/tube/example/local/tup.default.config
 
 `, pathCfg, pathCfg)
 		os.Exit(1)

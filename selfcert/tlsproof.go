@@ -34,9 +34,9 @@ import (
 )
 
 const (
-	tlsProofExporterLabel = "EXPORTER-rpc25519-hybrid-p521-proof-of-possession"
-	tlsProofClientContext = "rpc25519 TLS client P-521 proof of possession v1"
-	tlsProofServerContext = "rpc25519 TLS server P-521 proof of possession v1"
+	tlsProofExporterLabel = "EXPORTER-rpc_hybrid-hybrid-p521-proof-of-possession"
+	tlsProofClientContext = "rpc_hybrid TLS client P-521 proof of possession v1"
+	tlsProofServerContext = "rpc_hybrid TLS server P-521 proof of possession v1"
 	tlsProofEKMLen        = 64
 
 	// MaxTLSProofBytes bounds the proof frame payload we will
@@ -159,7 +159,7 @@ func readTLSProof(r io.Reader) ([]byte, error) {
 // We always send our proof and always read the peer's, so both
 // sides stay in step even when verification is relaxed. We check
 // the peer's proof only if verifyPeer is true; when it is false
-// (rpc25519's SkipVerifyKeys) the peer's proof is read and discarded.
+// (rpc_hybrid's SkipVerifyKeys) the peer's proof is read and discarded.
 func ExchangeTLSP521Proof(rw DeadlineReadWriter, cs *tls.ConnectionState, isServer bool, myKey *HybridPrivateKey, verifyPeer bool) (err error) {
 	deadline := time.Now().Add(TLSProofTimeout)
 	rw.SetReadDeadline(deadline)

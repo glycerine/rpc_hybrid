@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	rpc "github.com/glycerine/rpc25519"
+	rpc "github.com/glycerine/rpc_hybrid"
 )
 
 func Test301_raftStatePersistorSaveLoad(t *testing.T) {

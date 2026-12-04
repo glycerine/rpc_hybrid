@@ -10,9 +10,9 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/glycerine/rpc25519/tube"
-	hermes "github.com/glycerine/rpc25519/tube/hermes"
-	"github.com/glycerine/rpc25519/tube/storesync"
+	"github.com/glycerine/rpc_hybrid/tube"
+	hermes "github.com/glycerine/rpc_hybrid/tube/hermes"
+	"github.com/glycerine/rpc_hybrid/tube/storesync"
 )
 
 func main() {

@@ -1419,7 +1419,7 @@ func TestHybridTLS(t *testing.T) {
 		mustFail(t, srvErr, "P-521 alternative signature")
 	})
 	t.Run("relaxed verification is honored", func(t *testing.T) {
-		// SkipVerifyKeys in rpc25519 sets these after loading.
+		// SkipVerifyKeys in rpc_hybrid sets these after loading.
 		srvCfg, _ := load(true, "node")
 		srvCfg.ClientAuth = tls.NoClientCert
 		cliCfg, _ := load(false, "client")

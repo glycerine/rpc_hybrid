@@ -11,8 +11,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/glycerine/rpc25519/tube"
-	"github.com/glycerine/rpc25519/tube/dbclient"
+	"github.com/glycerine/rpc_hybrid/tube"
+	"github.com/glycerine/rpc_hybrid/tube/dbclient"
 )
 
 func TestCommands(t *testing.T) {

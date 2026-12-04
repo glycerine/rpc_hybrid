@@ -9,12 +9,12 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/glycerine/rpc25519/tube"
-	"github.com/glycerine/rpc25519/tube/hermes"
-	"github.com/glycerine/rpc25519/tube/zeusdb"
+	"github.com/glycerine/rpc_hybrid/tube"
+	"github.com/glycerine/rpc_hybrid/tube/hermes"
+	"github.com/glycerine/rpc_hybrid/tube/zeusdb"
 )
 
-// Each data service owns its RMember, rpc25519 listener, and membership
+// Each data service owns its RMember, rpc_hybrid listener, and membership
 // upcalls. Keep the host's resolved DataDir so durable data survives restarts.
 func runDatabase(ctx context.Context, name string, cfg tube.TubeConfig, report func(bool)) error {
 	table := name

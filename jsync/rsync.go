@@ -15,10 +15,10 @@ import (
 
 	"github.com/glycerine/blake3"
 	//"github.com/glycerine/greenpack/msgp"
-	rpc "github.com/glycerine/rpc25519"
-	"github.com/glycerine/rpc25519/hash"
-	"github.com/glycerine/rpc25519/jcdc"
-	"github.com/glycerine/rpc25519/jsync/sparsified"
+	rpc "github.com/glycerine/rpc_hybrid"
+	"github.com/glycerine/rpc_hybrid/hash"
+	"github.com/glycerine/rpc_hybrid/jcdc"
+	"github.com/glycerine/rpc_hybrid/jsync/sparsified"
 )
 
 //go:generate greenpack
@@ -775,7 +775,7 @@ func (h *FilePrecis) String() string {
 
 // SummarizeFileInCDCHashes summarizes path in the
 // returned precis. The host should be the local
-// host identifier, such as rpc25519.Hostname.
+// host identifier, such as rpc_hybrid.Hostname.
 // If keepData is false, the file will be
 // scanned but the actual Data fields in the
 // chunks will be nil.
@@ -843,7 +843,7 @@ func SummarizeFileInCDCHashes(host, path string, keepData bool) (precis *FilePre
 
 // SummarizeBytesInCDCHashes summarizes path in the
 // returned precis. The host should be the local
-// host identifier, such as rpc25519.Hostname.
+// host identifier, such as rpc_hybrid.Hostname.
 // If keepData is false, the returned chunks will
 // have nil Data.
 //

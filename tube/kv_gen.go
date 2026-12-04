@@ -6,7 +6,7 @@ import (
 	"fmt"
 
 	"github.com/glycerine/greenpack/msgp"
-	"github.com/glycerine/rpc25519/tube/leased"
+	"github.com/glycerine/rpc_hybrid/tube/leased"
 )
 
 // DecodeMsg implements msgp.Decodable

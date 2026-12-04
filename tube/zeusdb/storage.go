@@ -17,8 +17,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/glycerine/rpc25519/tube"
-	"github.com/glycerine/rpc25519/tube/storesync"
+	"github.com/glycerine/rpc_hybrid/tube"
+	"github.com/glycerine/rpc_hybrid/tube/storesync"
 	"github.com/glycerine/vfs"
 	"github.com/glycerine/yogadb"
 	"maps"

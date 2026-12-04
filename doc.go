@@ -1,4 +1,4 @@
-package rpc25519
+package rpc_hybrid
 
 // simnet.go discussion/learnings:
 //
@@ -256,8 +256,8 @@ package rpc25519
 // panics enforce uniqueness.
 //
 // Technically, if the simnode is backed by
-// rpc25519, each simnode has both a rpc25519.Server
-// and a set of rpc25519.Clients, one client per
+// rpc_hybrid, each simnode has both a rpc_hybrid.Server
+// and a set of rpc_hybrid.Clients, one client per
 // outgoing initated connection, and so there are
 // redundant paths to get a message from
 // A to B through the network. This is necessary
@@ -266,7 +266,7 @@ package rpc25519
 // can always talk to any number of Clients,
 // but typically must begin passively and
 // cannot initiate a connection to another
-// server. On TCP, rpc25519 enables active grid
+// server. On TCP, rpc_hybrid enables active grid
 // creation. Each peer runs a server, and
 // servers establish the grid by automatically creating an
 // internal auto-Client when the server (peer)
@@ -278,10 +278,10 @@ package rpc25519
 // diagnostics).
 //
 // The simnet tries to not care about these detail,
-// and the rpc25519 peer system is symmetric by design.
+// and the rpc_hybrid peer system is symmetric by design.
 // Thus it will forward a message to the peer no
 // matter where it lives (be it technically on an
-// rpc25519.Client or rpc25519.Server).
+// rpc_hybrid.Client or rpc_hybrid.Server).
 //
 // The isCli flag distinguishes whether a given
 // simnode is on a Client or Server when

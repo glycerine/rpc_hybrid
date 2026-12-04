@@ -15,7 +15,7 @@ import (
 	"testing"
 	"time"
 
-	rpc "github.com/glycerine/rpc25519"
+	rpc "github.com/glycerine/rpc_hybrid"
 )
 
 // rewrite changes a file where it is, as a database does: same name, same
@@ -202,7 +202,7 @@ func TestCleanKeepsThePrecopy(t *testing.T) {
 	}
 }
 
-// The tests below run the pre-copy protocol between rpc25519 servers on a
+// The tests below run the pre-copy protocol between rpc_hybrid servers on a
 // real network, through the jsync API. Most use a stand-in for the database
 // (fakeDB), which makes what is written while a round runs exact.
 // TestPrecopyOfAYogaDBThatIsWrittenTo runs it with YogaDB, and Hermes and

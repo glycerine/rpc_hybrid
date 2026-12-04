@@ -3,8 +3,8 @@ package jsync
 import (
 	"context"
 	"fmt"
-	myblake3 "github.com/glycerine/rpc25519/hash"
-	//"github.com/glycerine/rpc25519/progress"
+	myblake3 "github.com/glycerine/rpc_hybrid/hash"
+	//"github.com/glycerine/rpc_hybrid/progress"
 	"io"
 	"os"
 	"path/filepath"
@@ -15,7 +15,7 @@ import (
 
 	//"github.com/glycerine/idem"
 	"github.com/glycerine/blake3"
-	rpc "github.com/glycerine/rpc25519"
+	rpc "github.com/glycerine/rpc_hybrid"
 )
 
 // Giver wants to send a local file efficiently over

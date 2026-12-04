@@ -1,6 +1,6 @@
 package hermes
 
-import "github.com/glycerine/rpc25519/tube"
+import "github.com/glycerine/rpc_hybrid/tube"
 
 //go:generate greenpack -file wire.go -io=false -gstring=false -tests=false
 

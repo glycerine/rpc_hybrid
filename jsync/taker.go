@@ -4,8 +4,8 @@ import (
 	//"bufio"
 	"context"
 	"fmt"
-	myblake3 "github.com/glycerine/rpc25519/hash"
-	//"github.com/glycerine/rpc25519/progress"
+	myblake3 "github.com/glycerine/rpc_hybrid/hash"
+	//"github.com/glycerine/rpc_hybrid/progress"
 	//"golang.org/x/sys/unix"
 	"io"
 	"io/fs"
@@ -19,8 +19,8 @@ import (
 
 	"github.com/glycerine/blake3"
 	"github.com/glycerine/idem"
-	rpc "github.com/glycerine/rpc25519"
-	"github.com/glycerine/rpc25519/jsync/sparsified"
+	rpc "github.com/glycerine/rpc_hybrid"
+	"github.com/glycerine/rpc_hybrid/jsync/sparsified"
 )
 
 var ErrNeedDirTaker = fmt.Errorf("DirTaker needed: giver has directory where taker has file")
@@ -459,7 +459,7 @@ takerForSelectLoop:
 						panicOn(err)
 						// always start from 0, since otherwise
 						// APFS complains.
-						_, err = sparsified.Fallocate(newversFd, sparsified.FALLOC_FL_KEEP_SIZE, 0, chunks.PreAllocUnwritEndx) // seen in 220 test, making this call: sparse_darwin.go:300 2025-07-16 23:14:30.896 -0500 CDT top of fallocate(mode = 43, off = 0, length = 67108864) for path '/Users/jaten/rpc25519/jsync/remote_srv_dir_test220/testZZZ.outpath.04.sparsefile_accept_plan_tmp_RzcPeYhKUg6hx0Tftk1lkRPB'
+						_, err = sparsified.Fallocate(newversFd, sparsified.FALLOC_FL_KEEP_SIZE, 0, chunks.PreAllocUnwritEndx) // seen in 220 test, making this call: sparse_darwin.go:300 2025-07-16 23:14:30.896 -0500 CDT top of fallocate(mode = 43, off = 0, length = 67108864) for path '/Users/jaten/rpc_hybrid/jsync/remote_srv_dir_test220/testZZZ.outpath.04.sparsefile_accept_plan_tmp_RzcPeYhKUg6hx0Tftk1lkRPB'
 						if err != nil {
 							// try not to fail just because disk is fragmented or no pre-allocation support. Just warn.
 							alwaysPrintf("warning: could not pre-allocate space same as origin for path (tmp='%v'; final='%v') of size bytes: %v; err = '%v'. Likely filesystem does not support pre-allocation, or target disk is too fragmented.", tmp, localPathToWrite, formatUnder(chunks.PreAllocUnwritEndx), err)

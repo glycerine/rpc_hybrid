@@ -12,7 +12,7 @@ import (
 	//"time"
 
 	cv "github.com/glycerine/goconvey/convey"
-	rpc "github.com/glycerine/rpc25519"
+	rpc "github.com/glycerine/rpc_hybrid"
 )
 
 func Test440_directory_sync(t *testing.T) {

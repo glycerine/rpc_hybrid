@@ -2,7 +2,7 @@
 
 package zeusdb
 
-// Pre-copy with real Tube membership, rpc25519 circuits and YogaDB stores on
+// Pre-copy with real Tube membership, rpc_hybrid circuits and YogaDB stores on
 // disk, on the simulated network: a node copies a serving member's store
 // directory while it is outside the roster, and then joins.
 //
@@ -19,9 +19,9 @@ import (
 	"testing/synctest"
 	"time"
 
-	rpc "github.com/glycerine/rpc25519"
-	"github.com/glycerine/rpc25519/tube"
-	"github.com/glycerine/rpc25519/tube/storesync"
+	rpc "github.com/glycerine/rpc_hybrid"
+	"github.com/glycerine/rpc_hybrid/tube"
+	"github.com/glycerine/rpc_hybrid/tube/storesync"
 )
 
 type precopyHarness struct {

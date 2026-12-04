@@ -4,7 +4,7 @@ import (
 	"bytes"
 	"testing"
 
-	"github.com/glycerine/rpc25519/tube/leased"
+	"github.com/glycerine/rpc_hybrid/tube/leased"
 )
 
 func TestKVStoreYogaDBBasicAndRename(t *testing.T) {

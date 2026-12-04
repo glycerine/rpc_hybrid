@@ -1,4 +1,4 @@
-package rpc25519
+package rpc_hybrid
 
 import (
 	"fmt"
@@ -520,7 +520,7 @@ go test -v -bench=BenchmarkDmapVsBuiltin -run=blah
 faketime = false
 goos: darwin
 goarch: amd64
-pkg: github.com/glycerine/rpc25519
+pkg: github.com/glycerine/rpc_hybrid
 cpu: Intel(R) Core(TM) i7-1068NG7 CPU @ 2.30GHz
 BenchmarkDmapVsBuiltin
 BenchmarkDmapVsBuiltin/Set
@@ -546,7 +546,7 @@ BenchmarkDmapVsBuiltin/Range/Dmap_ordercache-8 2099700   560.4 ns/op << very nic
 BenchmarkDmapVsBuiltin/Range/Builtin
 BenchmarkDmapVsBuiltin/Range/Builtin-8          144405   7922 ns/op
 PASS
-ok    github.com/glycerine/rpc25519  11.701s
+ok    github.com/glycerine/rpc_hybrid  11.701s
 
 Compilation finished at Sun May 25 04:00:27
 */

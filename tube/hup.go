@@ -15,7 +15,7 @@ import (
 	"syscall"
 
 	"github.com/glycerine/cryrand"
-	rpc "github.com/glycerine/rpc25519"
+	rpc "github.com/glycerine/rpc_hybrid"
 	_ "net/http/pprof" // for web based profiling while running
 )
 

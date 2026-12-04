@@ -10,7 +10,7 @@ import (
 	//"math/rand"
 
 	chunker "github.com/glycerine/restic-chunker-mod"
-	"github.com/glycerine/rpc25519/jsync/sparsified"
+	"github.com/glycerine/rpc_hybrid/jsync/sparsified"
 )
 
 func evaluateDistribution() {

@@ -8,7 +8,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/glycerine/rpc25519/tube"
+	"github.com/glycerine/rpc_hybrid/tube"
 )
 
 const window = 8

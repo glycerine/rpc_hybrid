@@ -1,4 +1,4 @@
-package rpc25519
+package rpc_hybrid
 
 // optional debug utility:
 // intercept SIGQUIT and skip showing gc stacks

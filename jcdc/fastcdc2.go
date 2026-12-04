@@ -5,7 +5,7 @@ import (
 	"math"
 	"os"
 
-	"github.com/glycerine/rpc25519/jsync/sparsified"
+	"github.com/glycerine/rpc_hybrid/jsync/sparsified"
 )
 
 var _ = fmt.Printf

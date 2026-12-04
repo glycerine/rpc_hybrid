@@ -12,10 +12,10 @@ import (
 	//"sort"
 	"time"
 
-	//rpc "github.com/glycerine/rpc25519"
+	//rpc "github.com/glycerine/rpc_hybrid"
 	"github.com/glycerine/ipaddr"
-	"github.com/glycerine/rpc25519/tube"
-	"github.com/glycerine/rpc25519/tube/leased"
+	"github.com/glycerine/rpc_hybrid/tube"
+	"github.com/glycerine/rpc_hybrid/tube/leased"
 )
 
 var sep = string(os.PathSeparator)

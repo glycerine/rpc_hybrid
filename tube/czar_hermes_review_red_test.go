@@ -11,7 +11,7 @@ import (
 	"time"
 
 	"github.com/glycerine/idem"
-	rpc "github.com/glycerine/rpc25519"
+	rpc "github.com/glycerine/rpc_hybrid"
 )
 
 type reviewAddr string
@@ -119,7 +119,7 @@ func TestReviewH7_SilentRosterAdoptionStillUpcallsOnConfirmation(t *testing.T) {
 // T1 in hermes/REVIEW.md. closeAutoClientSockets restarts leader discovery by
 // closing the connections a Tube client holds to the Raft nodes. It must
 // leave alone the auto-client connections that other peer services on the
-// same rpc25519 server opened, such as a Hermes replica's links to the other
+// same rpc_hybrid server opened, such as a Hermes replica's links to the other
 // replicas.
 func TestReviewT1_OnlyRaftNodeAutoClientsAreClosed(t *testing.T) {
 	for _, tc := range []struct {

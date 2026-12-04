@@ -31,9 +31,9 @@ import (
 	"runtime/pprof"
 
 	cristalbase64 "github.com/cristalhq/base64"
-	//rpc "github.com/glycerine/rpc25519"
+	//rpc "github.com/glycerine/rpc_hybrid"
 	"github.com/glycerine/ipaddr"
-	"github.com/glycerine/rpc25519/tube"
+	"github.com/glycerine/rpc_hybrid/tube"
 )
 
 var sep = string(os.PathSeparator)

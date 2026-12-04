@@ -1,4 +1,4 @@
-package rpc25519
+package rpc_hybrid
 
 import (
 	"bytes"
@@ -14,7 +14,7 @@ import (
 	// check-summing utilities.
 	cristalbase64 "github.com/cristalhq/base64"
 	"github.com/glycerine/blake3"
-	myblake3 "github.com/glycerine/rpc25519/hash"
+	myblake3 "github.com/glycerine/rpc_hybrid/hash"
 )
 
 var _ = fmt.Printf
@@ -896,7 +896,7 @@ func (ssss *ServerSendsDownloadState) ServerSendsDownload(
 	blake3hash := myblake3.NewBlake3()
 
 	maxMessage := 1024 * 1024
-	//maxMessage := rpc25519.UserMaxPayload
+	//maxMessage := rpc_hybrid.UserMaxPayload
 	//maxMessage := 1024
 	buf := make([]byte, maxMessage)
 	var tot int

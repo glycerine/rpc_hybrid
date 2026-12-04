@@ -2,7 +2,7 @@ package tube
 
 import (
 	"time"
-	//rpc "github.com/glycerine/rpc25519"
+	//rpc "github.com/glycerine/rpc_hybrid"
 )
 
 // keep the interface and implementations in sync.

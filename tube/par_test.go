@@ -18,7 +18,7 @@ import (
 	"time"
 
 	"github.com/glycerine/blake3"
-	rpc "github.com/glycerine/rpc25519"
+	rpc "github.com/glycerine/rpc_hybrid"
 	"github.com/glycerine/vfs"
 	"github.com/glycerine/yogadb"
 )

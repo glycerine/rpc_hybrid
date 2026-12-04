@@ -16,10 +16,10 @@ import (
 	"time"
 
 	//"golang.org/x/sys/unix"
-	//myblake3 "github.com/glycerine/rpc25519/hash"
-	//"github.com/glycerine/rpc25519/progress"
+	//myblake3 "github.com/glycerine/rpc_hybrid/hash"
+	//"github.com/glycerine/rpc_hybrid/progress"
 	"github.com/glycerine/idem"
-	rpc "github.com/glycerine/rpc25519"
+	rpc "github.com/glycerine/rpc_hybrid"
 	//"lukechampine.com/blake3"
 )
 

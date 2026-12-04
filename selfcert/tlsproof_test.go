@@ -87,7 +87,7 @@ func exchange(srv, cli *tls.Conn, srvKey, cliKey *HybridPrivateKey, srvVerify, c
 		cs := srv.ConnectionState()
 		srvErr = ExchangeTLSP521Proof(srv, &cs, true, srvKey, srvVerify)
 		if srvErr != nil {
-			srv.Close() // as rpc25519 does: drop the connection.
+			srv.Close() // as rpc_hybrid does: drop the connection.
 		}
 	}()
 	cs := cli.ConnectionState()
@@ -139,7 +139,7 @@ func TestTLSP521Proof(t *testing.T) {
 		mustFail(t, cliErr, "did not prove possession")
 	})
 	t.Run("relaxed verification reads and discards", func(t *testing.T) {
-		// rpc25519's SkipVerifyKeys: neither side checks, but the
+		// rpc_hybrid's SkipVerifyKeys: neither side checks, but the
 		// framing stays in step and the connection keeps working.
 		srvCfg := e.srvCfg.Clone()
 		srvCfg.ClientAuth = tls.NoClientCert

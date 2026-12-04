@@ -1,4 +1,4 @@
-package rpc25519
+package rpc_hybrid
 
 import (
 	"context"
@@ -10,11 +10,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/glycerine/rpc25519/selfcert"
+	"github.com/glycerine/rpc_hybrid/selfcert"
 	"github.com/quic-go/quic-go"
 )
 
-// Right after the TLS handshake, an rpc25519 server must prove
+// Right after the TLS handshake, an rpc_hybrid server must prove
 // possession of its P-521 key, and must drop a client that cannot
 // prove possession of its own, even if that client's certificate
 // is genuine and it holds the ML-DSA-87 key (which is all that

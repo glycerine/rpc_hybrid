@@ -1,6 +1,6 @@
 //go:build synctest && pont
 
-package rpc25519
+package rpc_hybrid
 
 import (
 	"testing/synctest"

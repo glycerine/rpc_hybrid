@@ -10,8 +10,8 @@ import (
 	"time"
 
 	"github.com/glycerine/idem"
-	rpc "github.com/glycerine/rpc25519"
-	"github.com/glycerine/rpc25519/jcdc"
+	rpc "github.com/glycerine/rpc_hybrid"
+	"github.com/glycerine/rpc_hybrid/jcdc"
 )
 
 //go:generate greenpack
@@ -129,7 +129,7 @@ type SyncService struct {
 // files. There are 16 FragOp fragment operations
 // (message types) sent and/or received to
 // implement both push and pull. The
-// rpc25519 Peer/Circuit/Fragment API was designed to
+// rpc_hybrid Peer/Circuit/Fragment API was designed to
 // support this file synching protocol.
 //
 // Implementing both Push flows and Pull flows,
@@ -328,8 +328,8 @@ func NewRequestToSyncPath() *RequestToSyncPath {
 // c) call RunRsyncService(..., reqs) to get a local peer.
 // d) does reqs <- request to start the sync between local and remote peers.
 //
-// See the rpc25519/cmd/cli/client.go or
-// the rpc25519/jsync/jsync.go or the tests
+// See the rpc_hybrid/cmd/cli/client.go or
+// the rpc_hybrid/jsync/jsync.go or the tests
 // in this package for examples.
 //
 // The RequestToSyncPath struct is used
@@ -344,7 +344,7 @@ func NewRequestToSyncPath() *RequestToSyncPath {
 //
 // In advance, the user must have registered the
 // SyncService.Start method on both
-// the rpc25519.Client and Server.
+// the rpc_hybrid.Client and Server.
 //
 // To study the implementation, see
 // the SyncService.Start() method
@@ -1042,7 +1042,7 @@ func (s *SyncService) ackBackFINToTaker(ckt *rpc.Circuit, frag *rpc.Fragment) {
 	ack.FragOp = OpRsync_AckBackFIN_ToTaker
 	_, err := ckt.SendOneWay(ack, 0, 0)
 	//panicOn(err) races with shutdown, skip.
-	_ = err // rpc25519 error: context cancelled. Normal shutdown, don't panic.
+	_ = err // rpc_hybrid error: context cancelled. Normal shutdown, don't panic.
 }
 
 func (s *SyncService) ackBackFINToGiver(ckt *rpc.Circuit, frag *rpc.Fragment) {
@@ -1051,5 +1051,5 @@ func (s *SyncService) ackBackFINToGiver(ckt *rpc.Circuit, frag *rpc.Fragment) {
 	ack.FragOp = OpRsync_AckBackFIN_ToGiver
 	_, err := ckt.SendOneWay(ack, 0, 0)
 	//panicOn(err) races with shutdown, skip.
-	_ = err // rpc25519 error: context cancelled. Normal shutdown. Don't panic.
+	_ = err // rpc_hybrid error: context cancelled. Normal shutdown. Don't panic.
 }

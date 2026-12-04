@@ -10,8 +10,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/glycerine/rpc25519/tube"
-	"github.com/glycerine/rpc25519/tube/dbclient"
+	"github.com/glycerine/rpc_hybrid/tube"
+	"github.com/glycerine/rpc_hybrid/tube/dbclient"
 )
 
 // BenchmarkReviewPutPerReplica is BenchmarkTransactions/Put with one change:

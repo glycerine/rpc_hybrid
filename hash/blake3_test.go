@@ -340,7 +340,7 @@ alone[:32] = '3aa61c409fd7717c9d9c639202af2fae470c0ef669be7ba2caea5779cb534e9d'
 --- PASS: TestBlake3 (0.00s)
 goos: linux
 goarch: amd64
-pkg: github.com/glycerine/rpc25519/hash
+pkg: github.com/glycerine/rpc_hybrid/hash
 cpu: AMD Ryzen Threadripper 3960X 24-Core Processor
 BenchmarkUnlockedDigest512
 BenchmarkUnlockedDigest512/65536
@@ -367,7 +367,7 @@ Benchmark_Blake3OfBytes
 Benchmark_Blake3OfBytes/65536
 Benchmark_Blake3OfBytes/65536-48               	   46977	     25183 ns/op	2602.34 MB/s	      64 B/op	       1 allocs/op
 PASS
-ok  	github.com/glycerine/rpc25519/hash	11.597s
+ok  	github.com/glycerine/rpc_hybrid/hash	11.597s
 
 Compilation finished at Mon Jan  6 13:08:26, duration 11.8 s
 
@@ -389,7 +389,7 @@ alone[:32] = '3aa61c409fd7717c9d9c639202af2fae470c0ef669be7ba2caea5779cb534e9d'
 --- PASS: TestBlake3 (0.00s)
 goos: darwin
 goarch: amd64
-pkg: github.com/glycerine/rpc25519/hash
+pkg: github.com/glycerine/rpc_hybrid/hash
 cpu: Intel(R) Core(TM) i7-1068NG7 CPU @ 2.30GHz
 BenchmarkUnlockedDigest512
 BenchmarkUnlockedDigest512/65536
@@ -416,6 +416,6 @@ Benchmark_Blake3OfBytes
 Benchmark_Blake3OfBytes/65536
 Benchmark_Blake3OfBytes/65536-8            	   62908	     18083 ns/op	3624.10 MB/s	      64 B/op	       1 allocs/op
 PASS
-ok  	github.com/glycerine/rpc25519/hash	10.866s
+ok  	github.com/glycerine/rpc_hybrid/hash	10.866s
 
 */

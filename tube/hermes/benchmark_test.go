@@ -9,12 +9,12 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/glycerine/rpc25519/tube"
-	"github.com/glycerine/rpc25519/tube/dbclient"
+	"github.com/glycerine/rpc_hybrid/tube"
+	"github.com/glycerine/rpc_hybrid/tube/dbclient"
 )
 
 // BenchmarkTransactions measures acknowledged client requests over persistent
-// rpc25519 loopback TCP circuits to three disk-backed data replicas. Each
+// rpc_hybrid loopback TCP circuits to three disk-backed data replicas. Each
 // client repeatedly accesses its own seeded keys with 64-byte typed values
 // through the same data replica. The three Tube membership voters run in memory.
 // From this package directory:

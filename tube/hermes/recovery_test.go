@@ -14,7 +14,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/glycerine/rpc25519/tube"
+	"github.com/glycerine/rpc_hybrid/tube"
 )
 
 // storedFixture is newFixture with an in-memory store under each replica.

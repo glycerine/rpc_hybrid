@@ -1,6 +1,6 @@
 //go:build synctest && !goj
 
-package rpc25519
+package rpc_hybrid
 
 import (
 	"fmt"
@@ -16,7 +16,7 @@ const faketime bool = true
 var _ = fmt.Printf
 
 //func init() {
-//	fmt.Printf("rpc25519 faketime = %v\n", faketime)
+//	fmt.Printf("rpc_hybrid faketime = %v\n", faketime)
 //}
 
 func bubbleOrNot(t *testing.T, f func(t *testing.T)) {

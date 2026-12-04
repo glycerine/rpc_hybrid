@@ -1,4 +1,4 @@
-package rpc25519
+package rpc_hybrid
 
 import (
 	"bytes"
@@ -321,7 +321,7 @@ func (w *workspace) readMessage(conn uConn) (msg *Message, err error) {
 // ErrPartialFrameWritten means a write deadline expired
 // part way through a message: the connection's byte stream
 // now holds a partial frame and must be closed.
-var ErrPartialFrameWritten = fmt.Errorf("rpc25519 error: write deadline hit mid-frame; connection must be closed")
+var ErrPartialFrameWritten = fmt.Errorf("rpc_hybrid error: write deadline hit mid-frame; connection must be closed")
 
 // sendMessage sends a framed message to conn
 // nil or 0 timeout means no timeout, except that a

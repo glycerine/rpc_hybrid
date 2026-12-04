@@ -22,7 +22,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/glycerine/rpc25519/tube"
+	"github.com/glycerine/rpc_hybrid/tube"
 )
 
 // ownKeys gives each node one key and lets each acquire it with no other

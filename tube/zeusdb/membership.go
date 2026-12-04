@@ -9,7 +9,7 @@ import (
 	"slices"
 	"time"
 
-	"github.com/glycerine/rpc25519/tube"
+	"github.com/glycerine/rpc_hybrid/tube"
 )
 
 // ZeusDB takes two things from Tube and nothing else: the membership

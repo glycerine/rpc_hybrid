@@ -7,8 +7,8 @@ import (
 	"os"
 	"sync"
 
-	"github.com/glycerine/rpc25519/hash"
-	"github.com/glycerine/rpc25519/jsync/sparsified"
+	"github.com/glycerine/rpc_hybrid/hash"
+	"github.com/glycerine/rpc_hybrid/jsync/sparsified"
 	"github.com/klauspost/compress/s2"
 )
 

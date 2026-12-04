@@ -9,7 +9,7 @@ import (
 	"time"
 
 	"github.com/glycerine/idem"
-	rpc "github.com/glycerine/rpc25519"
+	rpc "github.com/glycerine/rpc_hybrid"
 )
 
 func TestPathIgnorerMatching(t *testing.T) {

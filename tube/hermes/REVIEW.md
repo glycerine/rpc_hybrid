@@ -290,7 +290,7 @@ The fence in `reconcile` (`membership.go:308`) has the mirror-image exposure to 
 
 ### H12 · A restarted node could not be reached by a surviving member
 
-**Where.** `circuit.go`, `link`: outbound circuits were opened with `StartRemotePeerAndGetCircuit` on the member's shared rpc25519 server.
+**Where.** `circuit.go`, `link`: outbound circuits were opened with `StartRemotePeerAndGetCircuit` on the member's shared rpc_hybrid server.
 
 **What happened.** The shared server finds a connection to a peer by its address. After that peer's process has restarted, the server can find the connection the earlier process had made to it, which is dead, and every request then times out (`time-out waiting for call to complete`), for as long as the stale entry stays. A node that came back under its name beside a surviving member could ask that member, and could not be asked by it. With the manifest this showed only as writes that never committed after such a rejoin; with reports between members it stops the view change, which is how I found it. ZeusDB did not have it: each of its links owns a client.
 
@@ -314,7 +314,7 @@ superseded forwarded CAS returned replica has no active leased data view
 
 I tagged each `ErrUnavailable` return in `circuit.go` using a build overlay (no source change). The failing one is `circuit.go:309`: the outbound circuit B→C was halted while the request was waiting. The test makes a single `transport.Call` right after a czar change and a Raft leader stop and expects a definitive answer. Production callers go through `Service.do`, which retries, so the visible failure is a test defect.
 
-**Root cause, found afterwards.** The halt reason on the pre-fix tree is always `conn shut: c.halt.ReqStop.Chan`: the local rpc25519 client was closed. The closer is Tube. In the non-czar branch of the RMember loop, after every successful heartbeat ping (once a second), `czar.go` called `cli.closeAutoClientSockets()`, and `TubeNode.handleCloseAutoClientSockets` closed every auto-client connection on the member's rpc25519 server. Hermes' outbound circuits are auto-clients on that same server. So every second each non-czar replica lost all its outbound links: whatever INV, ACK, VAL or forwarded request was in flight was dropped and left to the retry timer, and the next send paid for a dial. The flaky call was a request in flight at that instant. ZeusDB was spared only because it dials its own client per link.
+**Root cause, found afterwards.** The halt reason on the pre-fix tree is always `conn shut: c.halt.ReqStop.Chan`: the local rpc_hybrid client was closed. The closer is Tube. In the non-czar branch of the RMember loop, after every successful heartbeat ping (once a second), `czar.go` called `cli.closeAutoClientSockets()`, and `TubeNode.handleCloseAutoClientSockets` closed every auto-client connection on the member's rpc_hybrid server. Hermes' outbound circuits are auto-clients on that same server. So every second each non-czar replica lost all its outbound links: whatever INV, ACK, VAL or forwarded request was in flight was dropped and left to the retry timer, and the next send paid for a dial. The flaky call was a request in flight at that instant. ZeusDB was spared only because it dials its own client per link.
 
 The same call also closed the member's connections to the Raft cluster while they were in use. A replica waiting out a handoff rereads the activation record on every retry tick, so once a second its read found the connection gone ("no leader known"), redialed every voter, and lost the connection again at the next heartbeat. A settled non-czar member held no connection to Raft at all, the leader's included, so the first thing it had to do when the czar died was rediscover the leader.
 
@@ -328,7 +328,7 @@ The same call also closed the member's connections to the Raft cluster while the
 
 Four seeds each, identical within a variant except as shown. What this says:
 
-- The number of connections is bounded. rpc25519 keeps one auto-client per destination address, so a member holds at most one connection per Raft node. Nothing accumulates across leader changes or czar changes (still 3 per survivor 30 s after the failover).
+- The number of connections is bounded. rpc_hybrid keeps one auto-client per destination address, so a member holds at most one connection per Raft node. Nothing accumulates across leader changes or czar changes (still 3 per survivor 30 s after the failover).
 - An open connection costs the Raft node one file descriptor and two goroutines (four goroutines per connection across both ends in the table), and carries no traffic while idle.
 - The czar was never in the branch that closed, so it always kept all three. The saving was only ever the non-czar members' connections.
 - Closing bought nothing measurable and cost 1.3 s on a correlated failover, plus the two bugs above.

@@ -1,4 +1,4 @@
-package rpc25519
+package rpc_hybrid
 
 // version of golang.org/x/net/netutil#LimitListener
 // that supports tls.Conn

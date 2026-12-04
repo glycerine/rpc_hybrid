@@ -7,7 +7,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/glycerine/rpc25519/tube/leased"
+	"github.com/glycerine/rpc_hybrid/tube/leased"
 	"github.com/glycerine/vfs"
 	"github.com/glycerine/yogadb"
 )

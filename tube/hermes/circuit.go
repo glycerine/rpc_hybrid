@@ -10,12 +10,12 @@ import (
 	"sync/atomic"
 	"time"
 
-	rpc "github.com/glycerine/rpc25519"
-	"github.com/glycerine/rpc25519/tube"
-	"github.com/glycerine/rpc25519/tube/storesync"
+	rpc "github.com/glycerine/rpc_hybrid"
+	"github.com/glycerine/rpc_hybrid/tube"
+	"github.com/glycerine/rpc_hybrid/tube/storesync"
 )
 
-// A member's application peer shares the Tube client's rpc25519 server.
+// A member's application peer shares the Tube client's rpc_hybrid server.
 // Naming the service for the Tube incarnation binds both ends even if a
 // server address is reused. Each direction reuses its own outbound circuit.
 const servicePrefix = "hermes-"

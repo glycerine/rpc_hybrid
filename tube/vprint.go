@@ -14,7 +14,7 @@ import (
 	"time"
 	"unicode"
 
-	rpc "github.com/glycerine/rpc25519"
+	rpc "github.com/glycerine/rpc_hybrid"
 	_ "time/tzdata"
 )
 

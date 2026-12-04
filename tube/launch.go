@@ -13,7 +13,7 @@ import (
 	"sync/atomic"
 	"time"
 
-	rpc "github.com/glycerine/rpc25519"
+	rpc "github.com/glycerine/rpc_hybrid"
 )
 
 // DatabaseRunner runs one dedicated database member until ctx is canceled.

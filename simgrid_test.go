@@ -1,4 +1,4 @@
-package rpc25519
+package rpc_hybrid
 
 import (
 	//"bytes"
@@ -628,7 +628,7 @@ func Test707_simnet_grid_does_not_drop_messages(t *testing.T) {
 	//const wantSendPerPeer1 = 10_000 // 33 sec with 7 nodes
 	const wantSendPerPeer1 = 1000 // 3.4 sec with 7 nodes
 	sendEvery1 := time.Millisecond
-	xorderPath := homed("~/rpc25519/snap707")
+	xorderPath := homed("~/rpc_hybrid/snap707")
 	removeAllFilesWithPrefix(xorderPath)
 	snap0 := loadtest(nil, nNode1, wantSendPerPeer1, sendEvery1, xorderPath)
 	_ = snap0
@@ -777,7 +777,7 @@ func Test709_simnet_determinism(t *testing.T) {
 	const nNode1 = 5
 	const wantSendPerPeer1 = 100
 	sendEvery1 := time.Millisecond
-	xorderPath := homed("~/rpc25519/snap709")
+	xorderPath := homed("~/rpc_hybrid/snap709")
 	removeAllFilesWithPrefix(xorderPath)
 	snap0 := loadtest(nil, nNode1, wantSendPerPeer1, sendEvery1, xorderPath)
 

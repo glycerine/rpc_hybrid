@@ -1,4 +1,4 @@
-module github.com/glycerine/rpc25519
+module github.com/glycerine/rpc_hybrid
 
 go 1.27.3
 

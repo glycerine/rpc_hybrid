@@ -7,9 +7,9 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/glycerine/rpc25519/tube"
-	"github.com/glycerine/rpc25519/tube/dbclient"
-	"github.com/glycerine/rpc25519/tube/storesync"
+	"github.com/glycerine/rpc_hybrid/tube"
+	"github.com/glycerine/rpc_hybrid/tube/dbclient"
+	"github.com/glycerine/rpc_hybrid/tube/storesync"
 )
 
 // errorBox lets an atomic.Value hold a nil error.

@@ -16,7 +16,7 @@ import (
 	//_ "net/http/pprof" // for web based profiling while running
 	//"runtime/pprof"
 	//cristalbase64 "github.com/cristalhq/base64"
-	//rpc "github.com/glycerine/rpc25519"
+	//rpc "github.com/glycerine/rpc_hybrid"
 	//"github.com/glycerine/ipaddr"
 )
 

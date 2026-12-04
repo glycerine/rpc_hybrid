@@ -1,6 +1,6 @@
 //go:build !synctest
 
-package rpc25519
+package rpc_hybrid
 
 import (
 	"fmt"

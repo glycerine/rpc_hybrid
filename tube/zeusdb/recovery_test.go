@@ -19,8 +19,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/glycerine/rpc25519/tube"
-	"github.com/glycerine/rpc25519/tube/dbclient"
+	"github.com/glycerine/rpc_hybrid/tube"
+	"github.com/glycerine/rpc_hybrid/tube/dbclient"
 )
 
 // recoveryPeer is a Service with an event loop and no network. dir selects a

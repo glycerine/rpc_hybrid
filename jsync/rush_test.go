@@ -12,7 +12,7 @@ import (
 	//"time"
 
 	cv "github.com/glycerine/goconvey/convey"
-	rpc "github.com/glycerine/rpc25519"
+	rpc "github.com/glycerine/rpc_hybrid"
 )
 
 func Test660_giver_must_not_rush_past_taker(t *testing.T) {

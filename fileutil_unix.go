@@ -1,6 +1,6 @@
 //go:build unix
 
-package rpc25519
+package rpc_hybrid
 
 import (
 	"fmt"

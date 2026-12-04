@@ -8,7 +8,7 @@ import (
 	"net/url"
 	"slices"
 
-	"github.com/glycerine/rpc25519/tube"
+	"github.com/glycerine/rpc_hybrid/tube"
 )
 
 // Hermes takes two things from Tube and nothing else: the membership upcalls,

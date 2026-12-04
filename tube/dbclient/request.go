@@ -1,4 +1,4 @@
-// Package dbclient is the rpc25519 client protocol for the ZeusDB and Hermes REPLs.
+// Package dbclient is the rpc_hybrid client protocol for the ZeusDB and Hermes REPLs.
 package dbclient
 
 import (
@@ -7,7 +7,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/glycerine/rpc25519/tube"
+	"github.com/glycerine/rpc_hybrid/tube"
 )
 
 const Zeus = "zeusdb"

@@ -1,4 +1,4 @@
-package rpc25519
+package rpc_hybrid
 
 import (
 	"strings"
@@ -14,7 +14,7 @@ func Test024_RoundTrip_Using_NetRPC_API_TCP_and_http_CONNECT(t *testing.T) {
 		return
 	}
 
-	//cv.Convey("http CONNECT + tcp hijack => basic TCP with rpc25519 using the net/rpc API: register a callback on the server, and have the client call it.", t, func() {
+	//cv.Convey("http CONNECT + tcp hijack => basic TCP with rpc_hybrid using the net/rpc API: register a callback on the server, and have the client call it.", t, func() {
 
 	for i := 0; i < 2; i++ {
 

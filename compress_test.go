@@ -1,4 +1,4 @@
-package rpc25519
+package rpc_hybrid
 
 import (
 	//"bytes"
@@ -18,7 +18,7 @@ func Test030_compress_inverses(t *testing.T) {
 	p := newPressor(1000)
 	d := newDecomp(1000)
 
-	orig := testData0 // append([]byte("hello rpc25519 world!"), make([]byte, 300)...)
+	orig := testData0 // append([]byte("hello rpc_hybrid world!"), make([]byte, 300)...)
 	bytesMsg := append([]byte{}, orig...)
 
 	//for _, magic7 := range []byte{1} {

@@ -16,7 +16,7 @@ import (
 
 	"github.com/glycerine/idem"
 
-	rpc "github.com/glycerine/rpc25519"
+	rpc "github.com/glycerine/rpc_hybrid"
 )
 
 // longer runs than 101 fuzz_test.go, 1k steps;

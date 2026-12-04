@@ -14,7 +14,7 @@ import (
 
 	"github.com/glycerine/blake3"
 	"github.com/glycerine/greenpack/msgp"
-	rpc "github.com/glycerine/rpc25519"
+	rpc "github.com/glycerine/rpc_hybrid"
 	"github.com/glycerine/yogadb"
 )
 

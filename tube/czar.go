@@ -14,8 +14,8 @@ import (
 
 	"github.com/glycerine/blake3"
 	"github.com/glycerine/idem"
-	rpc "github.com/glycerine/rpc25519"
-	"github.com/glycerine/rpc25519/tube/leased"
+	rpc "github.com/glycerine/rpc_hybrid"
+	"github.com/glycerine/rpc_hybrid/tube/leased"
 	"golang.org/x/time/rate" // for rate.Limiter
 )
 
@@ -982,7 +982,7 @@ func PeekMembers(ctx context.Context, cli *TubeNode, tableSpace string) (*Reliab
 //	    select {}
 //	}
 //
-// See also rpc25519/tube/cmd/member for a simple
+// See also rpc_hybrid/tube/cmd/member for a simple
 // demonstration program and its example.cfg.
 type RMember struct {
 

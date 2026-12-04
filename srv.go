@@ -1,4 +1,4 @@
-package rpc25519
+package rpc_hybrid
 
 // srv.go: simple TCP server, with TLS encryption.
 
@@ -24,7 +24,7 @@ import (
 	"github.com/glycerine/greenpack/msgp"
 	"github.com/glycerine/idem"
 	"github.com/glycerine/ipaddr"
-	"github.com/glycerine/rpc25519/selfcert"
+	"github.com/glycerine/rpc_hybrid/selfcert"
 	"github.com/quic-go/quic-go"
 	"golang.org/x/net/netutil" // for LimitListener
 
@@ -42,21 +42,21 @@ const yesIsClient = true
 
 //var serverAddress = "192.168.254.151:8443"
 
-var ErrContextCancelled = fmt.Errorf("rpc25519 error: context cancelled")
+var ErrContextCancelled = fmt.Errorf("rpc_hybrid error: context cancelled")
 
-var ErrContextCancelledPeer = fmt.Errorf("rpc25519 error: context cancelled: LocalPeer.")
-var ErrContextCancelledCkt = fmt.Errorf("rpc25519 error: context cancelled: Circuit.")
+var ErrContextCancelledPeer = fmt.Errorf("rpc_hybrid error: context cancelled: LocalPeer.")
+var ErrContextCancelledCkt = fmt.Errorf("rpc_hybrid error: context cancelled: Circuit.")
 
-var ErrHaltRequested = fmt.Errorf("rpc25519 error: halt requested")
-var ErrSendTimeout = fmt.Errorf("rpc25519 error: send timeout")
+var ErrHaltRequested = fmt.Errorf("rpc_hybrid error: halt requested")
+var ErrSendTimeout = fmt.Errorf("rpc_hybrid error: send timeout")
 
 // ErrSendQueueFull is returned by a non-blocking one-way
 // send (errWriteDur -1 or > 0 with Config.SendChannelBufferSlots > 0)
 // when the connection's send queue is full; the message was not sent.
-var ErrSendQueueFull = fmt.Errorf("rpc25519 error: send queue full; message not sent")
+var ErrSendQueueFull = fmt.Errorf("rpc_hybrid error: send queue full; message not sent")
 
 // break deadlocks on cli/srv both blocked on sending.
-var ErrAntiDeadlockMustQueue = fmt.Errorf("rpc25519 error: must queue send to avoid deadlock. Could not send immediately.")
+var ErrAntiDeadlockMustQueue = fmt.Errorf("rpc_hybrid error: must queue send to avoid deadlock. Could not send immediately.")
 
 // boundCh should be buffered, at least 1, if it is not nil. If not nil, we
 // will send the bound net.Addr back on it after we have started listening.
@@ -552,7 +552,7 @@ func (s *rwPair) runSendLoop(conn net.Conn) {
 				// transmit the EpochID as the StreamPart in keepalives.
 				s.keepAliveMsg.HDR.StreamPart = atomic.LoadInt64(&s.epochV.EpochID)
 				err := w.sendMessage(conn, &s.keepAliveMsg, &keepAliveWriteTimeout)
-				//vv("srv sent rpc25519 keep alive. err='%v'; keepAliveWriteTimeout='%v'", err, keepAliveWriteTimeout)
+				//vv("srv sent rpc_hybrid keep alive. err='%v'; keepAliveWriteTimeout='%v'", err, keepAliveWriteTimeout)
 				if err != nil {
 					alwaysPrintf("server had problem sending keep alive: '%v'", err)
 					if errors.Is(err, ErrPartialFrameWritten) {
@@ -651,14 +651,14 @@ func (s *rwPair) runReadLoop(conn net.Conn) {
 	stopReason := ""
 	_ = stopReason
 	ctx, canc := context.WithCancel(context.Background())
-	//vv("rpc25519.Server: run-Read-loop starting! local conn = '%v'; remote='%v'; s.halt=%p", conn.LocalAddr(), remote(conn), s.halt)
+	//vv("rpc_hybrid.Server: run-Read-loop starting! local conn = '%v'; remote='%v'; s.halt=%p", conn.LocalAddr(), remote(conn), s.halt)
 	defer func() {
 		// A peer's bytes must not be able to abort the whole server
 		// process; drop just this connection instead (CR-D-83).
 		if r := recover(); r != nil {
-			alwaysPrintf("rpc25519.Server: runReadLoop recovered from panic '%v'; closing connection from '%v'", r, remote(conn))
+			alwaysPrintf("rpc_hybrid.Server: runReadLoop recovered from panic '%v'; closing connection from '%v'", r, remote(conn))
 		}
-		//vv("rpc25519.Server: runReadLoop shutting down for local conn = '%v'; remote='%v'; s.halt=%p; stopReason='%v'", conn.LocalAddr(), remote(conn), s.halt, stopReason)
+		//vv("rpc_hybrid.Server: runReadLoop shutting down for local conn = '%v'; remote='%v'; s.halt=%p; stopReason='%v'", conn.LocalAddr(), remote(conn), s.halt, stopReason)
 		canc()
 		s.Server.numRWPair.Add(-1)
 		s.halt.ReqStop.Close()
@@ -782,7 +782,7 @@ func (s *rwPair) runReadLoop(conn net.Conn) {
 		switch req.HDR.Typ {
 
 		case CallKeepAlive:
-			//vv("srv read loop got an rpc25519 keep alive.")
+			//vv("srv read loop got an rpc_hybrid keep alive.")
 			s.lastPingReceivedTmu.Store(time.Now().UnixNano())
 			continue
 
@@ -1333,7 +1333,7 @@ func (s *Server) processWork(job *job) {
 
 // Servers read and respond to requests. Two APIs are available.
 //
-// Using the rpc25519.Message based API:
+// Using the rpc_hybrid.Message based API:
 //
 //	Register1Func() and Register2Func() register callbacks.
 //
@@ -1341,7 +1341,7 @@ func (s *Server) processWork(job *job) {
 //
 //	Server.Register() registers structs with callback methods on them.
 //
-// The net/rpc API is implemented as a layer on top of the rpc25519.Message
+// The net/rpc API is implemented as a layer on top of the rpc_hybrid.Message
 // based API. Both can be used concurrently if desired.
 type Server struct {
 	// holdsSharedQUIC: this server holds one reference on
@@ -1845,12 +1845,12 @@ func (p *rwPair) readRequestHeader(codec ServerCodec) (svc *service, mtype *meth
 // The client accesses each method using a string of the form "Type.Method",
 // where Type is the receiver's concrete type.
 //
-// rpc25519 addendum:
+// rpc_hybrid addendum:
 //
 // Callback methods in the `net/rpc` style traditionally look like this first
 // `NoContext` example below. We now allow a context.Context as an additional first
-// parameter. The ctx will a pointer to the `rpc25519.HDR` header from the
-// incoming Message set on it. Call rpc25519.HDRFromContext()
+// parameter. The ctx will a pointer to the `rpc_hybrid.HDR` header from the
+// incoming Message set on it. Call rpc_hybrid.HDRFromContext()
 // to retreive it.
 //
 //	func (s *Service) NoContext(args *Args, reply *Reply) error
@@ -1858,7 +1858,7 @@ func (p *rwPair) readRequestHeader(codec ServerCodec) (svc *service, mtype *meth
 // * new:
 //
 //	func (s *Service) GetsContext(ctx context.Context, args *Args, reply *Reply) error {
-//	  if hdr, ok := rpc25519.HDRFromContext(ctx); ok {
+//	  if hdr, ok := rpc_hybrid.HDRFromContext(ctx); ok {
 //	        fmt.Printf("GetsContext called with HDR = '%v'; "+
 //	             "HDR.Nc.RemoteAddr() gives '%v'; HDR.Nc.LocalAddr() gives '%v'\n",
 //	             h.String(), h.Nc.RemoteAddr(), h.Nc.LocalAddr())
@@ -2849,18 +2849,18 @@ func (s *Server) Start() (serverAddr net.Addr, err error) {
 
 	s.cfg.srvStartingDir, err = os.Getwd()
 	if err != nil {
-		return nil, fmt.Errorf("rpc25519.Server.Start() could not Getwd(): '%v'", err)
+		return nil, fmt.Errorf("rpc_hybrid.Server.Start() could not Getwd(): '%v'", err)
 	}
 	dataDir, err := GetServerDataDir()
 	if err != nil {
-		return nil, fmt.Errorf("rpc25519.Server.Start() could "+
+		return nil, fmt.Errorf("rpc_hybrid.Server.Start() could "+
 			"not GetDataDir(): '%v'", err)
 	}
 	s.cfg.srvDataDir = dataDir
 	if !dirExists(s.cfg.srvDataDir) {
 		err = os.MkdirAll(s.cfg.srvDataDir, 0700)
 		if err != nil {
-			return nil, fmt.Errorf("rpc25519.Server.Start() could "+
+			return nil, fmt.Errorf("rpc_hybrid.Server.Start() could "+
 				"not make the server data directory '%v': '%v'",
 				s.cfg.srvDataDir, err)
 		}

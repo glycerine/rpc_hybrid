@@ -5,12 +5,12 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/glycerine/rpc25519"
+	"github.com/glycerine/rpc_hybrid"
 )
 
 func main() {
 
-	rpc25519.Exit1IfVersionReq()
+	rpc_hybrid.Exit1IfVersionReq()
 
 	var local = flag.String("c", "127.0.0.1:8445", "client address to send echo request from.")
 	var dest = flag.String("s", "127.0.0.1:8443", "server address to send echo request to.")
@@ -26,7 +26,7 @@ func main() {
 
 	flag.Parse()
 
-	cfg := rpc25519.NewConfig()
+	cfg := rpc_hybrid.NewConfig()
 
 	cfg.ServerAddr = *local
 	cfg.ClientHostPort = *local
@@ -48,7 +48,7 @@ func main() {
 		cfg.ServerKeyPairName = *cliName
 	}
 
-	srv := rpc25519.NewServer(cfg.ServerKeyPairName, cfg)
+	srv := rpc_hybrid.NewServer(cfg.ServerKeyPairName, cfg)
 	defer srv.Close()
 
 	serviceName := "customEcho"
@@ -56,15 +56,15 @@ func main() {
 
 	serverAddr, err := srv.Start()
 	if err != nil {
-		panic(fmt.Sprintf("could not start rpc25519.Server with config = '%#v'; err='%v'", cfg, err))
+		panic(fmt.Sprintf("could not start rpc_hybrid.Server with config = '%#v'; err='%v'", cfg, err))
 	}
 
-	fmt.Printf("rpc25519.server Start() returned serverAddr = '%v'\n", serverAddr)
+	fmt.Printf("rpc_hybrid.server Start() returned serverAddr = '%v'\n", serverAddr)
 
 	sends := 0
 	for sends < 2 {
 
-		cli, err := rpc25519.NewClient(cfg.ClientKeyPairName, cfg)
+		cli, err := rpc_hybrid.NewClient(cfg.ClientKeyPairName, cfg)
 		if err != nil {
 			fmt.Printf("client '%v' could not connect: '%v'. Wait 2 sec and try again...\n", cfg.ClientKeyPairName, err)
 			time.Sleep(time.Second * 2)
@@ -72,7 +72,7 @@ func main() {
 		}
 		//defer cli.Close()
 
-		req := rpc25519.NewMessage()
+		req := rpc_hybrid.NewMessage()
 		req.HDR.ToServiceName = serviceName
 		req.JobSerz = []byte("client says hello and requests this be echoed back with a timestamp!")
 
@@ -88,8 +88,8 @@ func main() {
 	select {}
 }
 
-// echo implements rpc25519.CallbackFunc
-func customEcho(in *rpc25519.Message, out *rpc25519.Message) error {
+// echo implements rpc_hybrid.CallbackFunc
+func customEcho(in *rpc_hybrid.Message, out *rpc_hybrid.Message) error {
 	fmt.Printf("server customEcho called, Seqno=%v, msg='%v'\n", in.HDR.Seqno, string(in.JobSerz))
 	//vv("callback to echo: with msg='%#v'", in)
 	out.JobSerz = append(in.JobSerz, []byte(fmt.Sprintf("\n with time customEcho sees this: '%v'", time.Now()))...)

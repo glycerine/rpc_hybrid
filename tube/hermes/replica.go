@@ -13,7 +13,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/glycerine/rpc25519/tube"
+	"github.com/glycerine/rpc_hybrid/tube"
 )
 
 func Bytes(v string) *Value { return &Value{Value: []byte(v)} }
@@ -134,7 +134,7 @@ func (t Tag) after(b Tag) bool {
 type Roster struct {
 	View    tube.RMVersionTuple
 	Members map[string]string // Tube incarnation -> member name
-	Routes  map[string]string // Tube incarnation -> rpc25519 server URL
+	Routes  map[string]string // Tube incarnation -> rpc_hybrid server URL
 	// Tenure is what the membership service vouches for, by member: the
 	// view since which that member's node has been in the roster without a
 	// break. Recovery uses it to tell a current store from a stale one.

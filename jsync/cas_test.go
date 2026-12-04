@@ -6,7 +6,7 @@ import (
 	//"bytes"
 	"testing"
 	//"github.com/glycerine/greenpack/msgp"
-	"github.com/glycerine/rpc25519/hash"
+	"github.com/glycerine/rpc_hybrid/hash"
 )
 
 func TestManualMarshalUnmarshalCASIndexEntry(t *testing.T) {

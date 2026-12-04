@@ -1,4 +1,4 @@
-package rpc25519
+package rpc_hybrid
 
 // mostly for tests. utility func to
 // diff/compare files and directories

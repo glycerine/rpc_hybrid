@@ -9,8 +9,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/glycerine/rpc25519/tube"
-	"github.com/glycerine/rpc25519/tube/storesync"
+	"github.com/glycerine/rpc_hybrid/tube"
+	"github.com/glycerine/rpc_hybrid/tube/storesync"
 )
 
 // BenchmarkSnapshotMode measures what a pre-copy costs the member that

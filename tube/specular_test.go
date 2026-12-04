@@ -17,8 +17,8 @@ import (
 
 	"github.com/glycerine/blake3"
 	"github.com/glycerine/idem"
-	rpc "github.com/glycerine/rpc25519"
-	"github.com/glycerine/rpc25519/tube/leased"
+	rpc "github.com/glycerine/rpc_hybrid"
+	"github.com/glycerine/rpc_hybrid/tube/leased"
 	"github.com/glycerine/yogadb"
 )
 
@@ -533,7 +533,7 @@ func Test1007_reconfig_ack_waits_for_new_config_commit(t *testing.T) {
 
 // stuckTransport stands in for the connection to a peer
 // that has stopped reading (SIGSTOP, wedged VM, half-open
-// TCP to a powered-off host). It models rpc25519's contract
+// TCP to a powered-off host). It models rpc_hybrid's contract
 // for such a peer: a blocking send (errWriteDur 0, or -1 on
 // an unbuffered connection) never returns; an opted-in send
 // (errWriteDur > 0 on a buffered connection) returns at once,
@@ -560,7 +560,7 @@ func (u *stuckTransport) SendOneWayMessage(ctx context.Context, msg *rpc.Message
 // with no timeout. One stopped peer therefore froze the
 // single Tube event loop of every live replica that tried
 // to send to it, and a healthy majority never elected a
-// leader. Tube must opt in to rpc25519's non-blocking,
+// leader. Tube must opt in to rpc_hybrid's non-blocking,
 // deadline-bounded sends (errWriteDur > 0 on connections
 // with SendChannelBufferSlots > 0).
 func Test1008_send_to_stuck_peer_does_not_block_event_loop(t *testing.T) {
@@ -1908,7 +1908,7 @@ func TestPeerJoinDropsFragFromUnexpectedPeerID(t *testing.T) {
 }
 
 // CR-D-34: a remote circuit-start for a stale PeerID made
-// rpc25519 run a second TubeNode.Start on a client node.
+// rpc_hybrid run a second TubeNode.Start on a client node.
 func TestClientServicesLimitedToOneLocalPeer(t *testing.T) {
 	cfg := specularTestCfg(t, 1)
 	for _, name := range []string{TUBE_REPLICA, TUBE_CLIENT, "hermes"} {

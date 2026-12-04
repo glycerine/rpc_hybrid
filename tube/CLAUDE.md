@@ -4,9 +4,9 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project Overview
 
-**Tube** is a production-grade Raft consensus implementation in Go, located in the `rpc25519/tube/` subdirectory of the rpc25519 project. It implements Diego Ongaro's Raft algorithm with pre-voting, sticky-leader, leader read-leases, log compaction (ch. 5), client sessions for linearizability (ch. 6), and the Mongo-Raft-Reconfig algorithm for membership changes (ch. 4). It includes a built-in sorted key-value store as its replicated state machine. The values stored under a key can be written or, more commonly, CAS-ed to obtain a time-limited exclusive lease on a key. Under faultless operation the leasing czar (e.g. leader of a hermes set of replicas) regularly renews its lease to maintain leadership (czar-ship). If or when the czar fails, all other members of the hermes replicas will contend to be czar. For safety correctness, the Raft implementation must guarantee only one at a time obtains the lease in its key-value state machine, similar to how in Raft only a single leader per term may be elected.
+**Tube** is a production-grade Raft consensus implementation in Go, located in the `rpc_hybrid/tube/` subdirectory of the rpc_hybrid project. It implements Diego Ongaro's Raft algorithm with pre-voting, sticky-leader, leader read-leases, log compaction (ch. 5), client sessions for linearizability (ch. 6), and the Mongo-Raft-Reconfig algorithm for membership changes (ch. 4). It includes a built-in sorted key-value store as its replicated state machine. The values stored under a key can be written or, more commonly, CAS-ed to obtain a time-limited exclusive lease on a key. Under faultless operation the leasing czar (e.g. leader of a hermes set of replicas) regularly renews its lease to maintain leadership (czar-ship). If or when the czar fails, all other members of the hermes replicas will contend to be czar. For safety correctness, the Raft implementation must guarantee only one at a time obtains the lease in its key-value state machine, similar to how in Raft only a single leader per term may be elected.
 
-**Module:** `github.com/glycerine/rpc25519` (root go.mod, requires Go 1.24.3+)
+**Module:** `github.com/glycerine/rpc_hybrid` (root go.mod, requires Go 1.24.3+)
 
 ## Build Commands
 
@@ -15,7 +15,7 @@ From `tube/`:
 make all              # Install all tube CLI tools (tube, tup, tubels, tuberm, tubeadd, member, hermes)
 ```
 
-From project root (`rpc25519/`):
+From project root (`rpc_hybrid/`):
 ```bash
 make all              # Build parent-level tools (cli, srv, selfy, samesame, jcp, jsrv) + go generate
 make githash          # Regenerate gitcommit.go with current hash/tag/branch
@@ -34,7 +34,7 @@ GOEXPERIMENT=synctest go test -v -race
 GOEXPERIMENT=synctest go test -v -run TestXXX   # Single simnet test
 
 # From project root
-make test              # Tests rpc25519, jsync, jcdc, bytes packages
+make test              # Tests rpc_hybrid, jsync, jcdc, bytes packages
 make synctest          # Deterministic simnet tests at root level
 ```
 
@@ -54,11 +54,11 @@ Tests use `testing/synctest` and an embedded gosimnet network simulator (`simnet
 - **kv.go** + **kv_gen.go** — Key-value store with multiple sorted tables backed by ART (Adaptive Radix Tree in `art/`).
 - **hermes/** — this sub-packate is a client of tube. Hermes provides an in-memory key-value store replication protocol. Inspired by hardward cache corherency protocols, hermes allows both local reads and concurrent writes from any node initiating a write.
 
-### key components of Raft: the default/included Raft state-machine is a key/value store that uses an Adaptive Radix Tree from `rpc25519/tube/art/`, and the `art/leaf.go` file therein contains the important variables for the leasing of keys (which is critical for the czar election in `tube/hermes`).
+### key components of Raft: the default/included Raft state-machine is a key/value store that uses an Adaptive Radix Tree from `rpc_hybrid/tube/art/`, and the `art/leaf.go` file therein contains the important variables for the leasing of keys (which is critical for the czar election in `tube/hermes`).
 
 ### Network & RPC
 
-Built on the parent `rpc25519` package which provides hybrid ML-DSA-87 + P-521 authenticated RPC. Circuit management handles peer connections. Message types include AppendEntries, RequestVote, PreVote, InstallSnapshot, etc.
+Built on the parent `rpc_hybrid` package which provides hybrid ML-DSA-87 + P-521 authenticated RPC. Circuit management handles peer connections. Message types include AppendEntries, RequestVote, PreVote, InstallSnapshot, etc.
 
 ### CLI Tools (tube/cmd/)
 
@@ -69,7 +69,7 @@ Built on the parent `rpc25519` package which provides hybrid ML-DSA-87 + P-521 a
 | `tubels` | List cluster membership |
 | `tubeadd` | Add node to cluster |
 | `tuberm` | Remove node from cluster |
-| `member` | Demonstrates the reliable group membership capabilities of rpc25519/tube/czar.go; uses leases on Raft keys |
+| `member` | Demonstrates the reliable group membership capabilities of rpc_hybrid/tube/czar.go; uses leases on Raft keys |
 | `hermes` | Hermes in-memory key-value replica server (builds on relaible group membership czar.go functionality) |
 
 ### Key Design Decisions

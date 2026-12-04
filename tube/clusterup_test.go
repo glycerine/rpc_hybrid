@@ -8,10 +8,10 @@ import (
 	"testing"
 
 	"github.com/glycerine/idem"
-	rpc "github.com/glycerine/rpc25519"
+	rpc "github.com/glycerine/rpc_hybrid"
 )
 
-// similar to rpc25519/simgrid_test.go, make sure we
+// similar to rpc_hybrid/simgrid_test.go, make sure we
 // can get a grid up, for all the other tests to work.
 func Test030_does_cluster_come_up_under_simnet(t *testing.T) {
 

@@ -13,7 +13,7 @@ import (
 	cristalbase64 "github.com/cristalhq/base64"
 	"github.com/glycerine/blake3"
 	"github.com/glycerine/greenpack/msgp"
-	rpc "github.com/glycerine/rpc25519"
+	rpc "github.com/glycerine/rpc_hybrid"
 )
 
 var errProtectedLogEntry = errors.New("cannot overwrite a committed or applied log entry")

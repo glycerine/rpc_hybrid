@@ -11,8 +11,8 @@ import (
 	"time"
 
 	cv "github.com/glycerine/goconvey/convey"
-	rpc "github.com/glycerine/rpc25519"
-	//"github.com/glycerine/rpc25519/hash"
+	rpc "github.com/glycerine/rpc_hybrid"
+	//"github.com/glycerine/rpc_hybrid/hash"
 )
 
 func Test710_client_gets_new_file_over_rsync_twice(t *testing.T) {

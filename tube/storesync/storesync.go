@@ -26,8 +26,8 @@ import (
 	"time"
 
 	"github.com/glycerine/idem"
-	rpc "github.com/glycerine/rpc25519"
-	"github.com/glycerine/rpc25519/jsync"
+	rpc "github.com/glycerine/rpc_hybrid"
+	"github.com/glycerine/rpc_hybrid/jsync"
 )
 
 // Timeout bounds one directory push. It is long because the first copy of a
