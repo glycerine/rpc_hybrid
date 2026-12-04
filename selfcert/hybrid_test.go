@@ -1339,6 +1339,27 @@ func TestHybridTLS(t *testing.T) {
 			t.Fatal("stranger handshake should fail")
 		}
 	})
+	t.Run("relaxed verification on cloned configs is honored", func(t *testing.T) {
+		// relaxing a Clone() of the loaded config must work too.
+		srvBase, _ := load(true, "node")
+		srvCfg := srvBase.Clone()
+		srvCfg.ClientAuth = tls.NoClientCert
+		cliBase, _ := load(false, "client")
+		cliCfg := cliBase.Clone()
+		cliCfg.InsecureSkipVerify = true
+		cliCfg.Certificates = []tls.Certificate{forge("client")}
+		srvErr, cliErr, _ := tlsHandshake(t, srvCfg, cliCfg)
+		if srvErr != nil || cliErr != nil {
+			t.Fatalf("srv=%v cli=%v", srvErr, cliErr)
+		}
+		// and the other way round: a strict clone of a relaxed config.
+		strict := srvCfg.Clone()
+		strict.ClientAuth = tls.RequireAndVerifyClientCert
+		cliCfg2, _ := load(false, "client")
+		cliCfg2.Certificates = []tls.Certificate{forge("client")}
+		srvErr, _, _ = tlsHandshake(t, strict, cliCfg2)
+		mustFail(t, srvErr, "P-521 alternative signature")
+	})
 	t.Run("relaxed verification is honored", func(t *testing.T) {
 		// SkipVerifyKeys in rpc25519 sets these after loading.
 		srvCfg, _ := load(true, "node")

@@ -104,19 +104,20 @@ func LoadNodeTLSConfigProtected(isServer bool, caCertPath, clientCertPath, priva
 	}
 
 	// The P-521 half of the peer's certificate is invisible
-	// to crypto/tls, so check the whole hybrid chain here.
-	// Callers may relax verification after we return
-	// (client: InsecureSkipVerify; server: ClientAuth),
-	// so consult cfg at handshake time.
+	// to crypto/tls, so check the whole hybrid chain here, exactly
+	// when crypto/tls has verified the primary (ML-DSA-87) chain,
+	// i.e. when VerifiedChains is non-empty. Relaxed configurations
+	// (client InsecureSkipVerify; server ClientAuth below
+	// RequireAndVerifyClientCert, as SkipVerifyKeys sets) leave it
+	// empty, and so skip both halves alike. Deciding from the
+	// ConnectionState, not from cfg, keeps this right for Clone()s.
 	cfg.VerifyConnection = func(cs tls.ConnectionState) error {
+		if len(cs.VerifiedChains) == 0 {
+			return nil
+		}
 		usage := x509.ExtKeyUsageServerAuth
 		if isServer {
-			if cfg.ClientAuth != tls.RequireAndVerifyClientCert {
-				return nil
-			}
 			usage = x509.ExtKeyUsageClientAuth
-		} else if cfg.InsecureSkipVerify {
-			return nil
 		}
 		return VerifyPeerHybrid(cs.PeerCertificates, caCert, usage)
 	}
