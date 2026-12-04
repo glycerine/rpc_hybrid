@@ -2,11 +2,16 @@ rpc_hybrid: post-quantum hybrid (ML-DSA-87 + P-521) RPC for Go/golang
 ==========
 
 * 2026 Dec 04: Given the warnings that 256-bit cryptography is
-borked, we forked this project from rpc_hybrid and we now use 
+borked, we forked this project from rpc25519 into rpc_hybrid and we now use 
 a post-quantum hybrid (ML-DSA-87 + P-521) certificate approach
 to cryptoraphy. The old name, rpc_hybrid, remains in the README
 below, but the Go import path is now github.com/glycerine/rpc_hybrid
-for the post-quantum protected RPC.
+for the post-quantum protected RPC. Note this is not either/or, but
+rather a double barrier. BOTH the post-quantum ML-DSA and the long P-521 ellyptic
+curve cryptography must be broken by an adversary. We use
+Catalyst style .ca certificate files/keys to provide both
+certificates/keys still in a single file. cmd/selfy has been
+updated to read and generates the dual cert keys.
 
 * 2026 Oct 17: Tube, our RAFT implementation at rpc_hybrid/tube,
 now provides Protocol Aware Recovery (PAR), to avoid
