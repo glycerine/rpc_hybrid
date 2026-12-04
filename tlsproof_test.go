@@ -95,9 +95,9 @@ func Test017_TLS_P521_proof_of_possession(t *testing.T) {
 	}
 }
 
-// Both transports must use the hybrid post-quantum X25519MLKEM768
-// key exchange, and a client offering only classical X25519 must
-// be refused.
+// Both transports must use the hybrid post-quantum SecP384r1MLKEM1024
+// key exchange, and a client offering only classical X25519, or
+// only the weaker X25519MLKEM768 hybrid, must be refused.
 func Test018_TLS_and_QUIC_require_MLKEM(t *testing.T) {
 	if faketime {
 		t.Skip("skip under synctest, net calls will never settle.")
@@ -118,6 +118,11 @@ func Test018_TLS_and_QUIC_require_MLKEM(t *testing.T) {
 	classical := cliCfg.Clone()
 	classical.CurvePreferences = []tls.CurveID{tls.X25519}
 	classical.VerifyConnection = nil
+
+	// a foreign client offering only the weaker X25519MLKEM768 hybrid.
+	weakerHybrid := cliCfg.Clone()
+	weakerHybrid.CurvePreferences = []tls.CurveID{tls.X25519MLKEM768}
+	weakerHybrid.VerifyConnection = nil
 
 	for _, useQUIC := range []bool{false, true} {
 		name := "TLS"
@@ -159,11 +164,14 @@ func Test018_TLS_and_QUIC_require_MLKEM(t *testing.T) {
 			if err != nil {
 				t.Fatalf("genuine client: %v", err)
 			}
-			if curve != tls.X25519MLKEM768 {
-				t.Fatalf("negotiated %v, want X25519MLKEM768", curve)
+			if curve != tls.SecP384r1MLKEM1024 {
+				t.Fatalf("negotiated %v, want SecP384r1MLKEM1024", curve)
 			}
 			if curve, err := dial(classical); err == nil {
 				t.Fatalf("client offering only X25519 was accepted (negotiated %v)", curve)
+			}
+			if curve, err := dial(weakerHybrid); err == nil {
+				t.Fatalf("client offering only X25519MLKEM768 was accepted (negotiated %v)", curve)
 			}
 		})
 	}

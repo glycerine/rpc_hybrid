@@ -136,9 +136,11 @@ func LoadNodeTLSConfigProtected(isServer bool, caCertPath, clientCertPath, priva
 }
 
 // RequiredTLSKeyExchange is the only TLS key exchange group we
-// accept: hybrid ML-KEM-768 + X25519, so recovering a session key
-// requires breaking both.
-const RequiredTLSKeyExchange = tls.X25519MLKEM768
+// accept: hybrid ECDHE P-384 + ML-KEM-1024, so recovering a session
+// key requires breaking both. ML-KEM-1024 is NIST security category
+// 5, matching our ML-DSA-87 signatures; P-384 is the largest curve
+// paired with ML-KEM in a standard TLS group (none uses P-521).
+const RequiredTLSKeyExchange = tls.SecP384r1MLKEM1024
 
 // CheckTLSKeyExchange rejects a TLS session that did not use
 // RequiredTLSKeyExchange.

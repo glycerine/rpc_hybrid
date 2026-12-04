@@ -15,9 +15,9 @@ Catalyst style .ca certificate files/keys to provide both
 certificates/keys still in a single file. cmd/selfy has been
 updated to read and generates the dual cert keys.
 
-TLS/QUIC key exchange continues to use post-quantum hybrid
-X25519MLKEM768 which combines ML-KEM-768
-with classical X25519, so an attacker has to break both to recover
+TLS/QUIC key exchange uses only the post-quantum hybrid
+SecP384r1MLKEM1024, which combines ML-KEM-1024
+with classical ECDHE P-384, so an attacker has to break both to recover
 the session key.
 
 * 2026 Oct 17: Tube, our RAFT implementation at rpc_hybrid/tube,
@@ -778,7 +778,7 @@ ML-DSA-87 + ECDSA P-521 keys for its public-key
 cryptography, so an attacker must break both the
 post-quantum ML-DSA-87 signature and the classical
 P-521 signature to impersonate a peer. The TLS-1.3
-key exchange is the hybrid X25519MLKEM768. A
+key exchange is the hybrid SecP384r1MLKEM1024. A
 pre-shared-key layer can also be configured.
 
 Excitedly, I am delighted to report this package also
@@ -1247,7 +1247,8 @@ ML-DSA-87 private key during the handshake; right after it,
 each side also signs keying material exported from that TLS
 session with its P-521 private key, so both private keys are
 proven on every connection. Keys are exchanged with the hybrid
-post-quantum X25519MLKEM768 group.
+post-quantum SecP384r1MLKEM1024 group (ML-KEM-1024 + P-384);
+sessions using any other group are rejected.
 
 The TLS_CHACHA20_POLY1305_SHA256
 cipher suite is the only one configured. This is similar
