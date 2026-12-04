@@ -1,7 +1,6 @@
 package main
 
 import (
-	"crypto/ed25519"
 	cryrand "crypto/rand"
 	"crypto/x509"
 	"encoding/pem"
@@ -58,13 +57,13 @@ func (c *SelfCertConfig) DefineFlags(fs *flag.FlagSet) {
 
 	fs.StringVar(&c.OdirCerts, "o", certdir, "directory to save newly created certs into.")
 
-	fs.StringVar(&c.CreateKeyPairNamed, "k", "", "2nd of 2 steps: -k {key_name} ; create a new ed25519 key pair (key and cert) and save it to this name. The pair will be saved under the -o directory; we strongly suggest you also use the -e your_email@actually.org flag to describe the job and/or provide the owner's email to contact when needed. A CA will be auto-generated if none is found in the -p directory, which has a default name which warns the user to protect it.")
+	fs.StringVar(&c.CreateKeyPairNamed, "k", "", "2nd of 2 steps: -k {key_name} ; create a new hybrid ML-DSA-87 + ECDSA P-521 key pair (key and cert) and save it to this name. The pair will be saved under the -o directory; we strongly suggest you also use the -e your_email@actually.org flag to describe the job and/or provide the owner's email to contact when needed. A CA will be auto-generated if none is found in the -p directory, which has a default name which warns the user to protect it.")
 
 	fs.StringVar(&c.Viewpath, "v", "", "path to cert to view. Similar output as the openssl command: 'openssl x509 -in certs/client.crt  -text -noout', which you could use instead; just replace certs/client.crt with the path to your cert.")
 
 	fs.StringVar(&c.Email, "e", "", "email to write into the certificate (who to contact about this job) (strongly encouraged when making new certs! defaults to name@host if not given)")
 
-	fs.BoolVar(&c.CreateCA, "ca", false, "create a new self-signed certificate authority (1st of 2 steps in making new certs). Written to the -p directory (see selfy -p flag, where -p is for private). The CA uses ed25519 keys too.")
+	fs.BoolVar(&c.CreateCA, "ca", false, "create a new self-signed certificate authority (1st of 2 steps in making new certs). Written to the -p directory (see selfy -p flag, where -p is for private). The CA uses hybrid ML-DSA-87 + ECDSA P-521 keys too, and signs certificates with both.")
 
 	fs.BoolVar(&c.Quiet, "quiet", false, "run quietly. don't print a log of actions taken as we go")
 	fs.BoolVar(&c.SkipEncryptPrivateKeys, "nopass", false, "by default we request a password and use it with Argon2id to encrypt the private key file. Setting -nopass means we generate an un-encrypted private key; this is not recommended.")
@@ -136,7 +135,7 @@ func main() {
 		return
 	}
 
-	var caPrivKey ed25519.PrivateKey
+	var caPrivKey *selfcert.HybridPrivateKey
 	var caValidForDur time.Duration // 0 => max validity
 	caValidForDur = c.AuthorityValidForDur
 	if c.CreateCA {
@@ -159,7 +158,7 @@ func main() {
 				log.Fatalf("selfy could not make Certficate Authority in '%v': '%v'", c.OdirCA_privateKey, err)
 			}
 		}
-		privKey, err := selfcert.Step2_MakeEd25519PrivateKey(c.CreateKeyPairNamed, c.OdirCerts, verbose, !c.SkipEncryptPrivateKeys)
+		privKey, err := selfcert.Step2_MakeHybridPrivateKey(c.CreateKeyPairNamed, c.OdirCerts, verbose, !c.SkipEncryptPrivateKeys)
 		if err != nil {
 			log.Fatalf("selfy could not make private key '%v' in path '%v': '%v'", c.CreateKeyPairNamed, c.OdirCerts, err)
 		}
@@ -192,15 +191,13 @@ func main() {
 			return
 		}
 
-		ed, ok := cert.PublicKey.(ed25519.PublicKey)
-		if ok {
-			pubkey58 := toBase58Check(ed)
-			fmt.Printf("\nthe raw public key is %v bytes, but to make it readable:\n", len(ed))
-			fmt.Printf("\nhex encoded public-key:          %x (%v bytes)\n", ed, len(ed)*2)
-			fmt.Printf("\nbase58-check encoded public-key: %v (%v bytes)\n", pubkey58, len(pubkey58))
-		} else {
-			panic(fmt.Sprintf("what? not a ed25519 key? type = '%T'", cert.PublicKey))
+		fp, err := cert.Public.Fingerprint()
+		if err != nil {
+			log.Fatalf("Error fingerprinting '%v': %v", c.Viewpath, err)
 		}
+		fp58 := toBase58Check(fp[:])
+		fmt.Printf("\nbase58-check encoded hybrid key fingerprint: %v (%v bytes)\n", fp58, len(fp58))
+		fmt.Printf("(this is how the key appears in known_{client,server}_keys files)\n")
 	}
 
 	if c.GenSymmetricKey32bytes != "" {

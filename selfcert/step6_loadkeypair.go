@@ -1,15 +1,12 @@
 package selfcert
 
 import (
-	"bytes"
-	"crypto/ed25519"
 	"crypto/tls"
 	"crypto/x509"
-	"encoding/pem"
+	"errors"
 	"fmt"
-	"io/ioutil"
 	"log"
-	//"os"
+	"os"
 )
 
 type Creds struct {
@@ -19,15 +16,21 @@ type Creds struct {
 	NodeCertPath       string
 	NodePrivateKeyPath string
 
-	NodePrivateKey ed25519.PrivateKey
-	NodeCert       *x509.Certificate
+	NodePrivateKey *HybridPrivateKey
+	NodeCert       *HybridCertificate
 
-	CACert     *x509.Certificate
+	CACert     *HybridCertificate
 	CACertPool *x509.CertPool
 }
 
 // LoadNodeTLSConfigProtected will prompt
 // for the pass-phrase if the key is protected.
+//
+// The returned config presents the node's hybrid certificate
+// (TLS itself signs with the ML-DSA-87 key), and additionally
+// requires the peer's certificate to verify as a hybrid
+// certificate from our CA: both the ML-DSA-87 and the P-521
+// CA signatures must be valid.
 func LoadNodeTLSConfigProtected(isServer bool, caCertPath, clientCertPath, privateKeyPath string) (*tls.Config, *Creds, error) {
 
 	creds := &Creds{
@@ -37,56 +40,44 @@ func LoadNodeTLSConfigProtected(isServer bool, caCertPath, clientCertPath, priva
 		NodePrivateKeyPath: privateKeyPath,
 	}
 
-	// Load the private key from the PEM file
-	privateKey, keyPEM, err := LoadEd25519PrivateKey(privateKeyPath)
+	privateKey, _, err := LoadHybridPrivateKey(privateKeyPath)
 	if err != nil {
 		return nil, nil, fmt.Errorf("error in LoadNodeTLSConfigProtected "+
-			"loading client private key '%v': %v", privateKeyPath, err)
+			"loading private key '%v': %v", privateKeyPath, err)
 	}
 	creds.NodePrivateKey = privateKey
 
-	// Load the certificate from the PEM file
-
-	certPEM, err := ioutil.ReadFile(clientCertPath)
+	certPEM, err := os.ReadFile(clientCertPath)
 	if err != nil {
 		return nil, nil, fmt.Errorf("error in LoadNodeTLSConfigProtected: unable to read certificate file '%v': %v", clientCertPath, err)
 	}
-
-	// Decode the PEM block
-	block, _ := pem.Decode(certPEM)
-	if block == nil || block.Type != "CERTIFICATE" {
-		return nil, nil, fmt.Errorf("error in LoadNodeTLSConfigProtected: failed to decode PEM block containing certificate, from path '%v'", clientCertPath)
-	}
-
-	// Parse the certificate
-	certificate, err := x509.ParseCertificate(block.Bytes)
+	nodeCert, err := ParseHybridCertificatePEM(certPEM)
 	if err != nil {
 		return nil, nil, fmt.Errorf("error in LoadNodeTLSConfigProtected "+
-			"loading client certificate path '%v': %v", clientCertPath, err)
+			"loading certificate path '%v': %v", clientCertPath, err)
 	}
-	creds.NodeCert = certificate
+	if err := nodeCert.MatchesPrivateKey(privateKey); err != nil {
+		return nil, nil, fmt.Errorf("error in LoadNodeTLSConfigProtected: "+
+			"certificate '%v' vs key '%v': %v", clientCertPath, privateKeyPath, err)
+	}
+	creds.NodeCert = nodeCert
 
-	caCert, caPEM, err := caLoadCert(caCertPath)
+	caCert, _, err := caLoadCert(caCertPath)
 	if err != nil {
 		return nil, nil, fmt.Errorf("error in LoadNodeTLSConfigProtected "+
 			"loading CA cert path '%v': '%v'", caCertPath, err)
 	}
 	creds.CACert = caCert
 
-	//vv("keyPEM = '%v';\n certPEM = %v", string(keyPEM), string(certPEM))
-	pair, err := tls.X509KeyPair(certPEM, keyPEM)
-	if err != nil {
-		return nil, nil, fmt.Errorf("error in LoadNodeTLSConfigProtected: "+
-			"failed call to tls.X509Keypair(): '%v'", err)
-	}
-
 	certPool := x509.NewCertPool()
-
-	if !certPool.AppendCertsFromPEM(caPEM) {
-		return nil, nil, fmt.Errorf("error in LoadNodeTLSConfigProtected: " +
-			"failed to parse PEM data to certPool")
-	}
+	certPool.AddCert(caCert.Cert)
 	creds.CACertPool = certPool
+
+	pair := tls.Certificate{
+		Certificate: [][]byte{nodeCert.Cert.Raw},
+		PrivateKey:  privateKey.MLDSA87,
+		Leaf:        nodeCert.Cert,
+	}
 
 	cfg := &tls.Config{
 		RootCAs: certPool,
@@ -94,21 +85,49 @@ func LoadNodeTLSConfigProtected(isServer bool, caCertPath, clientCertPath, priva
 			tls.TLS_CHACHA20_POLY1305_SHA256,
 		},
 		MinVersion: tls.VersionTLS13,
-		ClientAuth: tls.RequireAndVerifyClientCert,
+		ClientAuth: tls.RequireAndVerifyClientCert, // not tls.VerifyClientCertIfGiven
+		ClientCAs:  certPool,
 
 		Certificates: []tls.Certificate{pair},
-
-		PreferServerCipherSuites: true,
 
 		// Should we disable session resumption? This may break forward secrecy.
 		// SessionTicketsDisabled: true,
 	}
-	//if isServer {
-	cfg.ClientAuth = tls.RequireAndVerifyClientCert // not tls.VerifyClientCertIfGiven
-	cfg.ClientCAs = certPool
 
-	//vv("loaded fine: caCertPath = '%v', clientCertPath='%v', privateKeyPath='%v'", caCertPath, clientCertPath, privateKeyPath)
+	// The P-521 half of the peer's certificate is invisible
+	// to crypto/tls, so check the whole hybrid chain here.
+	// Callers may relax verification after we return
+	// (client: InsecureSkipVerify; server: ClientAuth),
+	// so consult cfg at handshake time.
+	cfg.VerifyConnection = func(cs tls.ConnectionState) error {
+		usage := x509.ExtKeyUsageServerAuth
+		if isServer {
+			if cfg.ClientAuth != tls.RequireAndVerifyClientCert {
+				return nil
+			}
+			usage = x509.ExtKeyUsageClientAuth
+		} else if cfg.InsecureSkipVerify {
+			return nil
+		}
+		return VerifyPeerHybrid(cs.PeerCertificates, caCert, usage)
+	}
+
 	return cfg, creds, nil
+}
+
+// VerifyPeerHybrid checks that the first of peerCerts is a
+// hybrid certificate signed (twice) by ca.
+func VerifyPeerHybrid(peerCerts []*x509.Certificate, ca *HybridCertificate, usage x509.ExtKeyUsage) error {
+	if len(peerCerts) == 0 {
+		return errors.New("hybrid TLS: peer presented no certificate")
+	}
+	leaf, err := ParseHybridCertificate(peerCerts[0])
+	if err != nil {
+		return fmt.Errorf("hybrid TLS: %w", err)
+	}
+	return VerifyHybrid(leaf, ca, x509.VerifyOptions{
+		KeyUsages: []x509.ExtKeyUsage{usage},
+	})
 }
 
 // typcially:
@@ -117,16 +136,12 @@ func LoadNodeTLSConfigProtected(isServer bool, caCertPath, clientCertPath, priva
 //	certKeyPath = "static/certs/server/node.crt"
 func Step6_LoadKeyPair(privateKeyPath, certPath string) {
 
-	// Load the private key from the PEM file
-	privateKey, _, err := LoadEd25519PrivateKey(privateKeyPath)
+	privateKey, _, err := LoadHybridPrivateKey(privateKeyPath)
 	if err != nil {
 		log.Fatalf("Error loading private key: %v", err)
 	}
-
-	_ = privateKey
 	fmt.Printf("Private Key Loaded Successfully: %v\n", privateKeyPath)
 
-	// Load the certificate from the PEM file
 	certificate, err, wasPrivKey := loadCertificate(certPath)
 	if err != nil {
 		log.Fatalf("Error loading certificate: %v", err)
@@ -134,40 +149,10 @@ func Step6_LoadKeyPair(privateKeyPath, certPath string) {
 	if wasPrivKey {
 		log.Fatalf("Arg! path '%v' was a private key and not a cert", certPath)
 	}
-	fmt.Printf("Certificate Loaded Successfully: Subject: %v\n", certificate.Subject)
-	fmt.Printf("Certificate Loaded Successfully: DNSNames: %v\n", certificate.DNSNames)
-	fmt.Printf("Certificate Loaded Successfully: EmailAddress: %v\n", certificate.EmailAddresses)
-}
-
-// Load and parse the PEM-encoded Ed25519 private key
-func LoadEd25519PrivateKey(keyPath string) (edKey ed25519.PrivateKey, keyPEM []byte, err error) {
-	// Read the private key file
-	keyPEM, err = ioutil.ReadFile(keyPath)
-	if err != nil {
-		return nil, nil, fmt.Errorf("unable to read private key file: %w", err)
+	if err := certificate.MatchesPrivateKey(privateKey); err != nil {
+		log.Fatalf("Error: %v", err)
 	}
-
-	if bytes.Contains(keyPEM, []byte("BEGIN ENCRYPTED PRIVATE KEY")) {
-		return LoadEncryptedEd25519PrivateKey(keyPath)
-	}
-
-	// Decode the PEM block
-	block, _ := pem.Decode(keyPEM)
-	if block == nil || block.Type != "PRIVATE KEY" {
-		return nil, nil, fmt.Errorf("failed to decode PEM block containing private key")
-	}
-
-	// Parse the private key (Ed25519)
-	key, err := x509.ParsePKCS8PrivateKey(block.Bytes)
-	if err != nil {
-		return nil, nil, fmt.Errorf("failed to parse private key: %w", err)
-	}
-
-	// Assert the key type to Ed25519
-	edKey, ok := key.(ed25519.PrivateKey)
-	if !ok {
-		return nil, nil, fmt.Errorf("not an Ed25519 private key")
-	}
-
-	return edKey, keyPEM, nil
+	fmt.Printf("Certificate Loaded Successfully: Subject: %v\n", certificate.Cert.Subject)
+	fmt.Printf("Certificate Loaded Successfully: DNSNames: %v\n", certificate.Cert.DNSNames)
+	fmt.Printf("Certificate Loaded Successfully: EmailAddress: %v\n", certificate.Cert.EmailAddresses)
 }

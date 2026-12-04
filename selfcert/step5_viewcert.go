@@ -2,16 +2,14 @@ package selfcert
 
 import (
 	"bytes"
-	"crypto/ed25519"
 	"crypto/x509"
 	"crypto/x509/pkix"
 	"encoding/asn1"
 	"encoding/hex"
-	"encoding/pem"
 	"fmt"
-	"io/ioutil"
 	"log"
 	"net"
+	"os"
 	//"math/big"
 	//"net"
 	"strings"
@@ -21,66 +19,51 @@ import (
 var _ = hex.EncodeToString
 
 // optional
-func Step5_ViewCertificate(path string) (cert *x509.Certificate, err error, wasPrivKey bool) {
-	// Load the certificate from the PEM file
+func Step5_ViewCertificate(path string) (cert *HybridCertificate, err error, wasPrivKey bool) {
 	cert, err, wasPrivKey = loadCertificate(path)
 	if err != nil {
 		log.Fatalf("Error during load: %v", err)
 	}
-
 	if wasPrivKey {
 		return
 	}
-
-	// Print the certificate details
 	printCertificateDetails(cert)
-
 	return
 }
 
-// Load and parse the certificate from the PEM file; also
+// Load and parse the hybrid certificate from the PEM file; also
 // handles private key files, just checking that they can be loaded.
-func loadCertificate(certPath string) (cert *x509.Certificate, err error, wasPrivKey bool) {
-	// Read the certificate file
+func loadCertificate(certPath string) (cert *HybridCertificate, err error, wasPrivKey bool) {
 	var certPEM []byte
-	certPEM, err = ioutil.ReadFile(certPath)
+	certPEM, err = os.ReadFile(certPath)
 	if err != nil {
 		return nil, fmt.Errorf("unable to read certificate file: %v", err), false
 	}
 
-	if bytes.Contains(certPEM, []byte("BEGIN PRIVATE KEY")) {
-		privKey, err := loadPrivateKey(certPath)
+	if bytes.Contains(certPEM, []byte("PRIVATE KEY-----")) {
+		privKey, _, err := LoadHybridPrivateKey(certPath)
 		if err != nil {
 			return nil, fmt.Errorf("Failed to load private key '%v': %v", certPath, err), true
 		}
-		fmt.Printf("Successfully loaded un-encrypted private key file '%v'.\n", certPath)
-		_ = privKey
+		fmt.Printf("Successfully loaded private key file '%v'.\n", certPath)
+		printHybridPublicKey(privKey.Public(), "")
 		return nil, nil, true
 	}
 
-	if bytes.Contains(certPEM, []byte("BEGIN ENCRYPTED PRIVATE KEY")) {
-		privKey, _, err := LoadEncryptedEd25519PrivateKey(certPath)
-		if err != nil {
-			return nil, fmt.Errorf("Failed to de-crypt with pass phrase the private key '%v': error = '%v'", certPath, err), true
-		}
-		fmt.Printf("Pass phrase successfully de-crypted private key '%v'.\n", certPath)
-		_ = privKey
-		return nil, nil, true
-	}
-
-	// Decode the PEM block
-	block, _ := pem.Decode(certPEM)
-	if block == nil || block.Type != "CERTIFICATE" {
-		return nil, fmt.Errorf("failed to decode PEM block containing certificate"), false
-	}
-
-	// Parse the certificate
-	cert, err = x509.ParseCertificate(block.Bytes)
+	cert, err = ParseHybridCertificatePEM(certPEM)
 	if err != nil {
-		return nil, fmt.Errorf("failed to parse certificate: %w", err), false
+		return nil, fmt.Errorf("failed to parse certificate '%v': %w", certPath, err), false
 	}
-
 	return cert, nil, false
+}
+
+// printHybridPublicKey prints the key fingerprint and both public keys.
+func printHybridPublicKey(pub *HybridPublicKey, indent string) {
+	fp, err := pub.Fingerprint()
+	if err == nil {
+		fmt.Printf("%vHybrid key type: %v (ML-DSA-87 + ECDSA P-521)\n", indent, HybridKeyTypeName)
+		fmt.Printf("%vHybrid key fingerprint (SHA-512): %x\n", indent, fp[:])
+	}
 }
 
 // Helper to format bytes into hex colon-separated format
@@ -93,7 +76,8 @@ func formatHexBytes(data []byte) string {
 }
 
 // Print the certificate details
-func printCertificateDetails(cert *x509.Certificate) {
+func printCertificateDetails(pub *HybridCertificate) {
+	cert := pub.Cert
 	fmt.Printf("Certificate:\n")
 	fmt.Printf("    Data:\n")
 	fmt.Printf("        Version: %d (%#x)\n", cert.Version, cert.Version-1)
@@ -107,15 +91,9 @@ func printCertificateDetails(cert *x509.Certificate) {
 	fmt.Printf("        Subject Public Key Info:\n")
 	fmt.Printf("            Public Key Algorithm: %s\n", cert.PublicKeyAlgorithm)
 
-	// Display the public key if it is of type ed25519
-	switch pub := cert.PublicKey.(type) {
-	case ed25519.PublicKey:
-		fmt.Printf("                ED25519 Public-Key:\n")
-		fmt.Printf("                pub:\n")
-		fmt.Printf("                    %s\n", formatHexBytes(pub))
-	default:
-		fmt.Printf("                Public Key not ED25519\n")
-	}
+	fmt.Printf("                ML-DSA-87 Public-Key: (%v bytes)\n", len(pub.Public.MLDSA87.Bytes()))
+	fmt.Printf("                pub:\n")
+	fmt.Printf("                    %s\n", formatBlock(pub.Public.MLDSA87.Bytes(), "                    "))
 
 	// Print X.509v3 extensions
 	fmt.Printf("        X509v3 extensions:\n")
@@ -152,12 +130,44 @@ func printCertificateDetails(cert *x509.Certificate) {
 			printSubjectAlternativeName(ext)
 		}
 
+		if ext.Id.Equal(OIDSubjectAltPublicKeyInfo) {
+			ecBytes, _ := x509.MarshalPKIXPublicKey(pub.Public.P521)
+			fmt.Printf("            X509v3 Subject Alternative Public Key Info:\n")
+			fmt.Printf("                Public Key Algorithm: ECDSA P-521\n")
+			fmt.Printf("                pub (SubjectPublicKeyInfo DER, %v bytes):\n", len(ecBytes))
+			fmt.Printf("                    %s\n", formatBlock(ecBytes, "                    "))
+		}
+		if ext.Id.Equal(OIDAltSignatureAlgorithm) {
+			fmt.Printf("            X509v3 Alternative Signature Algorithm:\n")
+			fmt.Printf("                ecdsa-with-SHA512\n")
+		}
+		if ext.Id.Equal(OIDAltSignatureValue) {
+			fmt.Printf("            X509v3 Alternative Signature Value: (%v bytes)\n", len(pub.AltSignature))
+			fmt.Printf("                %s\n", formatBlock(pub.AltSignature, "                "))
+		}
+
 	}
 
 	// Signature
 	fmt.Printf("    Signature Algorithm: %s\n", cert.SignatureAlgorithm)
-	fmt.Printf("    Signature Value:\n")
+	fmt.Printf("    Signature Value: (%v bytes)\n", len(cert.Signature))
 	fmt.Printf("        %s\n", formatSignature(cert.Signature))
+
+	fmt.Printf("    Hybrid summary:\n")
+	fmt.Printf("        primary:     ML-DSA-87 key, %v signature by issuer\n", cert.SignatureAlgorithm)
+	fmt.Printf("        alternative: ECDSA P-521 key, ecdsa-with-SHA512 signature by issuer\n")
+	printHybridPublicKey(pub.Public, "        ")
+}
+
+// formatBlock formats data as colon-separated hex,
+// 16 bytes per line, continuation lines prefixed by indent.
+func formatBlock(data []byte, indent string) string {
+	lines := []string{}
+	for i := 0; i < len(data); i += 16 {
+		end := min(i+16, len(data))
+		lines = append(lines, formatHexBytes(data[i:end]))
+	}
+	return strings.Join(lines, "\n"+indent)
 }
 
 // Format the signature in hex

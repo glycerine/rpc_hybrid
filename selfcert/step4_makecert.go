@@ -1,13 +1,11 @@
 package selfcert
 
 import (
-	"crypto/ed25519"
 	"crypto/x509"
 	//"crypto/x509/pkix"
-	"bytes"
+	"crypto/rand"
 	"encoding/pem"
 	"fmt"
-	"io/ioutil"
 	"log"
 	"math/big"
 	//"net"
@@ -19,7 +17,7 @@ import (
 
 // if caPrivKey is provided (to avoid asking for pw), then odirCA/ca.key
 // is assummed to be encrypted and we will use caPrivKey instead.
-func Step4_MakeCertificate(caPrivKey ed25519.PrivateKey, odirCA string,
+func Step4_MakeCertificate(caPrivKey *HybridPrivateKey, odirCA string,
 	name string, odirCerts string, goodForDur time.Duration, verbose bool) {
 
 	os.MkdirAll(odirCerts, 0700)
@@ -42,7 +40,7 @@ func Step4_MakeCertificate(caPrivKey ed25519.PrivateKey, odirCA string,
 	os.Remove(csrInPath)
 }
 
-func makeCerts(caPrivKey ed25519.PrivateKey, caPrivKeyPath, caCertPath, csrInPath, certOutPath string,
+func makeCerts(caPrivKey *HybridPrivateKey, caPrivKeyPath, caCertPath, csrInPath, certOutPath string,
 	goodForDur time.Duration, verbose bool) {
 
 	// Step 1: Load the CA certificate and CA private key
@@ -72,74 +70,49 @@ func makeCerts(caPrivKey ed25519.PrivateKey, caPrivKeyPath, caCertPath, csrInPat
 	}
 }
 
-// Load CA certificate
-func caLoadCert(certPath string) (caCert *x509.Certificate, caCertBytes []byte, err error) {
+// Load a hybrid CA certificate.
+func caLoadCert(certPath string) (caCert *HybridCertificate, caCertPEMBytes []byte, err error) {
 
-	caCertBytes, err = ioutil.ReadFile(certPath)
+	caCertPEMBytes, err = os.ReadFile(certPath)
 	if err != nil {
 		return nil, nil, fmt.Errorf("unable to read CA certificate path '%v': %v", certPath, err)
 	}
-	caCertBlock, _ := pem.Decode(caCertBytes)
-	if caCertBlock == nil || caCertBlock.Type != "CERTIFICATE" {
-		return nil, nil, fmt.Errorf("failed to decode CA certificate PEM block from '%v'", certPath)
-	}
-	caCert, err = x509.ParseCertificate(caCertBlock.Bytes)
+	caCert, err = ParseHybridCertificatePEM(caCertPEMBytes)
 	if err != nil {
 		return nil, nil, fmt.Errorf("failed to parse CA certificate '%v': %v", certPath, err)
 	}
-	return caCert, caCertBytes, nil
+	if !caCert.Cert.IsCA {
+		return nil, nil, fmt.Errorf("certificate '%v' is not a CA", certPath)
+	}
+	return caCert, caCertPEMBytes, nil
 }
 
-// Load the CA certificate and CA private key
-func loadCA(caPrivKey ed25519.PrivateKey, certPath, keyPath string) (*x509.Certificate, ed25519.PrivateKey, error) {
+// Load the CA certificate and CA private key.
+// If caPrivKey is nil, it is loaded from keyPath (prompting
+// for the pass phrase if need be). Either way, the key
+// must match the CA certificate.
+func loadCA(caPrivKey *HybridPrivateKey, certPath, keyPath string) (*HybridCertificate, *HybridPrivateKey, error) {
 
-	// Load CA certificate
-	caCert, caCertPEMBytes, err := caLoadCert(certPath)
+	caCert, _, err := caLoadCert(certPath)
 	if err != nil {
 		return nil, nil, fmt.Errorf("failed to parse CA certificate: %w", err)
 	}
-	_ = caCertPEMBytes
-
 	if caPrivKey == nil {
-		// Load CA private key
-
-		caKeyBytes, err := ioutil.ReadFile(keyPath)
+		caPrivKey, _, err = LoadHybridPrivateKey(keyPath)
 		if err != nil {
-			return nil, nil, fmt.Errorf("unable to read CA key file: %w", err)
+			return nil, nil, fmt.Errorf("failed to load the private key "+
+				"for the CA '%v': error = '%v'", keyPath, err)
 		}
-
-		if bytes.Contains(caKeyBytes, []byte("BEGIN ENCRYPTED PRIVATE KEY")) {
-			caPrivKey, _, err = LoadEncryptedEd25519PrivateKey(keyPath)
-			if err != nil {
-				return nil, nil, fmt.Errorf("Failed to de-crypt with pass phrase "+
-					"the private key for the CA '%v': error = '%v'", keyPath, err)
-			}
-		} else {
-
-			caKeyBlock, _ := pem.Decode(caKeyBytes)
-			if caKeyBlock == nil || caKeyBlock.Type != "PRIVATE KEY" {
-				return nil, nil, fmt.Errorf("failed to decode CA private key PEM block")
-			}
-			caKey, err := x509.ParsePKCS8PrivateKey(caKeyBlock.Bytes)
-			if err != nil {
-				return nil, nil, fmt.Errorf("failed to parse CA private key: %w", err)
-			}
-
-			// Ensure the key is an ED25519 private key
-			ok := false
-			caPrivKey, ok = caKey.(ed25519.PrivateKey)
-			if !ok {
-				return nil, nil, fmt.Errorf("not an ED25519 private key")
-			}
-		}
-		return caCert, caPrivKey, nil
+	}
+	if err := caCert.MatchesPrivateKey(caPrivKey); err != nil {
+		return nil, nil, fmt.Errorf("CA '%v': %w", certPath, err)
 	}
 	return caCert, caPrivKey, nil
 }
 
 // Load the CSR from a file
 func loadCSR(csrPath string) (*x509.CertificateRequest, error) {
-	csrBytes, err := ioutil.ReadFile(csrPath)
+	csrBytes, err := os.ReadFile(csrPath)
 	if err != nil {
 		return nil, fmt.Errorf("unable to read CSR file: %w", err)
 	}
@@ -154,30 +127,38 @@ func loadCSR(csrPath string) (*x509.CertificateRequest, error) {
 	return csr, nil
 }
 
-// Sign the CSR using the CA certificate and private key, and
-// write the signed certificate to a file.
+// Sign the CSR using the CA certificate and both CA private keys,
+// and write the signed hybrid certificate to a file.
 // Use goodForDur of 0 to get the maximum validity.
 func signCertificate(
 	csr *x509.CertificateRequest,
-	caCert *x509.Certificate,
-	caKey ed25519.PrivateKey,
+	caCert *HybridCertificate,
+	caKey *HybridPrivateKey,
 	certPath string,
 	goodForDur time.Duration,
 ) error {
+
+	pub, err := hybridPublicKeyFromCSR(csr)
+	if err != nil {
+		return err
+	}
 
 	notAfter := time.Now().Add(goodForDur)
 	if goodForDur == 0 {
 		notAfter = maxValidityTime
 	}
+	serial, err := rand.Int(rand.Reader, new(big.Int).Lsh(big.NewInt(1), 128))
+	if err != nil {
+		return err
+	}
 
-	// Create the certificate template
 	certTemplate := x509.Certificate{
-		SerialNumber: big.NewInt(2),
+		SerialNumber: serial,
 		Subject:      csr.Subject,
 		NotBefore:    time.Now(),
 		NotAfter:     notAfter,
 
-		KeyUsage:    x509.KeyUsageDigitalSignature | x509.KeyUsageKeyEncipherment,
+		KeyUsage:    x509.KeyUsageDigitalSignature,
 		ExtKeyUsage: []x509.ExtKeyUsage{x509.ExtKeyUsageClientAuth, x509.ExtKeyUsageServerAuth},
 
 		DNSNames:       csr.DNSNames,
@@ -185,26 +166,11 @@ func signCertificate(
 		EmailAddresses: csr.EmailAddresses,
 	}
 
-	// Sign the certificate with the CA's private key
-	certBytes, err := x509.CreateCertificate(nil, &certTemplate, caCert, csr.PublicKey, caKey)
+	certBytes, err := CreateHybridCertificate(&certTemplate, caCert.Cert, pub, caKey)
 	if err != nil {
 		return fmt.Errorf("failed to create certificate: %w", err)
 	}
-
-	// Write the certificate to file
-	certFile, err := os.Create(certPath)
-	if err != nil {
-		return fmt.Errorf("failed to create certificate file: %w", err)
-	}
-	defer ownerOnly(certPath)
-	defer certFile.Close()
-
-	err = pem.Encode(certFile, &pem.Block{Type: "CERTIFICATE", Bytes: certBytes})
-	if err != nil {
-		return fmt.Errorf("failed to write certificate to file: %w", err)
-	}
-
-	return nil
+	return writeCertPEM(certPath, certBytes)
 }
 
 // copyFileToDir copies a file from copyMePath to the toDir directory

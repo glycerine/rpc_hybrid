@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"crypto/aes"
 	"crypto/cipher"
-	"crypto/ed25519"
 	"crypto/hmac"
 	cryrand "crypto/rand"
 	"crypto/sha256"
@@ -156,7 +155,7 @@ func symmetricServerHandshake(
 	conn uConn,
 	psk [32]byte,
 	creds *selfcert.Creds,
-) (sharedRandomSecret [32]byte, cliEphemPub, srvEphemPub []byte, clientStaticPubKey ed25519.PublicKey, err0 error) {
+) (sharedRandomSecret [32]byte, cliEphemPub, srvEphemPub []byte, clientStaticPubKey *selfcert.HybridPublicKey, err0 error) {
 
 	//vv("top of symmetricServerHandshake")
 
@@ -210,7 +209,8 @@ func symmetricServerHandshake(
 
 // verifiedHandshake lets us verify that our CA has signed
 // the SigningCert, and that the SigningCert has in turn signed
-// the EphemPubKey. The EphemPubKey is X25519 not ed25519,
+// the EphemPubKey. The EphemPubKey is X25519 (signed with the
+// static hybrid ML-DSA-87 + P-521 keys),
 // but that is the right thing for doing the ephemeral
 // elliptic curve Diffie-Hellman handshake that gives us
 // a shared secret to mix with our pre-shared key.
@@ -272,7 +272,20 @@ const maxCabooseBytes = 1750
 // messages. It prevents DDOS/Denial of service
 // attacks, because we cannot be tricked into allocating
 // more than this.
-const maxHandshakeBytes = 914
+//
+// With hybrid ML-DSA-87 + P-521 certificates a handshake
+// is about 13KB: the certificate holds a 2592 byte ML-DSA-87
+// key and a 4627 byte ML-DSA-87 CA signature, and the
+// signature over the ephemeral key is another ~4.8KB.
+const maxHandshakeBytes = 16384
+
+// ML-DSA context strings (and P-521 domain separators)
+// for the signatures over the ephemeral keys. Distinct
+// per role, so a signature cannot be reflected.
+const (
+	clientEphemSigContext = "rpc25519 verifiedHandshake client ephemeral key v1"
+	serverEphemSigContext = "rpc25519 verifiedHandshake server ephemeral key v1"
+)
 
 // symmetricServerVerifiedHandshake
 // is a version of the above that also checks the counterparty's
@@ -284,7 +297,7 @@ func symmetricServerVerifiedHandshake(
 	conn uConn,
 	psk [32]byte,
 	creds *selfcert.Creds,
-) (sharedRandomSecret [32]byte, cliEphemPub, srvEphemPub []byte, clientStaticPubKey ed25519.PublicKey, err0 error) {
+) (sharedRandomSecret [32]byte, cliEphemPub, srvEphemPub []byte, clientStaticPubKey *selfcert.HybridPublicKey, err0 error) {
 
 	//vv("server creds = '%#v'", creds)
 
@@ -298,8 +311,13 @@ func symmetricServerVerifiedHandshake(
 	// set return value
 	srvEphemPub = serverEphemPublicKey[:]
 
-	// Sign the server's ephemeral public key with the static Ed25519 private key
-	signature := ed25519.Sign(creds.NodePrivateKey, srvEphemPub)
+	// Sign the server's ephemeral public key with both
+	// static private keys (ML-DSA-87 and P-521).
+	signature, err := creds.NodePrivateKey.Sign(srvEphemPub, serverEphemSigContext)
+	if err != nil {
+		err0 = fmt.Errorf("server could not sign its ephemeral key: %v", err)
+		return
+	}
 
 	// Read the client's public key/handshake. Server *must* read first, since
 	// QUIC streams are only established when the client writes.
@@ -317,36 +335,27 @@ func symmetricServerVerifiedHandshake(
 		return
 	}
 
-	// Parse the client's certificate
-	clientCert, err := x509.ParseCertificate(cshake.SigningCert)
+	// Parse the client's hybrid certificate, and verify both its
+	// ML-DSA-87 and P-521 signatures from our CA.
+	clientCert, err := selfcert.ParseHybridCertificateDER(cshake.SigningCert)
 	if err != nil {
 		err0 = fmt.Errorf("failed to parse client certificate: %v", err)
 		return
 	}
-
-	// Verify the client's certificate against the CA
-	opts := x509.VerifyOptions{
-		Roots:         creds.CACertPool,
-		CurrentTime:   time.Now(),
-		Intermediates: x509.NewCertPool(),
-	}
-	if _, err = clientCert.Verify(opts); err != nil {
+	err = selfcert.VerifyHybrid(clientCert, creds.CACert, x509.VerifyOptions{
+		KeyUsages: []x509.ExtKeyUsage{x509.ExtKeyUsageClientAuth},
+	})
+	if err != nil {
 		//vv("server sees bad client cert")
 		err0 = fmt.Errorf("server cannot verify client cert: %v", err)
 		return
 	}
+	clientStaticPubKey = clientCert.Public
 
-	// Extract the client's static Ed25519 public key from the certificate
-	var ok bool
-	clientStaticPubKey, ok = clientCert.PublicKey.(ed25519.PublicKey)
-	if !ok {
-		err0 = fmt.Errorf("client certificate does not contain an Ed25519 public key")
-		return
-	}
-
-	// Verify the client's signature on their ephemeral public key
-	if !ed25519.Verify(clientStaticPubKey, cshake.EphemPubKey, cshake.SignatureOfEphem) {
-		err0 = fmt.Errorf("client's ephemeral public key signature verification failed")
+	// Verify both of the client's signatures on their ephemeral public key
+	err = clientStaticPubKey.Verify(cshake.EphemPubKey, cshake.SignatureOfEphem, clientEphemSigContext)
+	if err != nil {
+		err0 = fmt.Errorf("client's ephemeral public key signature verification failed: %v", err)
 		return
 	}
 
@@ -360,7 +369,7 @@ func symmetricServerVerifiedHandshake(
 	sshake := verifiedHandshake{
 		EphemPubKey:      srvEphemPub,
 		SignatureOfEphem: signature,
-		SigningCert:      creds.NodeCert.Raw,
+		SigningCert:      creds.NodeCert.Cert.Raw,
 		SenderSentAt:     time.Now(),
 	}
 	//vv("len SigningCert = %v", len(sshake.SigningCert)) // 540
@@ -500,7 +509,7 @@ func symmetricClientHandshake(
 	conn uConn,
 	psk [32]byte,
 	creds *selfcert.Creds,
-) (sharedRandomSecret [32]byte, cliEphemPub, srvEphemPub []byte, serverStaticPubKey ed25519.PublicKey, err0 error) {
+) (sharedRandomSecret [32]byte, cliEphemPub, srvEphemPub []byte, serverStaticPubKey *selfcert.HybridPublicKey, err0 error) {
 
 	//vv("top of symmetricClientHandshake")
 
@@ -553,7 +562,7 @@ func symmetricClientVerifiedHandshake(
 	conn uConn,
 	psk [32]byte,
 	creds *selfcert.Creds,
-) (sharedRandomSecret [32]byte, cliEphemPub, srvEphemPub []byte, serverStaticPubKey ed25519.PublicKey, err0 error) {
+) (sharedRandomSecret [32]byte, cliEphemPub, srvEphemPub []byte, serverStaticPubKey *selfcert.HybridPublicKey, err0 error) {
 
 	//vv("top of symmetricClientVerifiedHandshake")
 
@@ -570,13 +579,18 @@ func symmetricClientVerifiedHandshake(
 
 	// Send the client's public key to the server. Client must write first (for QUIC).
 
-	// Sign the client's ephemeral public key with the static Ed25519 private key
-	signature := ed25519.Sign(creds.NodePrivateKey, cliEphemPub)
+	// Sign the client's ephemeral public key with both
+	// static private keys (ML-DSA-87 and P-521).
+	signature, err := creds.NodePrivateKey.Sign(cliEphemPub, clientEphemSigContext)
+	if err != nil {
+		err0 = fmt.Errorf("client could not sign its ephemeral key: %v", err)
+		return
+	}
 
 	cshake := verifiedHandshake{
 		EphemPubKey:      cliEphemPub,
 		SignatureOfEphem: signature,
-		SigningCert:      creds.NodeCert.Raw,
+		SigningCert:      creds.NodeCert.Cert.Raw,
 		SenderSentAt:     time.Now(),
 	}
 
@@ -601,37 +615,27 @@ func symmetricClientVerifiedHandshake(
 		return
 	}
 
-	// Parse the server's certificate
-	serverStaticCert, err := x509.ParseCertificate(sshake.SigningCert)
+	// Parse the server's hybrid certificate, and verify both its
+	// ML-DSA-87 and P-521 signatures from our CA.
+	serverStaticCert, err := selfcert.ParseHybridCertificateDER(sshake.SigningCert)
 	if err != nil {
 		err0 = fmt.Errorf("failed to parse servers certificate: '%v'", err)
 		return
 	}
-
-	// Verify the server's certificate against the CA
-	opts := x509.VerifyOptions{
-		Roots:         creds.CACertPool,
-		CurrentTime:   time.Now(),
-		Intermediates: x509.NewCertPool(),
-	}
-	if _, err = serverStaticCert.Verify(opts); err != nil {
+	err = selfcert.VerifyHybrid(serverStaticCert, creds.CACert, x509.VerifyOptions{
+		KeyUsages: []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth},
+	})
+	if err != nil {
 		//vv("client sees bad server signing")
 		err0 = fmt.Errorf("client could not verify servers static cert: '%v'", err)
 		return
 	}
-	//vv("client sees ok server signing")
+	serverStaticPubKey = serverStaticCert.Public
 
-	// Extract the server's static Ed25519 public key from the certificate
-	var ok bool
-	serverStaticPubKey, ok = serverStaticCert.PublicKey.(ed25519.PublicKey)
-	if !ok {
-		err0 = fmt.Errorf("server certificate does not contain an Ed25519 public key")
-		return
-	}
-
-	// Verify the server's signature on their ephemeral public key
-	if !ed25519.Verify(serverStaticPubKey, sshake.EphemPubKey, sshake.SignatureOfEphem) {
-		err0 = fmt.Errorf("server's ephemeral public key signature verification failed")
+	// Verify both of the server's signatures on their ephemeral public key
+	err = serverStaticPubKey.Verify(sshake.EphemPubKey, sshake.SignatureOfEphem, serverEphemSigContext)
+	if err != nil {
+		err0 = fmt.Errorf("server's ephemeral public key signature verification failed: %v", err)
 		return
 	}
 

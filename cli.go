@@ -6,7 +6,6 @@ import (
 	"bufio"
 	"bytes"
 	"context"
-	"crypto/ed25519"
 	"crypto/hmac"
 	cryrand "crypto/rand"
 	"crypto/sha256"
@@ -1514,7 +1513,7 @@ type Client struct {
 	randomSymmetricSessKeyFromPreSharedKey [32]byte
 	cliEphemPub                            []byte
 	srvEphemPub                            []byte
-	srvStaticPub                           ed25519.PublicKey
+	srvStaticPub                           *selfcert.HybridPublicKey
 
 	name  string
 	creds *selfcert.Creds
@@ -2765,7 +2764,7 @@ func (c *Client) nextSeqno() (n uint64) {
 // are signed by the expected CA.
 //
 // SelfyNewKey will generate a self-signed certificate
-// authority, a new ed25519 key pair, sign the public
+// authority, a new hybrid ML-DSA-87 + P-521 key pair, sign the public
 // key to create a cert, and write these four
 // new files to disk. The directories
 // odir/my-keep-private-dir and odir/certs will be created,
@@ -2792,7 +2791,7 @@ func SelfyNewKey(createKeyPairNamed, odir string) error {
 		selfcert.Step1_MakeCertificateAuthority(odirPrivateKey, verbose, encryptWithPassphhrase, caValidForDur)
 	}
 
-	privKey, err := selfcert.Step2_MakeEd25519PrivateKey(createKeyPairNamed, odirCerts, verbose, encryptWithPassphhrase)
+	privKey, err := selfcert.Step2_MakeHybridPrivateKey(createKeyPairNamed, odirCerts, verbose, encryptWithPassphhrase)
 	panicOn(err)
 	selfcert.Step3_MakeCertSigningRequest(privKey, createKeyPairNamed, email, odirCerts)
 	certGoodForDur := 36600 * 24 * time.Hour // 100 years validity

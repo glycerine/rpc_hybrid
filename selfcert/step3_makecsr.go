@@ -1,18 +1,18 @@
 package selfcert
 
 import (
-	"crypto/ed25519"
+	"crypto/rand"
 	"crypto/x509"
 	"crypto/x509/pkix"
 	"encoding/pem"
+	"errors"
 	"fmt"
-	"io/ioutil"
 	"log"
 	"net"
 	"os"
 )
 
-func Step3_MakeCertSigningRequest(privKey ed25519.PrivateKey, name string, email string, odirCert string) {
+func Step3_MakeCertSigningRequest(privKey *HybridPrivateKey, name string, email string, odirCert string) {
 
 	os.MkdirAll(odirCert, 0700)
 	ownerOnly(odirCert)
@@ -24,21 +24,29 @@ func Step3_MakeCertSigningRequest(privKey ed25519.PrivateKey, name string, email
 	if err != nil {
 		log.Fatalf("could not createCertSigningRequest: '%v'", err)
 	}
-
 }
 
-func createCertSigningRequest(privateKey ed25519.PrivateKey, emailAddress, inputPrivateKeyPath, outputCsrPath string) error {
+// createCertSigningRequest writes a CSR whose primary key is
+// the ML-DSA-87 key, and which requests a subjectAltPublicKeyInfo
+// extension holding the P-521 key. The CSR is signed with the
+// ML-DSA-87 key, which thereby vouches for the P-521 key.
+func createCertSigningRequest(privateKey *HybridPrivateKey, emailAddress, inputPrivateKeyPath, outputCsrPath string) error {
 
 	if privateKey == nil {
-		// Step 1: Load the private key from static/certs/client.key
 		var err error
-		privateKey, err = loadPrivateKey(inputPrivateKeyPath)
+		privateKey, _, err = LoadHybridPrivateKey(inputPrivateKeyPath)
 		if err != nil {
 			return fmt.Errorf("Failed to load private key: %v", err)
 		}
 	}
+	if err := privateKey.validate(); err != nil {
+		return err
+	}
+	altSPKI, err := x509.MarshalPKIXPublicKey(privateKey.Public().P521)
+	if err != nil {
+		return err
+	}
 
-	// Step 2: Create the CSR template (with subject and SAN extensions)
 	csrTemplate := x509.CertificateRequest{
 		Subject: pkix.Name{
 			Country:            []string{"US"},
@@ -51,53 +59,51 @@ func createCertSigningRequest(privateKey ed25519.PrivateKey, emailAddress, input
 		DNSNames:       []string{"localhost"},
 		IPAddresses:    []net.IP{net.ParseIP("127.0.0.1")},
 		EmailAddresses: []string{emailAddress},
+		ExtraExtensions: []pkix.Extension{
+			{Id: OIDSubjectAltPublicKeyInfo, Value: altSPKI},
+		},
 	}
 
-	// Step 3: Create the CSR
-	csrBytes, err := x509.CreateCertificateRequest(nil, &csrTemplate, privateKey)
+	csrBytes, err := x509.CreateCertificateRequest(rand.Reader, &csrTemplate, privateKey.MLDSA87)
 	if err != nil {
 		return fmt.Errorf("Failed to create CSR: %v", err)
 	}
 
-	// Step 4: Write the CSR to file
 	err = saveCSR(outputCsrPath, csrBytes)
 	if err != nil {
 		return fmt.Errorf("Failed to save CSR: %v", err)
 	}
-
-	//log.Printf("CSR generated successfully at %v", outputCsrPath)
 	return nil
 }
 
-// also exported
-func LoadPrivateKey(path string) (ed25519.PrivateKey, error) {
-	return loadPrivateKey(path)
-}
-
-// loadPrivateKey loads an ED25519 private key from the given file
-func loadPrivateKey(path string) (ed25519.PrivateKey, error) {
-	keyBytes, err := ioutil.ReadFile(path)
+// hybridPublicKeyFromCSR checks the CSR's ML-DSA-87 signature
+// and returns its two public keys.
+func hybridPublicKeyFromCSR(csr *x509.CertificateRequest) (*HybridPublicKey, error) {
+	if err := csr.CheckSignature(); err != nil {
+		return nil, fmt.Errorf("CSR signature: %w", err)
+	}
+	ml, err := AsMLDSA87PublicKey(csr.PublicKey)
 	if err != nil {
-		return nil, fmt.Errorf("unable to read private key file: %w", err)
+		return nil, fmt.Errorf("CSR: %w", err)
 	}
-
-	block, _ := pem.Decode(keyBytes)
-	if block == nil || block.Type != "PRIVATE KEY" {
-		return nil, fmt.Errorf("failed to decode PEM block containing private key")
+	var found []pkix.Extension
+	for _, e := range csr.Extensions {
+		if isAltOID(e.Id) {
+			found = append(found, e)
+		}
 	}
-
-	key, err := x509.ParsePKCS8PrivateKey(block.Bytes)
+	if len(found) != 1 || !found[0].Id.Equal(OIDSubjectAltPublicKeyInfo) || found[0].Critical {
+		return nil, errors.New("CSR: need exactly one non-critical subjectAltPublicKeyInfo and no other alternative extensions")
+	}
+	anyPub, err := x509.ParsePKIXPublicKey(found[0].Value)
 	if err != nil {
-		return nil, fmt.Errorf("failed to parse private key: %w", err)
+		return nil, fmt.Errorf("CSR subjectAltPublicKeyInfo: %w", err)
 	}
-
-	// Ensure the key is an ED25519 private key
-	privKey, ok := key.(ed25519.PrivateKey)
-	if !ok {
-		return nil, fmt.Errorf("not an ED25519 private key")
+	ec, err := AsP521PublicKey(anyPub)
+	if err != nil {
+		return nil, fmt.Errorf("CSR subjectAltPublicKeyInfo: %w", err)
 	}
-
-	return privKey, nil
+	return &HybridPublicKey{MLDSA87: ml, P521: ec}, nil
 }
 
 // saveCSR saves the CSR bytes to a file in PEM format
@@ -116,6 +122,5 @@ func saveCSR(path string, csrBytes []byte) error {
 	if err != nil {
 		return fmt.Errorf("failed to write CSR to file: %w", err)
 	}
-
 	return nil
 }

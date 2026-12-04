@@ -1,7 +1,6 @@
 package selfcert
 
 import (
-	"crypto/ed25519"
 	"crypto/x509"
 	"crypto/x509/pkix"
 	"encoding/pem"
@@ -74,11 +73,13 @@ var sep = string(os.PathSeparator)
 // having to request the passphrase again.
 // Use validFor == 0 to get the maximum validity defined by the spec;
 // no expiration.
-func Step1_MakeCertificateAuthority(pathCA string, verbose bool, encrypt bool, validFor time.Duration) (ed25519.PrivateKey, error) {
-	// Step 1: Generate the ED25519 private key
-	pubKey, privKey, err := ed25519.GenerateKey(nil)
+//
+// The CA is a hybrid: ML-DSA-87 primary key plus a P-521
+// alternative key, and its certificate is self-signed by both.
+func Step1_MakeCertificateAuthority(pathCA string, verbose bool, encrypt bool, validFor time.Duration) (*HybridPrivateKey, error) {
+	privKey, err := GenerateHybridKey()
 	if err != nil {
-		log.Fatalf("Failed to generate ED25519 key: %v", err)
+		return nil, fmt.Errorf("failed to generate CA key: %w", err)
 	}
 
 	notAfter := time.Now().Add(validFor)
@@ -86,7 +87,6 @@ func Step1_MakeCertificateAuthority(pathCA string, verbose bool, encrypt bool, v
 		notAfter = maxValidityTime
 	}
 
-	// Step 2: Create the certificate template
 	caCertTemplate := x509.Certificate{
 		SerialNumber: big.NewInt(1),
 		Subject: pkix.Name{
@@ -106,74 +106,47 @@ func Step1_MakeCertificateAuthority(pathCA string, verbose bool, encrypt bool, v
 		IsCA:                  true,
 	}
 
-	// Step 3: Add the required CA-specific extensions
-	caCertTemplate.BasicConstraintsValid = true
-	caCertTemplate.IsCA = true
-
-	// Step 4: Self-sign the certificate using the private key
-	certBytes, err := x509.CreateCertificate(nil, &caCertTemplate, &caCertTemplate, pubKey, privKey)
+	certBytes, err := CreateHybridCertificate(&caCertTemplate, &caCertTemplate, privKey.Public(), privKey)
 	if err != nil {
-		log.Fatalf("Failed to create certificate: %v", err)
+		return nil, fmt.Errorf("failed to create CA certificate: %w", err)
 	}
 
-	// Step 5: Write the private key to a file
 	odir := pathCA + sep
 	os.MkdirAll(odir, 0700)
 	ownerOnly(odir)
 
 	privfn := odir + "ca.key"
-
 	if encrypt {
-
-		privKeyBytes, err := x509.MarshalPKCS8PrivateKey(privKey)
-		if err != nil {
-			log.Fatalf("Failed to marshal private key: %v", err)
-		}
-
 		fmt.Printf("===============================================\n")
 		fmt.Printf("=========  Making new self-signed CA  =========\n")
 		fmt.Printf("=========\n")
 		fmt.Printf("=========  Setting pass phrase for the Certificate Authority private key:\n")
 		fmt.Printf("=========\n")
-		err = SavePrivateKeyToPathUnderPassphrase(privKeyBytes, privfn)
-		if err != nil {
-			log.Fatalf("Failed to create encrypted key path '%v': %v", privfn, err)
-		}
-		ownerOnly(privfn)
-	} else {
-
-		privKeyFile, err := os.Create(privfn)
-		if err != nil {
-			log.Fatalf("Failed to create '%v': %v", privfn, err)
-		}
-		defer ownerOnly(privfn)
-		defer privKeyFile.Close()
-
-		privKeyBytes, err := x509.MarshalPKCS8PrivateKey(privKey)
-		if err != nil {
-			log.Fatalf("Failed to marshal private key: %v", err)
-		}
-
-		if err := pem.Encode(privKeyFile, &pem.Block{Type: "PRIVATE KEY", Bytes: privKeyBytes}); err != nil {
-			log.Fatalf("Failed to write private key to ca-key.pem: %v", err)
-		}
+	}
+	if err := SaveHybridPrivateKey(privKey, privfn, encrypt); err != nil {
+		return nil, fmt.Errorf("failed to save CA private key '%v': %w", privfn, err)
 	}
 
-	// Step 6: Write the self-signed certificate to a file
 	certfn := odir + "ca.crt"
-	certFile, err := os.Create(certfn)
-	if err != nil {
-		log.Fatalf("Failed to create %v: '%v'", certfn, err)
-	}
-	defer ownerOnly(certfn)
-	defer certFile.Close()
-
-	if err := pem.Encode(certFile, &pem.Block{Type: "CERTIFICATE", Bytes: certBytes}); err != nil {
-		log.Fatalf("Failed to write certificate to ca-cert.pem: %v", err)
+	if err := writeCertPEM(certfn, certBytes); err != nil {
+		return nil, err
 	}
 
 	if verbose {
 		log.Printf("CA private key and self-signed certificate generated successfully in '%v' and '%v'.", privfn, certfn)
 	}
 	return privKey, nil
+}
+
+func writeCertPEM(path string, der []byte) error {
+	f, err := os.Create(path)
+	if err != nil {
+		return fmt.Errorf("failed to create '%v': %w", path, err)
+	}
+	ownerOnly(path)
+	if err := pem.Encode(f, &pem.Block{Type: "CERTIFICATE", Bytes: der}); err != nil {
+		f.Close()
+		return fmt.Errorf("failed to write certificate to '%v': %w", path, err)
+	}
+	return f.Close()
 }

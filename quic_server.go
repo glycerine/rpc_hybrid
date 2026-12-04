@@ -2,7 +2,6 @@ package rpc25519
 
 import (
 	"context"
-	"crypto/ed25519"
 	"crypto/tls"
 	"fmt"
 	"io"
@@ -11,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/glycerine/rpc25519/selfcert"
 	"github.com/quic-go/quic-go"
 	//"github.com/quic-go/quic-go/qlog"
 )
@@ -178,7 +178,7 @@ func (s *Server) runQUICServer(quicServerAddr string, tlsConfig *tls.Config, bou
 		remoteAddr := strings.TrimSpace(raddr.String())
 
 		if !s.cfg.SkipVerifyKeys {
-			// NB only ed25519 keys are permitted, any others will result
+			// NB only hybrid ML-DSA-87 + P-521 certificates are permitted, any others will result
 			// in an immediate error
 			good, bad, wasNew, err := hostKeyVerifies(knownHostsPath, &connState, remoteAddr)
 			_ = wasNew
@@ -235,7 +235,7 @@ func (s *Server) runQUICServer(quicServerAddr string, tlsConfig *tls.Config, bou
 				var randomSymmetricSessKey [32]byte
 				var cliEphemPub []byte
 				var srvEphemPub []byte
-				var cliStaticPub ed25519.PublicKey
+				var cliStaticPub *selfcert.HybridPublicKey
 
 				//vv("quic server: s.cfg.encryptPSK = %v", s.cfg.encryptPSK)
 				if s.cfg.encryptPSK {

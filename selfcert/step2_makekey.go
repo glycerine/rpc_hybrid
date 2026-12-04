@@ -1,88 +1,96 @@
 package selfcert
 
 import (
-	"crypto/ed25519"
-	"crypto/x509"
-	"encoding/pem"
+	"bytes"
 	"fmt"
 	"log"
 	"os"
 	"path/filepath"
 )
 
+// Step2_MakeHybridPrivateKey makes a new ML-DSA-87 + P-521 hybrid
+// private key and saves it to odirCert/name.key.
 // name might be "client" or "node"; odirCert default might be "static/certs/client".
-func Step2_MakeEd25519PrivateKey(name string, odirCert string, verbose, encrypt bool) (privKey ed25519.PrivateKey, err error) {
+func Step2_MakeHybridPrivateKey(name string, odirCert string, verbose, encrypt bool) (privKey *HybridPrivateKey, err error) {
 
 	os.MkdirAll(odirCert, 0700)
 	ownerOnly(odirCert)
 
 	keyPath := fmt.Sprintf("%v%v%v.key", odirCert, sep, name)
 
-	// Call the function to generate the ED25519 private key and save it to the desired location
-	privKey, err = GenerateED25519Key(keyPath, verbose, encrypt, name)
+	privKey, err = GenerateHybridKeyToPath(keyPath, verbose, encrypt, name)
 	if err != nil {
-		log.Fatalf("Error generating ED25519 key: %v", err)
+		log.Fatalf("Error generating hybrid ML-DSA-87 + P-521 key: %v", err)
 	}
 	return
 }
 
-// GenerateED25519Key generates an ED25519 key pair and saves the private key to a specified file.
-func GenerateED25519Key(privateKeyPath string, verbose, encrypt bool, name string) (ed25519.PrivateKey, error) {
-	// Step 1: Generate the ED25519 key pair
-	_, privKey, err := ed25519.GenerateKey(nil)
+// GenerateHybridKeyToPath generates a hybrid key pair and saves
+// the private key to privateKeyPath.
+func GenerateHybridKeyToPath(privateKeyPath string, verbose, encrypt bool, name string) (*HybridPrivateKey, error) {
+	privKey, err := GenerateHybridKey()
 	if err != nil {
 		return nil, err
 	}
-
-	// Step 2: Create the directory if it doesn't exist
-	odir := filepath.Dir(privateKeyPath)
-	err = os.MkdirAll(odir, 0700)
-	if err != nil {
-		return nil, fmt.Errorf("could not MkdirAll for odir='%v': '%v'", odir, err)
-	}
-	ownerOnly(odir)
-
 	if encrypt {
-
-		// Step 3: Marshal the private key into PKCS8 format
-		privKeyBytes, err := x509.MarshalPKCS8PrivateKey(privKey)
-		if err != nil {
-			return nil, err
-		}
-
 		fmt.Printf("Setting pass phrase for the '%v' private key in '%v'.\n", name, privateKeyPath)
-		err = SavePrivateKeyToPathUnderPassphrase(privKeyBytes, privateKeyPath)
-		if err != nil {
-			return nil, fmt.Errorf("Failed to create encrypted key for '%v' at path '%v': %v", name, privateKeyPath, err)
-		}
-		ownerOnly(privateKeyPath)
-	} else {
-
-		// Step 3: Marshal the private key into PKCS8 format
-		privKeyBytes, err := x509.MarshalPKCS8PrivateKey(privKey)
-		if err != nil {
-			return nil, err
-		}
-
-		// Step 4: Write the private key to a file in PEM format
-		privKeyFile, err := os.Create(privateKeyPath)
-		if err != nil {
-			return nil, err
-		}
-		defer ownerOnly(privateKeyPath)
-		defer privKeyFile.Close()
-
-		// Step 5: Encode the private key as PEM
-		if err := pem.Encode(privKeyFile, &pem.Block{
-			Type:  "PRIVATE KEY",
-			Bytes: privKeyBytes,
-		}); err != nil {
-			return nil, err
-		}
 	}
-
+	if err := SaveHybridPrivateKey(privKey, privateKeyPath, encrypt); err != nil {
+		return nil, fmt.Errorf("saving private key for '%v' at path '%v': %w", name, privateKeyPath, err)
+	}
 	if verbose {
 		log.Printf("Private key saved to %s\n", privateKeyPath)
 	}
 	return privKey, nil
+}
+
+// SaveHybridPrivateKey writes k to path as two PKCS#8
+// PEM blocks (ML-DSA-87 then P-521). If encrypt, the
+// PEM text is encrypted under a pass phrase read
+// from the terminal (Argon2id + AES-GCM).
+func SaveHybridPrivateKey(k *HybridPrivateKey, path string, encrypt bool) error {
+	pemBytes, err := MarshalHybridPrivateKeyPEM(k)
+	if err != nil {
+		return err
+	}
+	odir := filepath.Dir(path)
+	if err := os.MkdirAll(odir, 0700); err != nil {
+		return fmt.Errorf("could not MkdirAll for odir='%v': '%v'", odir, err)
+	}
+	ownerOnly(odir)
+
+	if encrypt {
+		if err := SavePrivateKeyToPathUnderPassphrase(pemBytes, path); err != nil {
+			return err
+		}
+		return ownerOnly(path)
+	}
+	fd, err := os.Create(path)
+	if err != nil {
+		return err
+	}
+	ownerOnly(path)
+	if err := writeAll(fd, pemBytes); err != nil {
+		fd.Close()
+		return err
+	}
+	return fd.Close()
+}
+
+// LoadHybridPrivateKey loads a hybrid private key from path,
+// prompting for the pass phrase if the file is encrypted.
+// keyPEM is the un-encrypted PEM text of the key.
+func LoadHybridPrivateKey(path string) (k *HybridPrivateKey, keyPEM []byte, err error) {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return nil, nil, fmt.Errorf("unable to read private key file: %w", err)
+	}
+	if bytes.Contains(data, []byte("BEGIN ENCRYPTED PRIVATE KEY")) {
+		return LoadEncryptedHybridPrivateKey(path)
+	}
+	k, err = ParseHybridPrivateKeyPEM(data)
+	if err != nil {
+		return nil, nil, fmt.Errorf("private key file '%v': %w", path, err)
+	}
+	return k, data, nil
 }

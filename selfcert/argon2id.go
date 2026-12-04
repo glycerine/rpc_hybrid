@@ -4,9 +4,7 @@ import (
 	"bytes"
 	"crypto/aes"
 	"crypto/cipher"
-	"crypto/ed25519"
 	cryrand "crypto/rand"
-	"crypto/x509"
 	"encoding/hex"
 	"encoding/pem"
 	"errors"
@@ -105,7 +103,7 @@ func encryptPrivateKey(privateKey []byte, password []byte, params *EncryptionPar
 }
 
 // decryptPrivateKey decrypts the PEM-encoded encrypted private key using stored encryption parameters.
-func decryptPrivateKey(encryptedPEM []byte, password []byte) (edPriv ed25519.PrivateKey, pemKeyUncrypt []byte, err error) {
+func decryptPrivateKey(encryptedPEM []byte, password []byte) (priv *HybridPrivateKey, pemKeyUncrypt []byte, err error) {
 	// Decode the PEM block
 	pemBlock, _ := pem.Decode(encryptedPEM)
 	if pemBlock == nil {
@@ -159,32 +157,13 @@ func decryptPrivateKey(encryptedPEM []byte, password []byte) (edPriv ed25519.Pri
 	fmt.Printf("decrypt good.\n")
 	//fmt.Printf("%v\n", string(decryptedData))
 
-	// Parse the private key (Ed25519)
-	privkey, err := x509.ParsePKCS8PrivateKey(decryptedData)
+	// The plaintext is the PEM text of the hybrid
+	// private key: two PKCS#8 blocks, ML-DSA-87 then P-521.
+	priv, err = ParseHybridPrivateKeyPEM(decryptedData)
 	if err != nil {
-		return nil, nil, fmt.Errorf("failed to parse private key: %w", err)
+		return nil, nil, fmt.Errorf("failed to parse decrypted private key: %w", err)
 	}
-
-	// Assert the key type to Ed25519
-	edKey, ok := privkey.(ed25519.PrivateKey)
-	if !ok {
-		return nil, nil, fmt.Errorf("not an Ed25519 private key")
-	}
-
-	// decryptedData is the inner bytes, buts needs a PEM
-	// wrapper to
-	// be ready for tls.X509KeyPair().
-
-	var pembuf bytes.Buffer
-	err = pem.Encode(&pembuf, &pem.Block{
-		Type:  "PRIVATE KEY",
-		Bytes: decryptedData,
-	})
-	if err != nil {
-		return nil, nil, fmt.Errorf("failed to pem.Encode private key: %v", err)
-	}
-
-	return edKey, pembuf.Bytes(), nil
+	return priv, decryptedData, nil
 }
 
 // parseEncryptionParameters extracts and parses encryption parameters from PEM headers.
@@ -309,7 +288,7 @@ func SavePrivateKeyToPathUnderPassphrase(privateKey []byte, path string) error {
 }
 
 // asks for password
-func LoadEncryptedEd25519PrivateKey(path string) (decryptedPrivateKey []byte, keyPEM []byte, err error) {
+func LoadEncryptedHybridPrivateKey(path string) (decryptedPrivateKey *HybridPrivateKey, keyPEM []byte, err error) {
 
 	encryptedPEM2, err := os.ReadFile(path)
 	if err != nil {

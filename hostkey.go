@@ -2,7 +2,6 @@ package rpc25519
 
 import (
 	"bytes"
-	"crypto/ed25519"
 	"crypto/sha512"
 	"crypto/tls"
 	"crypto/x509"
@@ -14,28 +13,34 @@ import (
 
 	// for the nice base58 (version-checked) encoding of public keys
 	"github.com/glycerine/base58"
+	"github.com/glycerine/rpc25519/selfcert"
 )
 
 var errPubKeyMismath = fmt.Errorf("remote host pubkey does not match that on file!")
 var errPubKeyUnknown = fmt.Errorf("remote host pubkey is not on file, and TOFU is off!")
 
 // KnownKey saved to a file results in lines like
-// 127.0.0.1 pubkey@edwardsRPC-ed25519-b58c-9ZrrEXxvoqmj9UkgiPjHNZP41N9wuLyQTEUCg5S7VjPuJbXXL8a:froggy@example.com
+// 127.0.0.1 pubkey@rpc25519-mldsa87-p521-b58c-{base58check of the 64 byte SHA-512 hybrid key fingerprint}:froggy@example.com
+//
+// The fingerprint (see selfcert.HybridPublicKey.Fingerprint) covers
+// both the ML-DSA-87 and the P-521 public keys.
 type knownKey struct {
 	Addr    string // 192.168.254.151:8443
-	KeyType string // ed25519
-	PubKey  string // 9aTjVYv1K7vj3WYX3EktjaGPycNwym5Rn5Vo1WuxLdF7bxpMDV6
+	KeyType string // mldsa87-p521
+	PubKey  string // base58check of the hybrid key fingerprint
 	Emails  string
 	Line    int
 }
 
+const knownKeyPrefix = "pubkey@rpc25519-" + selfcert.HybridKeyTypeName + "-b58c-"
+
 func (kh *knownKey) String() string {
-	return fmt.Sprintf("%v pubkey@edwardsRPC-%v-b58c-%v:%v", kh.Addr, kh.KeyType, kh.PubKey, kh.Emails)
+	return fmt.Sprintf("%v %v", kh.Addr, kh.IdentityString())
 }
 
-// e.g. "pubkey@edwardsRPC-ed25519-b58c-9ZrrEXxvoqmj9UkgiPjHNZP41N9wuLyQTEUCg5S7VjPuJbXXL8a:froggy@example.com"
+// e.g. "pubkey@rpc25519-mldsa87-p521-b58c-{fingerprint}:froggy@example.com"
 func (kh *knownKey) IdentityString() string {
-	return fmt.Sprintf("pubkey@edwardsRPC-%v-b58c-%v:%v", kh.KeyType, kh.PubKey, kh.Emails)
+	return fmt.Sprintf("pubkey@rpc25519-%v-b58c-%v:%v", kh.KeyType, kh.PubKey, kh.Emails)
 }
 
 type known struct {
@@ -109,7 +114,7 @@ func readknownKeys(path string) (kn *known, err error) {
 			continue // skip comments
 		}
 		// addr      pubkey-identity-string (artificially shorted for readability)
-		// 127.0.0.1 pubkey@edwardsRPC-ed25519-b58c-9aTjVYv1K:froggy@example.com
+		// 127.0.0.1 pubkey@rpc25519-mldsa87-p521-b58c-9aTjVYv1K:froggy@example.com
 		splt := strings.Fields(l)
 		//vv("splt = '%#v'", splt)
 		if len(splt) >= 2 {
@@ -117,11 +122,11 @@ func readknownKeys(path string) (kn *known, err error) {
 			identString := splt[1]
 
 			//vv("addr='%v'; identString =  '%v'", addr, identString)
-			const prefix string = "pubkey@edwardsRPC-ed25519-b58c-"
+			const prefix string = knownKeyPrefix
 			if !strings.HasPrefix(identString, prefix) {
 				return nil, fmt.Errorf("badly formatted known pubkey file '%v' at "+
-					"line %v: identity string did not start with 'pubkey@edwardsRPC-ed25519-b58c-'; "+
-					"line = '%v'", path, i, l)
+					"line %v: identity string did not start with '%v'; "+
+					"line = '%v'", path, i, prefix, l)
 			}
 			rest := identString[len(prefix):]
 			//vv("rest = '%v'", rest)
@@ -133,7 +138,7 @@ func readknownKeys(path string) (kn *known, err error) {
 			}
 			pubkey := splt2[0]
 			emails := splt2[1]
-			kh := &knownKey{Addr: addr, KeyType: "ed25519", PubKey: pubkey, Emails: emails, Line: i}
+			kh := &knownKey{Addr: addr, KeyType: selfcert.HybridKeyTypeName, PubKey: pubkey, Emails: emails, Line: i}
 
 			kn.Hosts = append(kn.Hosts, kh)
 			kn.PubKeyMap[pubkey] = kh
@@ -148,8 +153,9 @@ func readknownKeys(path string) (kn *known, err error) {
 // long as we recognized a certified public key (in one of the identities), we accept.
 // The IP or port could change, we don't care.
 //
-// NB only ed25519 keys are permitted, any others will result
-// in an immediate error and no further keys will be evaluated.
+// NB only hybrid ML-DSA-87 + P-521 certificates are permitted,
+// any others will result in an immediate error and no
+// further keys will be evaluated.
 func hostKeyVerifies(
 	knownKeysPath string,
 	connState *tls.ConnectionState,
@@ -204,27 +210,16 @@ func hostKeyVerifies(
 
 	for _, serverCert := range connState.PeerCertificates {
 
-		// what type of key?
-		// Extract the public key from the certificate
-		pubKeyIface := serverCert.PublicKey
-
-		//vv("serverCert = '%#v'", serverCert)
-		// Identify the type of public key
-		keyType := ""
-		var ed25519pubkey []byte
-		switch key := pubKeyIface.(type) {
-		case ed25519.PublicKey:
-			//fmt.Println("Public Key Type: Ed25519")
-			keyType = "ed25519" // 32 bytes
-			ed25519pubkey = key
-			//vv("key = '%#v' (len %v) : '%x'", key, len(key), key)
-		default:
-			alwaysPrintf("Unknown Public Key Type '%T'", pubKeyIface)
-			return nil, nil, false, fmt.Errorf("unknown public key-type, not ed25519 but: '%T'", pubKeyIface)
+		// Only hybrid ML-DSA-87 + P-521 certificates are accepted.
+		hc, err := selfcert.ParseHybridCertificate(serverCert)
+		if err != nil {
+			alwaysPrintf("not a hybrid certificate: '%v'", err)
+			return nil, nil, false, fmt.Errorf("not a hybrid ML-DSA-87 + P-521 certificate: %w", err)
 		}
-
-		if len(ed25519pubkey) == 0 {
-			return nil, nil, false, fmt.Errorf("empty public key bytes??? ed25519 but no key present.")
+		keyType := selfcert.HybridKeyTypeName
+		fingerprint, err := hc.Public.Fingerprint()
+		if err != nil {
+			return nil, nil, false, err
 		}
 
 		if !recordKeys {
@@ -232,12 +227,11 @@ func hostKeyVerifies(
 			continue
 		}
 
-		//pubkey := fmt.Sprintf("%x", ed25519pubkey)
-		pubkey := toBase58Check(ed25519pubkey)
+		pubkey := toBase58Check(fingerprint[:])
 		// sanity check:
 		insanity := fromBase58Check(pubkey)
-		if !bytes.Equal(insanity, ed25519pubkey) {
-			panic(fmt.Sprintf("could not decode base64 pubkey '%v' back into ed25519pubkey '%x'. Instead got '%x'", pubkey, ed25519pubkey, insanity))
+		if !bytes.Equal(insanity, fingerprint[:]) {
+			panic(fmt.Sprintf("could not decode base58 pubkey '%v' back into fingerprint '%x'. Instead got '%x'", pubkey, fingerprint, insanity))
 		}
 		host, port, err := net.SplitHostPort(remoteAddr)
 		_ = port

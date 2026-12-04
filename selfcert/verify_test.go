@@ -35,7 +35,7 @@ func Test101_certificate_signing_check(t *testing.T) {
 		panicOn(err)
 
 		// make client0 signed by CA0
-		clientKey0, err := Step2_MakeEd25519PrivateKey("client0", pathCA0, verbose, encrypt)
+		clientKey0, err := Step2_MakeHybridPrivateKey("client0", pathCA0, verbose, encrypt)
 		panicOn(err)
 		Step3_MakeCertSigningRequest(clientKey0, "client0", "client0@email", odirCerts0)
 		goodForDur := time.Hour
@@ -59,7 +59,7 @@ func Test101_certificate_signing_check(t *testing.T) {
 		_ = caKey1
 
 		// make client1 signed by CA1
-		clientKey1, err := Step2_MakeEd25519PrivateKey("client1", pathCA1, verbose, encrypt)
+		clientKey1, err := Step2_MakeHybridPrivateKey("client1", pathCA1, verbose, encrypt)
 		panicOn(err)
 		Step3_MakeCertSigningRequest(clientKey1, "client1", "client1@email", odirCerts1)
 

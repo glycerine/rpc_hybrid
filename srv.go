@@ -6,7 +6,6 @@ import (
 	"bufio"
 	"bytes"
 	"context"
-	"crypto/ed25519"
 	"crypto/tls"
 	"errors"
 	"fmt"
@@ -364,7 +363,7 @@ func (s *Server) serveConn(conn net.Conn) {
 	var randomSymmetricSessKey [32]byte
 	var cliEphemPub []byte
 	var srvEphemPub []byte
-	var cliStaticPub ed25519.PublicKey
+	var cliStaticPub *selfcert.HybridPublicKey
 
 	if !s.cfg.TCPonly_no_TLS && s.cfg.encryptPSK {
 		var err error
@@ -453,7 +452,7 @@ func (s *Server) handleTLSConnection(conn net.Conn) {
 	remoteAddr := strings.TrimSpace(raddr.String())
 
 	if !s.cfg.SkipVerifyKeys {
-		// NB only ed25519 keys are permitted, any others will result
+		// NB only hybrid ML-DSA-87 + P-521 certificates are permitted, any others will result
 		// in an immediate error
 		good, bad, wasNew, err := hostKeyVerifies(knownHostsPath, &connState, remoteAddr)
 		_ = wasNew
@@ -1965,8 +1964,8 @@ type rwPair struct {
 	cliEphemPub                            []byte
 	srvEphemPub                            []byte
 	// only one of these two will be filled here, depending on if we are client or server.
-	srvStaticPub ed25519.PublicKey
-	cliStaticPub ed25519.PublicKey
+	srvStaticPub *selfcert.HybridPublicKey
+	cliStaticPub *selfcert.HybridPublicKey
 
 	// cache instead of compute on every call
 	from string
