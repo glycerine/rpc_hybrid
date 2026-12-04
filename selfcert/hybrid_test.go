@@ -1192,6 +1192,16 @@ func TestHybridLoadRejectsMismatchedKey(t *testing.T) {
 	mustFail(t, err, "does not match")
 }
 
+func TestHybridLoadRejectsCertNotFromOwnCA(t *testing.T) {
+	d1 := runSelfySteps(t, "node")
+	d2 := runSelfySteps(t, "other")
+	// node's cert and key are consistent, but were issued by
+	// CA #1; loading them against CA #2 must fail at load time.
+	_, _, err := LoadNodeTLSConfigProtected(true, filepath.Join(d2.ca, "ca.crt"),
+		filepath.Join(d1.certs, "node.crt"), filepath.Join(d1.certs, "node.key"))
+	mustFail(t, err, "does not verify under CA")
+}
+
 // tlsHandshake runs a handshake over a loopback TCP
 // connection and returns the server and client errors.
 // (Not net.Pipe: being unbuffered, it deadlocks when one side

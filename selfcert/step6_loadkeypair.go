@@ -69,6 +69,15 @@ func LoadNodeTLSConfigProtected(isServer bool, caCertPath, clientCertPath, priva
 	}
 	creds.CACert = caCert
 
+	// Our own certificate must verify (both halves) under our CA,
+	// or no peer that trusts that CA would ever accept us.
+	if err := VerifyHybrid(nodeCert, caCert, x509.VerifyOptions{
+		KeyUsages: []x509.ExtKeyUsage{x509.ExtKeyUsageAny},
+	}); err != nil {
+		return nil, nil, fmt.Errorf("error in LoadNodeTLSConfigProtected: "+
+			"our own certificate '%v' does not verify under CA '%v': %v", clientCertPath, caCertPath, err)
+	}
+
 	certPool := x509.NewCertPool()
 	certPool.AddCert(caCert.Cert)
 	creds.CACertPool = certPool

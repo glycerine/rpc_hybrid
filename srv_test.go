@@ -4,11 +4,14 @@ import (
 	"context"
 	"encoding/base64"
 	"fmt"
+	"net"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/glycerine/rpc25519/selfcert"
 )
 
 func Test001_RoundTrip_SendAndGetReply_TCP(t *testing.T) {
@@ -779,32 +782,34 @@ func Test016_WithPreSharedKey_inner_handshake_must_be_properly_signed(t *testing
 
 	//cv.Convey("Even if the pre-shared-keys agree, if the initial handshake ephemeral keys are not signed by a key that is signed by our CA, then we should error out on authentication failure.", t, func() {
 
-	testServer := false
+	// Don't copy over top level certs/ca.crt,
+	// as that would mess up other tests/manual testing.
+	// Instead, setup two entirely new CA. Each node is
+	// consistent with its own CA (the TLS config loader
+	// insists on that), but the two CAs are strangers.
 
-	for i := 0; i < 2; i++ {
-		if i == 1 {
-			testServer = true
-		}
+	// set up 1st test CA
+	ca1path := "temp-1st-ca-for-testing"
+	panicOn(SelfyNewKey("node1", ca1path))
+	panicOn(SelfyNewKey("client", ca1path))
+	defer os.RemoveAll(ca1path)
 
-		// Don't copy over top level certs/ca.crt,
-		// as that would mess up other tests/manual testing.
-		// Instead, setup two entirely new CA:
+	// set up 2nd, different CA
+	ca2path := "temp-2nd-ca-for-testing"
+	panicOn(SelfyNewKey("node2", ca2path))
+	panicOn(SelfyNewKey("client", ca2path))
+	defer os.RemoveAll(ca2path)
 
-		// set up 1st test CA
-		ca1path := fmt.Sprintf("temp-1st-ca-for-testing-%v", i)
-		panicOn(SelfyNewKey("node1", ca1path))
-		panicOn(SelfyNewKey("client", ca1path))
-		defer os.RemoveAll(ca1path)
+	// even if same psk
+	path := ca2path + "/test_client_psk.binary"
+	panicOn(setupPSK(path))
 
-		// set up 2nd, different CA
-		ca2path := fmt.Sprintf("temp-2nd-ca-for-testing-%v", i)
-		panicOn(SelfyNewKey("node2", ca2path))
-		panicOn(SelfyNewKey("client", ca2path))
-		defer os.RemoveAll(ca2path)
-
+	// Part 1, end-to-end: a client from CA2 against a server
+	// from CA1. The server verifies the client's flight first,
+	// and must reject it in the inner handshake.
+	{
 		ccfg := NewConfig()
 		ccfg.UseQUIC = true
-		//cfg.TCPonly_no_TLS = true
 		ccfg.CertPath = ca2path + "/certs"
 		ccfg.ClientKeyPairName = "client"
 
@@ -818,20 +823,8 @@ func Test016_WithPreSharedKey_inner_handshake_must_be_properly_signed(t *testing
 		scfg.SkipVerifyKeys = true
 		ccfg.SkipVerifyKeys = true
 
-		// even if same psk
-		path := ca2path + "/test_client_psk.binary"
-		panicOn(setupPSK(path))
 		ccfg.PreSharedKeyPath = path
 		scfg.PreSharedKeyPath = path
-
-		// even if the CA is the same (but node2 from a different CA).
-		if testServer {
-			// should cause failure on the server
-			copyFileDestSrc(ca2path+"/certs/ca.crt", ca1path+"/certs/ca.crt")
-		} else {
-			// and the reverse, should cause failure on the client
-			copyFileDestSrc(ca1path+"/certs/ca.crt", ca2path+"/certs/ca.crt")
-		}
 
 		scfg.ServerAddr = "127.0.0.1:0"
 		srv := NewServer("srv_test016", scfg)
@@ -870,10 +863,69 @@ func Test016_WithPreSharedKey_inner_handshake_must_be_properly_signed(t *testing
 		} else {
 			vv("good, got err = '%v'", err)
 		}
+	}
 
-		//vv("server sees reply (Seqno=%v) = '%v'", reply.HDR.Seqno, string(reply.JobSerz))
+	// Part 2, the client-side check, driven directly: make the
+	// server trust both CAs so that only the client can object.
+	// The client (CA2) must reject the server's CA1 certificate.
+	{
+		_, srvCreds, err := selfcert.LoadNodeTLSConfigProtected(true,
+			ca1path+"/certs/ca.crt", ca1path+"/certs/node1.crt", ca1path+"/certs/node1.key")
+		panicOn(err)
+		_, cliCreds, err := selfcert.LoadNodeTLSConfigProtected(false,
+			ca2path+"/certs/ca.crt", ca2path+"/certs/client.crt", ca2path+"/certs/client.key")
+		panicOn(err)
+		// the server's inner handshake verifies against creds.CACert.
+		srvCreds.CACert = cliCreds.CACert
+
+		var psk [32]byte
+		srvErr, cliErr := runVerifiedHandshakePair(t, psk, srvCreds, cliCreds)
+		if cliErr == nil || !strings.Contains(cliErr.Error(), "client could not verify servers static cert") {
+			t.Fatalf("expected the client to reject the server's certificate, got cliErr = %v (srvErr = %v)", cliErr, srvErr)
+		}
+
+		// and the control: same CA on both sides succeeds.
+		_, cliCreds1, err := selfcert.LoadNodeTLSConfigProtected(false,
+			ca1path+"/certs/ca.crt", ca1path+"/certs/client.crt", ca1path+"/certs/client.key")
+		panicOn(err)
+		_, srvCreds1, err := selfcert.LoadNodeTLSConfigProtected(true,
+			ca1path+"/certs/ca.crt", ca1path+"/certs/node1.crt", ca1path+"/certs/node1.key")
+		panicOn(err)
+		srvErr, cliErr = runVerifiedHandshakePair(t, psk, srvCreds1, cliCreds1)
+		if srvErr != nil || cliErr != nil {
+			t.Fatalf("same-CA verified handshake failed: srv=%v cli=%v", srvErr, cliErr)
+		}
 	}
 	//})
+}
+
+// runVerifiedHandshakePair runs the inner verified handshake
+// between a server and a client over loopback TCP.
+func runVerifiedHandshakePair(t *testing.T, psk [32]byte, srvCreds, cliCreds *selfcert.Creds) (srvErr, cliErr error) {
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	panicOn(err)
+	defer ln.Close()
+	deadline := time.Now().Add(20 * time.Second)
+
+	srvDone := make(chan error, 1)
+	go func() {
+		conn, err := ln.Accept()
+		if err != nil {
+			srvDone <- err
+			return
+		}
+		defer conn.Close()
+		conn.SetDeadline(deadline)
+		_, _, _, _, err = symmetricServerVerifiedHandshake(conn, psk, srvCreds)
+		srvDone <- err
+	}()
+	conn, err := net.Dial("tcp", ln.Addr().String())
+	panicOn(err)
+	conn.SetDeadline(deadline)
+	_, _, _, _, cliErr = symmetricClientVerifiedHandshake(conn, psk, cliCreds)
+	conn.Close()
+	srvErr = <-srvDone
+	return
 }
 
 func Test030_RoundTrip_SendAndGetReply_then_JSON(t *testing.T) {
