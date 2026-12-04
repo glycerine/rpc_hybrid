@@ -20,6 +20,7 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -1429,5 +1430,95 @@ func TestHybridTLS(t *testing.T) {
 		if srvErr != nil || cliErr != nil {
 			t.Fatalf("srv=%v cli=%v", srvErr, cliErr)
 		}
+	})
+}
+
+// TLS sessions must use the hybrid post-quantum X25519MLKEM768 key
+// exchange: the loader pins it, and the connection check rejects any
+// other group, even under relaxed (SkipVerifyKeys) verification.
+func TestHybridTLSRequiresMLKEM(t *testing.T) {
+	d := runSelfySteps(t, "node", "client")
+	caCrt := filepath.Join(d.ca, "ca.crt")
+	load := func(isServer bool, name string) *tls.Config {
+		cfg, _, err := LoadNodeTLSConfigProtected(isServer, caCrt,
+			filepath.Join(d.certs, name+".crt"), filepath.Join(d.certs, name+".key"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !isServer {
+			cfg.ServerName = "localhost"
+		}
+		return cfg
+	}
+	onlyMLKEM := []tls.CurveID{tls.X25519MLKEM768}
+	mlkemThenX25519 := []tls.CurveID{tls.X25519MLKEM768, tls.X25519}
+	onlyX25519 := []tls.CurveID{tls.X25519}
+
+	t.Run("loader pins X25519MLKEM768", func(t *testing.T) {
+		for _, isServer := range []bool{true, false} {
+			name := "client"
+			if isServer {
+				name = "node"
+			}
+			got := load(isServer, name).CurvePreferences
+			if !slices.Equal(got, onlyMLKEM) {
+				t.Fatalf("isServer=%v CurvePreferences = %v, want %v", isServer, got, onlyMLKEM)
+			}
+		}
+	})
+	t.Run("loaded configs negotiate X25519MLKEM768", func(t *testing.T) {
+		srvErr, cliErr, cs := tlsHandshake(t, load(true, "node"), load(false, "client"))
+		if srvErr != nil || cliErr != nil {
+			t.Fatalf("srv=%v cli=%v", srvErr, cliErr)
+		}
+		if cs.CurveID != tls.X25519MLKEM768 {
+			t.Fatalf("negotiated %v", cs.CurveID)
+		}
+	})
+	t.Run("server refuses a client offering only X25519", func(t *testing.T) {
+		cliCfg := load(false, "client")
+		cliCfg.CurvePreferences = onlyX25519
+		srvErr, cliErr, _ := tlsHandshake(t, load(true, "node"), cliCfg)
+		if srvErr == nil || cliErr == nil {
+			t.Fatalf("handshake without ML-KEM should fail: srv=%v cli=%v", srvErr, cliErr)
+		}
+	})
+	t.Run("client check rejects a session without ML-KEM", func(t *testing.T) {
+		srvCfg := load(true, "node")
+		srvCfg.CurvePreferences = onlyX25519
+		cliCfg := load(false, "client")
+		cliCfg.CurvePreferences = mlkemThenX25519
+		_, cliErr, _ := tlsHandshake(t, srvCfg, cliCfg)
+		mustFail(t, cliErr, "X25519MLKEM768")
+	})
+	t.Run("server check rejects a session without ML-KEM", func(t *testing.T) {
+		srvCfg := load(true, "node")
+		srvCfg.CurvePreferences = mlkemThenX25519
+		cliCfg := load(false, "client")
+		cliCfg.CurvePreferences = onlyX25519
+		// a foreign client lacking our check, which would
+		// otherwise reject the session first.
+		cliCfg.VerifyConnection = nil
+		srvErr, _, _ := tlsHandshake(t, srvCfg, cliCfg)
+		mustFail(t, srvErr, "X25519MLKEM768")
+	})
+	t.Run("relaxed verification still requires ML-KEM", func(t *testing.T) {
+		srvCfg := load(true, "node").Clone()
+		srvCfg.ClientAuth = tls.NoClientCert
+		srvCfg.CurvePreferences = mlkemThenX25519
+		cliCfg := load(false, "client").Clone()
+		cliCfg.InsecureSkipVerify = true
+		cliCfg.CurvePreferences = onlyX25519
+		srvErr, _, _ := tlsHandshake(t, srvCfg, cliCfg)
+		mustFail(t, srvErr, "X25519MLKEM768")
+
+		srvCfg2 := load(true, "node").Clone()
+		srvCfg2.ClientAuth = tls.NoClientCert
+		srvCfg2.CurvePreferences = onlyX25519
+		cliCfg2 := load(false, "client").Clone()
+		cliCfg2.InsecureSkipVerify = true
+		cliCfg2.CurvePreferences = mlkemThenX25519
+		_, cliErr, _ := tlsHandshake(t, srvCfg2, cliCfg2)
+		mustFail(t, cliErr, "X25519MLKEM768")
 	})
 }

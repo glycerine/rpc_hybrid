@@ -94,3 +94,77 @@ func Test017_TLS_P521_proof_of_possession(t *testing.T) {
 		})
 	}
 }
+
+// Both transports must use the hybrid post-quantum X25519MLKEM768
+// key exchange, and a client offering only classical X25519 must
+// be refused.
+func Test018_TLS_and_QUIC_require_MLKEM(t *testing.T) {
+	if faketime {
+		t.Skip("skip under synctest, net calls will never settle.")
+		return
+	}
+	dir := "temp-ca-for-mlkem-testing"
+	panicOn(SelfyNewKey("node", dir))
+	panicOn(SelfyNewKey("client", dir))
+	defer os.RemoveAll(dir)
+	certs := dir + "/certs"
+
+	cliCfg, _, err := selfcert.LoadNodeTLSConfigProtected(false,
+		certs+"/ca.crt", certs+"/client.crt", certs+"/client.key")
+	panicOn(err)
+	cliCfg.ServerName = "localhost"
+
+	// a foreign client: no ML-KEM, and none of our checks.
+	classical := cliCfg.Clone()
+	classical.CurvePreferences = []tls.CurveID{tls.X25519}
+	classical.VerifyConnection = nil
+
+	for _, useQUIC := range []bool{false, true} {
+		name := "TLS"
+		if useQUIC {
+			name = "QUIC"
+		}
+		t.Run(name, func(t *testing.T) {
+			scfg := NewConfig()
+			scfg.UseQUIC = useQUIC
+			scfg.ServerAddr = "127.0.0.1:0"
+			scfg.CertPath = certs
+			scfg.ServerKeyPairName = "node"
+			srv := NewServer("srv_test018", scfg)
+			serverAddr, err := srv.Start()
+			panicOn(err)
+			defer srv.Close()
+
+			dial := func(cfg *tls.Config) (tls.CurveID, error) {
+				if useQUIC {
+					ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+					defer cancel()
+					conn, err := quic.DialAddr(ctx, serverAddr.String(), cfg.Clone(),
+						&quic.Config{InitialPacketSize: 1200})
+					if err != nil {
+						return 0, err
+					}
+					defer conn.CloseWithError(0, "")
+					return conn.ConnectionState().TLS.CurveID, nil
+				}
+				conn, err := tls.Dial("tcp", serverAddr.String(), cfg.Clone())
+				if err != nil {
+					return 0, err
+				}
+				defer conn.Close()
+				return conn.ConnectionState().CurveID, nil
+			}
+
+			curve, err := dial(cliCfg)
+			if err != nil {
+				t.Fatalf("genuine client: %v", err)
+			}
+			if curve != tls.X25519MLKEM768 {
+				t.Fatalf("negotiated %v, want X25519MLKEM768", curve)
+			}
+			if curve, err := dial(classical); err == nil {
+				t.Fatalf("client offering only X25519 was accepted (negotiated %v)", curve)
+			}
+		})
+	}
+}

@@ -94,6 +94,12 @@ func LoadNodeTLSConfigProtected(isServer bool, caCertPath, clientCertPath, priva
 			tls.TLS_CHACHA20_POLY1305_SHA256,
 		},
 		MinVersion: tls.VersionTLS13,
+
+		// Only the hybrid post-quantum key exchange; never fall
+		// back to a classical-only group. VerifyConnection below
+		// enforces this too, in case a Clone() relaxes it.
+		CurvePreferences: []tls.CurveID{RequiredTLSKeyExchange},
+
 		ClientAuth: tls.RequireAndVerifyClientCert, // not tls.VerifyClientCertIfGiven
 		ClientCAs:  certPool,
 
@@ -112,6 +118,10 @@ func LoadNodeTLSConfigProtected(isServer bool, caCertPath, clientCertPath, priva
 	// empty, and so skip both halves alike. Deciding from the
 	// ConnectionState, not from cfg, keeps this right for Clone()s.
 	cfg.VerifyConnection = func(cs tls.ConnectionState) error {
+		// Always, even when certificate checks are relaxed.
+		if err := CheckTLSKeyExchange(cs); err != nil {
+			return err
+		}
 		if len(cs.VerifiedChains) == 0 {
 			return nil
 		}
@@ -123,6 +133,20 @@ func LoadNodeTLSConfigProtected(isServer bool, caCertPath, clientCertPath, priva
 	}
 
 	return cfg, creds, nil
+}
+
+// RequiredTLSKeyExchange is the only TLS key exchange group we
+// accept: hybrid ML-KEM-768 + X25519, so recovering a session key
+// requires breaking both.
+const RequiredTLSKeyExchange = tls.X25519MLKEM768
+
+// CheckTLSKeyExchange rejects a TLS session that did not use
+// RequiredTLSKeyExchange.
+func CheckTLSKeyExchange(cs tls.ConnectionState) error {
+	if cs.CurveID != RequiredTLSKeyExchange {
+		return fmt.Errorf("TLS key exchange: negotiated %v, but %v is required", cs.CurveID, RequiredTLSKeyExchange)
+	}
+	return nil
 }
 
 // VerifyPeerHybrid checks that the first of peerCerts is a
