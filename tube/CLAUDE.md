@@ -58,7 +58,7 @@ Tests use `testing/synctest` and an embedded gosimnet network simulator (`simnet
 
 ### Network & RPC
 
-Built on the parent `rpc25519` package which provides ed25519-authenticated RPC. Circuit management handles peer connections. Message types include AppendEntries, RequestVote, PreVote, InstallSnapshot, etc.
+Built on the parent `rpc25519` package which provides hybrid ML-DSA-87 + P-521 authenticated RPC. Circuit management handles peer connections. Message types include AppendEntries, RequestVote, PreVote, InstallSnapshot, etc.
 
 ### CLI Tools (tube/cmd/)
 

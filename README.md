@@ -1,4 +1,4 @@
-rpc25519: ed25519 based RPC for Go/golang
+rpc25519: post-quantum hybrid (ML-DSA-87 + P-521) RPC for Go/golang
 ==========
 
 * 2026 Oct 17: Tube, our RAFT implementation at rpc25519/tube,
@@ -754,10 +754,13 @@ for the remote cancellation message to have effect.
 Motivation: I needed a small, simple, and compact RPC system
 with modern, strong cryptography 
 for [goq](https://github.com/glycerine/goq). 
-To that end, `rpc25519` uses only
-ed25519 keys for its public-key cryptography. A
-pre-shared-key layer can also be configured
-for post-quantum security.
+To that end, `rpc25519` uses only hybrid
+ML-DSA-87 + ECDSA P-521 keys for its public-key
+cryptography, so an attacker must break both the
+post-quantum ML-DSA-87 signature and the classical
+P-521 signature to impersonate a peer. The TLS-1.3
+key exchange is the hybrid X25519MLKEM768. A
+pre-shared-key layer can also be configured.
 
 Excitedly, I am delighted to report this package also
 supports [QUIC as a transport](https://en.wikipedia.org/wiki/QUIC). 
@@ -1034,8 +1037,11 @@ and the presence of their certificates in that file.
 Trust on first use, or TOFU, is used if the 
 known_client_keys file is writable. 
 When the file is writable and a new client arrives,
-their public key and email (if available)
-are stored. This is similar to how the classic
+their key fingerprint and email (if available)
+are stored, one per line, as
+`pubkey@rpc25519-mldsa87-p521-b58c-{base58check of the SHA-512 key fingerprint}:{emails}`.
+The fingerprint covers both the ML-DSA-87 and the P-521 public keys.
+Lines in any older format (such as ed25519) are rejected. This is similar to how the classic
 ~/.ssh/known_hosts file works, but with a twist.
 
 The twist is that once the desired identities have
@@ -1212,7 +1218,19 @@ D)   boostrapping:
 encryption details
 ----------
 
-Modern Ed25519 keys are used with TLS-1.3. The TLS_CHACHA20_POLY1305_SHA256
+Each certificate carries two public keys and two CA signatures:
+a post-quantum ML-DSA-87 key and signature (the standard X.509
+fields), and an ECDSA P-521 key and signature in the ITU-T X.509
+alternative-key extensions (the "Catalyst" hybrid format, which
+Bouncy Castle can also check). A certificate is accepted only
+when both CA signatures verify. TLS-1.3 proves possession of the
+ML-DSA-87 private key during the handshake; right after it,
+each side also signs keying material exported from that TLS
+session with its P-521 private key, so both private keys are
+proven on every connection. Keys are exchanged with the hybrid
+post-quantum X25519MLKEM768 group.
+
+The TLS_CHACHA20_POLY1305_SHA256
 cipher suite is the only one configured. This is similar
 to the crypto suite used in Wireguard (TailScale), 
 the only difference being that Wireguard uses
@@ -1296,9 +1314,10 @@ by signing only your own keys, with
 your own CA, that you keep private from the world, you maintain 
 very tight control over access to your server.
 
-We only create and only accept Ed25519 keys (with SkipVerifyKeys off/false,
-the default). (See `selfy` below, or the included gen.sh script
-to create keys).
+We only create and only accept hybrid ML-DSA-87 + P-521 keys and
+certificates (with SkipVerifyKeys off/false, the default).
+See `selfy` below to create them; `openssl` cannot make these
+hybrid certificates.
 
 
 ~~~
@@ -1396,7 +1415,7 @@ mountain of complexity that is `openssl`. It is more limited in scope.
 In our opinion, this a good thing.
 
 If you are in a hurry to get started, the most basic 
-use of `selfy` is to create a new ed25519 key-pair:
+use of `selfy` is to create a new hybrid ML-DSA-87 + P-521 key-pair:
 
 ~~~
 $ selfy -k name_of_your_identity -e your@email.here.org
@@ -1442,7 +1461,8 @@ Usage of selfy:
         create a new self-signed certificate authority (1st of 2 
         steps in making new certs). Written to the -p directory 
         (see selfy -p flag, where -p is for private).
-        The CA uses ed25519 keys too.
+        The CA uses hybrid ML-DSA-87 + ECDSA P-521 keys too,
+        and signs certificates with both.
         
   -e string
         email to write into the certificate (who to contact 
@@ -1455,8 +1475,9 @@ Usage of selfy:
         this filename in the -p directory.
     
   -k string
-        2nd of 2 steps: -k {key_name} ; create a new ed25519 
-        key pair (key and cert), and save it to this name. 
+        2nd of 2 steps: -k {key_name} ; create a new hybrid
+        ML-DSA-87 + ECDSA P-521 key pair (key and cert), and
+        save it to this name. 
         The pair will be saved under the -o directory; 
         we strongly suggest you also use the 
         -e your_email@actually.org flag to 
@@ -1467,7 +1488,7 @@ Usage of selfy:
 
   -nopass
         by default we request a password and use 
-        it with Argon2id to encrypt private key files (CA & identity). 
+        it with Argon2id to encrypt the private key file. 
         Setting -nopass means we generate an un-encrypted 
         private key; this is not recommended.
 
@@ -1491,9 +1512,10 @@ Usage of selfy:
         corresponding to the -p {my-keep-private-dir}/ca.crt public key
 ~~~
 
-The `openssl` commands in the included gen.sh script do the same things as
-`selfy` does, but it is more painful to incorporate an email because
-you have to modify the `openssl-san.cnf` file to do so each time.
+The `selfy -v` view shows both public keys, both CA signatures,
+and the key fingerprint used in the known keys files. (`openssl x509`
+from OpenSSL 3.5 or later can show the ML-DSA-87 part; it does not
+check the P-521 alternative signature.)
 
 generating keys with emails inside
 ---------------

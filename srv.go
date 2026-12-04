@@ -132,11 +132,9 @@ func (s *Server) runServerMain(
 		}
 	}
 
-	// Not needed now that we have proper CA cert from gen.sh; or
-	// perhaps this is the default anyway(?)
-	// In any event, "localhost" is what we see during handshake; but
-	// maybe that is because localhost is what we put in the ca.cnf and openssl-san.cnf
-	// as the CN and DNS.1 names too(!)
+	// Not needed now that selfy makes a proper CA cert.
+	// "localhost" is what we see during the handshake, since
+	// selfy puts localhost in the certificate's DNS names.
 	//config.ServerName = "localhost" // this would be the name of the remote client.
 
 	// start of as http, the get CONNECT and hijack to TCP.

@@ -137,7 +137,7 @@ func (c *Client) runClientMain(serverAddr string, tcp_only bool, certPath string
 		return
 	}
 
-	// without this ServerName assignment, we used to get (before gen.sh put in SANs using openssl-san.cnf)
+	// without this ServerName assignment, we used to get (before our certs carried SANs)
 	// 2019/01/04 09:36:18 failed to call: x509: cannot validate certificate for 127.0.0.1 because it doesn't contain any IP SANs
 	//
 	// update:
