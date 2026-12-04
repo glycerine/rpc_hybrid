@@ -257,6 +257,15 @@ func (c *Client) runClientMain(serverAddr string, tcp_only bool, certPath string
 	raddr := conn.RemoteAddr()
 	remoteAddr := strings.TrimSpace(raddr.String())
 
+	// TLS itself only proves possession of the ML-DSA-87 key; prove
+	// our P-521 key and check the server's before trusting (or
+	// recording) its identity. See selfcert/tlsproof.go.
+	err = selfcert.ExchangeTLSP521Proof(conn, &connState, false, c.creds.NodePrivateKey, !c.cfg.SkipVerifyKeys)
+	if err != nil {
+		alwaysPrintf("TLS P-521 proof of possession with server '%v' failed: %v", serverAddr, err)
+		return
+	}
+
 	if !c.cfg.SkipVerifyKeys {
 		good, bad, wasNew, err := hostKeyVerifies(knownHostsPath, &connState, remoteAddr)
 		_ = good

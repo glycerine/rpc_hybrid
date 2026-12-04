@@ -171,36 +171,55 @@ func (s *Server) runQUICServer(quicServerAddr string, tlsConfig *tls.Config, bou
 			continue
 		}
 
-		// client key verification.
-		knownHostsPath := "known_client_keys"
-		connState := conn.ConnectionState().TLS
-		raddr := conn.RemoteAddr()
-		remoteAddr := strings.TrimSpace(raddr.String())
-
-		if !s.cfg.SkipVerifyKeys {
-			// NB only hybrid ML-DSA-87 + P-521 certificates are permitted, any others will result
-			// in an immediate error
-			good, bad, wasNew, err := hostKeyVerifies(knownHostsPath, &connState, remoteAddr)
-			_ = wasNew
-			_ = bad
-			if err != nil && len(good) == 0 {
-				//fmt.Fprintf(os.Stderr, "key failed list:'%#v': '%v'\n", bad, err)
-				return
-			}
-			if err != nil {
-				//vv("hostKeyVerifies returned error '%v' for remote addr '%v'", err, remoteAddr)
-				return
-			}
-			//for i := range good {
-			//	vv("accepted identity for client: '%v' (was new: %v)\n", good[i], wasNew)
-			//}
-		}
-
 		go func(conn *quic.Conn) {
 			defer func() {
 				conn.CloseWithError(0, "")
 				//vv("finished with this quic connection.")
 			}()
+
+			// TLS itself only proves possession of the ML-DSA-87 key;
+			// on the first stream the client opens, check its P-521
+			// proof (and send ours) before trusting (or recording)
+			// its identity. See selfcert/tlsproof.go.
+			proofCtx, proofCancel := context.WithTimeout(context.Background(), selfcert.TLSProofTimeout)
+			proofStream, err := conn.AcceptStream(proofCtx)
+			proofCancel()
+			if err != nil {
+				alwaysPrintf("quic server: no P-521 proof stream from '%v': %v", conn.RemoteAddr(), err)
+				return
+			}
+			proofState := conn.ConnectionState().TLS
+			err = selfcert.ExchangeTLSP521Proof(proofStream, &proofState, true, s.creds.NodePrivateKey, !s.cfg.SkipVerifyKeys)
+			proofStream.Close()
+			if err != nil {
+				alwaysPrintf("TLS P-521 proof of possession from client '%v' failed: %v", conn.RemoteAddr(), err)
+				return
+			}
+
+			// client key verification.
+			knownHostsPath := "known_client_keys"
+			connState := conn.ConnectionState().TLS
+			raddr := conn.RemoteAddr()
+			remoteAddr := strings.TrimSpace(raddr.String())
+
+			if !s.cfg.SkipVerifyKeys {
+				// NB only hybrid ML-DSA-87 + P-521 certificates are permitted, any others will result
+				// in an immediate error
+				good, bad, wasNew, err := hostKeyVerifies(knownHostsPath, &connState, remoteAddr)
+				_ = wasNew
+				_ = bad
+				if err != nil && len(good) == 0 {
+					//fmt.Fprintf(os.Stderr, "key failed list:'%#v': '%v'\n", bad, err)
+					return
+				}
+				if err != nil {
+					//vv("hostKeyVerifies returned error '%v' for remote addr '%v'", err, remoteAddr)
+					return
+				}
+				//for i := range good {
+				//	vv("accepted identity for client: '%v' (was new: %v)\n", good[i], wasNew)
+				//}
+			}
 
 			for {
 				// Accept a stream

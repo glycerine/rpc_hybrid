@@ -12,6 +12,7 @@ import (
 	"time"
 	//"os"
 
+	"github.com/glycerine/rpc25519/selfcert"
 	"github.com/quic-go/quic-go"
 	//"github.com/quic-go/quic-go/qlog"
 )
@@ -172,6 +173,24 @@ func (c *Client) runQUIC(localHostPort, quicServerAddr string, tlsConfig *tls.Co
 	connState := conn.ConnectionState()
 	raddr := conn.RemoteAddr()
 	remoteAddr := strings.TrimSpace(raddr.String())
+
+	// TLS itself only proves possession of the ML-DSA-87 key; on a
+	// dedicated first stream, prove our P-521 key and check the
+	// server's before trusting (or recording) its identity.
+	// See selfcert/tlsproof.go.
+	proofStream, err := conn.OpenStream()
+	if err != nil {
+		alwaysPrintf("quic client could not open the P-521 proof stream: %v", err)
+		conn.CloseWithError(0, "P-521 proof failed")
+		return
+	}
+	err = selfcert.ExchangeTLSP521Proof(proofStream, &connState.TLS, false, c.creds.NodePrivateKey, !c.cfg.SkipVerifyKeys)
+	proofStream.Close()
+	if err != nil {
+		alwaysPrintf("TLS P-521 proof of possession with server '%v' failed: %v", remoteAddr, err)
+		conn.CloseWithError(0, "P-521 proof failed")
+		return
+	}
 
 	if !c.cfg.SkipVerifyKeys {
 		good, bad, wasNew, err := hostKeyVerifies(knownHostsPath, &connState.TLS, remoteAddr)

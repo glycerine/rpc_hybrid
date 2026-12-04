@@ -451,6 +451,16 @@ func (s *Server) handleTLSConnection(conn net.Conn) {
 	raddr := tlsConn.RemoteAddr()
 	remoteAddr := strings.TrimSpace(raddr.String())
 
+	// TLS itself only proves possession of the ML-DSA-87 key; check
+	// the client's P-521 proof (and send ours) before trusting (or
+	// recording) its identity. See selfcert/tlsproof.go.
+	err := selfcert.ExchangeTLSP521Proof(tlsConn, &connState, true, s.creds.NodePrivateKey, !s.cfg.SkipVerifyKeys)
+	if err != nil {
+		alwaysPrintf("TLS P-521 proof of possession from client '%v' failed: %v", remoteAddr, err)
+		conn.Close()
+		return
+	}
+
 	if !s.cfg.SkipVerifyKeys {
 		// NB only hybrid ML-DSA-87 + P-521 certificates are permitted, any others will result
 		// in an immediate error
