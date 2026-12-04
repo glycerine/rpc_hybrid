@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"os"
 	"strconv"
+	"sync"
 	"syscall"
 	"time"
 
@@ -41,9 +42,20 @@ var DefaultEncryptionParameters = EncryptionParameters{
 	// Nonce is 12 bytes
 }
 
+// encryptParamsMu serializes encryptPrivateKey, which writes the
+// fresh salt and nonce into *params (often the shared global
+// DefaultEncryptionParameters) and later reads them back into the
+// PEM headers. Without it, concurrent callers overwrite each other's
+// salt/nonce and produce key files that can never be decrypted.
+var encryptParamsMu sync.Mutex
+
 // encryptPrivateKey encrypts the private key using Argon2id and AES-GCM, then encodes it in PEM format.
 // It stores all encryption parameters in the PEM headers.
+// Safe for concurrent use; calls are serialized (see encryptParamsMu).
 func encryptPrivateKey(privateKey []byte, password []byte, params *EncryptionParameters) (encryptedPEM []byte, err error) {
+	encryptParamsMu.Lock()
+	defer encryptParamsMu.Unlock()
+
 	if params == nil {
 		// Use default parameters if none are provided
 		params = &DefaultEncryptionParameters

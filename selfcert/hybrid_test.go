@@ -975,11 +975,8 @@ func TestHybridPrivateKeyEncryptedRoundtrip(t *testing.T) {
 	}
 	// Use the real production Argon2id parameters (nil => the
 	// hardened DefaultEncryptionParameters), exactly as selfy does.
-	// Copy them, since encryptPrivateKey writes the salt into params.
-	p0 := DefaultEncryptionParameters
-	params := &p0
 	pw := []byte("correct horse battery staple")
-	enc, err := encryptPrivateKey(p, pw, params)
+	enc, err := encryptPrivateKey(p, pw, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -998,8 +995,7 @@ func TestHybridPrivateKeyEncryptedRoundtrip(t *testing.T) {
 
 	// an encrypted single (non-hybrid) key must be rejected after decryption.
 	single := pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: mustPKCS8(t, f.leafKey.MLDSA87)})
-	p1 := DefaultEncryptionParameters
-	enc1, err := encryptPrivateKey(single, pw, &p1)
+	enc1, err := encryptPrivateKey(single, pw, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
