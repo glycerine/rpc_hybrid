@@ -1,6 +1,83 @@
 rpc_hybrid: post-quantum hybrid (ML-DSA-87 + P-521) RPC for Go/golang
 ==========
 
+* 2026 Dec 05: hermes and zeusdb available
+
+~~~
+$ git clone https://github.com/glycerine/rpc_hybrid
+$ cd rpc_hybrid
+$ make # installs selfy
+$ cd tube
+$ make # installs tube, tubels, tubeadd, tup, zup, hermup
+$ cd examples/remote 
+
+(only if you do not have certs already do this next line)
+$ selfy -e tube -nopass
+
+(clean up any previous run/log/membership; if you want to start from scratch)
+$ make clean
+
+(edit the tube.6.cfg and tube.1.cfg to locate where you want nodes to run; then start them)
+$ nohup tube tube.6.cfg &> log.6 &  # run this on the host of node_6
+$ nohup tube tube.1.cfg &> log.1 &  # run this on the host of node_1
+
+(make sure things are up)
+$ tubels  # you should see something like:
+
+contacted:
+node_1 FOLLOWER  (lead: '')
+   LastLog:{Term: '0'; Index: '0'; LeaderName: ''; TicketOp: UNSET}
+   LogIndexBaseC: 0      Hostname: rog    PID: 1551312
+   MC: [_ term:0; vers=0; idx:0; ci:0]{}
+   ShadowReplicas: [_ term:0; vers=0; idx:-1; ci:0]{}
+   URL: tcp://100.89.245.101:7001/tube-replica/MqXwCCC6GOmSO7a4gV7iLQvHKlAIAJuGFvIMijNVp0wl
+node_6 FOLLOWER  (lead: '')
+   LastLog:{Term: '0'; Index: '0'; LeaderName: ''; TicketOp: UNSET}
+   LogIndexBaseC: 0      Hostname: aorus    PID: 429654
+   MC: [_ term:0; vers=0; idx:0; ci:0]{}
+   ShadowReplicas: [_ term:0; vers=0; idx:-1; ci:0]{}
+   URL: tcp://100.126.101.8:7006/tube-replica/NCDJKAtmca5_I9UVt85DGpUoMLDWoN2s3KWWaT25a68l
+
+(add the nodes that are up to the cluster)
+$ tubeadd node_1 # output elided
+$ tubeadd node_6 # output will look something like:
+tubeadd contacted:
+node_6 FOLLOWER  (lead: '')
+   LastLog:{Term: '0'; Index: '0'; LeaderName: ''; TicketOp: UNSET}
+   LogIndexBaseC: 0      Hostname: aorus    PID: 429654
+   MC: [_ term:0; vers=0; idx:0; ci:0]{}
+   ShadowReplicas: [_ term:0; vers=0; idx:-1; ci:0]{}
+   URL: tcp://100.126.101.8:7006/tube-replica/NCDJKAtmca5_I9UVt85DGpUoMLDWoN2s3KWWaT25a68l
+node_1 LEADER  (lead: 'node_1')
+   LastLog:{Term: '1'; Index: '1'; LeaderName: 'node_1'; TicketOp: NOOP}
+   LogIndexBaseC: 0      Hostname: rog    PID: 1551312
+   MC: [* term:1; vers=0; idx:0; ci:1]{node_1}
+   ShadowReplicas: [_ term:0; vers=0; idx:-1; ci:0]{}
+   URL: tcp://100.89.245.101:7001/tube-replica/MqXwCCC6GOmSO7a4gV7iLQvHKlAIAJuGFvIMijNVp0wl
+
+membership after adding 'node_6': (node_1 leader)
+  node_1:   tcp://100.89.245.101:7001/tube-replica/MqXwCCC6GOmSO7a4gV7iLQvHKlAIAJuGFvIMijNVp0wl
+  node_6:   tcp://100.126.101.8:7006/tube-replica/NCDJKAtmca5_I9UVt85DGpUoMLDWoN2s3KWWaT25a68l
+
+(great. now you have a 2 node raft cluster going. add more nodes if you want with tubeadd)
+
+(next we will launch hermes and/or zeusdb)
+$ tup
+[node_1 connected](table 'hermes') > launch hermes
+launch hermes acknowledged
+[node_1 connected](table 'hermes') > launch zeus
+launch zeus acknowledged
+[node_1 connected](table 'hermes') > (press ctrl-d to exit tup)
+
+(both hermes and zeusdb are now running; you can query them interactively with
+ the command line inspection CLIs
+    zup -- zeus update; or
+ hermup -- hermes updater)
+
+(finished! zeus and hermes can be queried over the network now).
+
+~~~
+
 * 2026 Dec 04: Given the warnings that 256-bit cryptography is
 borked, we forked the parent project rpc25519 into this repo, rpc_hybrid,
 and we now use a post-quantum hybrid (ML-DSA-87 + P-521) certificate approach
