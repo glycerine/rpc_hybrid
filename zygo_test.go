@@ -19,7 +19,7 @@ func Test060_load_config(t *testing.T) {
 
 	env := newConfigReadingZygoEnv()
 	defer env.Close()
-	str := "(rpc_hybrid_Config )"
+	str := "(rpc_Config )"
 
 	cfg, err := NewRpcConfigFromSexpString(str, nil)
 	panicOn(err)
@@ -56,7 +56,7 @@ func Test060_load_config(t *testing.T) {
 
 	// verify all the fields get restored
 
-	all := `(rpc_hybrid_Config
+	all := `(rpc_Config
     SimnetGOMAXPROCS: 1,
  LimitedServiceNames: ["singleton"],
    LimitedServiceMax: [1],
