@@ -9,7 +9,7 @@ $ cd rpc_hybrid
 $ make # installs selfy
 $ cd tube
 $ make # installs tube, tubels, tubeadd, tup, zup, hermup
-$ cd examples/remote 
+$ cd example/remote 
 
 (only if you do not have certs already do this next line)
 $ selfy -e tube -nopass
@@ -62,7 +62,13 @@ membership after adding 'node_6': (node_1 leader)
 (great. now you have a 2 node raft cluster going. add more nodes if you want with tubeadd)
 
 (next we will launch hermes and/or zeusdb)
+
+(edit tube/example/remote/tup.default.config for your IP addresses)
+$ mkdir -p ~/.config/tube/; cp tup.default.config ~/.config/tube/
+
+(now that tup.default.config is in place, we use tup to start hermes and/or zeusdb)
 $ tup
+
 [node_1 connected](table 'hermes') > launch hermes
 launch hermes acknowledged
 [node_1 connected](table 'hermes') > launch zeus
