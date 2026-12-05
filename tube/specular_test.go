@@ -1138,6 +1138,68 @@ func TestBootstrapSelfAddRefusesVisibleLeader(t *testing.T) {
 	}
 }
 
+// bootstrapTestNode is a fresh replica with an empty membership
+// and a durable state store, ready for a bootstrap self-add.
+func bootstrapTestNode(t *testing.T) *TubeNode {
+	n := specularNode(t, "node_2", FOLLOWER, 0, nil)
+	n.PeerServiceName = TUBE_REPLICA
+	n.MyPeer = &rpc.LocalPeer{Ctx: context.Background(), PeerServiceName: TUBE_REPLICA, PeerID: n.PeerID}
+	n.state.KVstore = newKVStore()
+	cfg := &TubeConfig{}
+	saver, _, err := cfg.NewRaftStatePersistor(filepath.Join(t.TempDir(), "state"), nil, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		n.state.KVstore.Close()
+		saver.close()
+	})
+	n.saver = saver
+	return n
+}
+
+// bootstrapTestPeer adds a connected (up) replica peer whose
+// last reported membership is mc (nil: it has reported none).
+func bootstrapTestPeer(n *TubeNode, name string, mc *MemberConfig) {
+	p := &cktPlus{PeerName: name, PeerID: name + "_id", PeerServiceName: TUBE_REPLICA, MC: mc}
+	p.atomicIsUp.Store(true)
+	n.cktall[p.PeerID] = p
+}
+
+// A fresh cluster whose replicas are all up and connected to each
+// other, but none of which has any membership yet, must still be
+// able to start: those peers cannot supply a membership to join.
+func TestBootstrapSelfAddAllowedWhenVisiblePeersHaveNoMembership(t *testing.T) {
+	n := bootstrapTestNode(t)
+	bootstrapTestPeer(n, "node_1", nil)                       // has reported nothing yet
+	bootstrapTestPeer(n, "node_6", n.NewMemberConfig("test")) // reported an empty membership
+	tkt := n.NewTicket("bootstrap self", "", "", nil, n.PeerID, n.name, MEMBERSHIP_SET_UPDATE, -1, n.MyPeer.Ctx)
+	tkt.AddPeerName = n.name
+	if !n.bootstrappedOrForcedMembership(tkt) {
+		t.Fatal("bootstrap request was not handled")
+	}
+	if tkt.Err != nil || n.role != LEADER {
+		t.Fatalf("fresh cluster: self-add refused: role=%v err=%v", n.role, tkt.Err)
+	}
+	if _, ok := n.state.MC.PeerNames.Get2(n.name); !ok || n.state.MC.Len() != 1 {
+		t.Fatalf("fresh cluster: want membership {%v}, got %v", n.name, n.state.MC)
+	}
+}
+
+// A connected replica that reports a non-empty membership belongs
+// to a cluster we should join rather than split from.
+func TestBootstrapSelfAddRefusesVisibleMemberPeer(t *testing.T) {
+	n := bootstrapTestNode(t)
+	bootstrapTestPeer(n, "node_1", nil)
+	bootstrapTestPeer(n, "node_6", specularMC(n, "node_6", "node_7"))
+	tkt := n.NewTicket("bootstrap self", "", "", nil, n.PeerID, n.name, MEMBERSHIP_SET_UPDATE, -1, n.MyPeer.Ctx)
+	tkt.AddPeerName = n.name
+	n.bootstrappedOrForcedMembership(tkt)
+	if n.role != FOLLOWER || n.state.MC.Len() != 0 || tkt.Err == nil {
+		t.Fatalf("visible member peer: self-add left role=%v members=%d err=%v", n.role, n.state.MC.Len(), tkt.Err)
+	}
+}
+
 func TestInstallEmptyMCLeavesLeaderMembershipIntact(t *testing.T) {
 	n := specularNode(t, "l", LEADER, 2, nil, "l", "f")
 	before := n.state.MC.Clone()

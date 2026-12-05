@@ -18715,12 +18715,17 @@ func (s *TubeNode) bootstrappedOrForcedMembership(tkt *Ticket) bool {
 		//vv("%v not trying to remove self to MC", s.me())
 		return false
 	}
-	// Self-add can bootstrap an isolated replica. A live leader or another
-	// connected replica can supply the authoritative cluster membership.
+	// Self-add can bootstrap a replica unless someone visible can
+	// supply an authoritative cluster membership for it to join
+	// instead: a live leader, or a connected replica that has
+	// reported a non-empty membership. Connected replicas that have
+	// reported none, or an empty one, cannot: a fresh cluster whose
+	// replicas are all up and connected must still be able to start.
 	recentLeader, _ := s.recentlyHeardLeader(&RequestVote{})
 	visible := recentLeader && s.role != LEADER
 	for _, peer := range s.cktall {
-		if peer.PeerName != s.name && peer.PeerServiceName == TUBE_REPLICA && peer.atomicIsUp.Load() {
+		if peer.PeerName != s.name && peer.PeerServiceName == TUBE_REPLICA &&
+			peer.atomicIsUp.Load() && peer.MC != nil && peer.MC.Len() > 0 {
 			visible = true
 			break
 		}
