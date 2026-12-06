@@ -83,6 +83,8 @@ func toWire(err error) *wireErr {
 		return &wireErr{Code: "no_replica", Hint: nr.Shard, Msg: err.Error()}
 	case errors.Is(err, ErrOpsTruncated):
 		return &wireErr{Code: "ops_truncated", Msg: err.Error()}
+	case errors.Is(err, ErrNeedSync):
+		return &wireErr{Code: "need_sync", Msg: err.Error()}
 	case errors.Is(err, ErrNotFound):
 		return &wireErr{Code: "not_found", Msg: err.Error()}
 	case errors.Is(err, ErrClosed):
@@ -109,6 +111,8 @@ func (w *wireErr) toErr() error {
 		return ErrNoReplica{Shard: w.Hint}
 	case "ops_truncated":
 		return ErrOpsTruncated
+	case "need_sync":
+		return ErrNeedSync
 	case "not_found":
 		return ErrNotFound
 	case "closed":
