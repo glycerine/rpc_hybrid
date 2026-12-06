@@ -1546,6 +1546,17 @@ path to your .crt file.
 $ selfy -v certs/name_of_your_identity.crt
 ~~~
 
+Old-style Ed25519-only certs and keys, as made by the upstream
+rpc25519 selfy, need the `-old25519` flag, both to read them
+(`-v`, `-verify`) and to generate them (`-ca`, `-k`). Unless `-o`/`-p`
+are given, `-old25519` uses the old `~/.config/rpc25519/{certs,my-keep-private-dir}`
+directories, so old and hybrid files never mix.
+
+~~~
+$ selfy -old25519 -v ~/.config/rpc25519/certs/node.crt
+$ selfy -old25519 -k oldnode -e me@example.org
+~~~
+
 By default, the CA is stored in the `./my-keep-private-dir/ca.{crt,key}`, 
 while the -k named identifying cert is stored in `certs/name.crt`.
 The corresponding private key is stored in `certs/name.key`.

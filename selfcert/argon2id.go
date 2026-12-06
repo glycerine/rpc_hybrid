@@ -116,21 +116,45 @@ func encryptPrivateKey(privateKey []byte, password []byte, params *EncryptionPar
 
 // decryptPrivateKey decrypts the PEM-encoded encrypted private key using stored encryption parameters.
 func decryptPrivateKey(encryptedPEM []byte, password []byte) (priv *HybridPrivateKey, pemKeyUncrypt []byte, err error) {
+	decryptedData, err := decryptPrivateKeyPlaintext(encryptedPEM, password)
+	if err != nil {
+		return nil, nil, err
+	}
+	// The plaintext is the PEM text of the hybrid private key
+	// (see MarshalHybridPrivateKeyPEM).
+	priv, err = ParseHybridPrivateKeyPEM(decryptedData)
+	if err != nil {
+		if !bytes.HasPrefix(decryptedData, []byte("-----BEGIN")) {
+			// legacy Ed25519 keys encrypt PKCS#8 DER, not PEM text.
+			if _, perr := parseEd25519PKCS8(decryptedData); perr == nil {
+				return nil, nil, fmt.Errorf("failed to parse decrypted private key: %w%v", err, LegacyEd25519Hint)
+			}
+		}
+		return nil, nil, fmt.Errorf("failed to parse decrypted private key: %w", err)
+	}
+	return priv, decryptedData, nil
+}
+
+// decryptPrivateKeyPlaintext decrypts an ENCRYPTED PRIVATE KEY PEM
+// block and returns the plaintext without interpreting it. For
+// hybrid keys the plaintext is PEM text; for legacy Ed25519 keys
+// (made by the upstream rpc25519 selfy) it is PKCS#8 DER.
+func decryptPrivateKeyPlaintext(encryptedPEM []byte, password []byte) (decryptedData []byte, err error) {
 	// Decode the PEM block
 	pemBlock, _ := pem.Decode(encryptedPEM)
 	if pemBlock == nil {
-		return nil, nil, errors.New("failed to decode PEM block")
+		return nil, errors.New("failed to decode PEM block")
 	}
 
 	// Check PEM type
 	if pemBlock.Type != "ENCRYPTED PRIVATE KEY" {
-		return nil, nil, fmt.Errorf("unexpected PEM type: %s", pemBlock.Type)
+		return nil, fmt.Errorf("unexpected PEM type: %s", pemBlock.Type)
 	}
 
 	// Extract and parse encryption parameters from headers
 	params, err := parseEncryptionParameters(pemBlock.Headers)
 	if err != nil {
-		return nil, nil, fmt.Errorf("failed to parse encryption parameters: %w", err)
+		return nil, fmt.Errorf("failed to parse encryption parameters: %w", err)
 	}
 
 	// Derive the key using Argon2id with extracted parameters
@@ -138,23 +162,23 @@ func decryptPrivateKey(encryptedPEM []byte, password []byte) (priv *HybridPrivat
 
 	// Ensure the CipherSuite matches expected value
 	if params.CipherSuite != "AES-GCM" {
-		return nil, nil, fmt.Errorf("unsupported cipher suite (only AES-GCM accepted): '%v'", params.CipherSuite)
+		return nil, fmt.Errorf("unsupported cipher suite (only AES-GCM accepted): '%v'", params.CipherSuite)
 	}
 
 	// Create AES-GCM cipher
 	block, err := aes.NewCipher(key)
 	if err != nil {
-		return nil, nil, fmt.Errorf("failed to create cipher: %w", err)
+		return nil, fmt.Errorf("failed to create cipher: %w", err)
 	}
 
 	aesGCM, err := cipher.NewGCM(block)
 	if err != nil {
-		return nil, nil, fmt.Errorf("failed to create GCM: %w", err)
+		return nil, fmt.Errorf("failed to create GCM: %w", err)
 	}
 
 	// Ensure the encrypted data is at least as long as the nonce
 	if len(pemBlock.Bytes) < aesGCM.NonceSize() {
-		return nil, nil, errors.New("ciphertext too short")
+		return nil, errors.New("ciphertext too short")
 	}
 
 	// Split nonce and ciphertext
@@ -162,20 +186,12 @@ func decryptPrivateKey(encryptedPEM []byte, password []byte) (priv *HybridPrivat
 	ciphertext := pemBlock.Bytes[aesGCM.NonceSize():]
 
 	// Decrypt the ciphertext
-	decryptedData, err := aesGCM.Open(nil, nonce, ciphertext, nil)
+	decryptedData, err = aesGCM.Open(nil, nonce, ciphertext, nil)
 	if err != nil {
-		return nil, nil, fmt.Errorf("failed to decrypt data: %w", err)
+		return nil, fmt.Errorf("failed to decrypt data: %w", err)
 	}
 	fmt.Printf("decrypt good.\n")
-	//fmt.Printf("%v\n", string(decryptedData))
-
-	// The plaintext is the PEM text of the hybrid private key
-	// (see MarshalHybridPrivateKeyPEM).
-	priv, err = ParseHybridPrivateKeyPEM(decryptedData)
-	if err != nil {
-		return nil, nil, fmt.Errorf("failed to parse decrypted private key: %w", err)
-	}
-	return priv, decryptedData, nil
+	return decryptedData, nil
 }
 
 // parseEncryptionParameters extracts and parses encryption parameters from PEM headers.

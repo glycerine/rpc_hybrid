@@ -90,6 +90,9 @@ func LoadHybridPrivateKey(path string) (k *HybridPrivateKey, keyPEM []byte, err 
 	}
 	k, err = ParseHybridPrivateKeyPEM(data)
 	if err != nil {
+		if looksLikeLegacyEd25519(data) {
+			return nil, nil, fmt.Errorf("private key file '%v': %w%v", path, err, LegacyEd25519Hint)
+		}
 		return nil, nil, fmt.Errorf("private key file '%v': %w", path, err)
 	}
 	return k, data, nil

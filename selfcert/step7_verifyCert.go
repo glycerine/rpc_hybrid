@@ -28,6 +28,9 @@ func Step7_VerifyCertIsSignedByCertificateAuthority(verifyMeCertPath, caCertPath
 	}
 	verifyMe, err := ParseHybridCertificatePEM(verifyMeBytes)
 	if err != nil {
+		if looksLikeLegacyEd25519(verifyMeBytes) {
+			return fmt.Errorf("failed to parse certificate '%v': %v%v", verifyMeCertPath, err, LegacyEd25519Hint)
+		}
 		return fmt.Errorf("failed to parse certificate '%v': %v", verifyMeCertPath, err)
 	}
 

@@ -52,6 +52,9 @@ func loadCertificate(certPath string) (cert *HybridCertificate, err error, wasPr
 
 	cert, err = ParseHybridCertificatePEM(certPEM)
 	if err != nil {
+		if looksLikeLegacyEd25519(certPEM) {
+			return nil, fmt.Errorf("failed to parse certificate '%v': %w%v", certPath, err, LegacyEd25519Hint), false
+		}
 		return nil, fmt.Errorf("failed to parse certificate '%v': %w", certPath, err), false
 	}
 	return cert, nil, false

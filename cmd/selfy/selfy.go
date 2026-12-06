@@ -1,6 +1,7 @@
 package main
 
 import (
+	"crypto/ed25519"
 	cryrand "crypto/rand"
 	"crypto/x509"
 	"encoding/pem"
@@ -30,6 +31,11 @@ type SelfCertConfig struct {
 	Quiet                  bool
 	SkipEncryptPrivateKeys bool
 	GenSymmetricKey32bytes string
+
+	// Old25519 selects the legacy Ed25519-only certs and keys
+	// of the upstream rpc25519 selfy, for generating (-ca, -k),
+	// viewing (-v), and verifying (-verify).
+	Old25519 bool
 
 	// verify that cert was signed by the private key
 	// corresponding to OdirCA_privateKey/ca.crt
@@ -74,6 +80,8 @@ func (c *SelfCertConfig) DefineFlags(fs *flag.FlagSet) {
 
 	fs.StringVar(&c.certValidForDurStr, "cert-validfor", "", "set this duration string as the lifetime of the cert key-pair. Default empty means never expires, which is recommended. If you absolutely require a lifetime on your certs, this flag will set it on creation. Without a -k flag, this option is meaningless. Supports suffixes d and y for days and years. (note! the m suffix is for minutes!)")
 
+	fs.BoolVar(&c.Old25519, "old25519", false, "work with old-style Ed25519-only certs and keys, as made by the upstream rpc25519 selfy, instead of hybrid ML-DSA-87 + P-521 ones. Applies to generating (-ca, -k), viewing (-v), and verifying (-verify); it is required to read old-style files. Unless -o or -p is given, the old rpc25519 directories are used: "+legacyDir("certs")+" and "+legacyDir("my-keep-private-dir"))
+
 	fs.StringVar(&c.authorityValidForDurStr, "ca-validfor", "", "set this duration string as the lifetime of the Certificate Authority key pair. Default empty means never expires, which is recommended. If you absolutely require a lifetime on your CA key-pairs, this flag will set it on creation. Supports suffixes d and y for days and years. (note! the m suffix is for minutes!)")
 
 }
@@ -82,6 +90,18 @@ func (c *SelfCertConfig) DefineFlags(fs *flag.FlagSet) {
 // checking the config/filling in the config from the flags.
 func (c *SelfCertConfig) ValidateConfig(fs *flag.FlagSet) (err error) {
 	host, _ := os.Hostname()
+	if c.Old25519 {
+		// default to where the upstream rpc25519 selfy kept things,
+		// so old and hybrid certs/CAs never get mixed in one directory.
+		set := map[string]bool{}
+		fs.Visit(func(f *flag.Flag) { set[f.Name] = true })
+		if !set["o"] {
+			c.OdirCerts = legacyDir("certs")
+		}
+		if !set["p"] {
+			c.OdirCA_privateKey = legacyDir("my-keep-private-dir")
+		}
+	}
 	if c.CreateKeyPairNamed != "" && c.Email == "" {
 		fmt.Fprintf(os.Stderr, "\n*****\narg! selfy is flumoxed: the selfy -e email flag was missing. Please use selfy -e your@email to tell trouble-shooters/debuggers how to contact you in case of trouble; and to give a human readable label to these cert identities(!) We'll auto-fill from as %v@%v for now. Bah!\n*****\n\n", c.CreateKeyPairNamed, host)
 		c.Email = fmt.Sprintf("%v@%v", c.CreateKeyPairNamed, host)
@@ -126,12 +146,21 @@ func main() {
 	if c.VerifySignatureOnCertPath != "" {
 		caCertPath := c.OdirCA_privateKey + sep + "ca.crt"
 		verifyMeCertPath := c.VerifySignatureOnCertPath
-		err = selfcert.Step7_VerifyCertIsSignedByCertificateAuthority(verifyMeCertPath, caCertPath, verbose)
+		if c.Old25519 {
+			err = selfcert.Step7_VerifyCertIsSignedByCertificateAuthorityEd25519(verifyMeCertPath, caCertPath, verbose)
+		} else {
+			err = selfcert.Step7_VerifyCertIsSignedByCertificateAuthority(verifyMeCertPath, caCertPath, verbose)
+		}
 		if err != nil {
 			log.Fatalf("error: cert '%v' was NOT signed by '%v': '%v'", verifyMeCertPath, caCertPath, err)
 		} else {
 			fmt.Printf("cert '%v' was indeed signed by '%v'.\n", verifyMeCertPath, caCertPath)
 		}
+		return
+	}
+
+	if c.Old25519 {
+		runOld25519(c, verbose)
 		return
 	}
 
@@ -201,28 +230,106 @@ func main() {
 	}
 
 	if c.GenSymmetricKey32bytes != "" {
-
-		odir := c.OdirCA_privateKey
-		key := newXChaCha20CryptoRandKey()
-		path := odir + string(os.PathSeparator) + c.GenSymmetricKey32bytes
-
-		if FileExists(path) {
-			fmt.Fprintf(os.Stderr, "ERROR! selfy -gensym '%v' already exists. "+
-				"refusing to overwrite.\n", path)
-			os.Exit(1)
-		}
-
-		os.MkdirAll(odir, 0700)
-		ownerOnly(odir)
-
-		fd, err := os.Create(path)
-		panicOn(err)
-		_, err = fd.Write(key)
-		panicOn(err)
-		panicOn(fd.Close())
-		ownerOnly(path)
-		fmt.Printf("\nwrote 32 cryptographically random bytes to %v\n", path)
+		genSymmetricKey(c)
 	}
+}
+
+// runOld25519 does -ca, -k, -v and -gensym the way the
+// upstream rpc25519 selfy did: with Ed25519-only certs and keys.
+func runOld25519(c *SelfCertConfig, verbose bool) {
+	var err error
+	var caPrivKey ed25519.PrivateKey
+	caValidForDur := c.AuthorityValidForDur
+	if c.CreateCA {
+		caPrivKey, err = selfcert.Step1_MakeCertificateAuthorityEd25519(
+			c.OdirCA_privateKey, verbose, !c.SkipEncryptPrivateKeys, caValidForDur)
+		if err != nil {
+			log.Fatalf("selfy could not make Ed25519 Certficate Authority in '%v': '%v'", c.OdirCA_privateKey, err)
+		}
+	}
+
+	if c.CreateKeyPairNamed != "" {
+		if !c.SkipEncryptPrivateKeys {
+			fmt.Printf("\nincautious reminder: the selfy -nopass flag will omit password protection...\n\n")
+		}
+		if !DirExists(c.OdirCA_privateKey) || !FileExists(c.OdirCA_privateKey+sep+"ca.crt") {
+			log.Printf("Ed25519 key-pair '%v' requested but CA does not exist in '%v'...\n  ... auto-generating a self-signed Ed25519 CA for your first...\n", c.CreateKeyPairNamed, c.OdirCA_privateKey)
+			caPrivKey, err = selfcert.Step1_MakeCertificateAuthorityEd25519(c.OdirCA_privateKey, verbose, !c.SkipEncryptPrivateKeys, caValidForDur)
+			if err != nil {
+				log.Fatalf("selfy could not make Ed25519 Certficate Authority in '%v': '%v'", c.OdirCA_privateKey, err)
+			}
+		}
+		privKey, err := selfcert.Step2_MakeEd25519PrivateKey(c.CreateKeyPairNamed, c.OdirCerts, verbose, !c.SkipEncryptPrivateKeys)
+		if err != nil {
+			log.Fatalf("selfy could not make Ed25519 private key '%v' in path '%v': '%v'", c.CreateKeyPairNamed, c.OdirCerts, err)
+		}
+		if err := selfcert.Step3_MakeCertSigningRequestEd25519(privKey, c.CreateKeyPairNamed, c.Email, c.OdirCerts); err != nil {
+			log.Fatalf("selfy could not make CSR for '%v': '%v'", c.CreateKeyPairNamed, err)
+		}
+		goodForDur := c.CertValidForDur
+		if caValidForDur > 0 && (goodForDur == 0 || goodForDur > caValidForDur) {
+			// keep cert lifetime inside CA lifetime.
+			goodForDur = caValidForDur
+		}
+		if err := selfcert.Step4_MakeCertificateEd25519(caPrivKey, c.OdirCA_privateKey, c.CreateKeyPairNamed, c.OdirCerts, goodForDur, verbose); err != nil {
+			log.Fatalf("selfy could not make Ed25519 certificate '%v': '%v'", c.CreateKeyPairNamed, err)
+		}
+	}
+
+	if c.Viewpath != "" {
+		cert, err, wasPrivKey := selfcert.Step5_ViewCertificateEd25519(c.Viewpath)
+		if err != nil {
+			log.Fatalf("Error loading '%v': %v", c.Viewpath, err)
+		}
+		if !wasPrivKey {
+			ed := cert.PublicKey.(ed25519.PublicKey)
+			pubkey58 := toBase58Check(ed)
+			fmt.Printf("\nthe raw public key is %v bytes, but to make it readable:\n", len(ed))
+			fmt.Printf("\nhex encoded public-key:          %x (%v bytes)\n", []byte(ed), len(ed)*2)
+			fmt.Printf("\nbase58-check encoded public-key: %v (%v bytes)\n", pubkey58, len(pubkey58))
+		}
+	}
+
+	if c.GenSymmetricKey32bytes != "" {
+		genSymmetricKey(c)
+	}
+}
+
+func genSymmetricKey(c *SelfCertConfig) {
+	odir := c.OdirCA_privateKey
+	key := newXChaCha20CryptoRandKey()
+	path := odir + string(os.PathSeparator) + c.GenSymmetricKey32bytes
+
+	if FileExists(path) {
+		fmt.Fprintf(os.Stderr, "ERROR! selfy -gensym '%v' already exists. "+
+			"refusing to overwrite.\n", path)
+		os.Exit(1)
+	}
+
+	os.MkdirAll(odir, 0700)
+	ownerOnly(odir)
+
+	fd, err := os.Create(path)
+	panicOn(err)
+	_, err = fd.Write(key)
+	panicOn(err)
+	panicOn(fd.Close())
+	ownerOnly(path)
+	fmt.Printf("\nwrote 32 cryptographically random bytes to %v\n", path)
+}
+
+// legacyDir is where the upstream rpc25519 kept its certs
+// (base "certs") and its CA (base "my-keep-private-dir").
+// Unlike rpc_hybrid.GetCertsDir, it does not create the directory.
+func legacyDir(base string) string {
+	suffix := sep + ".config" + sep + "rpc25519" + sep + base
+	if dir := os.Getenv("XDG_CONFIG_HOME"); dir != "" {
+		return dir + suffix
+	}
+	if home := os.Getenv("HOME"); home != "" {
+		return home + suffix
+	}
+	return base
 }
 
 // we always use 255, which is -1 in 8-bit 2's compliment.

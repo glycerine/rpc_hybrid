@@ -79,6 +79,9 @@ func caLoadCert(certPath string) (caCert *HybridCertificate, caCertPEMBytes []by
 	}
 	caCert, err = ParseHybridCertificatePEM(caCertPEMBytes)
 	if err != nil {
+		if looksLikeLegacyEd25519(caCertPEMBytes) {
+			return nil, nil, fmt.Errorf("failed to parse CA certificate '%v': %v%v", certPath, err, LegacyEd25519Hint)
+		}
 		return nil, nil, fmt.Errorf("failed to parse CA certificate '%v': %v", certPath, err)
 	}
 	if !caCert.Cert.IsCA {
