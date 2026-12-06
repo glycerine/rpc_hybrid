@@ -3,11 +3,12 @@ package brief
 import (
 	"bytes"
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"math/rand"
 	"sync"
+
+	"github.com/glycerine/greenpack/msgp"
 )
 
 // ErrUnreachable: the peer could not be reached (down, partitioned,
@@ -25,43 +26,34 @@ type ErrNoReplica struct{ Shard string }
 
 func (e ErrNoReplica) Error() string { return "brief: no replica of " + e.Shard + " here" }
 
-// Handler serves one request. req is the JSON payload.
+// Handler serves one request. req is the greenpack payload.
 type Handler func(ctx context.Context, from NodeID, method string, req []byte) ([]byte, error)
 
 // Transport is the data plane: request/response calls between nodes.
 type Transport interface {
-	// Call sends req (JSON-encoded) and decodes the reply into resp (if
-	// non-nil).
-	Call(ctx context.Context, to NodeInfo, method string, req, resp any) error
+	// Call sends req (greenpack-encoded) and decodes the reply into resp
+	// (if non-nil).
+	Call(ctx context.Context, to NodeInfo, method string, req msgp.Marshaler, resp msgp.Unmarshaler) error
 	Serve(h Handler)
 	Close() error
 }
 
-func encode(v any) ([]byte, error) {
-	if b, ok := v.([]byte); ok {
-		return json.Marshal(b)
+func encode(v msgp.Marshaler) ([]byte, error) {
+	if v == nil || isNilPtr(v) {
+		return nil, nil
 	}
-	return json.Marshal(v)
+	return v.MarshalMsg(nil)
 }
 
-func decode(b []byte, v any) error {
-	if v == nil || len(b) == 0 {
+func decode(b []byte, v msgp.Unmarshaler) error {
+	if v == nil || isNilPtr(v) || len(b) == 0 {
 		return nil
 	}
-	return json.Unmarshal(b, v)
+	return unmarshalMsg(b, v)
 }
 
-// wireErr carries an error across the wire, keeping the typed errors the
-// protocol depends on.
-type wireErr struct {
-	Code     string `json:"code"`
-	Msg      string `json:"msg"`
-	Known    int64  `json:"known,omitempty"`
-	NeedFrom uint64 `json:"need_from,omitempty"`
-	Hint     string `json:"hint,omitempty"`
-}
 
-func toWire(err error) *wireErr {
+func toWire(err error) *WireErr {
 	if err == nil {
 		return nil
 	}
@@ -72,32 +64,32 @@ func toWire(err error) *wireErr {
 	var nr ErrNoReplica
 	switch {
 	case errors.As(err, &st):
-		return &wireErr{Code: "stale_term", Known: st.Known, Msg: err.Error()}
+		return &WireErr{Code: "stale_term", Known: st.Known, Msg: err.Error()}
 	case errors.As(err, &gap):
-		return &wireErr{Code: "gap", NeedFrom: gap.NeedFrom, Msg: err.Error()}
+		return &WireErr{Code: "gap", NeedFrom: gap.NeedFrom, Msg: err.Error()}
 	case errors.As(err, &rp):
-		return &wireErr{Code: "resync_point", NeedFrom: rp.K, Msg: err.Error()}
+		return &WireErr{Code: "resync_point", NeedFrom: rp.K, Msg: err.Error()}
 	case errors.As(err, &np):
-		return &wireErr{Code: "not_primary", Hint: np.Primary, Msg: err.Error()}
+		return &WireErr{Code: "not_primary", Hint: np.Primary, Msg: err.Error()}
 	case errors.As(err, &nr):
-		return &wireErr{Code: "no_replica", Hint: nr.Shard, Msg: err.Error()}
+		return &WireErr{Code: "no_replica", Hint: nr.Shard, Msg: err.Error()}
 	case errors.Is(err, ErrOpsTruncated):
-		return &wireErr{Code: "ops_truncated", Msg: err.Error()}
+		return &WireErr{Code: "ops_truncated", Msg: err.Error()}
 	case errors.Is(err, ErrNeedSync):
-		return &wireErr{Code: "need_sync", Msg: err.Error()}
+		return &WireErr{Code: "need_sync", Msg: err.Error()}
 	case errors.Is(err, ErrNotFound):
-		return &wireErr{Code: "not_found", Msg: err.Error()}
+		return &WireErr{Code: "not_found", Msg: err.Error()}
 	case errors.Is(err, ErrClosed):
-		return &wireErr{Code: "closed", Msg: err.Error()}
+		return &WireErr{Code: "closed", Msg: err.Error()}
 	case errors.Is(err, ErrUnavailable):
-		return &wireErr{Code: "unavailable", Msg: err.Error()}
+		return &WireErr{Code: "unavailable", Msg: err.Error()}
 	case errors.Is(err, context.DeadlineExceeded):
-		return &wireErr{Code: "deadline", Msg: err.Error()}
+		return &WireErr{Code: "deadline", Msg: err.Error()}
 	}
-	return &wireErr{Code: "error", Msg: err.Error()}
+	return &WireErr{Code: "error", Msg: err.Error()}
 }
 
-func (w *wireErr) toErr() error {
+func (w *WireErr) toErr() error {
 	switch w.Code {
 	case "stale_term":
 		return ErrStaleTerm{Known: w.Known}
@@ -125,21 +117,17 @@ func (w *wireErr) toErr() error {
 	return errors.New(w.Msg)
 }
 
-// envelope is the reply framing shared by both transports.
-type envelope struct {
-	Err  *wireErr        `json:"err,omitempty"`
-	Body json.RawMessage `json:"body,omitempty"`
-}
 
 func serveEnvelope(ctx context.Context, h Handler, from NodeID, method string, req []byte) []byte {
 	body, err := h(ctx, from, method, req)
-	b, _ := json.Marshal(envelope{Err: toWire(err), Body: body})
+	env := Envelope{Err: toWire(err), Body: body}
+	b, _ := env.MarshalMsg(nil)
 	return b
 }
 
-func openEnvelope(b []byte, resp any) error {
-	var env envelope
-	if err := json.Unmarshal(b, &env); err != nil {
+func openEnvelope(b []byte, resp msgp.Unmarshaler) error {
+	var env Envelope
+	if err := unmarshalMsg(b, &env); err != nil {
 		return fmt.Errorf("brief: bad reply: %w", err)
 	}
 	if env.Err != nil {
@@ -235,7 +223,7 @@ func (e *memEndpoint) Serve(h Handler) { e.mu.Lock(); e.h = h; e.mu.Unlock() }
 
 func (e *memEndpoint) Close() error { e.mu.Lock(); e.closed = true; e.mu.Unlock(); return nil }
 
-func (e *memEndpoint) Call(ctx context.Context, to NodeInfo, method string, req, resp any) error {
+func (e *memEndpoint) Call(ctx context.Context, to NodeInfo, method string, req msgp.Marshaler, resp msgp.Unmarshaler) error {
 	e.mu.Lock()
 	closed := e.closed
 	e.mu.Unlock()

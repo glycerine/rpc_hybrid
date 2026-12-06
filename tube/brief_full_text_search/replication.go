@@ -23,24 +23,7 @@ const (
 	KindCopyEnd
 )
 
-// ReplicateReq is a primary-to-replica frame (method "replicate").
-type ReplicateReq struct {
-	Shard   ShardKey `json:"shard"`
-	Term    int64    `json:"term"`
-	Primary NodeID   `json:"primary"`
-	GCP     uint64   `json:"gcp"`
-	Kind    int      `json:"kind"`
-	From    uint64   `json:"from,omitempty"`
-	Ops     []OpRec  `json:"ops,omitempty"`
-	Docs    []DocRec `json:"docs,omitempty"`
-	CopyLCP uint64   `json:"copy_lcp,omitempty"`
-}
 
-// ReplicateResp is the replica's answer.
-type ReplicateResp struct {
-	LCP      uint64 `json:"lcp"`
-	NeedFrom uint64 `json:"need_from,omitempty"`
-}
 
 // Timing tunes replication.
 type Timing struct {

@@ -7,18 +7,16 @@ import (
 	"time"
 )
 
-type echoReq struct{ Msg string }
-type echoResp struct{ Msg, From string }
 
 func echoHandler(self string) Handler {
 	return func(ctx context.Context, from NodeID, method string, req []byte) ([]byte, error) {
 		switch method {
 		case "echo":
-			var r echoReq
+			var r WireErr
 			if err := decode(req, &r); err != nil {
 				return nil, err
 			}
-			return encode(echoResp{Msg: r.Msg, From: from})
+			return encode(&WireErr{Msg: r.Msg, Hint: from})
 		case "stale":
 			return nil, ErrStaleTerm{Known: 7}
 		case "gap":
@@ -47,11 +45,11 @@ func twoNodes(t *testing.T) (*MemNetwork, Transport, Transport) {
 
 func TestMemTransport_RoundTrip(t *testing.T) {
 	_, a, _ := twoNodes(t)
-	var resp echoResp
-	if err := a.Call(bg, NodeInfo{ID: "b"}, "echo", echoReq{Msg: "hi"}, &resp); err != nil {
+	var resp WireErr
+	if err := a.Call(bg, NodeInfo{ID: "b"}, "echo", &WireErr{Msg: "hi"}, &resp); err != nil {
 		t.Fatal(err)
 	}
-	if resp.Msg != "hi" || resp.From != "a" {
+	if resp.Msg != "hi" || resp.Hint != "a" {
 		t.Fatalf("%+v", resp)
 	}
 }
@@ -79,27 +77,27 @@ func TestMemTransport_TypedErrorsSurvive(t *testing.T) {
 func TestMemTransport_PartitionAndHeal(t *testing.T) {
 	net, a, b := twoNodes(t)
 	net.Partition("a", "b")
-	if err := a.Call(bg, NodeInfo{ID: "b"}, "echo", echoReq{}, nil); !errors.Is(err, ErrUnreachable) {
+	if err := a.Call(bg, NodeInfo{ID: "b"}, "echo", &WireErr{}, nil); !errors.Is(err, ErrUnreachable) {
 		t.Fatalf("want unreachable, got %v", err)
 	}
-	if err := b.Call(bg, NodeInfo{ID: "a"}, "echo", echoReq{}, nil); !errors.Is(err, ErrUnreachable) {
+	if err := b.Call(bg, NodeInfo{ID: "a"}, "echo", &WireErr{}, nil); !errors.Is(err, ErrUnreachable) {
 		t.Fatal("partition must be symmetric")
 	}
 	net.Heal()
-	if err := a.Call(bg, NodeInfo{ID: "b"}, "echo", echoReq{}, nil); err != nil {
+	if err := a.Call(bg, NodeInfo{ID: "b"}, "echo", &WireErr{}, nil); err != nil {
 		t.Fatal(err)
 	}
 	net.Isolate("b")
-	if err := a.Call(bg, NodeInfo{ID: "b"}, "echo", echoReq{}, nil); !errors.Is(err, ErrUnreachable) {
+	if err := a.Call(bg, NodeInfo{ID: "b"}, "echo", &WireErr{}, nil); !errors.Is(err, ErrUnreachable) {
 		t.Fatal("isolated")
 	}
 	net.Heal()
 	net.Down("b")
-	if err := a.Call(bg, NodeInfo{ID: "b"}, "echo", echoReq{}, nil); !errors.Is(err, ErrUnreachable) {
+	if err := a.Call(bg, NodeInfo{ID: "b"}, "echo", &WireErr{}, nil); !errors.Is(err, ErrUnreachable) {
 		t.Fatal("down")
 	}
 	net.Up("b")
-	if err := a.Call(bg, NodeInfo{ID: "b"}, "echo", echoReq{}, nil); err != nil {
+	if err := a.Call(bg, NodeInfo{ID: "b"}, "echo", &WireErr{}, nil); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -132,11 +130,11 @@ func TestMemTransport_ContextCancel(t *testing.T) {
 func TestMemTransport_DropAndCount(t *testing.T) {
 	net, a, _ := twoNodes(t)
 	net.SetDrop("a", "b", 1.0)
-	if err := a.Call(bg, NodeInfo{ID: "b"}, "echo", echoReq{}, nil); !errors.Is(err, ErrUnreachable) {
+	if err := a.Call(bg, NodeInfo{ID: "b"}, "echo", &WireErr{}, nil); !errors.Is(err, ErrUnreachable) {
 		t.Fatal(err)
 	}
 	net.SetDrop("a", "b", 0)
-	if err := a.Call(bg, NodeInfo{ID: "b"}, "echo", echoReq{}, nil); err != nil {
+	if err := a.Call(bg, NodeInfo{ID: "b"}, "echo", &WireErr{}, nil); err != nil {
 		t.Fatal(err)
 	}
 	if net.Calls("echo") != 2 {
@@ -144,19 +142,3 @@ func TestMemTransport_DropAndCount(t *testing.T) {
 	}
 }
 
-// Requests and responses are copied: no aliasing between nodes.
-func TestMemTransport_CopiesPayloads(t *testing.T) {
-	net := NewMemNetwork()
-	a, b := net.Endpoint("a"), net.Endpoint("b")
-	var seen []byte
-	b.Serve(func(ctx context.Context, from NodeID, method string, req []byte) ([]byte, error) {
-		seen = req
-		return req, nil
-	})
-	var out []byte
-	if err := a.Call(bg, NodeInfo{ID: "b"}, "x", []byte("abc"), &out); err != nil {
-		t.Fatal(err)
-	}
-	_ = seen
-	_ = out
-}

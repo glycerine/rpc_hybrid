@@ -116,10 +116,13 @@ java -XX:+UseParallelGC -cp ../../modelcheck/tla2tools.jar tlc2.TLC \
   `2^k`; result is the top `k` bits of the first 8 bytes of
   `blake3(routingKey)`. Splitting `s` gives children `2s`, `2s+1`
   (next bit), so no doc moves between unrelated shards.
-- All control-plane records and data-plane messages are JSON
-  (`encoding/json`). Documents are JSON already; JSON keeps the wire
-  inspectable with `brief admin`. (DEFERRED: greenpack for the replication
-  stream if profiling shows encode cost matters.)
+- All control-plane records (`records.go`), data-plane messages and the
+  records kept in yogadb (`wire.go`) are serialized with **greenpack**
+  (`//go:generate greenpack`; `*_gen.go` are generated, never edited).
+  Field ids (`zid`) are append-only so records stay readable across
+  versions. Serialized fields use `string`, not the `NodeID` alias,
+  which greenpack cannot resolve. Document bodies (`Source`) are the
+  client's JSON bytes carried as `[]byte`; the HTTP API is JSON.
 
 ## 3. Copyset placement (`copyset.go`) — pure functions
 
@@ -530,5 +533,5 @@ behavioral test file; names state the behavior.
 | 2026-12-06 | Terms per shard inside the per-copyset Tube record (TLA §1.2). |
 | 2026-12-06 | Atomic resync (rollback + install in one yogadb tx) — FIXED the naive design's acked-write loss found by TLC. |
 | 2026-12-06 | Full copy is page-based over the data-plane transport, with the taker rebuilding bleve locally (ARCHITECTURE option `rebuild_index_locally`). File-level storesync/jsync copy is DEFERRED. |
-| 2026-12-06 | Wire and record encoding: JSON. |
+| 2026-12-06 | Wire and record encoding: greenpack (user decision), replacing the first JSON draft. `Transport.Call` takes `msgp.Marshaler`/`msgp.Unmarshaler`; `UpdateRecord[T, *T Msg]`. |
 | 2026-12-06 | Search merge reuses `bleve.MultiSearch` over remote-shard adapters. |

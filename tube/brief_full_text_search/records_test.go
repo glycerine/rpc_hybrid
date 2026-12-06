@@ -1,7 +1,6 @@
 package brief
 
 import (
-	"encoding/json"
 	"errors"
 	"strings"
 	"testing"
@@ -92,14 +91,14 @@ func TestCopysetWithMemberReplaced(t *testing.T) {
 	}
 }
 
-func TestRecords_JSONRoundTrip(t *testing.T) {
+func TestRecords_GreenpackRoundTrip(t *testing.T) {
 	cs := sampleCopyset()
-	b, err := json.Marshal(cs)
+	b, err := cs.MarshalMsg(nil)
 	if err != nil {
 		t.Fatal(err)
 	}
 	var back CopysetRec
-	if err := json.Unmarshal(b, &back); err != nil {
+	if err := unmarshalMsg(b, &back); err != nil {
 		t.Fatal(err)
 	}
 	if back.Shards["x/0"].Primary != "a" || back.State != CopysetHealthy {
@@ -117,7 +116,7 @@ func TestIndexMeta_Validate(t *testing.T) {
 		{Name: "logs", UUID: "u", Shards: 3, Replicas: 3},
 		{Name: "logs", UUID: "u", Shards: 4, Replicas: 0},
 		{Name: "logs", Shards: 4, Replicas: 3},
-		{Name: "logs", UUID: "u", Shards: 4, Replicas: 3, Mapping: json.RawMessage(strings.Repeat(" ", MaxMappingBytes+1))},
+		{Name: "logs", UUID: "u", Shards: 4, Replicas: 3, Mapping: []byte(strings.Repeat(" ", MaxMappingBytes+1))},
 	}
 	for i, m := range bad {
 		if m.Validate() == nil {

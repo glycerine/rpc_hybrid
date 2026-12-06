@@ -1,7 +1,10 @@
 package brief
 
+// Control-plane records, serialized with greenpack.
+
+//go:generate greenpack
+
 import (
-	"encoding/json"
 	"errors"
 	"fmt"
 	"slices"
@@ -44,9 +47,9 @@ const (
 // ShardCfg is the replication configuration of one shard: the TLA+ model's
 // rec. Terms are per shard (DETAILED_DESIGN §1.2).
 type ShardCfg struct {
-	Term    int64    `json:"term"`
-	Primary NodeID   `json:"primary"`
-	InSync  []NodeID `json:"in_sync"`
+	Term    int64    `json:"term" zid:"0"`
+	Primary string   `json:"primary" zid:"1"`
+	InSync  []string `json:"in_sync" zid:"2"`
 }
 
 func (c *ShardCfg) clone() *ShardCfg {
@@ -98,19 +101,19 @@ func (c *ShardCfg) WithPrimary(p NodeID) (*ShardCfg, bool) {
 // CopysetRec is the control-plane record of one copyset (table
 // brief-copysets). It is changed only by CAS.
 type CopysetRec struct {
-	ID      string               `json:"id"`
-	Members []NodeID             `json:"members"`
-	State   CopysetState         `json:"state"`
-	Shards  map[string]*ShardCfg `json:"shards"` // ShardKey.String() -> cfg
+	ID      string               `json:"id" zid:"0"`
+	Members []string             `json:"members" zid:"1"`
+	State   CopysetState         `json:"state" zid:"2"`
+	Shards  map[string]*ShardCfg `json:"shards" zid:"3"` // ShardKey.String() -> cfg
 	// Replaced records the last member replacement (old -> new).
-	Replaced map[NodeID]NodeID `json:"replaced,omitempty"`
+	Replaced map[string]string `json:"replaced,omitempty" zid:"4"`
 }
 
 // Clone deep-copies the record so mutators never alias a cached copy.
 func (cs *CopysetRec) Clone() *CopysetRec {
-	b, _ := json.Marshal(cs)
+	b, _ := cs.MarshalMsg(nil)
 	var r CopysetRec
-	_ = json.Unmarshal(b, &r)
+	_ = unmarshalMsg(b, &r)
 	if r.Shards == nil {
 		r.Shards = map[string]*ShardCfg{}
 	}
@@ -219,13 +222,13 @@ const (
 
 // IndexMeta is the catalog record of one index (table brief-catalog).
 type IndexMeta struct {
-	Name     string          `json:"name"`
-	UUID     string          `json:"uuid"`
-	Shards   int             `json:"shards"`
-	Replicas int             `json:"replicas"`
-	Mapping  json.RawMessage `json:"mapping,omitempty"` // bleve IndexMapping JSON; empty = default
-	State    IndexState      `json:"state"`
-	Created  time.Time       `json:"created"`
+	Name     string          `json:"name" zid:"0"`
+	UUID     string          `json:"uuid" zid:"1"`
+	Shards   int             `json:"shards" zid:"2"`
+	Replicas int             `json:"replicas" zid:"3"`
+	Mapping  []byte          `json:"mapping,omitempty" zid:"4"` // bleve IndexMapping JSON; empty = default
+	State    IndexState      `json:"state" zid:"5"`
+	Created  time.Time       `json:"created" zid:"6"`
 }
 
 func (m *IndexMeta) Validate() error {
@@ -249,26 +252,34 @@ func (m *IndexMeta) Validate() error {
 
 // ShardMap assigns each shard of an index to a copyset (table brief-shardmap).
 type ShardMap struct {
-	Index    string   `json:"index"`
-	UUID     string   `json:"uuid"`
-	Copysets []string `json:"copysets"` // shard -> copyset id
+	Index    string   `json:"index" zid:"0"`
+	UUID     string   `json:"uuid" zid:"1"`
+	Copysets []string `json:"copysets" zid:"2"` // shard -> copyset id
+}
+
+// NodeInfo is what placement and the data plane need to know about a node.
+type NodeInfo struct {
+	ID     string `json:"id" zid:"0"`
+	Addr   string `json:"addr" zid:"1"`   // data-plane (rpc_hybrid) address
+	HTTP   string `json:"http" zid:"2"`   // HTTP API address, if any
+	Domain string `json:"domain" zid:"3"` // failure domain (rack, zone, ...)
 }
 
 // NodeRec is a node's self-description (table brief-nodes).
 type NodeRec struct {
-	NodeInfo
-	Started time.Time `json:"started"`
+	Info    NodeInfo  `json:"info" zid:"0"`
+	Started time.Time `json:"started" zid:"1"`
 }
 
 // LeaseRec is the controller lease (brief-ctl/leader).
 type LeaseRec struct {
-	Holder NodeID    `json:"holder"`
-	Until  time.Time `json:"until"`
-	Epoch  int64     `json:"epoch"`
+	Holder string    `json:"holder" zid:"0"`
+	Until  time.Time `json:"until" zid:"1"`
+	Epoch  int64     `json:"epoch" zid:"2"`
 }
 
 // VersionRec is brief-ctl/version: bumped on every placement change so a
 // cache can detect staleness with one small read.
 type VersionRec struct {
-	V int64 `json:"v"`
+	V int64 `json:"v" zid:"0"`
 }

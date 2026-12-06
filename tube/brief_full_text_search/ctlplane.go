@@ -3,11 +3,12 @@ package brief
 import (
 	"bytes"
 	"context"
-	"encoding/json"
 	"errors"
 	"sort"
 	"sync"
 	"time"
+
+	"github.com/glycerine/greenpack/msgp"
 )
 
 // Versioned is one control-plane record.
@@ -138,19 +139,22 @@ func (m *MemControlPlane) List(ctx context.Context, table string) ([]Versioned, 
 }
 
 // GetRecord reads and JSON-decodes a record, returning its version.
-func GetRecord(ctx context.Context, cp ControlPlane, table, key string, into any) (int64, error) {
+func GetRecord(ctx context.Context, cp ControlPlane, table, key string, into msgp.Unmarshaler) (int64, error) {
 	v, err := cp.Get(ctx, table, key)
 	if err != nil {
 		return 0, err
 	}
-	return v.Version, json.Unmarshal(v.Val, into)
+	return v.Version, unmarshalMsg(v.Val, into)
 }
 
 // UpdateRecord is the read-modify-CAS loop every control-plane writer uses.
 // mutate receives the current record (nil if absent) and returns the new
 // one, or ErrNoChange to write nothing. Conflicts are retried; transient
 // unavailability is retried until ctx ends.
-func UpdateRecord[T any](ctx context.Context, cp ControlPlane, table, key string, mutate func(old *T) (*T, error)) (*T, error) {
+func UpdateRecord[T any, PT interface {
+	*T
+	Msg
+}](ctx context.Context, cp ControlPlane, table, key string, mutate func(old *T) (*T, error)) (*T, error) {
 	backoff := time.Millisecond
 	for attempt := 0; ; attempt++ {
 		var old *T
@@ -159,7 +163,7 @@ func UpdateRecord[T any](ctx context.Context, cp ControlPlane, table, key string
 		switch {
 		case err == nil:
 			old = new(T)
-			if err := json.Unmarshal(v.Val, old); err != nil {
+			if err := unmarshalMsg(v.Val, PT(old)); err != nil {
 				return nil, err
 			}
 			ver = v.Version
@@ -174,7 +178,7 @@ func UpdateRecord[T any](ctx context.Context, cp ControlPlane, table, key string
 		if err != nil {
 			return nil, err
 		}
-		b, err := json.Marshal(nw)
+		b, err := PT(nw).MarshalMsg(nil)
 		if err != nil {
 			return nil, err
 		}

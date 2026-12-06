@@ -17,6 +17,7 @@ import (
 	"github.com/blevesearch/bleve/v2"
 	"github.com/blevesearch/bleve/v2/index/scorch"
 	"github.com/blevesearch/bleve/v2/mapping"
+	"github.com/glycerine/greenpack/msgp"
 	"github.com/glycerine/yogadb"
 )
 
@@ -46,6 +47,8 @@ var (
 	ErrClosed       = errors.New("brief: shard closed")
 )
 
+func (o *OpRec) size() int { return len(o.Source) + len(o.DocID) + 64 }
+
 // ErrStaleTerm is returned to a sender whose term is older than one this
 // replica has already seen: it fences deposed primaries.
 type ErrStaleTerm struct{ Known int64 }
@@ -64,35 +67,8 @@ func (e ErrResyncPoint) Error() string {
 	return fmt.Sprintf("brief: resync must start at or before %d", e.K+1)
 }
 
-// WriteReq is one document write as sent by a coordinator.
-type WriteReq struct {
-	Op     string          `json:"op"`
-	ID     string          `json:"id"`
-	Source json.RawMessage `json:"source,omitempty"` // full doc (index/create) or partial doc (update)
-	Upsert bool            `json:"upsert,omitempty"` // update: create when missing
-	IfSeq  *uint64         `json:"if_seq_no,omitempty"`
-	IfTerm *int64          `json:"if_primary_term,omitempty"`
-}
 
-// WriteResult is the per-item outcome of a write.
-type WriteResult struct {
-	ID      string `json:"_id"`
-	Result  string `json:"result"`
-	Status  int    `json:"status"`
-	Seq     uint64 `json:"_seq_no,omitempty"`
-	Term    int64  `json:"_primary_term,omitempty"`
-	Version int64  `json:"_version,omitempty"`
-	Error   string `json:"error,omitempty"`
-}
 
-// DocRec is the stored state of one document (d/<id>).
-type DocRec struct {
-	ID      string          `json:"id"`
-	Term    int64           `json:"term"`
-	Seq     uint64          `json:"seq"`
-	Version int64           `json:"version"`
-	Source  json.RawMessage `json:"source"`
-}
 
 // Op kinds.
 const (
@@ -100,39 +76,14 @@ const (
 	KindDelete = 2
 )
 
-// OpRec is one entry of the shard operation log (o/<seq>). Ops are
-// whole-document writes, so replay in seq order is idempotent. Prev is the
-// before-image, used to roll back an unacknowledged suffix.
-type OpRec struct {
-	Seq     uint64          `json:"seq"`
-	Term    int64           `json:"term"`
-	DocID   string          `json:"doc"`
-	Kind    int             `json:"kind"`
-	Source  json.RawMessage `json:"source,omitempty"`
-	Version int64           `json:"version"`
-	Prev    *DocRec         `json:"prev,omitempty"`
-}
 
-func (o *OpRec) size() int { return len(o.Source) + len(o.DocID) + 64 }
-
-// ShardMeta is the persistent replication state of one replica (m/meta).
-type ShardMeta struct {
-	Index      string `json:"index"`
-	Shard      int    `json:"shard"`
-	UUID       string `json:"uuid"`
-	LCP        uint64 `json:"lcp"`         // local checkpoint: highest contiguous applied seq
-	GCP        uint64 `json:"gcp"`         // global checkpoint known here (<= LCP)
-	KnownTerm  int64  `json:"known_term"`  // highest term seen
-	SyncedTerm int64  `json:"synced_term"` // term whose primary this log is a prefix of
-	OplogLow   uint64 `json:"oplog_low"`   // lowest seq still in o/*
-}
 
 // ShardConfig configures one replica. Dir == "" keeps it in memory.
 type ShardConfig struct {
 	Key        ShardKey
 	UUID       string
 	Dir        string
-	Mapping    json.RawMessage
+	Mapping    []byte // bleve IndexMapping JSON
 	KeepOps    int // ops kept below the truncation floor (default 10000)
 	IndexBatch int // ops per bleve batch (default 2000)
 }
@@ -173,7 +124,7 @@ func randomHex(n int) string {
 	return hex.EncodeToString(b)
 }
 
-func buildMapping(raw json.RawMessage) (*mapping.IndexMappingImpl, error) {
+func buildMapping(raw []byte) (*mapping.IndexMappingImpl, error) {
 	im := bleve.NewIndexMapping()
 	if len(raw) > 0 {
 		if err := json.Unmarshal(raw, im); err != nil {
@@ -221,7 +172,7 @@ func OpenShard(cfg ShardConfig) (*Shard, error) {
 		return nil, err
 	}
 	if found {
-		if err := json.Unmarshal(raw, &s.meta); err != nil {
+		if err := unmarshalMsg(raw, &s.meta); err != nil {
 			s.db.Close()
 			return nil, err
 		}
@@ -284,7 +235,7 @@ func (s *Shard) openIndex() error {
 }
 
 func putMeta(tx *yogadb.WriteTx, m *ShardMeta) error {
-	b, err := json.Marshal(m)
+	b, err := m.MarshalMsg(nil)
 	if err != nil {
 		return err
 	}
@@ -292,8 +243,8 @@ func putMeta(tx *yogadb.WriteTx, m *ShardMeta) error {
 	return err
 }
 
-func putJSON(tx *yogadb.WriteTx, key string, v any) error {
-	b, err := json.Marshal(v)
+func putMsg(tx *yogadb.WriteTx, key string, v msgp.Marshaler) error {
+	b, err := v.MarshalMsg(nil)
 	if err != nil {
 		return err
 	}
@@ -311,7 +262,7 @@ func getDoc(g getter, id string) (*DocRec, error) {
 		return nil, err
 	}
 	d := &DocRec{}
-	if err := json.Unmarshal(b, d); err != nil {
+	if err := unmarshalMsg(b, d); err != nil {
 		return nil, err
 	}
 	return d, nil
@@ -325,7 +276,7 @@ func setDoc(tx *yogadb.WriteTx, id string, d *DocRec) error {
 		}
 		return tx.Delete(docKey(id))
 	}
-	return putJSON(tx, docKey(id), d)
+	return putMsg(tx, docKey(id), d)
 }
 
 // Meta returns a copy of the replication state.
@@ -426,7 +377,7 @@ func badReq(id, msg string) WriteResult {
 	return WriteResult{ID: id, Result: ResultError, Status: 400, Error: msg}
 }
 
-func isJSONObject(b json.RawMessage) bool {
+func isJSONObject(b []byte) bool {
 	var m map[string]any
 	return json.Unmarshal(b, &m) == nil && m != nil
 }
@@ -510,10 +461,10 @@ func writeOp(tx *yogadb.WriteTx, op *OpRec) error {
 	if err := setDoc(tx, op.DocID, d); err != nil {
 		return err
 	}
-	return putJSON(tx, opKey(op.Seq), op)
+	return putMsg(tx, opKey(op.Seq), op)
 }
 
-func compactJSON(b json.RawMessage) json.RawMessage {
+func compactJSON(b []byte) []byte {
 	var buf bytes.Buffer
 	if json.Compact(&buf, b) != nil {
 		return bytes.Clone(b)
@@ -523,7 +474,7 @@ func compactJSON(b json.RawMessage) json.RawMessage {
 
 // mergeJSON deep-merges partial into base (objects merge recursively; any
 // other value replaces).
-func mergeJSON(base, partial json.RawMessage) (json.RawMessage, bool, error) {
+func mergeJSON(base, partial []byte) ([]byte, bool, error) {
 	var a, p map[string]any
 	if err := json.Unmarshal(base, &a); err != nil {
 		return nil, false, err
@@ -692,7 +643,7 @@ func rollbackAbove(tx *yogadb.WriteTx, r, lcp uint64, affected map[string]bool) 
 			return fmt.Errorf("brief: op %d missing during rollback", seq)
 		}
 		var op OpRec
-		if err := json.Unmarshal(b, &op); err != nil {
+		if err := unmarshalMsg(b, &op); err != nil {
 			return err
 		}
 		if err := setDoc(tx, op.DocID, op.Prev); err != nil {
@@ -719,7 +670,7 @@ func (s *Shard) OpsFrom(from uint64, maxOps, maxBytes int) ([]OpRec, error) {
 	s.db.View(func(tx *yogadb.ReadOnlyTx) error {
 		tx.AscendRange(opKey(from), "o0", func(k string, v []byte, _ uint64, _ yogadb.HLC) bool {
 			var op OpRec
-			if err = json.Unmarshal(v, &op); err != nil {
+			if err = unmarshalMsg(v, &op); err != nil {
 				return false
 			}
 			if op.Seq > m.LCP {
@@ -793,7 +744,7 @@ func (s *Shard) DocPage(after string, maxBytes int) (docs []DocRec, more bool, e
 				return false
 			}
 			var d DocRec
-			if err = json.Unmarshal(v, &d); err != nil {
+			if err = unmarshalMsg(v, &d); err != nil {
 				return false
 			}
 			docs = append(docs, d)

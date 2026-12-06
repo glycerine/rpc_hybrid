@@ -5,13 +5,6 @@ import (
 	"sort"
 )
 
-// NodeInfo is what placement and the data plane need to know about a node.
-type NodeInfo struct {
-	ID     NodeID `json:"id"`
-	Addr   string `json:"addr"`   // data-plane (rpc_hybrid) address
-	HTTP   string `json:"http"`   // HTTP API address, if any
-	Domain string `json:"domain"` // failure domain (rack, zone, ...)
-}
 
 // domainOf gives unlabeled nodes a private domain so that clusters without
 // failure-domain labels still form copysets.

@@ -1,0 +1,102 @@
+package brief
+
+// Data-plane messages and the records Brief keeps in yogadb, serialized
+// with greenpack. Document bodies (Source) stay the client's JSON bytes.
+
+//go:generate greenpack
+
+// ShardKey identifies one shard of one index.
+type ShardKey struct {
+	Index string `json:"index" zid:"0"`
+	Shard int    `json:"shard" zid:"1"`
+}
+
+// WriteReq is one document write as sent by a coordinator.
+type WriteReq struct {
+	Op     string          `json:"op" zid:"0"`
+	ID     string          `json:"id" zid:"1"`
+	Source []byte `json:"source,omitempty" zid:"2"` // full doc (index/create) or partial doc (update)
+	Upsert bool            `json:"upsert,omitempty" zid:"3"` // update: create when missing
+	IfSeq  *uint64         `json:"if_seq_no,omitempty" zid:"4"`
+	IfTerm *int64          `json:"if_primary_term,omitempty" zid:"5"`
+}
+
+// WriteResult is the per-item outcome of a write.
+type WriteResult struct {
+	ID      string `json:"_id" zid:"0"`
+	Result  string `json:"result" zid:"1"`
+	Status  int    `json:"status" zid:"2"`
+	Seq     uint64 `json:"_seq_no,omitempty" zid:"3"`
+	Term    int64  `json:"_primary_term,omitempty" zid:"4"`
+	Version int64  `json:"_version,omitempty" zid:"5"`
+	Error   string `json:"error,omitempty" zid:"6"`
+}
+
+// DocRec is the stored state of one document (d/<id>).
+type DocRec struct {
+	ID      string          `json:"id" zid:"0"`
+	Term    int64           `json:"term" zid:"1"`
+	Seq     uint64          `json:"seq" zid:"2"`
+	Version int64           `json:"version" zid:"3"`
+	Source  []byte `json:"source" zid:"4"`
+}
+
+// OpRec is one entry of the shard operation log (o/<seq>). Ops are
+// whole-document writes, so replay in seq order is idempotent. Prev is the
+// before-image, used to roll back an unacknowledged suffix.
+type OpRec struct {
+	Seq     uint64          `json:"seq" zid:"0"`
+	Term    int64           `json:"term" zid:"1"`
+	DocID   string          `json:"doc" zid:"2"`
+	Kind    int             `json:"kind" zid:"3"`
+	Source  []byte `json:"source,omitempty" zid:"4"`
+	Version int64           `json:"version" zid:"5"`
+	Prev    *DocRec         `json:"prev,omitempty" zid:"6"`
+}
+
+// ShardMeta is the persistent replication state of one replica (m/meta).
+type ShardMeta struct {
+	Index      string `json:"index" zid:"0"`
+	Shard      int    `json:"shard" zid:"1"`
+	UUID       string `json:"uuid" zid:"2"`
+	LCP        uint64 `json:"lcp" zid:"3"`         // local checkpoint: highest contiguous applied seq
+	GCP        uint64 `json:"gcp" zid:"4"`         // global checkpoint known here (<= LCP)
+	KnownTerm  int64  `json:"known_term" zid:"5"`  // highest term seen
+	SyncedTerm int64  `json:"synced_term" zid:"6"` // term whose primary this log is a prefix of
+	OplogLow   uint64 `json:"oplog_low" zid:"7"`   // lowest seq still in o/*
+}
+
+// ReplicateReq is a primary-to-replica frame (method "replicate").
+type ReplicateReq struct {
+	Shard   ShardKey `json:"shard" zid:"0"`
+	Term    int64    `json:"term" zid:"1"`
+	Primary string   `json:"primary" zid:"2"`
+	GCP     uint64   `json:"gcp" zid:"3"`
+	Kind    int      `json:"kind" zid:"4"`
+	From    uint64   `json:"from,omitempty" zid:"5"`
+	Ops     []OpRec  `json:"ops,omitempty" zid:"6"`
+	Docs    []DocRec `json:"docs,omitempty" zid:"7"`
+	CopyLCP uint64   `json:"copy_lcp,omitempty" zid:"8"`
+}
+
+// ReplicateResp is the replica's answer.
+type ReplicateResp struct {
+	LCP      uint64 `json:"lcp" zid:"0"`
+	NeedFrom uint64 `json:"need_from,omitempty" zid:"1"`
+}
+
+// WireErr carries an error across the wire, keeping the typed errors the
+// protocol depends on.
+type WireErr struct {
+	Code     string `json:"code" zid:"0"`
+	Msg      string `json:"msg" zid:"1"`
+	Known    int64  `json:"known,omitempty" zid:"2"`
+	NeedFrom uint64 `json:"need_from,omitempty" zid:"3"`
+	Hint     string `json:"hint,omitempty" zid:"4"`
+}
+
+// Envelope is the reply framing shared by both transports.
+type Envelope struct {
+	Err  *WireErr        `json:"err,omitempty" zid:"0"`
+	Body []byte `json:"body,omitempty" zid:"1"`
+}

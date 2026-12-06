@@ -21,11 +21,6 @@ const MaxShards = 1 << 16
 // across restarts.
 type NodeID = string
 
-// ShardKey identifies one shard of one index.
-type ShardKey struct {
-	Index string `json:"index"`
-	Shard int    `json:"shard"`
-}
 
 func (k ShardKey) String() string { return k.Index + "/" + strconv.Itoa(k.Shard) }
 

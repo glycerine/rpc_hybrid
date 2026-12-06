@@ -97,27 +97,25 @@ func TestMemControlPlane_FaultInjection(t *testing.T) {
 	}
 }
 
-type counterRec struct{ N int }
-
 func TestUpdateRecord_CreatesAndUpdates(t *testing.T) {
 	cp := NewMemControlPlane()
-	got, err := UpdateRecord(bg, cp, "t", "k", func(old *counterRec) (*counterRec, error) {
+	got, err := UpdateRecord(bg, cp, "t", "k", func(old *VersionRec) (*VersionRec, error) {
 		if old != nil {
 			t.Fatal("expected nil old")
 		}
-		return &counterRec{N: 1}, nil
+		return &VersionRec{V: 1}, nil
 	})
-	if err != nil || got.N != 1 {
+	if err != nil || got.V != 1 {
 		t.Fatal(err)
 	}
-	got, err = UpdateRecord(bg, cp, "t", "k", func(old *counterRec) (*counterRec, error) {
-		return &counterRec{N: old.N + 1}, nil
+	got, err = UpdateRecord(bg, cp, "t", "k", func(old *VersionRec) (*VersionRec, error) {
+		return &VersionRec{V: old.V + 1}, nil
 	})
-	if err != nil || got.N != 2 {
+	if err != nil || got.V != 2 {
 		t.Fatal(err)
 	}
-	var r counterRec
-	if _, err := GetRecord(bg, cp, "t", "k", &r); err != nil || r.N != 2 {
+	var r VersionRec
+	if _, err := GetRecord(bg, cp, "t", "k", &r); err != nil || r.V != 2 {
 		t.Fatal(err)
 	}
 }
@@ -130,12 +128,12 @@ func TestUpdateRecord_RetriesOnConflict(t *testing.T) {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			_, err := UpdateRecord(bg, cp, "t", "k", func(old *counterRec) (*counterRec, error) {
-				n := 0
+			_, err := UpdateRecord(bg, cp, "t", "k", func(old *VersionRec) (*VersionRec, error) {
+				var n int64
 				if old != nil {
-					n = old.N
+					n = old.V
 				}
-				return &counterRec{N: n + 1}, nil
+				return &VersionRec{V: n + 1}, nil
 			})
 			if err != nil {
 				t.Error(err)
@@ -143,18 +141,18 @@ func TestUpdateRecord_RetriesOnConflict(t *testing.T) {
 		}()
 	}
 	wg.Wait()
-	var r counterRec
+	var r VersionRec
 	GetRecord(bg, cp, "t", "k", &r)
-	if r.N != 20 {
-		t.Fatalf("lost updates: %d", r.N)
+	if r.V != 20 {
+		t.Fatalf("lost updates: %d", r.V)
 	}
 }
 
 func TestUpdateRecord_NoChangeWritesNothing(t *testing.T) {
 	cp := NewMemControlPlane()
-	UpdateRecord(bg, cp, "t", "k", func(*counterRec) (*counterRec, error) { return &counterRec{1}, nil })
+	UpdateRecord(bg, cp, "t", "k", func(*VersionRec) (*VersionRec, error) { return &VersionRec{V: 1}, nil })
 	w := cp.Writes()
-	_, err := UpdateRecord(bg, cp, "t", "k", func(*counterRec) (*counterRec, error) { return nil, ErrNoChange })
+	_, err := UpdateRecord(bg, cp, "t", "k", func(*VersionRec) (*VersionRec, error) { return nil, ErrNoChange })
 	if !errors.Is(err, ErrNoChange) || cp.Writes() != w {
 		t.Fatalf("err=%v writes %d->%d", err, w, cp.Writes())
 	}
@@ -163,13 +161,13 @@ func TestUpdateRecord_NoChangeWritesNothing(t *testing.T) {
 func TestUpdateRecord_PropagatesMutatorErrorAndUnavailability(t *testing.T) {
 	cp := NewMemControlPlane()
 	boom := errors.New("boom")
-	if _, err := UpdateRecord(bg, cp, "t", "k", func(*counterRec) (*counterRec, error) { return nil, boom }); !errors.Is(err, boom) {
+	if _, err := UpdateRecord(bg, cp, "t", "k", func(*VersionRec) (*VersionRec, error) { return nil, boom }); !errors.Is(err, boom) {
 		t.Fatal(err)
 	}
 	cp.SetDown(true)
 	ctx, cancel := context.WithTimeout(bg, 50*time.Millisecond)
 	defer cancel()
-	if _, err := UpdateRecord(ctx, cp, "t", "k", func(*counterRec) (*counterRec, error) { return &counterRec{}, nil }); err == nil {
+	if _, err := UpdateRecord(ctx, cp, "t", "k", func(*VersionRec) (*VersionRec, error) { return &VersionRec{}, nil }); err == nil {
 		t.Fatal("expected failure when control plane is down")
 	}
 }
