@@ -1,0 +1,534 @@
+# Brief: detailed sub-system design
+
+Companion to [ARCHITECTURE.md](ARCHITECTURE.md). ARCHITECTURE.md says *what*
+and *why*; this file says *how*, sub-system by sub-system, records the
+decisions taken while implementing, and specifies the unit tests that pin
+the behavior down.
+
+Progress markers: `TODO` not started · `WIP` in progress · `DONE`
+implemented and its behavioral tests pass · `FIXED` a defect found (by
+TLC, a test, or review) and corrected · `DEFERRED` consciously left for
+later.
+
+Development method (BDD), per sub-system:
+
+1. **Specify**: write behavioral unit tests first (`Test<Subsystem>_<Behavior>`),
+   in Given/When/Then style comments, against the API in this document.
+2. **Implement** until they pass.
+3. **Test drive**: extend coverage with edge cases, failure injection and
+   randomized (seeded, deterministic) tests until the sub-system is covered
+   comprehensively. Record the added cases here.
+
+Test suite budget: the whole `go test ./tube/brief_full_text_search/...`
+must stay fast (target < 20 s, `-race` < 60 s). Unit tests use the
+in-memory control plane, the in-memory transport, yogadb `NoDisk`, and
+in-memory scorch (`path == ""`). Only a handful of tests touch disk or
+real rpc_hybrid sockets.
+
+---
+
+## 0. Status board
+
+| # | Sub-system | File(s) | Status |
+|---|---|---|---|
+| M | TLA+ model of shard replication | `tla/BriefReplication.tla` | see §1 |
+| 1 | Routing and copyset placement (pure) | `routing.go`, `copyset.go` | TODO |
+| 2 | Control-plane records and store | `records.go`, `ctlplane.go`, `memctl.go` | TODO |
+| 3 | Shard storage: yogadb doc store + oplog + bleve indexer | `shard.go`, `oplog.go`, `indexer.go` | TODO |
+| 4 | Transport | `transport.go`, `memtransport.go`, `rpctransport.go` | TODO |
+| 5 | Replication: primary pumps, backup apply, resync, copy, shrink/join | `replication.go` | TODO |
+| 6 | Node: replica lifecycle, placement cache, RPC handlers | `node.go` | TODO |
+| 7 | Controller: lease, planner (pure), reconcile loop | `controller.go`, `planner.go` | TODO |
+| 8 | Coordinator: routing, bulk, get, scatter-gather search, fetch | `coordinator.go`, `search.go` | TODO |
+| 9 | HTTP API + web demo page | `httpapi.go`, `webdemo.go` | TODO |
+| 10 | Tube bindings: control plane over Tube KV, membership from RMember | `tubectl.go`, `tubemember.go` | TODO |
+| 11 | `tube/cmd/brief`: `serve`, `admin`, `webdemo` | `tube/cmd/brief/` | TODO |
+
+---
+
+## 1. TLA+ model (`tla/BriefReplication.tla`)
+
+### 1.1 Scope
+
+One shard in one copyset of three nodes. Modeled: the Tube copyset record
+(`rec`: term, primary, in-sync set) changed only by atomic CAS; each node's
+possibly stale cached view; lease fencing (`alive`); durable per-node
+operation logs (the doc store is a function of the log); a message set
+that may delay, reorder, duplicate or drop; client writes; acks;
+commit-on-all-in-sync; global checkpoint (GCP) piggybacking; primary-driven
+in-sync shrink and join; controller failover and dead-backup removal;
+crash and restart; and backup resynchronization on a new term.
+
+Invariants checked: `TypeOK`, `NoAckedLoss` (every acked write is on every
+replica of the recorded in-sync set), `CommittedPrefixAgrees` (acked writes
+sit at the same seqno everywhere), `NoDuplicates`, `GcpIsCommitted`
+(everything at or below any node's known GCP was acked, so it is a safe
+rollback floor), `PrimaryComplete`.
+
+### 1.2 Findings
+
+- **FIXED (design)**: *naive resync loses acknowledged writes.* With
+  `AtomicResync = FALSE` (a backup that sees a new term truncates its log
+  to the known-committed point and waits for the primary to resend), TLC
+  finds a 12-step trace violating `NoAckedLoss`: write 1 is acked by all
+  three; the primary shrinks an in-sync set (term 2); the remaining backup
+  receives the term-2 frame, truncates to `min(sf, its own gcp=0, len)`
+  and so drops acked write 1; had the primary then died, the backup would
+  be promoted without it. Fix adopted: **resync is one atomic step**:
+  in a single yogadb transaction the backup rolls back its ops above
+  `k = min(primary GCP, own GCP, own lcp)` *and* installs the primary's ops
+  from `k+1` up to at least `min(own lcp, primary lcp)`. A backup never
+  passes through a state in which it lacks an acked write.
+- The rollback point `k` must include the backup's own GCP and lcp as
+  well as the primary's GCP: a backup that was out of sync (e.g. a former
+  primary holding unacked writes) can diverge *below* the new primary's
+  GCP, but never below its own GCP (`GcpIsCommitted`).
+- Terms are **per shard** (not per copyset, as ARCHITECTURE.md first said):
+  the model is per shard, and a per-copyset term would force every shard of
+  a copyset through resync whenever any one shard's configuration changed.
+  The Tube record stays one record per copyset (one CAS), holding a
+  term per shard.
+- Results of the atomic design: see §1.3.
+
+### 1.3 Runs
+
+| Config | Result |
+|---|---|
+| `BriefReplication_FALSE.cfg` (3 nodes, 2 ops, terms ≤ 4, ≤ 6 msgs) | `NoAckedLoss` violated, depth 12, 15 s |
+| `BriefReplication_TRUE.cfg` (same bounds) | running |
+
+How to run (from `tla/`):
+
+```
+java -XX:+UseParallelGC -cp ../../modelcheck/tla2tools.jar tlc2.TLC \
+     -workers 8 -deadlock -config BriefReplication_TRUE.cfg BriefReplication.tla
+```
+
+---
+
+## 2. Identifiers, encoding, routing (`routing.go`)
+
+- `NodeID` = the Tube member name (`cfg.MyName`), stable across restarts.
+  (The Tube PeerID changes per incarnation; we do not use it for placement.)
+- `IndexName`: `[a-z0-9][a-z0-9_-]{0,63}`.
+- `ShardKey{Index string; Shard int}`; printed `index/shard`.
+- `ShardOf(routingKey string, shards int) int`: `shards` is a power of two
+  `2^k`; result is the top `k` bits of the first 8 bytes of
+  `blake3(routingKey)`. Splitting `s` gives children `2s`, `2s+1`
+  (next bit), so no doc moves between unrelated shards.
+- All control-plane records and data-plane messages are JSON
+  (`encoding/json`). Documents are JSON already; JSON keeps the wire
+  inspectable with `brief admin`. (DEFERRED: greenpack for the replication
+  stream if profiling shows encode cost matters.)
+
+## 3. Copyset placement (`copyset.go`) — pure functions
+
+```go
+type NodeInfo struct { ID, Addr, HTTP, Domain string }
+
+// BuildCopysets forms as many new copysets of size R as possible from
+// spares, each spanning R distinct domains, leaving at least minSpares
+// spares. Deterministic: same input, same output.
+func BuildCopysets(spares []NodeInfo, R, minSpares int, nextID func() string) (made []CopysetRec, left []NodeInfo)
+
+// PickReplacement chooses a spare for a failed member of cs: its domain
+// must differ from the surviving members' domains; prefer the failed
+// member's domain, then the domain with the most spares; tie → lowest ID.
+func PickReplacement(cs *CopysetRec, failed NodeID, spares []NodeInfo, domains map[NodeID]string) (NodeInfo, bool)
+
+// PickCopysetForShard returns the copyset with the least load
+// (shard count), ties by ID; only Healthy or Degraded copysets qualify.
+func PickCopysetForShard(css []*CopysetRec) *CopysetRec
+
+// LossProbability: P(at least one replica set entirely inside f random
+// failed nodes of N), with `sets` distinct replica sets of size R.
+func LossProbability(N, R, f, sets int) float64
+```
+
+Greedy construction: repeatedly take the R domains with the most remaining
+spares (ties by domain name), pop the lowest-ID spare of each, form a
+copyset; stop when fewer than R domains have spares or the remaining
+spare count would fall below `minSpares`. Nodes with empty `Domain` are each
+their own domain (`"node:"+ID`), so a cluster without domain labels still
+works.
+
+## 4. Control plane (`records.go`, `ctlplane.go`, `memctl.go`, `tubectl.go`)
+
+### 4.1 Interface
+
+```go
+type Versioned struct { Key string; Val []byte; Version int64 }
+type ControlPlane interface {
+    Get(ctx, table, key string) (Versioned, error)          // ErrNotFound
+    // CAS writes val iff the record's current version == oldVersion
+    // (0 = must not exist). Returns the new version. ErrCASConflict.
+    CAS(ctx, table, key string, oldVersion int64, val []byte) (int64, error)
+    Delete(ctx, table, key string, oldVersion int64) error
+    List(ctx, table string) ([]Versioned, error)
+}
+```
+
+`MemControlPlane` (tests, `brief serve -local`): a mutex-protected map,
+with fault hooks: `FailNext(n)` makes the next n calls fail with
+`ErrUnavailable`; a call counter per method (used by the Tube-quietness
+tests).
+
+`TubeControlPlane`: Tube session `Read`/`CAS(oldVersionCAS)`/`DeleteKey`/
+`ReadPrefixRange` on tablespace tables. (§10)
+
+### 4.2 Tables and records (`records.go`)
+
+| Table | Key | Record |
+|---|---|---|
+| `brief-nodes` | node id | `NodeRec{ID, Addr, HTTP, Domain, Started}` written by each node at start (and when it changes) |
+| `brief-catalog` | index name | `IndexMeta{Name, UUID, Shards, Replicas(R), Mapping json.RawMessage, State(creating/ready/deleting), Created}` ≤ 64 KiB |
+| `brief-shardmap` | index name | `ShardMap{Index, UUID, Copyset []string}` (shard → copyset id) |
+| `brief-copysets` | copyset id | `CopysetRec{ID, Members []NodeID, State, Shards map[string]*ShardCfg, Replacing *Replacement}` |
+| `brief-ctl` | `leader` | `LeaseRec{Holder, Until, Epoch}` |
+| `brief-ctl` | `version` | `{V int64}` bumped by every placement CAS (cheap staleness probe) |
+
+```go
+type ShardCfg struct {
+    Term    int64
+    Primary NodeID
+    InSync  []NodeID // ⊆ Members; Primary ∈ InSync
+}
+```
+
+Invariants enforced by `CopysetRec.Validate()` (and unit tested): members
+distinct; R distinct domains (given the node table); for every shard
+`Primary ∈ InSync ⊆ Members`, `Term ≥ 1`.
+
+Record mutation helpers (pure, unit tested): `WithShardAdded`,
+`WithPrimaryFailover(shard, newPrimary)`, `WithInSyncRemoved`,
+`WithInSyncAdded`, `WithMemberReplaced(old, new)` — each bumps the shard
+term exactly when primary or in-sync changes.
+
+`UpdateRecord(ctx, cp, table, key, func(old *T) (*T, error))`: the CAS loop
+(read, mutate, CAS, retry on conflict ≤ N times, or give up when the
+mutator returns `ErrNoChange`/an error). Every caller of the control plane
+writes through it.
+
+## 5. Shard storage (`shard.go`, `oplog.go`, `indexer.go`)
+
+One `*Shard` per replica: a yogadb `FlexDB` and a bleve index.
+
+### 5.1 yogadb layout
+
+| Key | Value |
+|---|---|
+| `d/<docid>` | `DocRec{Term, Seq, Version, Source json.RawMessage}` (absent = no doc) |
+| `o/<seq:%016x>` | `OpRec{Seq, Term, DocID, Kind(index/delete), Source, Version, Prev *DocRec}` |
+| `m/meta` | `ShardMeta{Index, UUID, Shard, LCP, GCP, KnownTerm, SyncedTerm, OplogLow}` |
+
+`Prev` is the before-image used for rollback (TLA §1.2). Every mutation of
+`d/`, `o/` and `m/meta` for one batch happens in **one** `db.Update`
+transaction, so a crash leaves them consistent.
+
+### 5.2 API
+
+```go
+func OpenShard(cfg ShardConfig) (*Shard, error)  // Dir=="" → NoDisk + in-memory scorch
+func (s *Shard) Meta() ShardMeta
+// Primary path: assign seqnos from LCP+1, compute results (versions,
+// if_seq_no checks, partial update merge), apply, persist. Returns per-op results.
+func (s *Shard) ApplyPrimary(term int64, reqs []WriteReq) ([]OpRec, []WriteResult, error)
+// Backup path, same term: append ops (skipping those ≤ LCP).
+func (s *Shard) ApplyReplica(term int64, ops []OpRec, gcp uint64) error
+// Backup path, new term: atomically roll back above `from-1` and apply ops.
+func (s *Shard) Resync(term int64, from uint64, ops []OpRec, gcp uint64) error
+func (s *Shard) ResyncPoint(primaryGCP uint64) uint64 // k = min(primaryGCP, GCP, LCP)
+func (s *Shard) OpsFrom(from uint64, maxOps int, maxBytes int) ([]OpRec, error)
+func (s *Shard) Get(id string) (*DocRec, error)
+func (s *Shard) Search(ctx, req *bleve.SearchRequest) (*bleve.SearchResult, error)
+func (s *Shard) WaitIndexed(ctx, seq uint64) error
+func (s *Shard) SetGCP(g uint64); func (s *Shard) Truncate(keepAbove uint64)
+// Full copy (donor side): pages of d/* after a key; (taker side): reset + install.
+func (s *Shard) DocPage(after string, maxBytes int) ([]DocRec+ids, more bool, err)
+func (s *Shard) ResetForCopy() error; func (s *Shard) InstallDocs(...); func (s *Shard) FinishCopy(lcp, gcp uint64, term int64) error
+```
+
+### 5.3 Indexer
+
+A goroutine per shard, woken by a channel after each apply. It reads ops
+`(indexedSeq, LCP]` from `o/*` (in pages), collapses them per doc id,
+reads the doc's **current** `d/` state (indexing current state makes the
+indexer idempotent and correct after rollback), and issues one bleve batch
+with `SetInternal("brief-seq", lastSeq)`. Rollback and full copy call
+`Reindex(docIDs)` / `RebuildIndex()` synchronously before returning, and
+reset `indexedSeq`. On open, `indexedSeq = GetInternal("brief-seq")`.
+
+Op-log truncation keeps `o/*` above `min(GCP, indexedSeq, retentionFloor)`
+minus `KeepOps` (default 10 000) so that briefly-lagging backups catch up
+from the log, not by full copy.
+
+## 6. Transport (`transport.go`)
+
+```go
+type Handler func(ctx context.Context, from NodeID, method string, req []byte) ([]byte, error)
+type Transport interface {
+    Call(ctx, to NodeInfo, method string, req, resp any) error
+    Serve(h Handler)
+    Close() error
+}
+```
+
+`MemNetwork` (tests): routes calls between in-process nodes by NodeID with
+fault injection: `Partition(a, b)`, `Isolate(a)`, `Heal()`,
+`Drop(probability, seed)`, `Delay`. Errors are typed (`ErrUnreachable`).
+Remote errors carry a code so `ErrStaleTerm{Known}`, `ErrNotPrimary`,
+`ErrStalePlacement` survive the wire.
+
+`RPCTransport`: registers one `Register2Func("brief")` on the node's
+rpc_hybrid server (shared with the Tube client) and keeps one
+`rpc.Client` per peer, dialing `NodeRec.Addr`; body =
+`{method, from, payload}` JSON.
+
+## 7. Replication (`replication.go`)
+
+Exactly the TLA design, per shard.
+
+### 7.1 Messages
+
+```go
+type ReplicateReq struct {
+    Shard ShardKey; Term int64; Primary NodeID; GCP uint64
+    Kind  int      // Append, Hello, Resync, CopyBegin, CopyDocs, CopyEnd
+    From  uint64   // first seq in Ops (Append/Resync)
+    Ops   []OpRec; Docs []DocRec; CopyLCP uint64
+}
+type ReplicateResp struct { LCP uint64; NeedFrom uint64; KnownTerm int64; Code int }
+```
+
+### 7.2 Backup rules (`(*Shard).HandleReplicate`)
+
+1. `Term < KnownTerm` → `ErrStaleTerm{KnownTerm}` (fences old primaries).
+2. Persist `KnownTerm = Term`.
+3. If `Term > SyncedTerm`:
+   - `Hello` → reply `NeedFrom = ResyncPoint(GCP)+1`, change nothing else.
+   - `Resync` with `From-1 ≤ ResyncPoint(GCP)` → atomic `Resync`;
+     `SyncedTerm = Term`.
+   - `Copy*` → full copy protocol (§7.4); on `CopyEnd`, `SyncedTerm = Term`.
+   - `Append` → reply `NeedFrom` (forces the primary to send `Hello`).
+4. If `Term == SyncedTerm`: `Append` with `From ≤ LCP+1` applies the ops
+   above LCP (ops at or below LCP are identical in the same term and are
+   skipped); `From > LCP+1` → `NeedFrom = LCP+1`.
+5. Always `GCP = max(GCP, min(req.GCP, LCP))`; reply `LCP`.
+
+### 7.3 Primary side
+
+Per shard where `cfg.Primary == self && cfg.Term == KnownTerm` and the
+node's membership lease is valid:
+
+- **Writer loop** collects queued `WriteReq`s (group commit, ≤ 1000 ops or
+  ≤ 4 MiB per batch), `ApplyPrimary`, wakes pumps, waits until every
+  `InSync` member's `match ≥ batchEnd` or `ReplicaTimeout`; then commits:
+  `GCP = min(match over InSync ∪ {self})`, replies to callers.
+- On `ReplicaTimeout` for backup b: `UpdateRecord(... WithInSyncRemoved(b))`
+  (term + 1). Only when the CAS succeeds does the batch commit without b. A
+  CAS conflict → refresh; if no longer primary, fail the batch with
+  `ErrNotPrimary` (coordinator retries elsewhere).
+- **Pumps**: one goroutine per other member. State: `match`, `synced`.
+  Starts unsynced: `Hello` → `NeedFrom`; if `NeedFrom-1 < OplogLow` →
+  full copy (if b is in-sync, first shrink it: copy is not atomic);
+  else `Resync` with ops `[NeedFrom, LCP]` (must reach
+  `min(b.LCP, LCP)` in one message, else shrink b first and page).
+  Then streams `Append` frames from `match+1`. A `ErrStaleTerm` reply
+  makes the node refresh its placement.
+- **Join**: when a non-in-sync member's `match == LCP` with the writer
+  paused, `UpdateRecord(WithInSyncAdded(b))`.
+- Lease check before every batch: `membership.LeaseValid(now)`; if not,
+  the batch fails `ErrNotPrimary` (fencing, TLA `alive`).
+
+### 7.4 Full copy
+
+`CopyBegin{CopyLCP = S}` (taker resets to an empty store at a new
+incarnation) → `CopyDocs` pages of `d/*` read with short yogadb `View`s →
+`CopyEnd{S, GCP}`: taker sets `LCP = S`, `GCP = min(GCP, S)`,
+`OplogLow = S+1`, `SyncedTerm = Term`, rebuilds bleve. The primary holds a
+retention floor at `S+1` for the pump, so ops after S are kept and are
+then appended normally; replaying ops `> S` over pages that already
+reflect some of them converges, because ops are whole-document
+idempotent writes applied in seq order.
+
+## 8. Node (`node.go`)
+
+`Node` = membership + control plane + transport + local replicas.
+
+- Start: write `NodeRec`, load placement, open existing replica dirs
+  (`<data>/shards/<index>/<shard>/<uuid>/`), start controller loop, start
+  poll loop.
+- Poll loop (every `PollInterval`, default 250 ms, and on demand):
+  read `brief-ctl/version`; if changed, re-read catalog, shard maps,
+  copysets; `reconcile()`:
+  - for each shard whose copyset includes self: ensure an open replica;
+    push the shard's `ShardCfg` to its replicator (becomes primary, steps
+    down, changes in-sync set).
+  - replicas of shards no longer ours (moved, index deleted, we were
+    replaced): close and delete.
+- RPC methods: `write` (to the primary), `replicate`, `get` (multi-get),
+  `search` (leaf), `status`.
+
+## 9. Controller (`controller.go`, `planner.go`)
+
+Lease: `brief-ctl/leader` = `LeaseRec{Holder, Until, Epoch}` taken by CAS
+when absent or `now > Until + ClockDriftBound`, renewed every `Lease/3`.
+The lease is a performance device, not a safety one: every decision is
+re-validated by the CAS of the record it changes (§7, TLA).
+
+`Plan(state PlanInput) []Action` is pure; `PlanInput{Now, Live map[NodeID]NodeInfo,
+Nodes, Catalog, ShardMaps, Copysets, DownSince map[NodeID]time.Time, Cfg}`.
+Actions, in priority order:
+
+1. **Failover**: shard whose primary is not live → new primary = first live
+   member of `InSync` in member order; remove the dead primary from
+   `InSync`. (No live in-sync member: shard stays unavailable, reported.)
+2. **Drop dead backups** from `InSync` (they are rejoined by the primary
+   after they come back and catch up).
+3. **Replace** a member down longer than `DelayedReplacement` with a
+   spare (`PickReplacement`); the new member is not in any `InSync`.
+4. **Form copysets** from spares (`BuildCopysets`).
+5. **Assign shards** of `creating` indexes (`PickCopysetForShard`), then
+   flip the index to `ready`.
+6. **Delete**: remove shards of `deleting` indexes, then the catalog entry.
+
+Each action is applied with `UpdateRecord`; then `brief-ctl/version` is
+bumped.
+
+## 10. Tube bindings (`tubectl.go`, `tubemember.go`)
+
+- `TubeControlPlane` wraps a `*tube.TubeNode` session (`CreateNewSession`)
+  and maps `Get/CAS/Delete/List` to `Read/CAS(oldVersionCAS)/DeleteKey/
+  ReadKeyRange` in tables of tablespace `brief`.
+- `TubeMembership` turns `RMember.UpcallMembershipChangeCh` rosters into
+  `View{Version, Live}` (node ids = member names) and
+  `OperatingLeaseRenewCh` into `LeaseValid(now) = now < until - drift`.
+
+## 11. Coordinator and search (`coordinator.go`, `search.go`)
+
+- `Bulk([]WriteReq)`: group by shard, send per-shard sub-batches to
+  primaries in parallel; on `ErrNotPrimary`/`ErrStaleTerm`/unreachable,
+  refresh placement and retry (≤ 5 times with backoff); per-item results.
+- `Get(index, id)`: any in-sync replica, primary first when `realtime`.
+- `Search(index, *bleve.SearchRequest)`: one `remoteShard` per shard
+  (implements the subset of `bleve.Index` that `bleve.MultiSearch`
+  calls: `SearchInContext`, `Name`), so bleve's own merge, sort,
+  pagination and facet fix-up are reused. Replica choice: rendezvous
+  hash of (shard, node, query-hash) among live in-sync replicas; on
+  error, next replica. Then fetch `_source` for the page with `get`
+  grouped by the node that answered.
+- Leaf wire format: hits `{id, score, sort, fragments, fields}`, total,
+  max score, facets (bleve facet results JSON), so no `error` interfaces
+  cross the wire.
+
+## 12. HTTP API and web demo (`httpapi.go`, `webdemo.go`)
+
+Endpoints of ARCHITECTURE §13 (subset): index create/delete/list, doc
+put/get/delete, `_bulk` (NDJSON), `_search` (bleve query JSON or `q=`
+query-string), `/_cat/nodes|copysets|shards`, `/_cluster/health`.
+
+`brief webdemo` serves a single-page "search engine" (search box, result
+list with title, URL/path, snippet, hit count, latency, pagination) that
+calls a brief node's `_search` (proxied to avoid CORS).
+
+## 13. Unit test design
+
+The unit tests are the primary regression barrier. Each sub-system has a
+behavioral test file; names state the behavior.
+
+### 13.1 Routing and placement (`routing_test.go`, `copyset_test.go`)
+
+- `TestShardOf_IsStableAndInRange`, `TestShardOf_SplitSendsDocsToChildren`
+  (`ShardOf(k, 2n) ∈ {2s, 2s+1}` when `ShardOf(k, n) = s`),
+  `TestShardOf_SpreadsUniformly` (χ² bound on 64k keys).
+- `TestBuildCopysets_DistinctDomains`, `_Disjoint`, `_RespectsMinSpares`,
+  `_Deterministic`, `_NoDomainLabelsMeansPerNodeDomains`,
+  `_TooFewDomainsMakesNone`.
+- `TestPickReplacement_PrefersFailedDomain`, `_NeverDuplicatesADomain`,
+  `_NoSpareNoReplacement`.
+- `TestPickCopysetForShard_LeastLoaded`.
+- `TestLossProbability_MatchesArchitectureTable` (the §6.1 numbers).
+- Property test (seeded): random clusters → every copyset valid; the number of
+  copysets is ⌊N/R⌋ when domains allow.
+
+### 13.2 Records and control plane (`records_test.go`, `ctlplane_test.go`)
+
+- `TestCopysetValidate_*` (primary ∉ in-sync, in-sync ⊄ members, dup
+  members, term 0).
+- `TestShardCfgTransitions_BumpTermExactlyWhenConfigChanges`.
+- `TestMemControlPlane_CASCreateConflictDelete`, `_ListSorted`,
+  `_FaultInjection`.
+- `TestUpdateRecord_RetriesOnConflict`, `_GivesUpAfterN`, `_NoChange`.
+
+### 13.3 Shard storage (`shard_test.go`)
+
+- `TestShard_IndexThenGetIsRealtime`, `_DeleteThenGetIsGone`,
+  `_VersionsIncrement`, `_IfSeqNoConflict`, `_PartialUpdateMerges`,
+  `_CreateOpTypeRejectsExisting`.
+- `TestShard_SearchFindsIndexedDocAfterWaitIndexed`.
+- `TestShard_ReopenRecoversDocsOplogAndMeta` (disk, t.TempDir).
+- `TestShard_IndexerCatchesUpAfterReopen` (bleve behind oplog).
+- `TestShard_ApplyReplicaSkipsDuplicatesAndRejectsGaps`.
+- `TestShard_ResyncRollsBackAboveKAndInstallsSuffixAtomically`
+  (before-images restore prior docs; deleted docs come back; created docs
+  vanish; bleve agrees after).
+- `TestShard_ResyncPointIsMinOfPrimaryGCPOwnGCPAndLCP`.
+- `TestShard_TruncateKeepsWindowAndNeverAboveGCPOrIndexed`.
+- `TestShard_FullCopyPagesAndInstall` (+ replay of ops > S converges).
+- Model-based randomized test: a random sequence of
+  index/delete/update/rollback; compare `d/*` with a map model and bleve
+  search results with the model.
+
+### 13.4 Replication (`replication_test.go`) — 3 shard replicas on MemNetwork, MemControlPlane
+
+- `TestReplication_AckedWriteIsOnAllInSync`.
+- `TestReplication_SlowBackupIsShrunkThenWritesContinue`.
+- `TestReplication_ShrinkCASMustSucceedBeforeAck` (control plane down →
+  write not acked).
+- `TestReplication_StalePrimaryIsFenced` (old term rejected by backups).
+- `TestReplication_FailoverKeepsAckedWrites` (TLA counterexample replay:
+  ack, shrink, failover twice → write still present).
+- `TestReplication_BackupWithUnackedSuffixIsRolledBack`.
+- `TestReplication_LaggingBackupCatchesUpFromOplog`.
+- `TestReplication_FarBehindBackupDoesFullCopyThenJoins`.
+- `TestReplication_JoinAddsToInSyncOnlyWhenCaughtUp`.
+- `TestReplication_LeaseExpiredPrimaryStopsAcking`.
+- Randomized chaos (seeded, short): random writes, partitions, crashes,
+  failovers via the planner; check TLA invariants (`NoAckedLoss`,
+  `CommittedPrefixAgrees`) on real shards after healing.
+
+### 13.5 Controller (`planner_test.go`, `controller_test.go`)
+
+- `TestPlan_FailoverPicksLiveInSyncMember`, `_NoLiveInSyncNoFailover`,
+  `_DropsDeadBackups`, `_ReplacesAfterDelayOnly`, `_FormsCopysetsFromSpares`,
+  `_AssignsShardsLeastLoaded`, `_DeletesIndex`, `_Idempotent` (plan of
+  applied plan is empty).
+- `TestControllerLease_SingleHolder`, `_TakeoverAfterExpiry`.
+
+### 13.6 Cluster behavior (`cluster_test.go`) — N in-process nodes
+
+- `TestCluster_CreateIndexBulkSearchGet`.
+- `TestCluster_NodeFailureFailoverNoAckedLoss`.
+- `TestCluster_ReplacementRestoresThreeReplicas`.
+- `TestCluster_NewNodesFormNewCopyset`.
+- `TestCluster_TubeQuietUnderIngest` (control-plane writes during 10k-doc
+  ingest == 0 apart from lease renewals).
+- `TestCluster_SearchPaginationSortFacetsAcrossShards` (merged results
+  equal a single-index bleve oracle).
+
+### 13.7 API and CLI (`httpapi_test.go`, `cmd/brief/main_test.go`)
+
+- HTTP round trips with `httptest`; NDJSON bulk; error codes.
+- CLI argument parsing; `brief admin` against an `httptest` server.
+
+---
+
+## 14. Decision log
+
+| Date | Decision |
+|---|---|
+| 2026-12-06 | Terms per shard inside the per-copyset Tube record (TLA §1.2). |
+| 2026-12-06 | Atomic resync (rollback + install in one yogadb tx) — FIXED the naive design's acked-write loss found by TLC. |
+| 2026-12-06 | Full copy is page-based over the data-plane transport, with the taker rebuilding bleve locally (ARCHITECTURE option `rebuild_index_locally`). File-level storesync/jsync copy is DEFERRED. |
+| 2026-12-06 | Wire and record encoding: JSON. |
+| 2026-12-06 | Search merge reuses `bleve.MultiSearch` over remote-shard adapters. |

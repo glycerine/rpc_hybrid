@@ -24,10 +24,15 @@
 (*    TRUE : the Brief design: in ONE step (one yogadb transaction),       *)
 (*           roll back above k and install the primary's suffix above k.   *)
 (* TLC finds acknowledged-write loss with FALSE; none with TRUE.           *)
+(*                                                                         *)
+(* LeaseFencing = FALSE lets a controller with a stale membership view    *)
+(* fail over a primary (or drop a backup) that is in fact still alive.    *)
+(* Safety must not depend on it: commit needs every in-sync ack, and the  *)
+(* CAS-ed term fences the deposed primary.                                *)
 (***************************************************************************)
 EXTENDS Naturals, Sequences, FiniteSets, TLC
 
-CONSTANTS Nodes, MaxOps, MaxTerm, MaxMsgs, AtomicResync
+CONSTANTS Nodes, MaxOps, MaxTerm, MaxMsgs, AtomicResync, LeaseFencing
 
 VARIABLES rec, view, alive, log, knownTerm, syncedTerm, gcpOf, match,
           acked, msgs, nextId
@@ -151,7 +156,7 @@ Join(p, b) ==
 (* Controller: the primary's lease has expired; promote an in-sync live   *)
 (* member.                                                                *)
 Failover(q) ==
-  /\ ~alive[rec.primary]
+  /\ LeaseFencing => ~alive[rec.primary]
   /\ q \in rec.inSync /\ q # rec.primary /\ alive[q]
   /\ rec.term < MaxTerm
   /\ rec' = [term |-> rec.term + 1, primary |-> q, inSync |-> rec.inSync \ {rec.primary}]
@@ -159,7 +164,7 @@ Failover(q) ==
 
 (* Controller: remove a dead backup.                                       *)
 RemoveDeadBackup(b) ==
-  /\ ~alive[b]
+  /\ LeaseFencing => ~alive[b]
   /\ b \in rec.inSync /\ b # rec.primary
   /\ rec.term < MaxTerm
   /\ rec' = [rec EXCEPT !.term = @ + 1, !.inSync = @ \ {b}]
