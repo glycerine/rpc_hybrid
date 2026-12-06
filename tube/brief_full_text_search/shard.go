@@ -1,0 +1,1081 @@
+package brief
+
+import (
+	"bytes"
+	"context"
+	"crypto/rand"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"reflect"
+	"sync"
+	"sync/atomic"
+
+	"github.com/blevesearch/bleve/v2"
+	"github.com/blevesearch/bleve/v2/index/scorch"
+	"github.com/blevesearch/bleve/v2/mapping"
+	"github.com/glycerine/yogadb"
+)
+
+// Write operation types (WriteReq.Op).
+const (
+	OpIndex  = "index"  // create or replace
+	OpCreate = "create" // create only
+	OpUpdate = "update" // partial merge into an existing doc (or upsert)
+	OpDelete = "delete"
+)
+
+// Results (WriteResult.Result).
+const (
+	ResultCreated  = "created"
+	ResultUpdated  = "updated"
+	ResultDeleted  = "deleted"
+	ResultNotFound = "not_found"
+	ResultNoop     = "noop"
+	ResultError    = "error"
+)
+
+// MaxDocIDBytes bounds a document id.
+const MaxDocIDBytes = 512
+
+var (
+	ErrOpsTruncated = errors.New("brief: requested ops were truncated from the op log")
+	ErrClosed       = errors.New("brief: shard closed")
+)
+
+// ErrStaleTerm is returned to a sender whose term is older than one this
+// replica has already seen: it fences deposed primaries.
+type ErrStaleTerm struct{ Known int64 }
+
+func (e ErrStaleTerm) Error() string { return fmt.Sprintf("brief: stale term; replica knows term %d", e.Known) }
+
+// ErrGap: the frame does not start at or before LCP+1.
+type ErrGap struct{ NeedFrom uint64 }
+
+func (e ErrGap) Error() string { return fmt.Sprintf("brief: gap in op stream; need from %d", e.NeedFrom) }
+
+// ErrResyncPoint: a resync asked to roll back below the safe point k.
+type ErrResyncPoint struct{ K uint64 }
+
+func (e ErrResyncPoint) Error() string {
+	return fmt.Sprintf("brief: resync must start at or before %d", e.K+1)
+}
+
+// WriteReq is one document write as sent by a coordinator.
+type WriteReq struct {
+	Op     string          `json:"op"`
+	ID     string          `json:"id"`
+	Source json.RawMessage `json:"source,omitempty"` // full doc (index/create) or partial doc (update)
+	Upsert bool            `json:"upsert,omitempty"` // update: create when missing
+	IfSeq  *uint64         `json:"if_seq_no,omitempty"`
+	IfTerm *int64          `json:"if_primary_term,omitempty"`
+}
+
+// WriteResult is the per-item outcome of a write.
+type WriteResult struct {
+	ID      string `json:"_id"`
+	Result  string `json:"result"`
+	Status  int    `json:"status"`
+	Seq     uint64 `json:"_seq_no,omitempty"`
+	Term    int64  `json:"_primary_term,omitempty"`
+	Version int64  `json:"_version,omitempty"`
+	Error   string `json:"error,omitempty"`
+}
+
+// DocRec is the stored state of one document (d/<id>).
+type DocRec struct {
+	ID      string          `json:"id"`
+	Term    int64           `json:"term"`
+	Seq     uint64          `json:"seq"`
+	Version int64           `json:"version"`
+	Source  json.RawMessage `json:"source"`
+}
+
+// Op kinds.
+const (
+	KindIndex  = 1
+	KindDelete = 2
+)
+
+// OpRec is one entry of the shard operation log (o/<seq>). Ops are
+// whole-document writes, so replay in seq order is idempotent. Prev is the
+// before-image, used to roll back an unacknowledged suffix.
+type OpRec struct {
+	Seq     uint64          `json:"seq"`
+	Term    int64           `json:"term"`
+	DocID   string          `json:"doc"`
+	Kind    int             `json:"kind"`
+	Source  json.RawMessage `json:"source,omitempty"`
+	Version int64           `json:"version"`
+	Prev    *DocRec         `json:"prev,omitempty"`
+}
+
+func (o *OpRec) size() int { return len(o.Source) + len(o.DocID) + 64 }
+
+// ShardMeta is the persistent replication state of one replica (m/meta).
+type ShardMeta struct {
+	Index      string `json:"index"`
+	Shard      int    `json:"shard"`
+	UUID       string `json:"uuid"`
+	LCP        uint64 `json:"lcp"`         // local checkpoint: highest contiguous applied seq
+	GCP        uint64 `json:"gcp"`         // global checkpoint known here (<= LCP)
+	KnownTerm  int64  `json:"known_term"`  // highest term seen
+	SyncedTerm int64  `json:"synced_term"` // term whose primary this log is a prefix of
+	OplogLow   uint64 `json:"oplog_low"`   // lowest seq still in o/*
+}
+
+// ShardConfig configures one replica. Dir == "" keeps it in memory.
+type ShardConfig struct {
+	Key        ShardKey
+	UUID       string
+	Dir        string
+	Mapping    json.RawMessage
+	KeepOps    int // ops kept below the truncation floor (default 10000)
+	IndexBatch int // ops per bleve batch (default 2000)
+}
+
+// Shard is one replica: yogadb (documents, op log, meta) plus bleve.
+type Shard struct {
+	cfg  ShardConfig
+	mu   sync.Mutex // serializes mutations of db and meta
+	meta ShardMeta
+	db   *yogadb.FlexDB
+
+	imu     sync.Mutex // indexer critical section; guards idx swaps
+	idx     bleve.Index
+	indexed atomic.Uint64
+	im      *mapping.IndexMappingImpl
+
+	pmu      sync.Mutex
+	progress chan struct{}
+
+	wake   chan struct{}
+	closed chan struct{}
+	once   sync.Once
+	wg     sync.WaitGroup
+	idxErr atomic.Value // error
+}
+
+const (
+	keyMeta     = "m/meta"
+	briefSeqKey = "brief-seq"
+)
+
+func docKey(id string) string { return "d/" + id }
+func opKey(seq uint64) string { return fmt.Sprintf("o/%016x", seq) }
+
+func randomHex(n int) string {
+	b := make([]byte, n)
+	rand.Read(b)
+	return hex.EncodeToString(b)
+}
+
+func buildMapping(raw json.RawMessage) (*mapping.IndexMappingImpl, error) {
+	im := bleve.NewIndexMapping()
+	if len(raw) > 0 {
+		if err := json.Unmarshal(raw, im); err != nil {
+			return nil, fmt.Errorf("brief: bad index mapping: %w", err)
+		}
+	} else {
+		// _source lives in yogadb; bleve need not store fields.
+		im.StoreDynamic = false
+	}
+	if err := im.Validate(); err != nil {
+		return nil, fmt.Errorf("brief: invalid index mapping: %w", err)
+	}
+	return im, nil
+}
+
+// OpenShard opens (or creates) a replica.
+func OpenShard(cfg ShardConfig) (*Shard, error) {
+	if cfg.KeepOps <= 0 {
+		cfg.KeepOps = 10000
+	}
+	if cfg.IndexBatch <= 0 {
+		cfg.IndexBatch = 2000
+	}
+	im, err := buildMapping(cfg.Mapping)
+	if err != nil {
+		return nil, err
+	}
+	s := &Shard{cfg: cfg, im: im, wake: make(chan struct{}, 1), closed: make(chan struct{}), progress: make(chan struct{})}
+	ycfg := &yogadb.Config{AutoVacuumPct: 0.2}
+	ypath := filepath.Join(cfg.Dir, "docs.yoga")
+	if cfg.Dir == "" {
+		ycfg.NoDisk, ycfg.DisableBackgroundFlush = true, true
+		ypath = "mem-" + randomHex(8)
+	} else if err := os.MkdirAll(cfg.Dir, 0o700); err != nil {
+		return nil, err
+	}
+	s.db, err = yogadb.OpenFlexDB(ypath, ycfg)
+	if err != nil {
+		return nil, err
+	}
+	s.db.AllowReads()
+	raw, found, _, _, err := s.db.Get(keyMeta)
+	if err != nil {
+		s.db.Close()
+		return nil, err
+	}
+	if found {
+		if err := json.Unmarshal(raw, &s.meta); err != nil {
+			s.db.Close()
+			return nil, err
+		}
+		if s.meta.UUID != cfg.UUID || s.meta.Index != cfg.Key.Index || s.meta.Shard != cfg.Key.Shard {
+			s.db.Close()
+			return nil, fmt.Errorf("brief: shard dir %q holds %s/%d uuid %s, not %s uuid %s",
+				cfg.Dir, s.meta.Index, s.meta.Shard, s.meta.UUID, cfg.Key, cfg.UUID)
+		}
+	} else {
+		s.meta = ShardMeta{Index: cfg.Key.Index, Shard: cfg.Key.Shard, UUID: cfg.UUID, OplogLow: 1}
+		if err := s.db.Update(func(tx *yogadb.WriteTx) error { return putMeta(tx, &s.meta) }); err != nil {
+			s.db.Close()
+			return nil, err
+		}
+	}
+	if err := s.openIndex(); err != nil {
+		s.db.Close()
+		return nil, err
+	}
+	s.wg.Add(1)
+	go s.indexLoop()
+	s.kick()
+	return s, nil
+}
+
+func (s *Shard) bleveDir() string {
+	if s.cfg.Dir == "" {
+		return ""
+	}
+	return filepath.Join(s.cfg.Dir, "bleve")
+}
+
+// openIndex opens or creates the bleve index; caller holds imu or is in
+// construction.
+func (s *Shard) openIndex() error {
+	p := s.bleveDir()
+	var err error
+	if p != "" {
+		if _, statErr := os.Stat(p); statErr == nil {
+			s.idx, err = bleve.Open(p)
+		} else {
+			s.idx, err = bleve.NewUsing(p, s.im, scorch.Name, scorch.Name, nil)
+		}
+	} else {
+		s.idx, err = bleve.NewUsing("", s.im, scorch.Name, scorch.Name, nil)
+	}
+	if err != nil {
+		return err
+	}
+	seq := uint64(0)
+	if b, err := s.idx.GetInternal([]byte(briefSeqKey)); err == nil && len(b) > 0 {
+		fmt.Sscanf(string(b), "%d", &seq)
+	}
+	// bleve can only be behind yogadb; never trust it to be ahead.
+	if seq > s.meta.LCP {
+		seq = 0
+	}
+	s.indexed.Store(seq)
+	return nil
+}
+
+func putMeta(tx *yogadb.WriteTx, m *ShardMeta) error {
+	b, err := json.Marshal(m)
+	if err != nil {
+		return err
+	}
+	_, err = tx.Put(keyMeta, b, 0)
+	return err
+}
+
+func putJSON(tx *yogadb.WriteTx, key string, v any) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+	_, err = tx.Put(key, b, 0)
+	return err
+}
+
+type getter interface {
+	Get(key string) ([]byte, bool, uint64, yogadb.HLC, error)
+}
+
+func getDoc(g getter, id string) (*DocRec, error) {
+	b, found, _, _, err := g.Get(docKey(id))
+	if err != nil || !found {
+		return nil, err
+	}
+	d := &DocRec{}
+	if err := json.Unmarshal(b, d); err != nil {
+		return nil, err
+	}
+	return d, nil
+}
+
+// setDoc stores d or, when d is nil, deletes the doc.
+func setDoc(tx *yogadb.WriteTx, id string, d *DocRec) error {
+	if d == nil {
+		if _, found, _, _, _ := tx.Get(docKey(id)); !found {
+			return nil
+		}
+		return tx.Delete(docKey(id))
+	}
+	return putJSON(tx, docKey(id), d)
+}
+
+// Meta returns a copy of the replication state.
+func (s *Shard) Meta() ShardMeta {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.meta
+}
+
+// Key returns the shard key.
+func (s *Shard) Key() ShardKey { return s.cfg.Key }
+
+// Indexed is the highest seq reflected in the bleve index.
+func (s *Shard) Indexed() uint64 { return s.indexed.Load() }
+
+func (s *Shard) isClosed() bool {
+	select {
+	case <-s.closed:
+		return true
+	default:
+		return false
+	}
+}
+
+// commitMeta writes mutations plus the new meta in one yogadb transaction
+// and adopts the meta only if the transaction commits.
+func (s *Shard) commitMeta(nm *ShardMeta, fn func(tx *yogadb.WriteTx) error) error {
+	if s.isClosed() {
+		return ErrClosed
+	}
+	err := s.db.Update(func(tx *yogadb.WriteTx) error {
+		if fn != nil {
+			if err := fn(tx); err != nil {
+				return err
+			}
+		}
+		return putMeta(tx, nm)
+	})
+	if err == nil {
+		s.meta = *nm
+	}
+	return err
+}
+
+// ObserveTerm records that term t exists; older terms are fenced from now on.
+func (s *Shard) ObserveTerm(t int64) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if t <= s.meta.KnownTerm {
+		return nil
+	}
+	nm := s.meta
+	nm.KnownTerm = t
+	return s.commitMeta(&nm, nil)
+}
+
+// ApplyPrimary assigns seqnos to reqs in term, applies them in one durable
+// transaction, and returns the ops to replicate plus per-item results.
+// Items that fail validation or preconditions produce no op.
+func (s *Shard) ApplyPrimary(term int64, reqs []WriteReq) ([]OpRec, []WriteResult, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if term < s.meta.KnownTerm {
+		return nil, nil, ErrStaleTerm{Known: s.meta.KnownTerm}
+	}
+	var ops []OpRec
+	results := make([]WriteResult, len(reqs))
+	nm := s.meta
+	err := s.commitMeta(&nm, func(tx *yogadb.WriteTx) error {
+		seq := s.meta.LCP
+		ops = ops[:0]
+		for i, r := range reqs {
+			res, op, err := s.applyOne(tx, term, seq+1, r)
+			if err != nil {
+				return err
+			}
+			results[i] = res
+			if op != nil {
+				seq++
+				ops = append(ops, *op)
+			}
+		}
+		nm.LCP = seq
+		if term > nm.KnownTerm {
+			nm.KnownTerm = term
+		}
+		nm.SyncedTerm = term
+		return nil
+	})
+	if err != nil {
+		return nil, nil, err
+	}
+	s.kick()
+	return ops, results, nil
+}
+
+func badReq(id, msg string) WriteResult {
+	return WriteResult{ID: id, Result: ResultError, Status: 400, Error: msg}
+}
+
+func isJSONObject(b json.RawMessage) bool {
+	var m map[string]any
+	return json.Unmarshal(b, &m) == nil && m != nil
+}
+
+// applyOne evaluates one request against the current (in-transaction) doc
+// state; on success it writes d/ and o/ and returns the op.
+func (s *Shard) applyOne(tx *yogadb.WriteTx, term int64, seq uint64, r WriteReq) (WriteResult, *OpRec, error) {
+	if r.ID == "" || len(r.ID) > MaxDocIDBytes {
+		return badReq(r.ID, "document id must be 1..512 bytes"), nil, nil
+	}
+	cur, err := getDoc(tx, r.ID)
+	if err != nil {
+		return WriteResult{}, nil, err
+	}
+	if r.IfSeq != nil || r.IfTerm != nil {
+		if cur == nil || r.IfSeq != nil && cur.Seq != *r.IfSeq || r.IfTerm != nil && cur.Term != *r.IfTerm {
+			return WriteResult{ID: r.ID, Result: ResultError, Status: 409, Error: "version_conflict"}, nil, nil
+		}
+	}
+	version := int64(1)
+	if cur != nil {
+		version = cur.Version + 1
+	}
+	op := &OpRec{Seq: seq, Term: term, DocID: r.ID, Version: version, Prev: cur}
+	res := WriteResult{ID: r.ID, Status: 200, Seq: seq, Term: term, Version: version}
+	switch r.Op {
+	case OpIndex, OpCreate:
+		if !isJSONObject(r.Source) {
+			return badReq(r.ID, "source must be a JSON object"), nil, nil
+		}
+		if r.Op == OpCreate && cur != nil {
+			return WriteResult{ID: r.ID, Result: ResultError, Status: 409, Error: "document_already_exists"}, nil, nil
+		}
+		op.Kind, op.Source = KindIndex, compactJSON(r.Source)
+		res.Result = ResultUpdated
+		if cur == nil {
+			res.Result, res.Status = ResultCreated, 201
+		}
+	case OpUpdate:
+		if !isJSONObject(r.Source) {
+			return badReq(r.ID, "partial doc must be a JSON object"), nil, nil
+		}
+		if cur == nil {
+			if !r.Upsert {
+				return WriteResult{ID: r.ID, Result: ResultNotFound, Status: 404, Error: "document_missing"}, nil, nil
+			}
+			op.Kind, op.Source = KindIndex, compactJSON(r.Source)
+			res.Result, res.Status = ResultCreated, 201
+			break
+		}
+		merged, changed, err := mergeJSON(cur.Source, r.Source)
+		if err != nil {
+			return badReq(r.ID, err.Error()), nil, nil
+		}
+		if !changed {
+			return WriteResult{ID: r.ID, Result: ResultNoop, Status: 200, Seq: cur.Seq, Term: cur.Term, Version: cur.Version}, nil, nil
+		}
+		op.Kind, op.Source = KindIndex, merged
+		res.Result = ResultUpdated
+	case OpDelete:
+		if cur == nil {
+			return WriteResult{ID: r.ID, Result: ResultNotFound, Status: 404}, nil, nil
+		}
+		op.Kind = KindDelete
+		res.Result = ResultDeleted
+	default:
+		return badReq(r.ID, "unknown op "+r.Op), nil, nil
+	}
+	if err := writeOp(tx, op); err != nil {
+		return WriteResult{}, nil, err
+	}
+	return res, op, nil
+}
+
+// writeOp applies op to d/ and appends it to o/.
+func writeOp(tx *yogadb.WriteTx, op *OpRec) error {
+	var d *DocRec
+	if op.Kind == KindIndex {
+		d = &DocRec{ID: op.DocID, Term: op.Term, Seq: op.Seq, Version: op.Version, Source: op.Source}
+	}
+	if err := setDoc(tx, op.DocID, d); err != nil {
+		return err
+	}
+	return putJSON(tx, opKey(op.Seq), op)
+}
+
+func compactJSON(b json.RawMessage) json.RawMessage {
+	var buf bytes.Buffer
+	if json.Compact(&buf, b) != nil {
+		return bytes.Clone(b)
+	}
+	return buf.Bytes()
+}
+
+// mergeJSON deep-merges partial into base (objects merge recursively; any
+// other value replaces).
+func mergeJSON(base, partial json.RawMessage) (json.RawMessage, bool, error) {
+	var a, p map[string]any
+	if err := json.Unmarshal(base, &a); err != nil {
+		return nil, false, err
+	}
+	if err := json.Unmarshal(partial, &p); err != nil {
+		return nil, false, err
+	}
+	orig, _ := json.Marshal(a)
+	mergeMaps(a, p)
+	out, err := json.Marshal(a)
+	if err != nil {
+		return nil, false, err
+	}
+	return out, !bytes.Equal(orig, out), nil
+}
+
+func mergeMaps(a, p map[string]any) {
+	for k, v := range p {
+		if pm, ok := v.(map[string]any); ok {
+			if am, ok := a[k].(map[string]any); ok {
+				mergeMaps(am, pm)
+				continue
+			}
+		}
+		if reflect.DeepEqual(a[k], v) {
+			continue
+		}
+		a[k] = v
+	}
+}
+
+// ApplyReplica appends ops from the primary of the same term. Ops at or
+// below LCP are duplicates and are skipped; the remainder must start at
+// LCP+1 and be contiguous. gcp is the primary's global checkpoint.
+func (s *Shard) ApplyReplica(term int64, ops []OpRec, gcp uint64) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if term < s.meta.KnownTerm {
+		return ErrStaleTerm{Known: s.meta.KnownTerm}
+	}
+	i := 0
+	for i < len(ops) && ops[i].Seq <= s.meta.LCP {
+		i++
+	}
+	ops = ops[i:]
+	if len(ops) > 0 && ops[0].Seq != s.meta.LCP+1 {
+		return ErrGap{NeedFrom: s.meta.LCP + 1}
+	}
+	for j := 1; j < len(ops); j++ {
+		if ops[j].Seq != ops[j-1].Seq+1 {
+			return fmt.Errorf("brief: non-contiguous op frame at %d", ops[j].Seq)
+		}
+	}
+	nm := s.meta
+	nm.KnownTerm = max(nm.KnownTerm, term)
+	if len(ops) > 0 {
+		nm.LCP = ops[len(ops)-1].Seq
+	}
+	nm.GCP = max(nm.GCP, min(gcp, nm.LCP))
+	if len(ops) == 0 && nm == s.meta {
+		return nil
+	}
+	err := s.commitMeta(&nm, func(tx *yogadb.WriteTx) error {
+		return applyOps(tx, ops)
+	})
+	if err == nil && len(ops) > 0 {
+		s.kick()
+	}
+	return err
+}
+
+// applyOps writes ops, recomputing each before-image from local state.
+func applyOps(tx *yogadb.WriteTx, ops []OpRec) error {
+	for k := range ops {
+		op := ops[k]
+		cur, err := getDoc(tx, op.DocID)
+		if err != nil {
+			return err
+		}
+		op.Prev = cur
+		if err := writeOp(tx, &op); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// ResyncPoint is k = min(primaryGCP, own GCP, LCP): the highest seq below
+// which this replica's log is certainly identical to any legitimate
+// primary's (TLA+ model, DETAILED_DESIGN §1.2).
+func (s *Shard) ResyncPoint(primaryGCP uint64) uint64 {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return min(primaryGCP, s.meta.GCP, s.meta.LCP)
+}
+
+// Resync adopts a new term's primary in ONE transaction: roll back every
+// op above from-1 (restoring before-images) and install ops (the
+// primary's suffix starting at from). There is never a moment at which
+// this replica lacks an op it held unless the primary's suffix replaces it.
+func (s *Shard) Resync(term int64, from uint64, ops []OpRec, gcp uint64) error {
+	affected := map[string]bool{}
+	r, err := s.resyncLocked(term, from, ops, gcp, affected)
+	if err != nil {
+		return err
+	}
+	// Lock order is imu before mu; mu is released here.
+	s.reindexAfterRewrite(affected, r)
+	return nil
+}
+
+func (s *Shard) resyncLocked(term int64, from uint64, ops []OpRec, gcp uint64, affected map[string]bool) (uint64, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if term < s.meta.KnownTerm {
+		return 0, ErrStaleTerm{Known: s.meta.KnownTerm}
+	}
+	if term <= s.meta.SyncedTerm {
+		return 0, fmt.Errorf("brief: resync to term %d but already synced to %d", term, s.meta.SyncedTerm)
+	}
+	k := min(gcp, s.meta.GCP, s.meta.LCP)
+	if from == 0 || from-1 > k {
+		return 0, ErrResyncPoint{K: k}
+	}
+	// Before-images below OplogLow are gone; those ops are committed
+	// (<= our GCP) and identical everywhere, so keep them.
+	r := max(from-1, s.meta.OplogLow-1)
+	for len(ops) > 0 && ops[0].Seq <= r {
+		ops = ops[1:]
+	}
+	if len(ops) > 0 && ops[0].Seq != r+1 {
+		return 0, ErrGap{NeedFrom: r + 1}
+	}
+	for j := 1; j < len(ops); j++ {
+		if ops[j].Seq != ops[j-1].Seq+1 {
+			return 0, fmt.Errorf("brief: non-contiguous resync frame at %d", ops[j].Seq)
+		}
+	}
+	nm := s.meta
+	nm.KnownTerm, nm.SyncedTerm = term, term
+	nm.LCP = r
+	if len(ops) > 0 {
+		nm.LCP = ops[len(ops)-1].Seq
+	}
+	nm.GCP = max(min(nm.GCP, nm.LCP), min(gcp, nm.LCP))
+	err := s.commitMeta(&nm, func(tx *yogadb.WriteTx) error {
+		if err := rollbackAbove(tx, r, s.meta.LCP, affected); err != nil {
+			return err
+		}
+		for _, op := range ops {
+			affected[op.DocID] = true
+		}
+		return applyOps(tx, ops)
+	})
+	return r, err
+}
+
+// rollbackAbove undoes ops (r, lcp] newest first.
+func rollbackAbove(tx *yogadb.WriteTx, r, lcp uint64, affected map[string]bool) error {
+	for seq := lcp; seq > r; seq-- {
+		b, found, _, _, err := tx.Get(opKey(seq))
+		if err != nil {
+			return err
+		}
+		if !found {
+			return fmt.Errorf("brief: op %d missing during rollback", seq)
+		}
+		var op OpRec
+		if err := json.Unmarshal(b, &op); err != nil {
+			return err
+		}
+		if err := setDoc(tx, op.DocID, op.Prev); err != nil {
+			return err
+		}
+		if err := tx.Delete(opKey(seq)); err != nil {
+			return err
+		}
+		affected[op.DocID] = true
+	}
+	return nil
+}
+
+// OpsFrom returns up to maxOps ops starting at from (at least one if any
+// exist, whatever maxBytes says).
+func (s *Shard) OpsFrom(from uint64, maxOps, maxBytes int) ([]OpRec, error) {
+	m := s.Meta()
+	if from < m.OplogLow {
+		return nil, ErrOpsTruncated
+	}
+	var out []OpRec
+	var err error
+	size := 0
+	s.db.View(func(tx *yogadb.ReadOnlyTx) error {
+		tx.AscendRange(opKey(from), "o0", func(k string, v []byte, _ uint64, _ yogadb.HLC) bool {
+			var op OpRec
+			if err = json.Unmarshal(v, &op); err != nil {
+				return false
+			}
+			if op.Seq > m.LCP {
+				return false
+			}
+			if len(out) > 0 && (len(out) >= maxOps || size+op.size() > maxBytes) {
+				return false
+			}
+			out = append(out, op)
+			size += op.size()
+			return true
+		})
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	if len(out) > 0 && out[0].Seq != from {
+		return nil, ErrOpsTruncated
+	}
+	return out, nil
+}
+
+// SetGCP raises the global checkpoint (never above LCP). It is persisted
+// with the next transaction; a lower GCP after a crash is always safe.
+func (s *Shard) SetGCP(g uint64) {
+	s.mu.Lock()
+	s.meta.GCP = max(s.meta.GCP, min(g, s.meta.LCP))
+	s.mu.Unlock()
+}
+
+// Truncate drops ops at or below min(target, GCP, indexed) - KeepOps.
+func (s *Shard) Truncate(target uint64) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	floor := min(target, s.meta.GCP, s.indexed.Load())
+	if floor <= uint64(s.cfg.KeepOps) {
+		return nil
+	}
+	floor -= uint64(s.cfg.KeepOps)
+	if floor < s.meta.OplogLow {
+		return nil
+	}
+	nm := s.meta
+	nm.OplogLow = floor + 1
+	return s.commitMeta(&nm, func(tx *yogadb.WriteTx) error {
+		_, _, err := tx.DeleteRange(true, opKey(s.meta.OplogLow), opKey(floor), true, true)
+		return err
+	})
+}
+
+// Get returns the stored doc, or nil.
+func (s *Shard) Get(id string) (*DocRec, error) {
+	if s.isClosed() {
+		return nil, ErrClosed
+	}
+	return getDoc(s.db, id)
+}
+
+// DocPage returns docs with id > after, up to about maxBytes (at least one).
+func (s *Shard) DocPage(after string, maxBytes int) (docs []DocRec, more bool, err error) {
+	start := docKey("")
+	if after != "" {
+		start = docKey(after) + "\x00"
+	}
+	size := 0
+	s.db.View(func(tx *yogadb.ReadOnlyTx) error {
+		tx.AscendRange(start, "d0", func(k string, v []byte, _ uint64, _ yogadb.HLC) bool {
+			if len(docs) > 0 && size+len(v) > maxBytes {
+				more = true
+				return false
+			}
+			var d DocRec
+			if err = json.Unmarshal(v, &d); err != nil {
+				return false
+			}
+			docs = append(docs, d)
+			size += len(v)
+			return true
+		})
+		return nil
+	})
+	return
+}
+
+// ResetForCopy empties the replica before a full copy.
+func (s *Shard) ResetForCopy() error {
+	s.imu.Lock() // lock order: imu, then mu
+	defer s.imu.Unlock()
+	s.mu.Lock()
+	if s.isClosed() {
+		s.mu.Unlock()
+		return ErrClosed
+	}
+	if _, err := s.db.Clear(true); err != nil {
+		s.mu.Unlock()
+		return err
+	}
+	nm := ShardMeta{Index: s.meta.Index, Shard: s.meta.Shard, UUID: s.meta.UUID, KnownTerm: s.meta.KnownTerm, OplogLow: 1}
+	err := s.commitMeta(&nm, nil)
+	s.mu.Unlock()
+	if err != nil {
+		return err
+	}
+	s.idx.Close()
+	if p := s.bleveDir(); p != "" {
+		os.RemoveAll(p)
+	}
+	s.indexed.Store(0)
+	return s.openIndex()
+}
+
+// InstallDocs stores copied docs.
+func (s *Shard) InstallDocs(docs []DocRec) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.isClosed() {
+		return ErrClosed
+	}
+	return s.db.Update(func(tx *yogadb.WriteTx) error {
+		for i := range docs {
+			if err := setDoc(tx, docs[i].ID, &docs[i]); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+}
+
+// FinishCopy sets the state the copy represents (all ops <= lcp) and
+// rebuilds the index from the documents.
+func (s *Shard) FinishCopy(lcp, gcp uint64, term int64) error {
+	s.mu.Lock()
+	nm := s.meta
+	nm.LCP, nm.GCP, nm.OplogLow = lcp, min(gcp, lcp), lcp+1
+	nm.KnownTerm, nm.SyncedTerm = max(nm.KnownTerm, term), term
+	err := s.commitMeta(&nm, nil)
+	s.mu.Unlock()
+	if err != nil {
+		return err
+	}
+	return s.RebuildIndex()
+}
+
+// RebuildIndex re-indexes every document and sets the index checkpoint to
+// the current LCP.
+func (s *Shard) RebuildIndex() error {
+	s.imu.Lock()
+	defer s.imu.Unlock()
+	lcp := s.Meta().LCP
+	after := ""
+	for {
+		docs, more, err := s.DocPage(after, 4<<20)
+		if err != nil {
+			return err
+		}
+		b := s.idx.NewBatch()
+		for i := range docs {
+			if err := indexDoc(b, &docs[i]); err != nil {
+				return err
+			}
+		}
+		if !more {
+			b.SetInternal([]byte(briefSeqKey), []byte(fmt.Sprint(lcp)))
+		}
+		if err := s.idx.Batch(b); err != nil {
+			return err
+		}
+		if !more {
+			break
+		}
+		after = docs[len(docs)-1].ID
+	}
+	s.indexed.Store(lcp)
+	s.notifyProgress()
+	return nil
+}
+
+func indexDoc(b *bleve.Batch, d *DocRec) error {
+	var m map[string]any
+	if err := json.Unmarshal(d.Source, &m); err != nil {
+		return err
+	}
+	return b.Index(d.ID, m)
+}
+
+// reindexAfterRewrite brings bleve in line after a rollback: the ids whose
+// state changed are re-indexed from d/ now, and the indexer restarts from r.
+func (s *Shard) reindexAfterRewrite(affected map[string]bool, r uint64) {
+	s.imu.Lock()
+	defer s.imu.Unlock()
+	if s.indexed.Load() > r {
+		s.indexed.Store(r)
+	}
+	b := s.idx.NewBatch()
+	for id := range affected {
+		d, err := getDoc(s.db, id)
+		if err != nil {
+			continue
+		}
+		if d == nil {
+			b.Delete(id)
+		} else {
+			indexDoc(b, d)
+		}
+	}
+	b.SetInternal([]byte(briefSeqKey), []byte(fmt.Sprint(s.indexed.Load())))
+	if err := s.idx.Batch(b); err != nil {
+		s.idxErr.Store(err)
+	}
+	s.kick()
+}
+
+func (s *Shard) kick() {
+	select {
+	case s.wake <- struct{}{}:
+	default:
+	}
+}
+
+func (s *Shard) notifyProgress() {
+	s.pmu.Lock()
+	close(s.progress)
+	s.progress = make(chan struct{})
+	s.pmu.Unlock()
+}
+
+func (s *Shard) progressCh() chan struct{} {
+	s.pmu.Lock()
+	defer s.pmu.Unlock()
+	return s.progress
+}
+
+func (s *Shard) indexLoop() {
+	defer s.wg.Done()
+	for {
+		select {
+		case <-s.closed:
+			return
+		case <-s.wake:
+		}
+		for !s.isClosed() {
+			more, err := s.indexOnce()
+			if err != nil {
+				s.idxErr.Store(err)
+				break
+			}
+			if !more {
+				break
+			}
+		}
+	}
+}
+
+// indexOnce indexes the next batch of ops; it reports whether it did work.
+func (s *Shard) indexOnce() (bool, error) {
+	s.imu.Lock()
+	defer s.imu.Unlock()
+	from := s.indexed.Load() + 1
+	lcp := s.Meta().LCP
+	if from > lcp {
+		return false, nil
+	}
+	ops, err := s.OpsFrom(from, s.cfg.IndexBatch, 16<<20)
+	if err != nil || len(ops) == 0 {
+		return false, err
+	}
+	b := s.idx.NewBatch()
+	seen := map[string]bool{}
+	for i := len(ops) - 1; i >= 0; i-- {
+		id := ops[i].DocID
+		if seen[id] {
+			continue
+		}
+		seen[id] = true
+		d, err := getDoc(s.db, id)
+		if err != nil {
+			return false, err
+		}
+		if d == nil {
+			b.Delete(id)
+		} else if err := indexDoc(b, d); err != nil {
+			return false, err
+		}
+	}
+	last := ops[len(ops)-1].Seq
+	b.SetInternal([]byte(briefSeqKey), []byte(fmt.Sprint(last)))
+	if err := s.idx.Batch(b); err != nil {
+		return false, err
+	}
+	s.indexed.Store(last)
+	s.notifyProgress()
+	return true, nil
+}
+
+// WaitIndexed blocks until the index reflects seq (or ctx ends).
+func (s *Shard) WaitIndexed(ctx context.Context, seq uint64) error {
+	for {
+		ch := s.progressCh()
+		if s.indexed.Load() >= seq {
+			return nil
+		}
+		if e, ok := s.idxErr.Load().(error); ok && e != nil {
+			return e
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-s.closed:
+			return ErrClosed
+		case <-ch:
+		}
+	}
+}
+
+// Search runs a bleve search on this replica.
+func (s *Shard) Search(ctx context.Context, req *bleve.SearchRequest) (*bleve.SearchResult, error) {
+	s.imu.Lock()
+	idx := s.idx
+	s.imu.Unlock()
+	if s.isClosed() {
+		return nil, ErrClosed
+	}
+	return idx.SearchInContext(ctx, req)
+}
+
+// DocCount is the number of documents in the index.
+func (s *Shard) DocCount() (uint64, error) {
+	s.imu.Lock()
+	defer s.imu.Unlock()
+	return s.idx.DocCount()
+}
+
+// Close persists meta and closes storage.
+func (s *Shard) Close() error {
+	var err error
+	s.once.Do(func() {
+		s.mu.Lock()
+		nm := s.meta
+		err = s.commitMeta(&nm, nil)
+		close(s.closed)
+		s.mu.Unlock()
+		s.wg.Wait()
+		s.imu.Lock()
+		s.idx.Close()
+		s.imu.Unlock()
+		s.db.Close()
+	})
+	return err
+}
+
+// Destroy closes the replica and deletes its directory.
+func (s *Shard) Destroy() error {
+	s.Close()
+	if s.cfg.Dir != "" {
+		return os.RemoveAll(s.cfg.Dir)
+	}
+	return nil
+}
