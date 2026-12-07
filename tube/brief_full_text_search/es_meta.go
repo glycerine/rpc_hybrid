@@ -26,6 +26,9 @@ type esIndexDef struct {
 	Mappings   map[string]any    `json:"mappings"`
 	Settings   map[string]string `json:"settings"` // flat, "index." prefixed, string values
 	DataStream string            `json:"data_stream,omitempty"`
+	// RecoveredFrom: "snapshot/<repo>/<snapshot>" for an index restored
+	// from a snapshot (its primaries' recoveries, _cat/recovery).
+	RecoveredFrom string `json:"recovered_from,omitempty"`
 }
 
 func decodeJSONNumber(b []byte, v any) error {

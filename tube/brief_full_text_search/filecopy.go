@@ -422,3 +422,17 @@ func (f *RPCFileSync) FailNextPushes(n int64) { f.fails.Store(n) }
 // HangNextPushes makes the next n pushes hang until their context ends
 // (tests): a push whose circuit died, which jsync never reports.
 func (f *RPCFileSync) HangNextPushes(n int64) { f.hangs.Store(n) }
+
+// dirStats counts the regular files under dir and their bytes.
+func dirStats(dir string) (files, bytes int64) {
+	filepath.WalkDir(dir, func(_ string, d fs.DirEntry, err error) error {
+		if err == nil && d.Type().IsRegular() {
+			if fi, err := d.Info(); err == nil {
+				files++
+				bytes += fi.Size()
+			}
+		}
+		return nil
+	})
+	return
+}

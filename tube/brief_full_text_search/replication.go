@@ -172,6 +172,8 @@ type Replica struct {
 	fileTerm    int64
 	fileRelease func()
 
+	// rec is the latest recovery (Status); guarded by mu
+	rec RecoveryRec
 	fileCopies, pageCopies atomic.Uint64
 	copyFallback           atomic.Value // string: why the last full copy was by pages
 
@@ -183,8 +185,38 @@ type Replica struct {
 // NewReplica creates the replica; it acts once SetConfig is called.
 func NewReplica(rc ReplicaConfig) *Replica {
 	rc.Timing.fill()
-	return &Replica{rc: rc, t: rc.Timing, pumps: map[NodeID]*pump{}, progress: make(chan struct{}), closed: make(chan struct{})}
+	r := &Replica{rc: rc, t: rc.Timing, pumps: map[NodeID]*pump{}, progress: make(chan struct{}), closed: make(chan struct{})}
+	now := time.Now().UnixMilli()
+	r.rec = RecoveryRec{Type: "empty_store", Stage: "done", Start: now, Stop: now}
+	if m := rc.Shard.Meta(); m.LCP > 0 {
+		r.rec.Type = "existing_store"
+	}
+	return r
 }
+
+// recPeer starts a peer recovery from primary at stage, unless one is
+// under way. Caller holds hmu.
+func (r *Replica) recPeer(primary NodeID, stage string) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.rec.Stage != "done" && r.rec.Source == primary {
+		r.rec.Stage = stage
+		return
+	}
+	r.rec = RecoveryRec{Type: "peer", Stage: stage, Source: primary, Start: time.Now().UnixMilli()}
+}
+
+// recNote updates the recovery under way, if any.
+func (r *Replica) recNote(f func(rec *RecoveryRec)) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.rec.Stage != "done" {
+		f(&r.rec)
+	}
+}
+
+// selfInSyncLocked: this replica is in its shard's in-sync set. r.mu held.
+func (r *Replica) selfInSyncLocked() bool { return r.cfg != nil && r.cfg.IsInSync(r.rc.Self) }
 
 func (r *Replica) Shard() *Shard { return r.rc.Shard }
 
@@ -207,6 +239,9 @@ func (r *Replica) SetConfig(cfg *ShardCfg, members []NodeID) {
 	}
 	if r.cfg != nil && cfg.Term < r.cfg.Term {
 		return
+	}
+	if r.rec.Stage != "done" && cfg.IsInSync(r.rc.Self) {
+		r.rec.Stage, r.rec.Stop = "done", time.Now().UnixMilli()
 	}
 	r.cfg = cfg.clone()
 	r.members = slices.Clone(members)
@@ -1095,8 +1130,20 @@ func (r *Replica) HandleReplicate(ctx context.Context, req *ReplicateReq) (*Repl
 	var err error
 	switch req.Kind {
 	case KindHello:
+		r.mu.Lock()
+		behind := !r.selfInSyncLocked()
+		fresh := r.rec.Type == "empty_store"
+		r.mu.Unlock()
+		if behind || fresh {
+			r.recPeer(req.Primary, "translog")
+		}
+		if !behind {
+			// already in sync (a new index's replica): nothing to recover
+			r.recNote(func(rec *RecoveryRec) { rec.Stage, rec.Stop = "done", time.Now().UnixMilli() })
+		}
 		return &ReplicateResp{LCP: m.LCP, NeedFrom: sh.ResyncPoint(req.GCP) + 1}, nil
 	case KindResync:
+		r.recNote(func(rec *RecoveryRec) { rec.Ops += int64(len(req.Ops)); rec.OpsDone += int64(len(req.Ops)) })
 		if req.Term == sh.Meta().SyncedTerm {
 			err = sh.ApplyReplica(req.Term, req.Ops, req.GCP)
 		} else {
@@ -1106,6 +1153,7 @@ func (r *Replica) HandleReplicate(ctx context.Context, req *ReplicateReq) (*Repl
 		if req.Term > sh.Meta().SyncedTerm {
 			return nil, ErrNeedSync
 		}
+		r.recNote(func(rec *RecoveryRec) { rec.Ops += int64(len(req.Ops)); rec.OpsDone += int64(len(req.Ops)) })
 		err = sh.ApplyReplica(req.Term, req.Ops, req.GCP)
 		if err == nil {
 			m := sh.Meta()
@@ -1128,6 +1176,7 @@ func (r *Replica) HandleReplicate(ctx context.Context, req *ReplicateReq) (*Repl
 			return nil, err
 		}
 		r.fileStaging, r.fileTerm, r.fileRelease, r.fileGiver = staging, req.Term, release, req.File
+		r.recPeer(req.Primary, "index")
 		return &ReplicateResp{LCP: m.LCP, Path: staging}, nil
 	case KindFileStatus:
 		if r.fileStaging == "" || r.fileGiver != req.File || r.fileTerm != req.Term {
@@ -1141,7 +1190,13 @@ func (r *Replica) HandleReplicate(ctx context.Context, req *ReplicateReq) (*Repl
 		staging := r.fileStaging
 		r.fileStaging = ""
 		r.dropFileCopyLocked() // closes the gate; staging is now ours
+		files, size := dirStats(staging)
 		lcp, err := sh.InstallDocStore(staging, req.Term, req.GCP, req.CopyLCP)
+		if err == nil {
+			r.recNote(func(rec *RecoveryRec) {
+				rec.Stage, rec.Files, rec.FilesDone, rec.Bytes, rec.BytesDone = "translog", files, files, size, size
+			})
+		}
 		if err != nil {
 			return nil, err
 		}
@@ -1155,18 +1210,33 @@ func (r *Replica) HandleReplicate(ctx context.Context, req *ReplicateReq) (*Repl
 	case KindCopyBegin:
 		if err = sh.ResetForCopy(); err == nil {
 			r.copyTo, r.copyLCP = req.Term, req.CopyLCP
+			r.recPeer(req.Primary, "index")
 		}
 	case KindCopyDocs:
 		if r.copyTo != req.Term {
 			return nil, errors.New("brief: copy pages without a copy in progress")
 		}
 		err = sh.InstallDocs(req.Docs)
+		if err == nil {
+			var n int64
+			for _, d := range req.Docs {
+				n += int64(len(d.Source))
+			}
+			r.recNote(func(rec *RecoveryRec) { rec.Bytes += n; rec.BytesDone += n })
+		}
 	case KindCopyEnd:
 		if r.copyTo != req.Term || r.copyLCP != req.CopyLCP {
 			return nil, errors.New("brief: copy end without a matching copy")
 		}
 		err = sh.FinishCopy(req.CopyLCP, req.GCP, req.Term, req.Ops)
 		r.copyTo = 0
+		if err == nil {
+			r.recNote(func(rec *RecoveryRec) {
+				rec.Stage = "translog"
+				rec.Ops += int64(len(req.Ops))
+				rec.OpsDone += int64(len(req.Ops))
+			})
+		}
 	default:
 		return nil, errors.New("brief: unknown replication frame")
 	}
@@ -1184,6 +1254,8 @@ func (r *Replica) Status() ReplicaStatus {
 	st := ReplicaStatus{Node: r.rc.Self, Shard: r.rc.Key.String(), Role: "backup", LCP: m.LCP, GCP: m.GCP, Indexed: r.rc.Shard.Indexed(),
 		OplogLow: m.OplogLow, Term: m.KnownTerm, Docs: n, FileCopies: r.fileCopies.Load(), PageCopies: r.pageCopies.Load()}
 	st.CopyFallback, _ = r.copyFallback.Load().(string)
+	rec := r.rec
+	st.Recovery = &rec
 	if r.cfg != nil {
 		st.Primary, st.InSync = r.cfg.Primary, slices.Clone(r.cfg.InSync)
 		sort.Strings(st.InSync)

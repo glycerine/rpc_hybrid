@@ -36,6 +36,7 @@ type osCatCol struct {
 	name    string
 	aliases []string
 	hidden  bool
+	desc    string // for help
 }
 
 // osCatTable is a _cat table as OpenSearch's RestTable renders it. A nil
@@ -247,6 +248,23 @@ func (q *esReq) osCat(t *osCatTable) error {
 	}
 	for _, r := range t.rows {
 		line(func(i int) string { s, _ := osCatRender(r[cols[i].idx]); return s })
+	}
+	q.w.Header().Set("Content-Type", "text/plain; charset=UTF-8")
+	q.w.WriteHeader(200)
+	_, err := q.w.Write([]byte(sb.String()))
+	return err
+}
+
+// osCatHelp renders t's help as OpenSearch does: name | aliases | desc,
+// each column padded to its widest cell, the last one too.
+func (q *esReq) osCatHelp(t *osCatTable) error {
+	var wn, wa, wd int
+	for _, c := range t.cols {
+		wn, wa, wd = max(wn, len(c.name)), max(wa, len(strings.Join(c.aliases, ","))), max(wd, len(c.desc))
+	}
+	var sb strings.Builder
+	for _, c := range t.cols {
+		fmt.Fprintf(&sb, "%-*s | %-*s | %-*s\n", wn, c.name, wa, strings.Join(c.aliases, ","), wd, c.desc)
 	}
 	q.w.Header().Set("Content-Type", "text/plain; charset=UTF-8")
 	q.w.WriteHeader(200)

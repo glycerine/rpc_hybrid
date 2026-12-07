@@ -232,6 +232,28 @@ type ReplicaStatus struct {
 	// CopyFallback: why the last full copy this replica gave was a page
 	// copy rather than a file copy (ErrNoFileCopy's reason), if it was.
 	CopyFallback string `json:"copy_fallback,omitempty" zid:"14"`
+	// Recovery is this replica's latest recovery (_cat/recovery).
+	Recovery *RecoveryRec `json:"recovery,omitempty" zid:"15"`
+}
+
+// RecoveryRec is a replica's latest recovery, as OpenSearch reports one
+// (_cat/recovery): how the copy got its data. Type: empty_store or
+// existing_store (opened with none, or with its own), peer (copied or
+// caught up from Source, the primary). Stage: index (documents or files
+// arriving), translog (replaying ops), done (back in sync). Times are
+// Unix milliseconds; Stop is 0 while active.
+type RecoveryRec struct {
+	Type      string `json:"type" zid:"0"`
+	Stage     string `json:"stage" zid:"1"`
+	Source    string `json:"source,omitempty" zid:"2"`
+	Start     int64  `json:"start" zid:"3"`
+	Stop      int64  `json:"stop,omitempty" zid:"4"`
+	Files     int64  `json:"files,omitempty" zid:"5"`
+	Bytes     int64  `json:"bytes,omitempty" zid:"6"`
+	Ops       int64  `json:"ops,omitempty" zid:"7"`
+	OpsDone   int64  `json:"ops_done,omitempty" zid:"8"`
+	BytesDone int64  `json:"bytes_done,omitempty" zid:"9"`
+	FilesDone int64  `json:"files_done,omitempty" zid:"10"`
 }
 
 // RPCFrame is the request framing of RPCTransport inside an rpc_hybrid

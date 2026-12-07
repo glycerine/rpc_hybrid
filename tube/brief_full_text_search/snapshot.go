@@ -1190,6 +1190,7 @@ func (a *esAPI) restoreIndex(ctx context.Context, r *snapRestoreReq, dir string,
 				delete(def.Settings, k)
 			}
 		}
+		def.RecoveredFrom = "snapshot/" + r.repo + "/" + r.name
 		if err := a.createIndex(ctx, p.target, def, nil); err != nil {
 			return err
 		}

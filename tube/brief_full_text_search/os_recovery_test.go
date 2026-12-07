@@ -35,8 +35,13 @@ func TestOS_CatRecovery(t *testing.T) {
 	e.must(201, "PUT", "/rec1/_doc/1?refresh=true", `{"a":1}`)
 	var prim string
 	var rows map[string]map[string]any
-	eventuallyFor(t, 10*time.Second, "three recovered copies", func() bool {
+	eventuallyFor(t, 10*time.Second, "three copies, recovered", func() bool {
 		rows = recRows(t, e, "rec1")
+		for _, r := range rows {
+			if r["stage"] != "done" {
+				return false
+			}
+		}
 		return len(rows) == 3
 	})
 	for node, r := range rows {
