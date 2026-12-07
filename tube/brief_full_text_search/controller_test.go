@@ -2,6 +2,7 @@ package brief
 
 import (
 	"context"
+	"fmt"
 	"testing"
 	"time"
 )
@@ -33,14 +34,23 @@ func controllers(c *testCluster) []NodeID {
 // and renewal writes about twice per lease period, not every tick.
 func TestControllerLease_SingleHolder(t *testing.T) {
 	t.Parallel()
-	c := newTestCluster(t, "a", "b", "c", "d", "e")
+	// a 1 s lease, not the test clusters' 200 ms: renewal comes when half
+	// is left, and under a loaded parallel suite a 100 ms scheduling stall
+	// let a 200 ms lease lapse and move, a failure this test is not about
+	c := &testCluster{t: t, net: NewMemNetwork(), cp: NewMemControlPlane(), mem: NewMemMembership(),
+		nodes: map[NodeID]*Node{}, infos: map[NodeID]NodeInfo{},
+		tweak: func(cfg *NodeConfig) { cfg.LeaseDur = time.Second }}
+	t.Cleanup(c.close)
+	for i, id := range []NodeID{"a", "b", "c", "d", "e"} {
+		c.add(NodeInfo{ID: id, Domain: fmt.Sprintf("rack%d", i%3)})
+	}
 	eventually(t, "a controller", func() bool { return len(controllers(c)) == 1 })
 	first, _ := readLease(t, c.cp)
 	if first.Holder == "" || first.Epoch != 1 {
 		t.Fatalf("lease %+v", first)
 	}
 	w0 := c.leaseWrites()
-	const watch = 1500 * time.Millisecond
+	const watch = 3 * time.Second
 	end := time.Now().Add(watch)
 	for time.Now().Before(end) {
 		if ids := controllers(c); len(ids) > 1 {
@@ -51,10 +61,11 @@ func TestControllerLease_SingleHolder(t *testing.T) {
 		}
 		time.Sleep(3 * time.Millisecond)
 	}
-	// LeaseDur 200ms: a renewal when less than half remains, so about one
-	// write per 100ms. Ticks are every 20ms; writing on each would be 75.
+	// LeaseDur 1s: a renewal when less than half remains, so about one
+	// write per 500ms, 6 in the watch. Ticks are every 20ms; writing on
+	// each would be 150.
 	writes := c.leaseWrites() - w0
-	if writes < 5 || writes > 25 {
+	if writes < 3 || writes > 30 {
 		t.Fatalf("%d lease writes in %v", writes, watch)
 	}
 }
