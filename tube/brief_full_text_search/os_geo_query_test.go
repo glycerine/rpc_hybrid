@@ -1,6 +1,9 @@
 package brief
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
 // TestOS_GeoBoundingBoxQuery: the coordinate map's collar filter as a
 // query, pinned to OpenSearch 3.10.1: a constant score of the boost (1 by
@@ -33,5 +36,39 @@ func TestOS_GeoBoundingBoxQuery(t *testing.T) {
 	r := e.must(200, "POST", "/gq/_search", `{"query":{"geo_bounding_box":{"ignore_unmapped":true,"nope":{"top_left":{"lat":41,"lon":-75},"bottom_right":{"lat":40,"lon":-73}}}}}`)
 	if hits, _ := get(r, "hits.hits").([]any); len(hits) != 0 {
 		t.Fatalf("unmapped: %v", r)
+	}
+}
+
+// TestOS_GeoBoundingBoxQueryMappingErrors: a geo_bounding_box query on a
+// field the mapping lacks, or that is not a geo field, fails every shard
+// (OpenSearch 3.10.1): 400 search_phase_execution_exception "all shards
+// failed", grouped, one failure per index, query_shard_exception as the
+// root cause. ignore_unmapped turns the unmapped case into no hits.
+func TestOS_GeoBoundingBoxQueryMappingErrors(t *testing.T) {
+	e := newOS(t)
+	e.must(200, "PUT", "/gq2", `{"settings":{"number_of_shards":2},"mappings":{"properties":{"loc":{"type":"geo_point"},"k":{"type":"keyword"}}}}`)
+	e.must(201, "PUT", "/gq2/_doc/a?refresh=true", `{"loc":{"lat":40.7,"lon":-74},"k":"x"}`)
+	box := `{"top_left":{"lat":41,"lon":-75},"bottom_right":{"lat":40,"lon":-73}}`
+	for _, c := range []struct{ q, reason string }{
+		{`{"bool":{"filter":[{"geo_bounding_box":{"nope":` + box + `}}]}}`, "failed to find geo field [nope]"},
+		{`{"geo_bounding_box":{"nope":` + box + `}}`, "failed to find geo field [nope]"},
+		{`{"geo_bounding_box":{"k":` + box + `}}`, "for field [k] is not supported for [geo_bounding_box] queries. Must be one of [geo_point] or [geo_shape]"},
+	} {
+		er := e.mustErr(400, "search_phase_execution_exception", "POST", "/gq2/_search", `{"query":`+c.q+`}`)
+		if er["reason"] != "all shards failed" || er["phase"] != "query" || er["grouped"] != true {
+			t.Fatalf("%s: %v", c.q, er)
+		}
+		rc, _ := get(map[string]any{"e": er}, "e.caused_by").(map[string]any)
+		if rc == nil || rc["type"] != "query_shard_exception" || !strings.HasSuffix(rc["reason"].(string), c.reason) || rc["index"] != "gq2" {
+			t.Fatalf("%s: caused_by %v", c.q, er)
+		}
+		fs, _ := er["failed_shards"].([]any)
+		if len(fs) != 1 || get(map[string]any{"f": fs[0]}, "f.reason.type") != "query_shard_exception" || get(map[string]any{"f": fs[0]}, "f.shard") != float64(0) {
+			t.Fatalf("%s: failed_shards %v", c.q, er)
+		}
+	}
+	r := e.do("POST", "/gq2/_search", `{"query":{"geo_bounding_box":{"nope":`+box+`}}}`)
+	if get(r.body, "error.root_cause.0.type") != "query_shard_exception" {
+		t.Fatalf("root_cause %v", r.body)
 	}
 }
