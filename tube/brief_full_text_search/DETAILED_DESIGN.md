@@ -1162,8 +1162,17 @@ unchanged.
       before the swap (`img.LCP != wantLCP`, `term < KnownTerm`,
       `term == SyncedTerm && img.LCP < LCP`).
     - The test is `TestFileCopy_RefusesOlderImageOfSameTerm`.
-  - The fixed `MoveFileCopy` was re-run under TLC; its verdict is
-    recorded in the §1 table when it completes.
+  - TLC on the fixed model, bounded by disk rather than completed:
+    - `MoveFileCopy` (MaxTerm 4): no violation through about 718M
+      distinct states (443M still queued) when the disk filled.
+    - `MoveFileCopySmall` (MaxTerm 3): no violation through depth 19
+      and 836M distinct states (367M queued), stopped as its state
+      directory neared the disk. At this size the bug twin,
+      `ImageRegressBugSmall`, still violates `NoAckedLoss` at depth 13
+      in 38 s, so the fixed model is clean six levels past the depth at
+      which the bug shows.
+    - Neither run completed; finishing either needs more disk than the
+      machine has spare (its state directory grows about 2 GB a minute).
 - Rebalance, drain and `no_spare: shrink` are implemented and tested
   (status row 14).
 
