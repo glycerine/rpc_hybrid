@@ -195,7 +195,14 @@ func Plan(in *PlanInput) []Action {
 
 	made, _ := BuildCopysets(spares(), R, in.Cfg.MinSpares, func() string { return "" })
 	for _, cs := range made {
-		cs.ID = CopysetID(cs.Members)
+		// Ids hash the founding members and survive replacements, so
+		// founders that return as spares would collide with the copyset
+		// they founded: take the next free suffix (deterministically).
+		base := CopysetID(cs.Members)
+		cs.ID = base
+		for g := 2; in.Copysets[cs.ID] != nil; g++ {
+			cs.ID = fmt.Sprintf("%s-%d", base, g)
+		}
 		acts = append(acts, Action{Kind: ActForm, Rec: cs})
 	}
 
@@ -209,7 +216,12 @@ func Plan(in *PlanInput) []Action {
 		for _, cfg := range cs.Shards {
 			primaries[csid][cfg.Primary]++
 		}
-		if cs.State != CopysetRetired && len(cs.Members) == R {
+		anyLive := false
+		for _, m := range cs.Members {
+			anyLive = anyLive || in.Live[m]
+		}
+		// New shards go only where a live member can be their primary.
+		if cs.State != CopysetRetired && len(cs.Members) == R && anyLive {
 			usable = append(usable, csid)
 		}
 	}
@@ -237,7 +249,7 @@ func Plan(in *PlanInput) []Action {
 				cs := in.Copysets[best]
 				var p NodeID
 				for _, m := range cs.Members {
-					if p == "" || primaries[best][m] < primaries[best][p] {
+					if in.Live[m] && (p == "" || primaries[best][m] < primaries[best][p]) {
 						p = m
 					}
 				}
@@ -260,8 +272,8 @@ func existingPrimaries(in *PlanInput, sm *ShardMap, name string) []NodeID {
 		if cs := in.Copysets[csid]; cs != nil {
 			if cfg := cs.Shards[ShardKey{name, i}.String()]; cfg != nil {
 				p = cfg.Primary
-			} else if len(cs.Members) > 0 {
-				p = cs.Members[i%len(cs.Members)]
+			} else {
+				p = newShardPrimary(cs.Members, cs.Members[i%max(len(cs.Members), 1)], in.Live)
 			}
 		}
 		r = append(r, p)
@@ -297,7 +309,11 @@ func ApplyToInput(in *PlanInput, a Action) {
 			cs := in.Copysets[csid]
 			k := ShardKey{a.Index, i}.String()
 			if cs.Shards[k] == nil {
-				cs.Shards[k] = &ShardCfg{Term: 1, Primary: a.Primaries[i], InSync: slices.Clone(cs.Members)}
+				cfg := NewShardCfg(cs.Members, a.Primaries[i], in.Live)
+				if cfg == nil {
+					return // no live member: the index stays creating
+				}
+				cs.Shards[k] = cfg
 			}
 		}
 		in.ShardMaps[a.Index] = a.Map
@@ -313,4 +329,37 @@ func ApplyToInput(in *PlanInput, a Action) {
 		delete(in.ShardMaps, a.Index)
 		delete(in.Catalog, a.Index)
 	}
+}
+
+// newShardPrimary is want if it is a live member, else the first live
+// member, else "".
+func newShardPrimary(members []NodeID, want NodeID, live map[NodeID]bool) NodeID {
+	if live[want] && slices.Contains(members, want) {
+		return want
+	}
+	for _, m := range members {
+		if live[m] {
+			return m
+		}
+	}
+	return ""
+}
+
+// NewShardCfg is the configuration of a new, empty shard on a copyset with
+// the given (current) members: the planned primary if it is still a live
+// member, else another live member; in sync are the live members, since
+// an empty shard needs no catch-up and a dead member would only delay the
+// first write until it is dropped. Nil if no member is live.
+func NewShardCfg(members []NodeID, primary NodeID, live map[NodeID]bool) *ShardCfg {
+	p := newShardPrimary(members, primary, live)
+	if p == "" {
+		return nil
+	}
+	cfg := &ShardCfg{Term: 1, Primary: p}
+	for _, m := range members {
+		if live[m] {
+			cfg.InSync = append(cfg.InSync, m)
+		}
+	}
+	return cfg
 }

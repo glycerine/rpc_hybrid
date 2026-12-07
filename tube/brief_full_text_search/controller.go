@@ -3,6 +3,7 @@ package brief
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log"
 	"strings"
 	"sync"
@@ -264,13 +265,20 @@ func (c *controller) apply(ctx context.Context, v *view, a Action) (bool, error)
 		} else {
 			wrote = wrote || w
 		}
+		live := c.n.cfg.Membership.Live()
 		for i, csid := range a.Map.Copysets {
 			k := ShardKey{a.Index, i}.String()
 			w, err := c.updateCopyset(ctx, csid, func(cs *CopysetRec) error {
 				if cs.Shards[k] != nil {
 					return ErrNoChange
 				}
-				cs.Shards[k] = &ShardCfg{Term: 1, Primary: a.Primaries[i], InSync: append([]NodeID(nil), cs.Members...)}
+				// Re-validated against the current record: the planned
+				// primary may have been replaced or died since planning.
+				cfg := NewShardCfg(cs.Members, a.Primaries[i], live)
+				if cfg == nil {
+					return fmt.Errorf("brief: no live member of copyset %s for %s", csid, k)
+				}
+				cs.Shards[k] = cfg
 				return nil
 			})
 			if err != nil {

@@ -29,21 +29,26 @@ real rpc_hybrid sockets.
 
 ## 0. Status board
 
-| # | Sub-system | File(s) | Status |
-|---|---|---|---|
-| M | TLA+ model of shard replication | `tla/BriefReplication.tla` | DONE (§1.3) |
-| 1 | Routing and copyset placement (pure) | `routing.go`, `copyset.go` | DONE |
-| 2 | Control-plane records and store | `records.go`, `ctlplane.go`, `memctl.go` | DONE |
-| 3 | Shard storage: yogadb doc store + oplog + bleve indexer | `shard.go`, `oplog.go`, `indexer.go` | DONE |
-| 4 | Transport | `transport.go`, `rpctransport.go` | DONE (mem and rpc_hybrid) |
-| 5 | Replication: primary pumps, backup apply, resync, copy, shrink/join | `replication.go` | DONE |
-| 6 | Node: replica lifecycle, placement cache, RPC handlers | `node.go` | DONE |
-| 7 | Controller: lease, planner (pure), reconcile loop | `controller.go`, `planner.go` | DONE |
-| 8 | Coordinator: routing, bulk, get, scatter-gather search, fetch | `coordinator.go`, `search.go` | DONE |
-| 9 | HTTP API + web demo page | `httpapi.go`, `webdemo.go`, `webdemo.html` | DONE |
-| 10 | Tube bindings: control plane over Tube KV, membership from RMember | `tubectl.go`, `tubemember.go` | DONE |
-| 11 | `tube/cmd/brief`: `serve`, `admin`, `webdemo` | `tube/cmd/brief/`, `local.go`, `sample.go` | DONE |
-| 13 | File-level shard copy via storesync/jsync (§15) | `filecopy.go` | DONE |
+| # | Sub-system | File(s) | Behavioral tests | Test drive | Status |
+|---|---|---|---|---|---|
+| M | TLA+ model of shard replication | `tla/BriefReplication.tla` | TLC: safety invariants (§1.3) | TLC configs `StaleController`, lease fencing | DONE (§1.3) |
+| 1 | Routing and copyset placement (pure) | `routing.go`, `copyset.go` | `routing_test.go`, `copyset_test.go` | `TestBuildCopysets_RandomClustersProperty`, loss-probability table | DONE |
+| 2 | Control-plane records and store | `records.go`, `ctlplane.go`, `memctl.go` | `ctlplane_test.go`, `records_test.go` | fault injection; one conformance suite run against Mem, File and a real 3-node Tube cluster (`tubectl_test.go`) | DONE |
+| 3 | Shard storage: yogadb doc store + oplog + bleve indexer | `shard.go` | `shard_test.go` | `shard_drive_test.go` (random ops vs. a model, random divergence then resync, large docs, strange ids, use-after-close) | DONE |
+| 4 | Transport | `transport.go`, `rpctransport.go` | `transport_test.go`, `rpctransport_test.go` | partitions, drops, cancel; a full cluster over TCP | DONE |
+| 5 | Replication: primary pumps, backup apply, resync, copy, shrink/join | `replication.go` | `replication_test.go` | chaos drive (12); a mutation check of the ack rule | DONE |
+| 6 | Node: replica lifecycle, placement cache, RPC handlers | `node.go` | `cluster_test.go` | chaos drive (12): restarts on the same data dir | DONE |
+| 7 | Controller: lease, planner (pure), reconcile loop | `controller.go`, `planner.go` | `planner_test.go`, `controller_test.go` | `planner_drive_test.go` (random histories: safety per action, invariants, convergence; **found 2 bugs**, §16) | DONE |
+| 8 | Coordinator: routing, bulk, get, scatter-gather search, fetch | `coordinator.go` | `cluster_test.go` | `TestCluster_SearchMatchesSingleIndexOracle`; chaos drive's search-equals-primaries check | DONE |
+| 9 | HTTP API + web demo page | `httpapi.go`, `webdemo.go`, `webdemo.html` | `httpapi_test.go`, `webdemo_test.go` | `httpapi_drive_test.go` (30 malformed or edge requests -> 4xx and never 5xx; optimistic concurrency; random ops vs. a model) | DONE |
+| 10 | Tube bindings: control plane over Tube KV, membership from RMember | `tubectl.go`, `tubemember.go` | `tubectl_test.go` | the conformance suite on a real Tube cluster via a follower; lease-grant ordering | DONE |
+| 11 | `tube/cmd/brief`: `serve`, `admin`, `webdemo` | `tube/cmd/brief/`, `local.go`, `sample.go` | `cmd/brief/main_test.go`, `local_test.go` | every command against live local clusters; an on-disk restart | DONE |
+| 12 | Cluster chaos test drive (cross-cutting: 5, 6, 8, 13) | `chaos_test.go` | — | `TestChaos_NoAckedWriteLost`: 12/12 soak runs under `-race`; validated by a mutant (§13.8) | DONE |
+| 13 | File-level shard copy via storesync/jsync (§15) | `filecopy.go` | `filecopy_test.go` | concurrent ingest, an injected push failure, a second-outage delta; a livelock found and FIXED (§15.3) | DONE |
+
+Sub-system 12 had no row until now: the numbering jumped from 11 to 13.
+It is the cluster-level chaos drive, which tests sub-systems 5, 6, 8 and
+13 together. It was listed as pending work and is now DONE.
 
 ---
 
@@ -532,6 +537,37 @@ behavioral test file; names state the behavior.
   `_DropsDeadBackups`, `_ReplacesAfterDelayOnly`, `_FormsCopysetsFromSpares`,
   `_AssignsShardsLeastLoaded`, `_DeletesIndex`, `_Idempotent` (plan of
   applied plan is empty).
+- DONE, planner test drive (`planner_drive_test.go`):
+  - `TestPlanDrive_RandomHistories`: 200 seeded histories per run (40
+    under `-short`). Each is 40 rounds of random kill, revive, add-node,
+    create-index and delete-index events, then a quiet phase.
+  - Every round checks that Plan is deterministic and does not mutate its
+    input, and that each action is safe against its input:
+    - failover only to a live in-sync member at the current term;
+    - drop only of dead non-primaries;
+    - replace only of a member that has been down longer than the delay
+      and is out of every in-sync set, with a live spare;
+    - form only from spares, in R distinct domains, with an id unused so
+      far;
+    - assign only to a usable copyset, with a live member as primary;
+    - no node given two roles in one plan.
+  - After applying the plan and a simulated catch-up, the structural
+    invariants are checked:
+    - primary in InSync, and InSync a subset of Members;
+    - each node in at most one active copyset of size R;
+    - each ready index fully placed.
+  - In the quiet phase the plan must reach empty within 30 rounds. The
+    fixpoint must have:
+    - all-live copysets Healthy;
+    - no dead primary while a live in-sync member exists;
+    - no index stuck creating or deleting;
+    - no idle spares that could form a copyset (at least R+MinSpares
+      spares in at least R domains).
+  - Replay with `BRIEF_PLAN_SEED`. A soak of 8,000 histories after the
+    fixes found no violation.
+  - Regression tests: `TestPlan_AssignNeverPicksDeadPrimary`,
+    `_AssignSkipsDeadCopysets`, `_FormedCopysetIDNeverCollides`,
+    `_ResumesAssignFromWrittenShardMap`, `_ApplyToInputRefusesStaleTerm`.
 - DONE (`controller_test.go`):
   - `TestControllerLease_SingleHolder`: 5 nodes; at most one believes it
     leads at any sampled instant; holder and epoch are stable; 5-25 renewal
@@ -555,6 +591,24 @@ behavioral test file; names state the behavior.
   ingest == 0 apart from lease renewals).
 - `TestCluster_SearchPaginationSortFacetsAcrossShards` (merged results
   equal a single-index bleve oracle).
+
+HTTP test drive (`httpapi_drive_test.go`) — DONE:
+- `TestHTTPDrive_MalformedAndEdgeRequests`: 30 malformed or edge
+  requests, each with its expected 4xx and Elasticsearch error type:
+  - bad JSON, bad index names, a non-power-of-two shard count, a
+    duplicate index;
+  - a missing index for each verb;
+  - bad `if_*` parameters, bad update bodies, `_create` on an existing
+    doc;
+  - bad search JSON or parameters, malformed NDJSON bulk bodies.
+  No request may get a 5xx, and the data must be unharmed afterwards.
+- `TestHTTPDrive_OptimisticConcurrency`: stale `if_seq_no` and
+  `if_primary_term` get a 409 on index, delete and update and change
+  nothing; the current pair succeeds.
+- `TestHTTPDrive_RandomOpsMatchModel`: random index, create, update,
+  upsert, delete and get operations on ids that need escaping (`é/x`,
+  `with space`, `q?x`) agree with an in-memory model, status by status.
+  Search returns exactly the model's ids.
 
 ### 13.8 Chaos test drive (`chaos_test.go`) — DONE
 
@@ -732,6 +786,25 @@ test-drive phase.
   stale view still listed as in sync. Get now reads the primary only, and
   a replica whose own config lists it out of sync refuses reads with
   `ErrNeedSync` (retryable).
+- FIXED (planner, found by the planner drive): a new shard on a degraded
+  copyset could get a dead member as primary. If the same plan replaced
+  that member, the shard ended up with a primary that was neither a
+  member nor in sync. The CAS applier had the same flaw whenever the
+  planned primary was replaced between planning and applying.
+  - New shards now go only to copysets with a live member, and
+    primaries are picked among live members.
+  - Both appliers build the config with `NewShardCfg`. It checks again
+    that the primary is still a live member (re-picking if not), and
+    puts only live members in sync. The CAS applier errors instead of
+    marking an index ready when one of its shards cannot be placed.
+- FIXED (planner, found by the planner drive): copyset ids hash the
+  founding members and survive replacements. Founders that came back as
+  spares therefore re-formed a copyset with the id of the one they had
+  founded.
+  - In Tube, the create-if-absent CAS failed on every tick, so those
+    spares were never used: a liveness bug. The dry-run applier
+    overwrote the live copyset and its shards.
+  - `form` now takes the next free `-N` suffix, deterministically.
 - WORKAROUND (rpc_hybrid, not fixed there): `Client.SendAndGetReply` with
   a cancel channel copies `req.HDR` on cancel while the client send loop
   may still be writing `HDR.Seqno` (`cli.go` ~2377 vs ~833): a data race
