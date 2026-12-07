@@ -937,3 +937,26 @@ Run on 2026-12-06:
    search page and `/api/search` with highlighted snippets.
 6. The script was then re-run from scratch, unattended: the cluster came
    up, and load and search worked through a different node.
+
+---
+
+## 18. Process audit: how closely the build followed the goal's order
+
+The goal asked for, per sub-system: behavioral tests first, then the
+implementation, then a test drive; and a TLA+ model before implementing.
+This is what the git history shows, without claiming more than it can.
+
+| Requirement | Evidence | Verdict |
+|---|---|---|
+| TLA+ model before implementation (replication) | `3eab4a67` (17:24) commits `BriefReplication.tla` with TLC verdicts before the first code commit `4b26f3e4` (17:31). The acked-loss bug it found shaped the atomic resync design. | Met |
+| TLA+ for file copy and op-log truncation | Added to `BriefReplication.tla` after `filecopy.go` existed (§1.3). It found a real page-copy floor bug, fixed test-first. | Not in order: model after code |
+| TLA+ for the planner (index lifecycle) | `BriefPlacement.tla` (`006468e4`) was written after `planner.go`/`controller.go`. It was checked against the code as built, found three races, and the fix followed with failing tests first (`3f2b52e2`). | Not in order: model after code |
+| Behavioral tests before implementation | Each sub-system's `*_test.go` was committed in the same commit as its implementation (sub-systems 1-6, 8-11, 13), so the history cannot show which came first. `controller_test.go` came 37 min after `controller.go`. | Not shown |
+| Test-first for fixes | §16 entries found after the first build (page-copy floor, placement races, `brief serve` panic) each have a regression test that was run failing before the fix. | Met for these fixes |
+| Detailed design before code | `DETAILED_DESIGN.md` was first committed together with the first code (`4b26f3e4`), not before it. Its §1 model results predate the code. | Partly |
+| Test drive per sub-system | Status board, column "Test drive"; each drive is a committed test file. | Met |
+
+For future sub-systems: commit the design section and the behavioral
+tests, failing, before the implementation commit; and commit any TLA+
+extension, with TLC run against the planned design, before the code it
+models.
