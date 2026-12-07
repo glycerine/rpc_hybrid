@@ -486,8 +486,8 @@ func (a *esAPI) obsCall(ctx context.Context, method, path string, body any) (int
 
 // obsCallErr is the error of a failed internal call.
 func obsCallErr(code int, m map[string]any) *esError {
-	typ, _ := get(m, "error.type").(string)
-	reason, _ := get(m, "error.reason").(string)
+	typ, _ := obsGet(m, "error.type").(string)
+	reason, _ := obsGet(m, "error.reason").(string)
 	if typ == "" {
 		typ, reason = "exception", fmt.Sprint(m)
 	}
@@ -530,7 +530,7 @@ func (a *esAPI) obsEnsureIndex(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	if code != 200 && get(m, "error.type") != "resource_already_exists_exception" {
+	if code != 200 && obsGet(m, "error.type") != "resource_already_exists_exception" {
 		return obsCallErr(code, m)
 	}
 	return nil
@@ -876,15 +876,15 @@ func (a *esAPI) osObsList(q *esReq) error {
 		return allShardsFailed()
 	}
 	var total int64
-	if n, ok := get(m, "hits.total.value").(json.Number); ok {
+	if n, ok := obsGet(m, "hits.total.value").(json.Number); ok {
 		total, _ = n.Int64()
 	}
-	rel, _ := get(m, "hits.total.relation").(string)
+	rel, _ := obsGet(m, "hits.total.relation").(string)
 	if rel == "" {
 		rel = "eq"
 	}
 	var objs []any
-	hits, _ := get(m, "hits.hits").([]any)
+	hits, _ := obsGet(m, "hits.hits").([]any)
 	for _, h := range hits {
 		hm, _ := h.(map[string]any)
 		id, _ := hm["_id"].(string)
@@ -939,4 +939,24 @@ func (a *esAPI) osObsDelete(q *esReq) error {
 		res = append(res, obsKV{id, "OK"})
 	}
 	return q.ok(obsObj{{"deleteResponseList", res}})
+}
+
+// obsGet walks a decoded JSON value by a dotted path (map keys, list
+// indices); nil when the path is absent.
+func obsGet(v any, path string) any {
+	for _, p := range strings.Split(path, ".") {
+		switch x := v.(type) {
+		case map[string]any:
+			v = x[p]
+		case []any:
+			i, err := strconv.Atoi(p)
+			if err != nil || i < 0 || i >= len(x) {
+				return nil
+			}
+			v = x[i]
+		default:
+			return nil
+		}
+	}
+	return v
 }
