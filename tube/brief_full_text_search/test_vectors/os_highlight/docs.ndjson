@@ -1,0 +1,8 @@
+{"index":{"_id":"1"}}
+{"title":"The Quick Brown Fox","body":"The quick brown fox jumps over the lazy dog. The dog sleeps all day in the sun. A fox is a small wild animal that lives in forests and fields; foxes hunt at night.","tag":"animals","author":{"name":"Ada Lovelace"},"n":1}
+{"index":{"_id":"2"}}
+{"title":"Lazy Afternoons","body":"Nothing happens on lazy afternoons. The cat watches the birds. Later the fox appears near the fence, quick and quiet, and then is gone again before anyone can follow it into the trees.","tag":"weather","author":{"name":"Grace Hopper"},"n":2}
+{"index":{"_id":"3"}}
+{"title":"Search engines","body":"An inverted index maps terms to documents. Highlighting shows the matching terms in context, with <b>markup</b> & entities left as they are unless the encoder is html.","tag":"tech","author":{"name":"Ada Lovelace"},"n":3}
+{"index":{"_id":"4"}}
+{"title":"Quick start","body":"Install the package, start the server, and send a query. That is all it takes to get going quickly with the quick start guide for beginners who want answers fast.","tag":"tech","author":{"name":"Alan Turing"},"n":4}

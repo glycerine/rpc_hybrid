@@ -1,0 +1,7 @@
+{"settings":{"index.number_of_shards":1},
+ "mappings":{"properties":{
+  "title":{"type":"text","fields":{"raw":{"type":"keyword"}}},
+  "body":{"type":"text"},
+  "tag":{"type":"keyword"},
+  "author":{"properties":{"name":{"type":"text"}}},
+  "n":{"type":"long"}}}}

@@ -1,0 +1,520 @@
+{
+ "bool_filter_terms": {
+  "hits": [
+   {
+    "_id": "1",
+    "highlight": {
+     "body": [
+      "The quick brown fox jumps over the lazy <em>dog</em>. The <em>dog</em> sleeps all day in the sun. A fox is a small wild animal that lives in forests and fields; foxes hunt at night."
+     ],
+     "tag": [
+      "<em>animals</em>"
+     ]
+    }
+   }
+  ],
+  "status": 200
+ },
+ "case_insensitive": {
+  "hits": [
+   {
+    "_id": "1",
+    "highlight": {
+     "title": [
+      "The Quick Brown <em>Fox</em>"
+     ]
+    }
+   }
+  ],
+  "status": 200
+ },
+ "default_encoder_markup": {
+  "hits": [
+   {
+    "_id": "3",
+    "highlight": {
+     "body": [
+      "An inverted index maps terms to documents. Highlighting shows the matching terms in context, with <b><em>markup</em></b> & entities left as they are unless the encoder is html."
+     ]
+    }
+   }
+  ],
+  "status": 200
+ },
+ "default_fragments_long": {
+  "hits": [
+   {
+    "_id": "1",
+    "highlight": {
+     "body": [
+      "The quick brown <em>fox</em> jumps over the lazy <em>dog</em>. The <em>dog</em> sleeps all day in the sun.",
+      "A <em>fox</em> is a small wild animal that lives in forests and fields; foxes hunt at night."
+     ]
+    }
+   },
+   {
+    "_id": "2",
+    "highlight": {
+     "body": [
+      "Later the <em>fox</em> appears near the fence, quick and quiet, and then is gone again before anyone can follow"
+     ]
+    }
+   }
+  ],
+  "status": 200
+ },
+ "default_match_body": {
+  "hits": [
+   {
+    "_id": "1",
+    "highlight": {
+     "body": [
+      "The quick brown fox jumps over the <em>lazy</em> dog. The dog sleeps all day in the sun."
+     ]
+    }
+   },
+   {
+    "_id": "2",
+    "highlight": {
+     "body": [
+      "Nothing happens on <em>lazy</em> afternoons. The cat watches the birds."
+     ]
+    }
+   }
+  ],
+  "status": 200
+ },
+ "field_pattern": {
+  "hits": [
+   {
+    "_id": "1",
+    "highlight": {
+     "title": [
+      "The <em>Quick</em> Brown Fox"
+     ]
+    }
+   },
+   {
+    "_id": "2",
+    "highlight": null
+   },
+   {
+    "_id": "4",
+    "highlight": {
+     "title": [
+      "<em>Quick</em> start"
+     ]
+    }
+   }
+  ],
+  "status": 200
+ },
+ "fields_array": {
+  "hits": [
+   {
+    "_id": "1",
+    "highlight": {
+     "body": [
+      "The quick brown <em>fox</em> jumps over the lazy dog. The dog sleeps all day in the sun. A <em>fox</em> is a small wild animal that lives in forests and fields; foxes hunt at night."
+     ]
+    }
+   },
+   {
+    "_id": "2",
+    "highlight": {
+     "body": [
+      "Nothing happens on lazy afternoons. The cat watches the birds. Later the <em>fox</em> appears near the fence, quick and quiet, and then is gone again before anyone can follow it into the trees."
+     ]
+    }
+   }
+  ],
+  "status": 200
+ },
+ "highlight_query": {
+  "hits": [
+   {
+    "_id": "1",
+    "highlight": {
+     "body": [
+      "The quick brown fox jumps over the lazy <em>dog</em>. The <em>dog</em> sleeps all day in the sun. A fox is a small wild animal that lives in forests and fields; foxes hunt at night."
+     ]
+    }
+   },
+   {
+    "_id": "2",
+    "highlight": null
+   }
+  ],
+  "status": 200
+ },
+ "html_encoder": {
+  "hits": [
+   {
+    "_id": "3",
+    "highlight": {
+     "body": [
+      "An inverted index maps terms to documents. Highlighting shows the matching terms in context, with &lt;b&gt;<em>markup</em>&lt;&#x2F;b&gt; &amp; entities left as they are unless the encoder is html."
+     ]
+    }
+   }
+  ],
+  "status": 200
+ },
+ "keyword_subfield": {
+  "hits": [
+   {
+    "_id": "4",
+    "highlight": {
+     "title.raw": [
+      "<em>Quick start</em>"
+     ]
+    }
+   }
+  ],
+  "status": 200
+ },
+ "keyword_term": {
+  "hits": [
+   {
+    "_id": "3",
+    "highlight": {
+     "tag": [
+      "<em>tech</em>"
+     ]
+    }
+   },
+   {
+    "_id": "4",
+    "highlight": {
+     "tag": [
+      "<em>tech</em>"
+     ]
+    }
+   }
+  ],
+  "status": 200
+ },
+ "multi_match": {
+  "hits": [
+   {
+    "_id": "1",
+    "highlight": {
+     "body": [
+      "The <em>quick</em> brown fox jumps over the <em>lazy</em> dog. The dog sleeps all day in the sun. A fox is a small wild animal that lives in forests and fields; foxes hunt at night."
+     ],
+     "title": [
+      "The <em>Quick</em> Brown Fox"
+     ]
+    }
+   },
+   {
+    "_id": "2",
+    "highlight": {
+     "body": [
+      "Nothing happens on <em>lazy</em> afternoons. The cat watches the birds. Later the fox appears near the fence, <em>quick</em> and quiet, and then is gone again before anyone can follow it into the trees."
+     ],
+     "title": [
+      "<em>Lazy</em> Afternoons"
+     ]
+    }
+   },
+   {
+    "_id": "4",
+    "highlight": {
+     "body": [
+      "Install the package, start the server, and send a query. That is all it takes to get going quickly with the <em>quick</em> start guide for beginners who want answers fast."
+     ],
+     "title": [
+      "<em>Quick</em> start"
+     ]
+    }
+   }
+  ],
+  "status": 200
+ },
+ "no_match_field": {
+  "hits": [
+   {
+    "_id": "2",
+    "highlight": null
+   }
+  ],
+  "status": 200
+ },
+ "no_match_size": {
+  "hits": [
+   {
+    "_id": "2",
+    "highlight": {
+     "body": [
+      "Nothing happens on lazy afternoons. The cat"
+     ]
+    }
+   }
+  ],
+  "status": 200
+ },
+ "numeric_field_ignored": {
+  "hits": [
+   {
+    "_id": "1",
+    "highlight": {
+     "body": [
+      "The quick brown <em>fox</em> jumps over the lazy dog. The dog sleeps all day in the sun. A <em>fox</em> is a small wild animal that lives in forests and fields; foxes hunt at night."
+     ]
+    }
+   },
+   {
+    "_id": "2",
+    "highlight": {
+     "body": [
+      "Nothing happens on lazy afternoons. The cat watches the birds. Later the <em>fox</em> appears near the fence, quick and quiet, and then is gone again before anyone can follow it into the trees."
+     ]
+    }
+   }
+  ],
+  "status": 200
+ },
+ "object_field": {
+  "hits": [
+   {
+    "_id": "1",
+    "highlight": {
+     "author.name": [
+      "<em>Ada</em> Lovelace"
+     ]
+    }
+   },
+   {
+    "_id": "3",
+    "highlight": {
+     "author.name": [
+      "<em>Ada</em> Lovelace"
+     ]
+    }
+   }
+  ],
+  "status": 200
+ },
+ "order_score": {
+  "hits": [
+   {
+    "_id": "1",
+    "highlight": {
+     "body": [
+      "The <em>quick</em> brown <em>fox</em> jumps over the lazy dog",
+      "A <em>fox</em> is a small wild animal that lives in"
+     ]
+    }
+   },
+   {
+    "_id": "2",
+    "highlight": {
+     "body": [
+      "Later the <em>fox</em> appears near the fence, <em>quick</em>"
+     ]
+    }
+   },
+   {
+    "_id": "4",
+    "highlight": {
+     "body": [
+      "it takes to get going quickly with the <em>quick</em>",
+      "Install the package, <em>start</em> the server, and"
+     ]
+    }
+   }
+  ],
+  "status": 200
+ },
+ "osd_discover_field_query": {
+  "hits": [
+   {
+    "_id": "4",
+    "highlight": {
+     "tag": [
+      "@opensearch-dashboards-highlighted-field@tech@/opensearch-dashboards-highlighted-field@"
+     ],
+     "title": [
+      "@opensearch-dashboards-highlighted-field@Quick@/opensearch-dashboards-highlighted-field@ start"
+     ]
+    }
+   }
+  ],
+  "status": 200
+ },
+ "osd_discover_query_string": {
+  "hits": [
+   {
+    "_id": "1",
+    "highlight": {
+     "body": [
+      "The quick brown @opensearch-dashboards-highlighted-field@fox@/opensearch-dashboards-highlighted-field@ jumps over the lazy dog. The dog sleeps all day in the sun. A @opensearch-dashboards-highlighted-field@fox@/opensearch-dashboards-highlighted-field@ is a small wild animal that lives in forests and fields; foxes hunt at night."
+     ],
+     "title": [
+      "The Quick Brown @opensearch-dashboards-highlighted-field@Fox@/opensearch-dashboards-highlighted-field@"
+     ]
+    }
+   },
+   {
+    "_id": "2",
+    "highlight": {
+     "body": [
+      "Later the @opensearch-dashboards-highlighted-field@fox@/opensearch-dashboards-highlighted-field@ appears near the fence, quick and quiet, and then is gone again before anyone can follow it into the trees."
+     ]
+    }
+   }
+  ],
+  "status": 200
+ },
+ "per_field_tags": {
+  "hits": [
+   {
+    "_id": "1",
+    "highlight": {
+     "title": [
+      "The [[Quick]] Brown Fox"
+     ]
+    }
+   },
+   {
+    "_id": "4",
+    "highlight": {
+     "title": [
+      "[[Quick]] start"
+     ]
+    }
+   }
+  ],
+  "status": 200
+ },
+ "phrase": {
+  "hits": [
+   {
+    "_id": "1",
+    "highlight": {
+     "body": [
+      "The <em>quick</em> <em>brown</em> fox jumps over the lazy dog. The dog sleeps all day in the sun. A fox is a small wild animal that lives in forests and fields; foxes hunt at night."
+     ]
+    }
+   }
+  ],
+  "status": 200
+ },
+ "prefix": {
+  "hits": [
+   {
+    "_id": "1",
+    "highlight": {
+     "title": [
+      "The <em>Quick</em> Brown Fox"
+     ]
+    }
+   },
+   {
+    "_id": "4",
+    "highlight": {
+     "title": [
+      "<em>Quick</em> start"
+     ]
+    }
+   }
+  ],
+  "status": 200
+ },
+ "require_field_match_false": {
+  "hits": [
+   {
+    "_id": "1",
+    "highlight": {
+     "body": [
+      "The quick brown <em>fox</em> jumps over the lazy dog. The dog sleeps all day in the sun. A <em>fox</em> is a small wild animal that lives in forests and fields; foxes hunt at night."
+     ],
+     "title": [
+      "The Quick Brown <em>Fox</em>"
+     ]
+    }
+   }
+  ],
+  "status": 200
+ },
+ "small_fragments": {
+  "hits": [
+   {
+    "_id": "1",
+    "highlight": {
+     "body": [
+      "The quick brown <em>fox</em> jumps over",
+      "the lazy <em>dog</em>."
+     ]
+    }
+   },
+   {
+    "_id": "2",
+    "highlight": {
+     "body": [
+      "Later the <em>fox</em> appears near the"
+     ]
+    }
+   }
+  ],
+  "status": 200
+ },
+ "unknown_key": {
+  "error": {
+   "reason": "[1:68] [highlight] unknown field [bogus]",
+   "type": "x_content_parse_exception"
+  },
+  "status": 400
+ },
+ "whole_field": {
+  "hits": [
+   {
+    "_id": "1",
+    "highlight": {
+     "body": [
+      "The quick brown <em>fox</em> jumps over the lazy dog. The dog sleeps all day in the sun. A <em>fox</em> is a small wild animal that lives in forests and fields; foxes hunt at night."
+     ]
+    }
+   },
+   {
+    "_id": "2",
+    "highlight": {
+     "body": [
+      "Nothing happens on lazy afternoons. The cat watches the birds. Later the <em>fox</em> appears near the fence, quick and quiet, and then is gone again before anyone can follow it into the trees."
+     ]
+    }
+   }
+  ],
+  "status": 200
+ },
+ "wildcard_body": {
+  "hits": [
+   {
+    "_id": "1",
+    "highlight": {
+     "body": [
+      "The quick brown <em>fox</em> jumps over the lazy dog. The dog sleeps all day in the sun. A <em>fox</em> is a small wild animal that lives in <em>forests</em> and fields; <em>foxes</em> hunt at night."
+     ]
+    }
+   },
+   {
+    "_id": "2",
+    "highlight": {
+     "body": [
+      "Nothing happens on lazy afternoons. The cat watches the birds. Later the <em>fox</em> appears near the fence, quick and quiet, and then is gone again before anyone can <em>follow</em> it into the trees."
+     ]
+    }
+   },
+   {
+    "_id": "4",
+    "highlight": {
+     "body": [
+      "Install the package, start the server, and send a query. That is all it takes to get going quickly with the quick start guide <em>for</em> beginners who want answers fast."
+     ]
+    }
+   }
+  ],
+  "status": 200
+ }
+}
