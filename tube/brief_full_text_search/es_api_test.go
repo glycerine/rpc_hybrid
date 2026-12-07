@@ -48,10 +48,13 @@ func (e *esClient) do(method, path, body string) esResp {
 	if err != nil {
 		e.t.Fatal(err)
 	}
+	// Kibana 9.5.0's own headers (from the capture), on every request
+	req.Header.Set("Accept", "application/vnd.elasticsearch+json; compatible-with=9,text/plain")
+	req.Header.Set("X-Elastic-Product-Origin", "kibana")
 	if strings.Contains(path, "_bulk") || strings.Contains(path, "_msearch") {
-		req.Header.Set("Content-Type", "application/x-ndjson")
-	} else if body != "" {
-		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("Content-Type", "application/vnd.elasticsearch+x-ndjson; compatible-with=9")
+	} else {
+		req.Header.Set("Content-Type", "application/vnd.elasticsearch+json; compatible-with=9")
 	}
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
@@ -145,7 +148,17 @@ func TestES_RootAndPing(t *testing.T) {
 	if r.status != 200 || len(r.raw) != 0 {
 		t.Fatalf("HEAD / %d %q", r.status, r.raw)
 	}
-	if ct := e.do("GET", "/", "").hdr.Get("Content-Type"); !strings.HasPrefix(ct, "application/json") {
+	// ES 9.5.0's response types for Kibana's Accept headers (capture)
+	for accept, want := range map[string]string{
+		"application/vnd.elasticsearch+json; compatible-with=9,text/plain": "application/vnd.elasticsearch+json",
+		"application/vnd.elasticsearch+json; compatible-with=9":            "application/vnd.elasticsearch+json;compatible-with=9",
+		"*/*": "application/json",
+	} {
+		if got := esContentType(accept); got != want {
+			t.Fatalf("Accept %q: content type %q, want %q", accept, got, want)
+		}
+	}
+	if ct := e.do("GET", "/", "").hdr.Get("Content-Type"); ct != "application/vnd.elasticsearch+json" {
 		t.Fatalf("content type %q", ct)
 	}
 }

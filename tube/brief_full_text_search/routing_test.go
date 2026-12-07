@@ -3,6 +3,7 @@ package brief
 import (
 	"fmt"
 	"math"
+	"strings"
 	"testing"
 )
 
@@ -72,12 +73,13 @@ func TestValidShardCount(t *testing.T) {
 }
 
 func TestValidIndexName(t *testing.T) {
-	for _, ok := range []string{"a", "logs-2026", "x_1", "0abc"} {
+	for _, ok := range []string{"a", "logs-2026", "x_1", "0abc", ".kibana_8.0.0_001", ".ds-logs-app-2026.12.06-000001", strings.Repeat("a", 255)} {
 		if err := ValidIndexName(ok); err != nil {
 			t.Fatalf("%q: %v", ok, err)
 		}
 	}
-	for _, bad := range []string{"", "A", "-x", "_x", "a/b", "a b", string(make([]byte, 65))} {
+	// Elasticsearch's rules (DETAILED_DESIGN §20.3)
+	for _, bad := range []string{"", "A", "-x", "_x", "+x", ".", "..", "a/b", "a b", "a*b", "a,b", "a#b", "a:b", "a\x00b", strings.Repeat("a", 256)} {
 		if ValidIndexName(bad) == nil {
 			t.Fatalf("%q should be invalid", bad)
 		}

@@ -69,6 +69,9 @@ func ValidIndexName(name string) error {
 		return fmt.Errorf("brief: invalid index name %q: must not start with '_', '-', or '+'", name)
 	}
 	for _, c := range name {
+		if c < 0x20 || c == 0x7f {
+			return fmt.Errorf("brief: invalid index name %q: must not contain control characters", name)
+		}
 		if c >= 'A' && c <= 'Z' {
 			return fmt.Errorf("brief: invalid index name %q: must be lowercase", name)
 		}

@@ -291,7 +291,12 @@ func checkCompat(ct string) error {
 	if i < 0 {
 		return nil
 	}
-	v := strings.TrimSpace(strings.SplitN(ct[i+len("compatible-with="):], ";", 2)[0])
+	// "...; compatible-with=9,text/plain" (Kibana's Accept): the version
+	// ends at the first ; , or space
+	v := ct[i+len("compatible-with="):]
+	if j := strings.IndexAny(v, ";, "); j >= 0 {
+		v = v[:j]
+	}
 	if v != "8" && v != "9" {
 		return esErr(400, "media_type_header_exception", "Invalid media-type value on headers [Content-Type, Accept]")
 	}
@@ -431,10 +436,7 @@ func (q *esReq) json(status int, v any) error {
 	if err := enc.Encode(v); err != nil {
 		return err
 	}
-	ct := "application/json"
-	if a := q.r.Header.Get("Accept"); strings.Contains(a, "vnd.elasticsearch+json") {
-		ct = "application/vnd.elasticsearch+json;compatible-with=9"
-	}
+	ct := esContentType(q.r.Header.Get("Accept"))
 	q.w.Header().Set("Content-Type", ct)
 	q.w.WriteHeader(status)
 	_, err := q.w.Write(buf.Bytes())
@@ -641,4 +643,17 @@ func sortedStrings(m map[string]bool) []string {
 	}
 	sort.Strings(r)
 	return r
+}
+
+// esContentType is the response type ES 9.5.0 sends for an Accept header
+// (from the capture): the vendor type when asked for it, with the
+// compatibility parameter only when Accept named no other type.
+func esContentType(accept string) string {
+	if !strings.Contains(accept, "vnd.elasticsearch+json") {
+		return "application/json"
+	}
+	if strings.Contains(accept, ",") {
+		return "application/vnd.elasticsearch+json"
+	}
+	return "application/vnd.elasticsearch+json;compatible-with=9"
 }

@@ -79,7 +79,7 @@ func TestLocalCluster_ServesHTTPAndSearchesSample(t *testing.T) {
 	if err := lc.LoadSample(ctx, "docs", 2); err != nil {
 		t.Fatal(err)
 	}
-	resp, err := http.Get(lc.URLs[2] + "/docs/_search?q=" + url.QueryEscape("copyset"))
+	resp, err := http.Get(lc.URLs[2] + NativePrefix + "/docs/_search?q=" + url.QueryEscape("copyset"))
 	if err != nil {
 		t.Fatal(err)
 	}
