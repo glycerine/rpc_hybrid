@@ -65,7 +65,10 @@ func (w *ackingWriter) finish() []string {
 }
 
 // requireAllAcked: every acked doc is readable and search counts them all.
-func (c *testCluster) requireAllAcked(index string, acked []string) {
+// A failed write may still have been applied (ErrOutcomeUnknown: the
+// primary applied it, then lost primaryship to a move before its backups
+// acked), so search may count up to maybe more than were acked.
+func (c *testCluster) requireAllAcked(index string, acked []string, maybe int64) {
 	c.t.Helper()
 	for _, id := range acked {
 		ctx, cancel := ctx5()
@@ -76,8 +79,8 @@ func (c *testCluster) requireAllAcked(index string, acked []string) {
 		}
 	}
 	sr := c.search(index, bleve.NewSearchRequest(bleve.NewMatchAllQuery()))
-	if int(sr.Total) != len(acked) {
-		c.t.Fatalf("search total %d, acked %d", sr.Total, len(acked))
+	if int(sr.Total) < len(acked) || int64(sr.Total) > int64(len(acked))+maybe {
+		c.t.Fatalf("search total %d, acked %d, failed %d", sr.Total, len(acked), maybe)
 	}
 }
 
@@ -132,7 +135,7 @@ func TestCluster_MoveUnderLoad(t *testing.T) {
 	if len(acked) < 10 { // a sanity floor: -race slows writes more than moves
 		t.Fatalf("only %d writes acked (%d failed)", len(acked), w.fails.Load())
 	}
-	c.requireAllAcked("logs", acked)
+	c.requireAllAcked("logs", acked, w.fails.Load())
 	st := c.any().Status(context.Background())
 	for _, cs := range st.Copysets {
 		for _, m := range cs.Members {
@@ -168,7 +171,7 @@ func TestCluster_DrainNode(t *testing.T) {
 		return len(st.Copysets) == 1 && st.Copysets[0].HasMember("d") && !st.Copysets[0].HasMember("a") && settled(st)
 	})
 	acked := w.finish()
-	c.requireAllAcked("logs", acked)
+	c.requireAllAcked("logs", acked, w.fails.Load())
 	eventuallyFor(t, 10*time.Second, "a hosts nothing", func() bool { return len(hosts(c.node("a"))) == 0 })
 }
 
@@ -197,5 +200,5 @@ func TestCluster_ShrinkWhenNoSpare(t *testing.T) {
 	for i := 0; i < 40; i++ {
 		acked = append(acked, fmt.Sprintf("pre%d", i))
 	}
-	c.requireAllAcked("logs", acked)
+	c.requireAllAcked("logs", acked, w.fails.Load())
 }
