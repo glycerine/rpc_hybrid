@@ -1,0 +1,3224 @@
+{
+ "def_create_array": {
+  "status": 400,
+  "body": {
+   "error": {
+    "root_cause": [
+     {
+      "type": "parsing_exception",
+      "reason": "Failed to parse object: expecting token of type [START_OBJECT] but found [START_ARRAY]",
+      "line": 1,
+      "col": 1
+     }
+    ],
+    "type": "parsing_exception",
+    "reason": "Failed to parse object: expecting token of type [START_OBJECT] but found [START_ARRAY]",
+    "line": 1,
+    "col": 1
+   },
+   "status": 400
+  }
+ },
+ "def_create_bad_duration": {
+  "status": 500,
+  "body": {
+   "error": {
+    "root_cause": [
+     {
+      "type": "date_time_parse_exception",
+      "reason": "Text cannot be parsed to a Duration"
+     }
+    ],
+    "type": "date_time_parse_exception",
+    "reason": "Text cannot be parsed to a Duration"
+   },
+   "status": 500
+  }
+ },
+ "def_create_bad_file_format": {
+  "status": 400,
+  "body": {
+   "error": {
+    "root_cause": [
+     {
+      "type": "illegal_argument_exception",
+      "reason": "No enum constant org.opensearch.reportsscheduler.model.ReportDefinition.FileFormat.Doc"
+     }
+    ],
+    "type": "illegal_argument_exception",
+    "reason": "No enum constant org.opensearch.reportsscheduler.model.ReportDefinition.FileFormat.Doc"
+   },
+   "status": 400
+  }
+ },
+ "def_create_bad_json": {
+  "status": 400,
+  "body": {
+   "error": {
+    "root_cause": [
+     {
+      "type": "unexpected_end_of_input_exception",
+      "reason": "Unexpected end-of-input within/between Object entries\n at [Source: REDACTED (`StreamReadFeature.INCLUDE_SOURCE_IN_LOCATION` disabled); byte offset: #20]"
+     }
+    ],
+    "type": "unexpected_end_of_input_exception",
+    "reason": "Unexpected end-of-input within/between Object entries\n at [Source: REDACTED (`StreamReadFeature.INCLUDE_SOURCE_IN_LOCATION` disabled); byte offset: #20]",
+    "caused_by": {
+     "type": "unexpected_end_of_input_exception",
+     "reason": "Unexpected end-of-input within/between Object entries\n at [Source: REDACTED (`StreamReadFeature.INCLUDE_SOURCE_IN_LOCATION` disabled); byte offset: #20]"
+    }
+   },
+   "status": 400
+  }
+ },
+ "def_create_bad_source_type": {
+  "status": 400,
+  "body": {
+   "error": {
+    "root_cause": [
+     {
+      "type": "illegal_argument_exception",
+      "reason": "No enum constant org.opensearch.reportsscheduler.model.ReportDefinition.SourceType.Bogus"
+     }
+    ],
+    "type": "illegal_argument_exception",
+    "reason": "No enum constant org.opensearch.reportsscheduler.model.ReportDefinition.SourceType.Bogus"
+   },
+   "status": 400
+  }
+ },
+ "def_create_bad_trigger_type": {
+  "status": 400,
+  "body": {
+   "error": {
+    "root_cause": [
+     {
+      "type": "illegal_argument_exception",
+      "reason": "No enum constant org.opensearch.reportsscheduler.model.ReportDefinition.TriggerType.Weekly"
+     }
+    ],
+    "type": "illegal_argument_exception",
+    "reason": "No enum constant org.opensearch.reportsscheduler.model.ReportDefinition.TriggerType.Weekly"
+   },
+   "status": 400
+  }
+ },
+ "def_create_cron": {
+  "status": 200,
+  "body": {
+   "reportDefinitionId": "<id8>"
+  }
+ },
+ "def_create_cron_bad_expression": {
+  "status": 400,
+  "body": {
+   "error": {
+    "root_cause": [
+     {
+      "type": "illegal_argument_exception",
+      "reason": "Cron expression contains 2 parts but we expect one of [5]"
+     }
+    ],
+    "type": "illegal_argument_exception",
+    "reason": "Cron expression contains 2 parts but we expect one of [5]"
+   },
+   "status": 400
+  }
+ },
+ "def_create_cron_bad_timezone": {
+  "status": 500,
+  "body": {
+   "error": {
+    "root_cause": [
+     {
+      "type": "<id3>",
+      "reason": "Unknown time-zone ID: Mars/Base"
+     }
+    ],
+    "type": "<id3>",
+    "reason": "Unknown time-zone ID: Mars/Base"
+   },
+   "status": 500
+  }
+ },
+ "def_create_cron_no_schedule": {
+  "status": 400,
+  "body": {
+   "error": {
+    "root_cause": [
+     {
+      "type": "illegal_argument_exception",
+      "reason": "schedule field absent"
+     }
+    ],
+    "type": "illegal_argument_exception",
+    "reason": "schedule field absent"
+   },
+   "status": 400
+  }
+ },
+ "def_create_defaults": {
+  "status": 200,
+  "body": {
+   "reportDefinitionId": "<id5>"
+  }
+ },
+ "def_create_delivery_no_title": {
+  "status": 400,
+  "body": {
+   "error": {
+    "root_cause": [
+     {
+      "type": "illegal_argument_exception",
+      "reason": "title field absent"
+     }
+    ],
+    "type": "illegal_argument_exception",
+    "reason": "title field absent"
+   },
+   "status": 400
+  }
+ },
+ "def_create_disabled": {
+  "status": 200,
+  "body": {
+   "reportDefinitionId": "<id9>"
+  }
+ },
+ "def_create_download": {
+  "status": 200,
+  "body": {
+   "reportDefinitionId": "<id10>"
+  }
+ },
+ "def_create_empty_definition": {
+  "status": 400,
+  "body": {
+   "error": {
+    "root_cause": [
+     {
+      "type": "illegal_argument_exception",
+      "reason": "name field absent"
+     }
+    ],
+    "type": "illegal_argument_exception",
+    "reason": "name field absent"
+   },
+   "status": 400
+  }
+ },
+ "def_create_empty_object": {
+  "status": 400,
+  "body": {
+   "error": {
+    "root_cause": [
+     {
+      "type": "illegal_argument_exception",
+      "reason": "reportDefinition field absent"
+     }
+    ],
+    "type": "illegal_argument_exception",
+    "reason": "reportDefinition field absent"
+   },
+   "status": 400
+  }
+ },
+ "def_create_empty_trigger": {
+  "status": 400,
+  "body": {
+   "error": {
+    "root_cause": [
+     {
+      "type": "illegal_argument_exception",
+      "reason": "triggerType field absent"
+     }
+    ],
+    "type": "illegal_argument_exception",
+    "reason": "triggerType field absent"
+   },
+   "status": 400
+  }
+ },
+ "def_create_enabled_bad": {
+  "status": 400,
+  "body": {
+   "error": {
+    "root_cause": [
+     {
+      "type": "illegal_argument_exception",
+      "reason": "Failed to parse value [yes] as only [true] or [false] are allowed."
+     }
+    ],
+    "type": "illegal_argument_exception",
+    "reason": "Failed to parse value [yes] as only [true] or [false] are allowed."
+   },
+   "status": 400
+  }
+ },
+ "def_create_interval": {
+  "status": 200,
+  "body": {
+   "reportDefinitionId": "<id17>"
+  }
+ },
+ "def_create_interval_bad_unit": {
+  "status": 400,
+  "body": {
+   "error": {
+    "root_cause": [
+     {
+      "type": "illegal_argument_exception",
+      "reason": "No enum constant java.time.temporal.ChronoUnit.FORTNIGHTS"
+     }
+    ],
+    "type": "illegal_argument_exception",
+    "reason": "No enum constant java.time.temporal.ChronoUnit.FORTNIGHTS"
+   },
+   "status": 400
+  }
+ },
+ "def_create_interval_no_period": {
+  "status": 200,
+  "body": {
+   "reportDefinitionId": "<id1>"
+  }
+ },
+ "def_create_interval_seconds": {
+  "status": 200,
+  "body": {
+   "reportDefinitionId": "<id6>"
+  }
+ },
+ "def_create_interval_weeks": {
+  "status": 400,
+  "body": {
+   "error": {
+    "root_cause": [
+     {
+      "type": "illegal_argument_exception",
+      "reason": "Interval unit Weeks is not supported, expects [Minutes, Days, Hours, Seconds]"
+     }
+    ],
+    "type": "illegal_argument_exception",
+    "reason": "Interval unit Weeks is not supported, expects [Minutes, Days, Hours, Seconds]"
+   },
+   "status": 400
+  }
+ },
+ "def_create_limit_null": {
+  "status": 400,
+  "body": {
+   "error": {
+    "root_cause": [
+     {
+      "type": "input_coercion_exception",
+      "reason": "Current token (VALUE_NULL) not numeric, cannot use numeric value accessors\n at [Source: REDACTED (`StreamReadFeature.INCLUDE_SOURCE_IN_LOCATION` disabled); byte offset: #186]"
+     }
+    ],
+    "type": "input_coercion_exception",
+    "reason": "Current token (VALUE_NULL) not numeric, cannot use numeric value accessors\n at [Source: REDACTED (`StreamReadFeature.INCLUDE_SOURCE_IN_LOCATION` disabled); byte offset: #186]",
+    "caused_by": {
+     "type": "input_coercion_exception",
+     "reason": "Current token (VALUE_NULL) not numeric, cannot use numeric value accessors\n at [Source: REDACTED (`StreamReadFeature.INCLUDE_SOURCE_IN_LOCATION` disabled); byte offset: #186]"
+    }
+   },
+   "status": 400
+  }
+ },
+ "def_create_name_object": {
+  "status": 500,
+  "body": {
+   "error": {
+    "root_cause": [
+     {
+      "type": "illegal_state_exception",
+      "reason": "Can't get text on a START_OBJECT at 1:31"
+     }
+    ],
+    "type": "illegal_state_exception",
+    "reason": "Can't get text on a START_OBJECT at 1:31"
+   },
+   "status": 500
+  }
+ },
+ "def_create_no_body": {
+  "status": 400,
+  "body": {
+   "error": {
+    "root_cause": [
+     {
+      "type": "parse_exception",
+      "reason": "request body is required"
+     }
+    ],
+    "type": "parse_exception",
+    "reason": "request body is required"
+   },
+   "status": 400
+  }
+ },
+ "def_create_no_file_format": {
+  "status": 400,
+  "body": {
+   "error": {
+    "root_cause": [
+     {
+      "type": "illegal_argument_exception",
+      "reason": "fileFormat field absent"
+     }
+    ],
+    "type": "illegal_argument_exception",
+    "reason": "fileFormat field absent"
+   },
+   "status": 400
+  }
+ },
+ "def_create_no_format": {
+  "status": 400,
+  "body": {
+   "error": {
+    "root_cause": [
+     {
+      "type": "illegal_argument_exception",
+      "reason": "format field absent"
+     }
+    ],
+    "type": "illegal_argument_exception",
+    "reason": "format field absent"
+   },
+   "status": 400
+  }
+ },
+ "def_create_no_source": {
+  "status": 400,
+  "body": {
+   "error": {
+    "root_cause": [
+     {
+      "type": "illegal_argument_exception",
+      "reason": "source field absent"
+     }
+    ],
+    "type": "illegal_argument_exception",
+    "reason": "source field absent"
+   },
+   "status": 400
+  }
+ },
+ "def_create_no_trigger": {
+  "status": 400,
+  "body": {
+   "error": {
+    "root_cause": [
+     {
+      "type": "illegal_argument_exception",
+      "reason": "trigger field absent"
+     }
+    ],
+    "type": "illegal_argument_exception",
+    "reason": "trigger field absent"
+   },
+   "status": 400
+  }
+ },
+ "def_create_on_demand": {
+  "status": 200,
+  "body": {
+   "reportDefinitionId": "<id7>"
+  }
+ },
+ "def_create_schedule_delay": {
+  "status": 200,
+  "body": {
+   "reportDefinitionId": "<id2>"
+  }
+ },
+ "def_create_schedule_unknown_type": {
+  "status": 400,
+  "body": {
+   "error": {
+    "root_cause": [
+     {
+      "type": "illegal_argument_exception",
+      "reason": "Unknown schedule type weekly"
+     }
+    ],
+    "type": "illegal_argument_exception",
+    "reason": "Unknown schedule type weekly"
+   },
+   "status": 400
+  }
+ },
+ "def_create_source_no_description": {
+  "status": 400,
+  "body": {
+   "error": {
+    "root_cause": [
+     {
+      "type": "illegal_argument_exception",
+      "reason": "description field absent"
+     }
+    ],
+    "type": "illegal_argument_exception",
+    "reason": "description field absent"
+   },
+   "status": 400
+  }
+ },
+ "def_create_types": {
+  "status": 200,
+  "body": {
+   "reportDefinitionId": "<id11>"
+  }
+ },
+ "def_create_unknown_scalar_fields": {
+  "status": 200,
+  "body": {
+   "reportDefinitionId": "<id4>"
+  }
+ },
+ "def_delete_a": {
+  "status": 200,
+  "body": {
+   "reportDefinitionId": "<id7>"
+  }
+ },
+ "def_delete_a_again": {
+  "status": 404,
+  "body": {
+   "error": {
+    "root_cause": [
+     {
+      "type": "status_exception",
+      "reason": "Report Definition <id7> not found"
+     }
+    ],
+    "type": "status_exception",
+    "reason": "Report Definition <id7> not found"
+   },
+   "status": 404
+  }
+ },
+ "def_delete_b": {
+  "status": 200,
+  "body": {
+   "reportDefinitionId": "<id17>"
+  }
+ },
+ "def_delete_defaults": {
+  "status": 200,
+  "body": {
+   "reportDefinitionId": "<id5>"
+  }
+ },
+ "def_delete_s": {
+  "status": 200,
+  "body": {
+   "reportDefinitionId": "<id6>"
+  }
+ },
+ "def_delete_y": {
+  "status": 200,
+  "body": {
+   "reportDefinitionId": "<id2>"
+  }
+ },
+ "def_get_a": {
+  "status": 200,
+  "body": {
+   "reportDefinitionDetails": {
+    "id": "<id7>",
+    "lastUpdatedTimeMs": "<ms>",
+    "createdTimeMs": "<ms>",
+    "tenant": "",
+    "reportDefinition": {
+     "name": "report-a",
+     "isEnabled": true,
+     "source": {
+      "description": "the dashboard",
+      "type": "Dashboard",
+      "origin": "http://localhost:5601",
+      "id": "722b74f0-b882-11e8-a6d9-e546fe2bba5f"
+     },
+     "format": {
+      "duration": "PT30M",
+      "fileFormat": "Pdf",
+      "header": "<p>head</p>",
+      "footer": "<p>foot</p>",
+      "timeFrom": "now-30m",
+      "timeTo": "now"
+     },
+     "trigger": {
+      "triggerType": "OnDemand"
+     }
+    }
+   }
+  }
+ },
+ "def_get_a_after_body_id": {
+  "status": 200,
+  "body": {
+   "reportDefinitionDetails": {
+    "id": "<id7>",
+    "lastUpdatedTimeMs": "<ms>",
+    "createdTimeMs": "<ms>",
+    "tenant": "",
+    "reportDefinition": {
+     "name": "report-a2",
+     "isEnabled": true,
+     "source": {
+      "description": "renamed",
+      "type": "Dashboard",
+      "origin": "http://localhost:5601",
+      "id": "722b74f0-b882-11e8-a6d9-e546fe2bba5f"
+     },
+     "format": {
+      "duration": "PT1H",
+      "fileFormat": "Png",
+      "header": "<p>head</p>",
+      "footer": "<p>foot</p>",
+      "timeFrom": null,
+      "timeTo": null
+     },
+     "trigger": {
+      "triggerType": "OnDemand"
+     }
+    }
+   }
+  }
+ },
+ "def_get_a_deleted": {
+  "status": 404,
+  "body": {
+   "error": {
+    "root_cause": [
+     {
+      "type": "status_exception",
+      "reason": "Report Definition <id7> not found"
+     }
+    ],
+    "type": "status_exception",
+    "reason": "Report Definition <id7> not found"
+   },
+   "status": 404
+  }
+ },
+ "def_get_a_updated": {
+  "status": 200,
+  "body": {
+   "reportDefinitionDetails": {
+    "id": "<id7>",
+    "lastUpdatedTimeMs": "<ms>",
+    "createdTimeMs": "<ms>",
+    "tenant": "",
+    "reportDefinition": {
+     "name": "report-a2",
+     "isEnabled": true,
+     "source": {
+      "description": "renamed",
+      "type": "Dashboard",
+      "origin": "http://localhost:5601",
+      "id": "722b74f0-b882-11e8-a6d9-e546fe2bba5f"
+     },
+     "format": {
+      "duration": "PT1H",
+      "fileFormat": "Png",
+      "header": "<p>head</p>",
+      "footer": "<p>foot</p>",
+      "timeFrom": null,
+      "timeTo": null
+     },
+     "trigger": {
+      "triggerType": "OnDemand"
+     }
+    }
+   }
+  }
+ },
+ "def_get_c": {
+  "status": 200,
+  "body": {
+   "reportDefinitionDetails": {
+    "id": "<id8>",
+    "lastUpdatedTimeMs": "<ms>",
+    "createdTimeMs": "<ms>",
+    "tenant": "",
+    "reportDefinition": {
+     "name": "report-c",
+     "isEnabled": true,
+     "source": {
+      "description": "",
+      "type": "Visualization",
+      "origin": "http://localhost:5601",
+      "id": "v1"
+     },
+     "format": {
+      "duration": "PT2H",
+      "fileFormat": "Png",
+      "timeFrom": null,
+      "timeTo": null
+     },
+     "trigger": {
+      "triggerType": "CronSchedule",
+      "schedule": {
+       "cron": {
+        "expression": "0 0 1 1 *",
+        "timezone": "America/Los_Angeles"
+       }
+      }
+     },
+     "delivery": {
+      "title": "report-c mail",
+      "textDescription": "see it",
+      "htmlDescription": "<p>see it</p>",
+      "configIds": [
+       "cfg1",
+       "cfg2"
+      ]
+     }
+    }
+   }
+  }
+ },
+ "def_get_d": {
+  "status": 200,
+  "body": {
+   "reportDefinitionDetails": {
+    "id": "<id9>",
+    "lastUpdatedTimeMs": "<ms>",
+    "createdTimeMs": "<ms>",
+    "tenant": "",
+    "reportDefinition": {
+     "name": "report-d",
+     "isEnabled": false,
+     "source": {
+      "description": "d",
+      "type": "Dashboard",
+      "origin": "o",
+      "id": "i"
+     },
+     "format": {
+      "duration": "PT1M",
+      "fileFormat": "Pdf",
+      "timeFrom": null,
+      "timeTo": null
+     },
+     "trigger": {
+      "triggerType": "IntervalSchedule",
+      "schedule": {
+       "interval": {
+        "start_time": "<ms>",
+        "period": 1,
+        "unit": "Minutes"
+       }
+      }
+     }
+    }
+   }
+  }
+ },
+ "def_get_defaults": {
+  "status": 200,
+  "body": {
+   "reportDefinitionDetails": {
+    "id": "<id5>",
+    "lastUpdatedTimeMs": "<ms>",
+    "createdTimeMs": "<ms>",
+    "tenant": "",
+    "reportDefinition": {
+     "name": "report-q",
+     "isEnabled": false,
+     "source": {
+      "description": "d",
+      "type": "Dashboard",
+      "origin": "o",
+      "id": "i"
+     },
+     "format": {
+      "duration": "PT-1M-30.5S",
+      "fileFormat": "Pdf",
+      "timeFrom": null,
+      "timeTo": null
+     },
+     "trigger": {
+      "triggerType": "OnDemand"
+     },
+     "delivery": {
+      "title": "x",
+      "textDescription": "y",
+      "configIds": []
+     }
+    }
+   }
+  }
+ },
+ "def_get_e": {
+  "status": 200,
+  "body": {
+   "reportDefinitionDetails": {
+    "id": "<id10>",
+    "lastUpdatedTimeMs": "<ms>",
+    "createdTimeMs": "<ms>",
+    "tenant": "",
+    "reportDefinition": {
+     "name": "report-e",
+     "isEnabled": true,
+     "source": {
+      "description": "csv",
+      "type": "SavedSearch",
+      "origin": "http://localhost:5601",
+      "id": "s1"
+     },
+     "format": {
+      "duration": "PT24H",
+      "fileFormat": "Csv",
+      "limit": 100,
+      "timeFrom": null,
+      "timeTo": null
+     },
+     "trigger": {
+      "triggerType": "Download"
+     }
+    }
+   }
+  }
+ },
+ "def_get_interval_seconds": {
+  "status": 200,
+  "body": {
+   "reportDefinitionDetails": {
+    "id": "<id6>",
+    "lastUpdatedTimeMs": "<ms>",
+    "createdTimeMs": "<ms>",
+    "tenant": "",
+    "reportDefinition": {
+     "name": "report-s",
+     "isEnabled": false,
+     "source": {
+      "description": "d",
+      "type": "Dashboard",
+      "origin": "o",
+      "id": "i"
+     },
+     "format": {
+      "duration": "PT1M",
+      "fileFormat": "Pdf",
+      "timeFrom": null,
+      "timeTo": null
+     },
+     "trigger": {
+      "triggerType": "IntervalSchedule",
+      "schedule": {
+       "interval": {
+        "start_time": "<ms>",
+        "period": 30,
+        "unit": "Seconds"
+       }
+      }
+     }
+    }
+   }
+  }
+ },
+ "def_get_missing": {
+  "status": 404,
+  "body": {
+   "error": {
+    "root_cause": [
+     {
+      "type": "status_exception",
+      "reason": "Report Definition nope not found"
+     }
+    ],
+    "type": "status_exception",
+    "reason": "Report Definition nope not found"
+   },
+   "status": 404
+  }
+ },
+ "def_get_no_period": {
+  "status": 200,
+  "body": {
+   "reportDefinitionDetails": {
+    "id": "<id1>",
+    "lastUpdatedTimeMs": "<ms>",
+    "createdTimeMs": "<ms>",
+    "tenant": "",
+    "reportDefinition": {
+     "name": "report-x",
+     "isEnabled": false,
+     "source": {
+      "description": "d",
+      "type": "Dashboard",
+      "origin": "o",
+      "id": "i"
+     },
+     "format": {
+      "duration": "PT1M",
+      "fileFormat": "Pdf",
+      "timeFrom": null,
+      "timeTo": null
+     },
+     "trigger": {
+      "triggerType": "IntervalSchedule",
+      "schedule": {
+       "interval": {
+        "start_time": "<ms>",
+        "period": 0,
+        "unit": "Minutes"
+       }
+      }
+     }
+    }
+   }
+  }
+ },
+ "def_get_opendistro": {
+  "status": 200,
+  "body": {
+   "reportDefinitionDetails": {
+    "id": "<id7>",
+    "lastUpdatedTimeMs": "<ms>",
+    "createdTimeMs": "<ms>",
+    "tenant": "",
+    "reportDefinition": {
+     "name": "report-a",
+     "isEnabled": true,
+     "source": {
+      "description": "the dashboard",
+      "type": "Dashboard",
+      "origin": "http://localhost:5601",
+      "id": "722b74f0-b882-11e8-a6d9-e546fe2bba5f"
+     },
+     "format": {
+      "duration": "PT30M",
+      "fileFormat": "Pdf",
+      "header": "<p>head</p>",
+      "footer": "<p>foot</p>",
+      "timeFrom": "now-30m",
+      "timeTo": "now"
+     },
+     "trigger": {
+      "triggerType": "OnDemand"
+     }
+    }
+   }
+  }
+ },
+ "def_get_schedule_delay": {
+  "status": 200,
+  "body": {
+   "reportDefinitionDetails": {
+    "id": "<id2>",
+    "lastUpdatedTimeMs": "<ms>",
+    "createdTimeMs": "<ms>",
+    "tenant": "",
+    "reportDefinition": {
+     "name": "report-y",
+     "isEnabled": false,
+     "source": {
+      "description": "d",
+      "type": "Dashboard",
+      "origin": "o",
+      "id": "i"
+     },
+     "format": {
+      "duration": "PT1M30S",
+      "fileFormat": "Pdf",
+      "timeFrom": null,
+      "timeTo": null
+     },
+     "trigger": {
+      "triggerType": "CronSchedule",
+      "schedule": {
+       "cron": {
+        "expression": "*/5 * * * *",
+        "timezone": "UTC"
+       }
+      }
+     }
+    }
+   }
+  }
+ },
+ "def_get_schedule_to_on_demand": {
+  "status": 200,
+  "body": {
+   "reportDefinitionDetails": {
+    "id": "<id2>",
+    "lastUpdatedTimeMs": "<ms>",
+    "createdTimeMs": "<ms>",
+    "tenant": "",
+    "reportDefinition": {
+     "name": "report-y2",
+     "isEnabled": true,
+     "source": {
+      "description": "d",
+      "type": "Dashboard",
+      "origin": "o",
+      "id": "i"
+     },
+     "format": {
+      "duration": "PT0S",
+      "fileFormat": "Pdf",
+      "timeFrom": null,
+      "timeTo": null
+     },
+     "trigger": {
+      "triggerType": "OnDemand"
+     }
+    }
+   }
+  }
+ },
+ "def_get_types": {
+  "status": 200,
+  "body": {
+   "reportDefinitionDetails": {
+    "id": "<id11>",
+    "lastUpdatedTimeMs": "<ms>",
+    "createdTimeMs": "<ms>",
+    "tenant": "",
+    "reportDefinition": {
+     "name": "7",
+     "isEnabled": true,
+     "source": {
+      "description": "1.5",
+      "type": "Notebook",
+      "origin": "true",
+      "id": "n1"
+     },
+     "format": {
+      "duration": "PT1M",
+      "fileFormat": "Pdf",
+      "limit": 25,
+      "header": "3",
+      "timeFrom": null,
+      "timeTo": null
+     },
+     "trigger": {
+      "triggerType": "OnDemand"
+     }
+    }
+   }
+  }
+ },
+ "def_get_unknown": {
+  "status": 200,
+  "body": {
+   "reportDefinitionDetails": {
+    "id": "<id4>",
+    "lastUpdatedTimeMs": "<ms>",
+    "createdTimeMs": "<ms>",
+    "tenant": "",
+    "reportDefinition": {
+     "name": "report-unknown",
+     "isEnabled": false,
+     "source": {
+      "description": "d",
+      "type": "Notebook",
+      "origin": "o",
+      "id": "i"
+     },
+     "format": {
+      "duration": "PT24H",
+      "fileFormat": "Xlsx",
+      "timeFrom": null,
+      "timeTo": null
+     },
+     "trigger": {
+      "triggerType": "OnDemand"
+     }
+    }
+   }
+  }
+ },
+ "def_update_a": {
+  "status": 200,
+  "body": {
+   "reportDefinitionId": "<id7>"
+  }
+ },
+ "def_update_body_id": {
+  "status": 404,
+  "body": {
+   "error": {
+    "root_cause": [
+     {
+      "type": "status_exception",
+      "reason": "Report Definition other not found"
+     }
+    ],
+    "type": "status_exception",
+    "reason": "Report Definition other not found"
+   },
+   "status": 404
+  }
+ },
+ "def_update_deleted": {
+  "status": 404,
+  "body": {
+   "error": {
+    "root_cause": [
+     {
+      "type": "status_exception",
+      "reason": "Report Definition <id7> not found"
+     }
+    ],
+    "type": "status_exception",
+    "reason": "Report Definition <id7> not found"
+   },
+   "status": 404
+  }
+ },
+ "def_update_empty": {
+  "status": 400,
+  "body": {
+   "error": {
+    "root_cause": [
+     {
+      "type": "illegal_argument_exception",
+      "reason": "reportDefinition field absent"
+     }
+    ],
+    "type": "illegal_argument_exception",
+    "reason": "reportDefinition field absent"
+   },
+   "status": 400
+  }
+ },
+ "def_update_missing": {
+  "status": 404,
+  "body": {
+   "error": {
+    "root_cause": [
+     {
+      "type": "status_exception",
+      "reason": "Report Definition nope not found"
+     }
+    ],
+    "type": "status_exception",
+    "reason": "Report Definition nope not found"
+   },
+   "status": 404
+  }
+ },
+ "def_update_no_body": {
+  "status": 400,
+  "body": {
+   "error": {
+    "root_cause": [
+     {
+      "type": "parse_exception",
+      "reason": "request body is required"
+     }
+    ],
+    "type": "parse_exception",
+    "reason": "request body is required"
+   },
+   "status": 400
+  }
+ },
+ "def_update_schedule_to_on_demand": {
+  "status": 200,
+  "body": {
+   "reportDefinitionId": "<id2>"
+  }
+ },
+ "defs_list": {
+  "status": 200,
+  "body": {
+   "startIndex": 0,
+   "totalHits": 7,
+   "totalHitRelation": "eq",
+   "reportDefinitionDetailsList": [
+    {
+     "id": "<id1>",
+     "lastUpdatedTimeMs": "<ms>",
+     "createdTimeMs": "<ms>",
+     "tenant": "",
+     "reportDefinition": {
+      "name": "report-x",
+      "isEnabled": false,
+      "source": {
+       "description": "d",
+       "type": "Dashboard",
+       "origin": "o",
+       "id": "i"
+      },
+      "format": {
+       "duration": "PT1M",
+       "fileFormat": "Pdf",
+       "timeFrom": null,
+       "timeTo": null
+      },
+      "trigger": {
+       "triggerType": "IntervalSchedule",
+       "schedule": {
+        "interval": {
+         "start_time": "<ms>",
+         "period": 0,
+         "unit": "Minutes"
+        }
+       }
+      }
+     }
+    },
+    {
+     "id": "<id4>",
+     "lastUpdatedTimeMs": "<ms>",
+     "createdTimeMs": "<ms>",
+     "tenant": "",
+     "reportDefinition": {
+      "name": "report-unknown",
+      "isEnabled": false,
+      "source": {
+       "description": "d",
+       "type": "Notebook",
+       "origin": "o",
+       "id": "i"
+      },
+      "format": {
+       "duration": "PT24H",
+       "fileFormat": "Xlsx",
+       "timeFrom": null,
+       "timeTo": null
+      },
+      "trigger": {
+       "triggerType": "OnDemand"
+      }
+     }
+    },
+    {
+     "id": "<id7>",
+     "lastUpdatedTimeMs": "<ms>",
+     "createdTimeMs": "<ms>",
+     "tenant": "",
+     "reportDefinition": {
+      "name": "report-a",
+      "isEnabled": true,
+      "source": {
+       "description": "the dashboard",
+       "type": "Dashboard",
+       "origin": "http://localhost:5601",
+       "id": "722b74f0-b882-11e8-a6d9-e546fe2bba5f"
+      },
+      "format": {
+       "duration": "PT30M",
+       "fileFormat": "Pdf",
+       "header": "<p>head</p>",
+       "footer": "<p>foot</p>",
+       "timeFrom": "now-30m",
+       "timeTo": "now"
+      },
+      "trigger": {
+       "triggerType": "OnDemand"
+      }
+     }
+    },
+    {
+     "id": "<id8>",
+     "lastUpdatedTimeMs": "<ms>",
+     "createdTimeMs": "<ms>",
+     "tenant": "",
+     "reportDefinition": {
+      "name": "report-c",
+      "isEnabled": true,
+      "source": {
+       "description": "",
+       "type": "Visualization",
+       "origin": "http://localhost:5601",
+       "id": "v1"
+      },
+      "format": {
+       "duration": "PT2H",
+       "fileFormat": "Png",
+       "timeFrom": null,
+       "timeTo": null
+      },
+      "trigger": {
+       "triggerType": "CronSchedule",
+       "schedule": {
+        "cron": {
+         "expression": "0 0 1 1 *",
+         "timezone": "America/Los_Angeles"
+        }
+       }
+      },
+      "delivery": {
+       "title": "report-c mail",
+       "textDescription": "see it",
+       "htmlDescription": "<p>see it</p>",
+       "configIds": [
+        "cfg1",
+        "cfg2"
+       ]
+      }
+     }
+    },
+    {
+     "id": "<id9>",
+     "lastUpdatedTimeMs": "<ms>",
+     "createdTimeMs": "<ms>",
+     "tenant": "",
+     "reportDefinition": {
+      "name": "report-d",
+      "isEnabled": false,
+      "source": {
+       "description": "d",
+       "type": "Dashboard",
+       "origin": "o",
+       "id": "i"
+      },
+      "format": {
+       "duration": "PT1M",
+       "fileFormat": "Pdf",
+       "timeFrom": null,
+       "timeTo": null
+      },
+      "trigger": {
+       "triggerType": "IntervalSchedule",
+       "schedule": {
+        "interval": {
+         "start_time": "<ms>",
+         "period": 1,
+         "unit": "Minutes"
+        }
+       }
+      }
+     }
+    },
+    {
+     "id": "<id10>",
+     "lastUpdatedTimeMs": "<ms>",
+     "createdTimeMs": "<ms>",
+     "tenant": "",
+     "reportDefinition": {
+      "name": "report-e",
+      "isEnabled": true,
+      "source": {
+       "description": "csv",
+       "type": "SavedSearch",
+       "origin": "http://localhost:5601",
+       "id": "s1"
+      },
+      "format": {
+       "duration": "PT24H",
+       "fileFormat": "Csv",
+       "limit": 100,
+       "timeFrom": null,
+       "timeTo": null
+      },
+      "trigger": {
+       "triggerType": "Download"
+      }
+     }
+    },
+    {
+     "id": "<id11>",
+     "lastUpdatedTimeMs": "<ms>",
+     "createdTimeMs": "<ms>",
+     "tenant": "",
+     "reportDefinition": {
+      "name": "7",
+      "isEnabled": true,
+      "source": {
+       "description": "1.5",
+       "type": "Notebook",
+       "origin": "true",
+       "id": "n1"
+      },
+      "format": {
+       "duration": "PT1M",
+       "fileFormat": "Pdf",
+       "limit": 25,
+       "header": "3",
+       "timeFrom": null,
+       "timeTo": null
+      },
+      "trigger": {
+       "triggerType": "OnDemand"
+      }
+     }
+    }
+   ]
+  }
+ },
+ "defs_list_after_update": {
+  "status": 200,
+  "body": {
+   "startIndex": 0,
+   "totalHits": 7,
+   "totalHitRelation": "eq",
+   "reportDefinitionDetailsList": [
+    {
+     "id": "<id1>",
+     "lastUpdatedTimeMs": "<ms>",
+     "createdTimeMs": "<ms>",
+     "tenant": "",
+     "reportDefinition": {
+      "name": "report-x",
+      "isEnabled": false,
+      "source": {
+       "description": "d",
+       "type": "Dashboard",
+       "origin": "o",
+       "id": "i"
+      },
+      "format": {
+       "duration": "PT1M",
+       "fileFormat": "Pdf",
+       "timeFrom": null,
+       "timeTo": null
+      },
+      "trigger": {
+       "triggerType": "IntervalSchedule",
+       "schedule": {
+        "interval": {
+         "start_time": "<ms>",
+         "period": 0,
+         "unit": "Minutes"
+        }
+       }
+      }
+     }
+    },
+    {
+     "id": "<id4>",
+     "lastUpdatedTimeMs": "<ms>",
+     "createdTimeMs": "<ms>",
+     "tenant": "",
+     "reportDefinition": {
+      "name": "report-unknown",
+      "isEnabled": false,
+      "source": {
+       "description": "d",
+       "type": "Notebook",
+       "origin": "o",
+       "id": "i"
+      },
+      "format": {
+       "duration": "PT24H",
+       "fileFormat": "Xlsx",
+       "timeFrom": null,
+       "timeTo": null
+      },
+      "trigger": {
+       "triggerType": "OnDemand"
+      }
+     }
+    },
+    {
+     "id": "<id8>",
+     "lastUpdatedTimeMs": "<ms>",
+     "createdTimeMs": "<ms>",
+     "tenant": "",
+     "reportDefinition": {
+      "name": "report-c",
+      "isEnabled": true,
+      "source": {
+       "description": "",
+       "type": "Visualization",
+       "origin": "http://localhost:5601",
+       "id": "v1"
+      },
+      "format": {
+       "duration": "PT2H",
+       "fileFormat": "Png",
+       "timeFrom": null,
+       "timeTo": null
+      },
+      "trigger": {
+       "triggerType": "CronSchedule",
+       "schedule": {
+        "cron": {
+         "expression": "0 0 1 1 *",
+         "timezone": "America/Los_Angeles"
+        }
+       }
+      },
+      "delivery": {
+       "title": "report-c mail",
+       "textDescription": "see it",
+       "htmlDescription": "<p>see it</p>",
+       "configIds": [
+        "cfg1",
+        "cfg2"
+       ]
+      }
+     }
+    },
+    {
+     "id": "<id9>",
+     "lastUpdatedTimeMs": "<ms>",
+     "createdTimeMs": "<ms>",
+     "tenant": "",
+     "reportDefinition": {
+      "name": "report-d",
+      "isEnabled": false,
+      "source": {
+       "description": "d",
+       "type": "Dashboard",
+       "origin": "o",
+       "id": "i"
+      },
+      "format": {
+       "duration": "PT1M",
+       "fileFormat": "Pdf",
+       "timeFrom": null,
+       "timeTo": null
+      },
+      "trigger": {
+       "triggerType": "IntervalSchedule",
+       "schedule": {
+        "interval": {
+         "start_time": "<ms>",
+         "period": 1,
+         "unit": "Minutes"
+        }
+       }
+      }
+     }
+    },
+    {
+     "id": "<id10>",
+     "lastUpdatedTimeMs": "<ms>",
+     "createdTimeMs": "<ms>",
+     "tenant": "",
+     "reportDefinition": {
+      "name": "report-e",
+      "isEnabled": true,
+      "source": {
+       "description": "csv",
+       "type": "SavedSearch",
+       "origin": "http://localhost:5601",
+       "id": "s1"
+      },
+      "format": {
+       "duration": "PT24H",
+       "fileFormat": "Csv",
+       "limit": 100,
+       "timeFrom": null,
+       "timeTo": null
+      },
+      "trigger": {
+       "triggerType": "Download"
+      }
+     }
+    },
+    {
+     "id": "<id11>",
+     "lastUpdatedTimeMs": "<ms>",
+     "createdTimeMs": "<ms>",
+     "tenant": "",
+     "reportDefinition": {
+      "name": "7",
+      "isEnabled": true,
+      "source": {
+       "description": "1.5",
+       "type": "Notebook",
+       "origin": "true",
+       "id": "n1"
+      },
+      "format": {
+       "duration": "PT1M",
+       "fileFormat": "Pdf",
+       "limit": 25,
+       "header": "3",
+       "timeFrom": null,
+       "timeTo": null
+      },
+      "trigger": {
+       "triggerType": "OnDemand"
+      }
+     }
+    },
+    {
+     "id": "<id7>",
+     "lastUpdatedTimeMs": "<ms>",
+     "createdTimeMs": "<ms>",
+     "tenant": "",
+     "reportDefinition": {
+      "name": "report-a2",
+      "isEnabled": true,
+      "source": {
+       "description": "renamed",
+       "type": "Dashboard",
+       "origin": "http://localhost:5601",
+       "id": "722b74f0-b882-11e8-a6d9-e546fe2bba5f"
+      },
+      "format": {
+       "duration": "PT1H",
+       "fileFormat": "Png",
+       "header": "<p>head</p>",
+       "footer": "<p>foot</p>",
+       "timeFrom": null,
+       "timeTo": null
+      },
+      "trigger": {
+       "triggerType": "OnDemand"
+      }
+     }
+    }
+   ]
+  }
+ },
+ "defs_list_empty": {
+  "status": 200,
+  "body": {
+   "startIndex": 0,
+   "totalHits": 0,
+   "totalHitRelation": "eq",
+   "reportDefinitionDetailsList": []
+  }
+ },
+ "defs_list_from_bad": {
+  "status": 200,
+  "body": {
+   "startIndex": 0,
+   "totalHits": 7,
+   "totalHitRelation": "eq",
+   "reportDefinitionDetailsList": [
+    {
+     "id": "<id1>",
+     "lastUpdatedTimeMs": "<ms>",
+     "createdTimeMs": "<ms>",
+     "tenant": "",
+     "reportDefinition": {
+      "name": "report-x",
+      "isEnabled": false,
+      "source": {
+       "description": "d",
+       "type": "Dashboard",
+       "origin": "o",
+       "id": "i"
+      },
+      "format": {
+       "duration": "PT1M",
+       "fileFormat": "Pdf",
+       "timeFrom": null,
+       "timeTo": null
+      },
+      "trigger": {
+       "triggerType": "IntervalSchedule",
+       "schedule": {
+        "interval": {
+         "start_time": "<ms>",
+         "period": 0,
+         "unit": "Minutes"
+        }
+       }
+      }
+     }
+    },
+    {
+     "id": "<id4>",
+     "lastUpdatedTimeMs": "<ms>",
+     "createdTimeMs": "<ms>",
+     "tenant": "",
+     "reportDefinition": {
+      "name": "report-unknown",
+      "isEnabled": false,
+      "source": {
+       "description": "d",
+       "type": "Notebook",
+       "origin": "o",
+       "id": "i"
+      },
+      "format": {
+       "duration": "PT24H",
+       "fileFormat": "Xlsx",
+       "timeFrom": null,
+       "timeTo": null
+      },
+      "trigger": {
+       "triggerType": "OnDemand"
+      }
+     }
+    },
+    {
+     "id": "<id7>",
+     "lastUpdatedTimeMs": "<ms>",
+     "createdTimeMs": "<ms>",
+     "tenant": "",
+     "reportDefinition": {
+      "name": "report-a",
+      "isEnabled": true,
+      "source": {
+       "description": "the dashboard",
+       "type": "Dashboard",
+       "origin": "http://localhost:5601",
+       "id": "722b74f0-b882-11e8-a6d9-e546fe2bba5f"
+      },
+      "format": {
+       "duration": "PT30M",
+       "fileFormat": "Pdf",
+       "header": "<p>head</p>",
+       "footer": "<p>foot</p>",
+       "timeFrom": "now-30m",
+       "timeTo": "now"
+      },
+      "trigger": {
+       "triggerType": "OnDemand"
+      }
+     }
+    },
+    {
+     "id": "<id8>",
+     "lastUpdatedTimeMs": "<ms>",
+     "createdTimeMs": "<ms>",
+     "tenant": "",
+     "reportDefinition": {
+      "name": "report-c",
+      "isEnabled": true,
+      "source": {
+       "description": "",
+       "type": "Visualization",
+       "origin": "http://localhost:5601",
+       "id": "v1"
+      },
+      "format": {
+       "duration": "PT2H",
+       "fileFormat": "Png",
+       "timeFrom": null,
+       "timeTo": null
+      },
+      "trigger": {
+       "triggerType": "CronSchedule",
+       "schedule": {
+        "cron": {
+         "expression": "0 0 1 1 *",
+         "timezone": "America/Los_Angeles"
+        }
+       }
+      },
+      "delivery": {
+       "title": "report-c mail",
+       "textDescription": "see it",
+       "htmlDescription": "<p>see it</p>",
+       "configIds": [
+        "cfg1",
+        "cfg2"
+       ]
+      }
+     }
+    },
+    {
+     "id": "<id9>",
+     "lastUpdatedTimeMs": "<ms>",
+     "createdTimeMs": "<ms>",
+     "tenant": "",
+     "reportDefinition": {
+      "name": "report-d",
+      "isEnabled": false,
+      "source": {
+       "description": "d",
+       "type": "Dashboard",
+       "origin": "o",
+       "id": "i"
+      },
+      "format": {
+       "duration": "PT1M",
+       "fileFormat": "Pdf",
+       "timeFrom": null,
+       "timeTo": null
+      },
+      "trigger": {
+       "triggerType": "IntervalSchedule",
+       "schedule": {
+        "interval": {
+         "start_time": "<ms>",
+         "period": 1,
+         "unit": "Minutes"
+        }
+       }
+      }
+     }
+    },
+    {
+     "id": "<id10>",
+     "lastUpdatedTimeMs": "<ms>",
+     "createdTimeMs": "<ms>",
+     "tenant": "",
+     "reportDefinition": {
+      "name": "report-e",
+      "isEnabled": true,
+      "source": {
+       "description": "csv",
+       "type": "SavedSearch",
+       "origin": "http://localhost:5601",
+       "id": "s1"
+      },
+      "format": {
+       "duration": "PT24H",
+       "fileFormat": "Csv",
+       "limit": 100,
+       "timeFrom": null,
+       "timeTo": null
+      },
+      "trigger": {
+       "triggerType": "Download"
+      }
+     }
+    },
+    {
+     "id": "<id11>",
+     "lastUpdatedTimeMs": "<ms>",
+     "createdTimeMs": "<ms>",
+     "tenant": "",
+     "reportDefinition": {
+      "name": "7",
+      "isEnabled": true,
+      "source": {
+       "description": "1.5",
+       "type": "Notebook",
+       "origin": "true",
+       "id": "n1"
+      },
+      "format": {
+       "duration": "PT1M",
+       "fileFormat": "Pdf",
+       "limit": 25,
+       "header": "3",
+       "timeFrom": null,
+       "timeTo": null
+      },
+      "trigger": {
+       "triggerType": "OnDemand"
+      }
+     }
+    }
+   ]
+  }
+ },
+ "defs_list_from_negative": {
+  "status": 400,
+  "body": {
+   "error": {
+    "root_cause": [
+     {
+      "type": "action_request_validation_exception",
+      "reason": "Validation Failed: 1: fromIndex should be greater than 0;"
+     }
+    ],
+    "type": "action_request_validation_exception",
+    "reason": "Validation Failed: 1: fromIndex should be greater than 0;"
+   },
+   "status": 400
+  }
+ },
+ "defs_list_max_bad": {
+  "status": 200,
+  "body": {
+   "startIndex": 0,
+   "totalHits": 7,
+   "totalHitRelation": "eq",
+   "reportDefinitionDetailsList": [
+    {
+     "id": "<id1>",
+     "lastUpdatedTimeMs": "<ms>",
+     "createdTimeMs": "<ms>",
+     "tenant": "",
+     "reportDefinition": {
+      "name": "report-x",
+      "isEnabled": false,
+      "source": {
+       "description": "d",
+       "type": "Dashboard",
+       "origin": "o",
+       "id": "i"
+      },
+      "format": {
+       "duration": "PT1M",
+       "fileFormat": "Pdf",
+       "timeFrom": null,
+       "timeTo": null
+      },
+      "trigger": {
+       "triggerType": "IntervalSchedule",
+       "schedule": {
+        "interval": {
+         "start_time": "<ms>",
+         "period": 0,
+         "unit": "Minutes"
+        }
+       }
+      }
+     }
+    },
+    {
+     "id": "<id4>",
+     "lastUpdatedTimeMs": "<ms>",
+     "createdTimeMs": "<ms>",
+     "tenant": "",
+     "reportDefinition": {
+      "name": "report-unknown",
+      "isEnabled": false,
+      "source": {
+       "description": "d",
+       "type": "Notebook",
+       "origin": "o",
+       "id": "i"
+      },
+      "format": {
+       "duration": "PT24H",
+       "fileFormat": "Xlsx",
+       "timeFrom": null,
+       "timeTo": null
+      },
+      "trigger": {
+       "triggerType": "OnDemand"
+      }
+     }
+    },
+    {
+     "id": "<id7>",
+     "lastUpdatedTimeMs": "<ms>",
+     "createdTimeMs": "<ms>",
+     "tenant": "",
+     "reportDefinition": {
+      "name": "report-a",
+      "isEnabled": true,
+      "source": {
+       "description": "the dashboard",
+       "type": "Dashboard",
+       "origin": "http://localhost:5601",
+       "id": "722b74f0-b882-11e8-a6d9-e546fe2bba5f"
+      },
+      "format": {
+       "duration": "PT30M",
+       "fileFormat": "Pdf",
+       "header": "<p>head</p>",
+       "footer": "<p>foot</p>",
+       "timeFrom": "now-30m",
+       "timeTo": "now"
+      },
+      "trigger": {
+       "triggerType": "OnDemand"
+      }
+     }
+    },
+    {
+     "id": "<id8>",
+     "lastUpdatedTimeMs": "<ms>",
+     "createdTimeMs": "<ms>",
+     "tenant": "",
+     "reportDefinition": {
+      "name": "report-c",
+      "isEnabled": true,
+      "source": {
+       "description": "",
+       "type": "Visualization",
+       "origin": "http://localhost:5601",
+       "id": "v1"
+      },
+      "format": {
+       "duration": "PT2H",
+       "fileFormat": "Png",
+       "timeFrom": null,
+       "timeTo": null
+      },
+      "trigger": {
+       "triggerType": "CronSchedule",
+       "schedule": {
+        "cron": {
+         "expression": "0 0 1 1 *",
+         "timezone": "America/Los_Angeles"
+        }
+       }
+      },
+      "delivery": {
+       "title": "report-c mail",
+       "textDescription": "see it",
+       "htmlDescription": "<p>see it</p>",
+       "configIds": [
+        "cfg1",
+        "cfg2"
+       ]
+      }
+     }
+    },
+    {
+     "id": "<id9>",
+     "lastUpdatedTimeMs": "<ms>",
+     "createdTimeMs": "<ms>",
+     "tenant": "",
+     "reportDefinition": {
+      "name": "report-d",
+      "isEnabled": false,
+      "source": {
+       "description": "d",
+       "type": "Dashboard",
+       "origin": "o",
+       "id": "i"
+      },
+      "format": {
+       "duration": "PT1M",
+       "fileFormat": "Pdf",
+       "timeFrom": null,
+       "timeTo": null
+      },
+      "trigger": {
+       "triggerType": "IntervalSchedule",
+       "schedule": {
+        "interval": {
+         "start_time": "<ms>",
+         "period": 1,
+         "unit": "Minutes"
+        }
+       }
+      }
+     }
+    },
+    {
+     "id": "<id10>",
+     "lastUpdatedTimeMs": "<ms>",
+     "createdTimeMs": "<ms>",
+     "tenant": "",
+     "reportDefinition": {
+      "name": "report-e",
+      "isEnabled": true,
+      "source": {
+       "description": "csv",
+       "type": "SavedSearch",
+       "origin": "http://localhost:5601",
+       "id": "s1"
+      },
+      "format": {
+       "duration": "PT24H",
+       "fileFormat": "Csv",
+       "limit": 100,
+       "timeFrom": null,
+       "timeTo": null
+      },
+      "trigger": {
+       "triggerType": "Download"
+      }
+     }
+    },
+    {
+     "id": "<id11>",
+     "lastUpdatedTimeMs": "<ms>",
+     "createdTimeMs": "<ms>",
+     "tenant": "",
+     "reportDefinition": {
+      "name": "7",
+      "isEnabled": true,
+      "source": {
+       "description": "1.5",
+       "type": "Notebook",
+       "origin": "true",
+       "id": "n1"
+      },
+      "format": {
+       "duration": "PT1M",
+       "fileFormat": "Pdf",
+       "limit": 25,
+       "header": "3",
+       "timeFrom": null,
+       "timeTo": null
+      },
+      "trigger": {
+       "triggerType": "OnDemand"
+      }
+     }
+    }
+   ]
+  }
+ },
+ "defs_list_max_zero": {
+  "status": 200,
+  "body": {
+   "startIndex": 0,
+   "totalHits": 7,
+   "totalHitRelation": "eq",
+   "reportDefinitionDetailsList": []
+  }
+ },
+ "defs_list_opendistro": {
+  "status": 200,
+  "body": {
+   "startIndex": 0,
+   "totalHits": 7,
+   "totalHitRelation": "eq",
+   "reportDefinitionDetailsList": [
+    {
+     "id": "<id1>",
+     "lastUpdatedTimeMs": "<ms>",
+     "createdTimeMs": "<ms>",
+     "tenant": "",
+     "reportDefinition": {
+      "name": "report-x",
+      "isEnabled": false,
+      "source": {
+       "description": "d",
+       "type": "Dashboard",
+       "origin": "o",
+       "id": "i"
+      },
+      "format": {
+       "duration": "PT1M",
+       "fileFormat": "Pdf",
+       "timeFrom": null,
+       "timeTo": null
+      },
+      "trigger": {
+       "triggerType": "IntervalSchedule",
+       "schedule": {
+        "interval": {
+         "start_time": "<ms>",
+         "period": 0,
+         "unit": "Minutes"
+        }
+       }
+      }
+     }
+    }
+   ]
+  }
+ },
+ "defs_list_page": {
+  "status": 200,
+  "body": {
+   "startIndex": 1,
+   "totalHits": 7,
+   "totalHitRelation": "eq",
+   "reportDefinitionDetailsList": [
+    {
+     "id": "<id4>",
+     "lastUpdatedTimeMs": "<ms>",
+     "createdTimeMs": "<ms>",
+     "tenant": "",
+     "reportDefinition": {
+      "name": "report-unknown",
+      "isEnabled": false,
+      "source": {
+       "description": "d",
+       "type": "Notebook",
+       "origin": "o",
+       "id": "i"
+      },
+      "format": {
+       "duration": "PT24H",
+       "fileFormat": "Xlsx",
+       "timeFrom": null,
+       "timeTo": null
+      },
+      "trigger": {
+       "triggerType": "OnDemand"
+      }
+     }
+    },
+    {
+     "id": "<id7>",
+     "lastUpdatedTimeMs": "<ms>",
+     "createdTimeMs": "<ms>",
+     "tenant": "",
+     "reportDefinition": {
+      "name": "report-a",
+      "isEnabled": true,
+      "source": {
+       "description": "the dashboard",
+       "type": "Dashboard",
+       "origin": "http://localhost:5601",
+       "id": "722b74f0-b882-11e8-a6d9-e546fe2bba5f"
+      },
+      "format": {
+       "duration": "PT30M",
+       "fileFormat": "Pdf",
+       "header": "<p>head</p>",
+       "footer": "<p>foot</p>",
+       "timeFrom": "now-30m",
+       "timeTo": "now"
+      },
+      "trigger": {
+       "triggerType": "OnDemand"
+      }
+     }
+    }
+   ]
+  }
+ },
+ "defs_list_past_end": {
+  "status": 200,
+  "body": {
+   "startIndex": 50,
+   "totalHits": 7,
+   "totalHitRelation": "eq",
+   "reportDefinitionDetailsList": []
+  }
+ },
+ "defs_list_unknown_param": {
+  "status": 400,
+  "body": {
+   "error": {
+    "root_cause": [
+     {
+      "type": "illegal_argument_exception",
+      "reason": "request [/_plugins/_reports/definitions] contains unrecognized parameter: [sortField]"
+     }
+    ],
+    "type": "illegal_argument_exception",
+    "reason": "request [/_plugins/_reports/definitions] contains unrecognized parameter: [sortField]"
+   },
+   "status": 400
+  }
+ },
+ "inline_bad_details": {
+  "status": 400,
+  "body": {
+   "error": {
+    "root_cause": [
+     {
+      "type": "illegal_argument_exception",
+      "reason": "lastUpdatedTimeMs field absent"
+     }
+    ],
+    "type": "illegal_argument_exception",
+    "reason": "lastUpdatedTimeMs field absent"
+   },
+   "status": 400
+  }
+ },
+ "inline_bad_status": {
+  "status": 400,
+  "body": {
+   "error": {
+    "root_cause": [
+     {
+      "type": "illegal_argument_exception",
+      "reason": "No enum constant org.opensearch.reportsscheduler.model.ReportInstance.Status.Done"
+     }
+    ],
+    "type": "illegal_argument_exception",
+    "reason": "No enum constant org.opensearch.reportsscheduler.model.ReportInstance.Status.Done"
+   },
+   "status": 400
+  }
+ },
+ "inline_empty": {
+  "status": 400,
+  "body": {
+   "error": {
+    "root_cause": [
+     {
+      "type": "illegal_argument_exception",
+      "reason": "beginTimeMs field absent"
+     }
+    ],
+    "type": "illegal_argument_exception",
+    "reason": "beginTimeMs field absent"
+   },
+   "status": 400
+  }
+ },
+ "inline_full": {
+  "status": 200,
+  "body": {
+   "reportInstance": {
+    "id": "<id16>",
+    "lastUpdatedTimeMs": "<ms>",
+    "createdTimeMs": "<ms>",
+    "beginTimeMs": "<ms>",
+    "endTimeMs": "<ms>",
+    "tenant": "",
+    "reportDefinitionDetails": {
+     "id": "not-checked",
+     "lastUpdatedTimeMs": 5,
+     "createdTimeMs": 6,
+     "tenant": "t",
+     "reportDefinition": {
+      "name": "report-inline",
+      "isEnabled": true,
+      "source": {
+       "description": "d",
+       "type": "SavedSearch",
+       "origin": "http://localhost:5601",
+       "id": "s1"
+      },
+      "format": {
+       "duration": "PT10M",
+       "fileFormat": "Csv",
+       "limit": 10,
+       "timeFrom": null,
+       "timeTo": null
+      },
+      "trigger": {
+       "triggerType": "Download"
+      }
+     }
+    },
+    "status": "Success",
+    "statusText": "made in the browser",
+    "inContextDownloadUrlPath": "/app/discover#/view/s1"
+   }
+  }
+ },
+ "inline_minimal": {
+  "status": 200,
+  "body": {
+   "reportInstance": {
+    "id": "<id15>",
+    "lastUpdatedTimeMs": "<ms>",
+    "createdTimeMs": "<ms>",
+    "beginTimeMs": 1000,
+    "endTimeMs": 2000,
+    "tenant": "",
+    "status": "Success"
+   }
+  }
+ },
+ "inline_no_begin": {
+  "status": 400,
+  "body": {
+   "error": {
+    "root_cause": [
+     {
+      "type": "illegal_argument_exception",
+      "reason": "beginTimeMs field absent"
+     }
+    ],
+    "type": "illegal_argument_exception",
+    "reason": "beginTimeMs field absent"
+   },
+   "status": 400
+  }
+ },
+ "inline_no_body": {
+  "status": 400,
+  "body": {
+   "error": {
+    "root_cause": [
+     {
+      "type": "parse_exception",
+      "reason": "request body is required"
+     }
+    ],
+    "type": "parse_exception",
+    "reason": "request body is required"
+   },
+   "status": 400
+  }
+ },
+ "inline_no_end": {
+  "status": 400,
+  "body": {
+   "error": {
+    "root_cause": [
+     {
+      "type": "illegal_argument_exception",
+      "reason": "endTimeMs field absent"
+     }
+    ],
+    "type": "illegal_argument_exception",
+    "reason": "endTimeMs field absent"
+   },
+   "status": 400
+  }
+ },
+ "inline_no_status": {
+  "status": 400,
+  "body": {
+   "error": {
+    "root_cause": [
+     {
+      "type": "illegal_argument_exception",
+      "reason": "status field absent"
+     }
+    ],
+    "type": "illegal_argument_exception",
+    "reason": "status field absent"
+   },
+   "status": 400
+  }
+ },
+ "inst_get_a": {
+  "status": 200,
+  "body": {
+   "reportInstance": {
+    "id": "<id12>",
+    "lastUpdatedTimeMs": "<ms>",
+    "createdTimeMs": "<ms>",
+    "beginTimeMs": "<ms>",
+    "endTimeMs": "<ms>",
+    "tenant": "",
+    "reportDefinitionDetails": {
+     "id": "<id7>",
+     "lastUpdatedTimeMs": "<ms>",
+     "createdTimeMs": "<ms>",
+     "tenant": "",
+     "reportDefinition": {
+      "name": "report-a2",
+      "isEnabled": true,
+      "source": {
+       "description": "renamed",
+       "type": "Dashboard",
+       "origin": "http://localhost:5601",
+       "id": "722b74f0-b882-11e8-a6d9-e546fe2bba5f"
+      },
+      "format": {
+       "duration": "PT1H",
+       "fileFormat": "Png",
+       "header": "<p>head</p>",
+       "footer": "<p>foot</p>",
+       "timeFrom": null,
+       "timeTo": null
+      },
+      "trigger": {
+       "triggerType": "OnDemand"
+      }
+     }
+    },
+    "status": "Success"
+   }
+  }
+ },
+ "inst_get_a_after_def_delete": {
+  "status": 200,
+  "body": {
+   "reportInstance": {
+    "id": "<id12>",
+    "lastUpdatedTimeMs": "<ms>",
+    "createdTimeMs": "<ms>",
+    "beginTimeMs": "<ms>",
+    "endTimeMs": "<ms>",
+    "tenant": "",
+    "reportDefinitionDetails": {
+     "id": "<id7>",
+     "lastUpdatedTimeMs": "<ms>",
+     "createdTimeMs": "<ms>",
+     "tenant": "",
+     "reportDefinition": {
+      "name": "report-a2",
+      "isEnabled": true,
+      "source": {
+       "description": "renamed",
+       "type": "Dashboard",
+       "origin": "http://localhost:5601",
+       "id": "722b74f0-b882-11e8-a6d9-e546fe2bba5f"
+      },
+      "format": {
+       "duration": "PT1H",
+       "fileFormat": "Png",
+       "header": "<p>head</p>",
+       "footer": "<p>foot</p>",
+       "timeFrom": null,
+       "timeTo": null
+      },
+      "trigger": {
+       "triggerType": "OnDemand"
+      }
+     }
+    },
+    "status": "Success",
+    "statusText": "boom"
+   }
+  }
+ },
+ "inst_get_a_failed": {
+  "status": 200,
+  "body": {
+   "reportInstance": {
+    "id": "<id12>",
+    "lastUpdatedTimeMs": "<ms>",
+    "createdTimeMs": "<ms>",
+    "beginTimeMs": "<ms>",
+    "endTimeMs": "<ms>",
+    "tenant": "",
+    "reportDefinitionDetails": {
+     "id": "<id7>",
+     "lastUpdatedTimeMs": "<ms>",
+     "createdTimeMs": "<ms>",
+     "tenant": "",
+     "reportDefinition": {
+      "name": "report-a2",
+      "isEnabled": true,
+      "source": {
+       "description": "renamed",
+       "type": "Dashboard",
+       "origin": "http://localhost:5601",
+       "id": "722b74f0-b882-11e8-a6d9-e546fe2bba5f"
+      },
+      "format": {
+       "duration": "PT1H",
+       "fileFormat": "Png",
+       "header": "<p>head</p>",
+       "footer": "<p>foot</p>",
+       "timeFrom": null,
+       "timeTo": null
+      },
+      "trigger": {
+       "triggerType": "OnDemand"
+      }
+     }
+    },
+    "status": "Failed",
+    "statusText": "boom"
+   }
+  }
+ },
+ "inst_get_a_success": {
+  "status": 200,
+  "body": {
+   "reportInstance": {
+    "id": "<id12>",
+    "lastUpdatedTimeMs": "<ms>",
+    "createdTimeMs": "<ms>",
+    "beginTimeMs": "<ms>",
+    "endTimeMs": "<ms>",
+    "tenant": "",
+    "reportDefinitionDetails": {
+     "id": "<id7>",
+     "lastUpdatedTimeMs": "<ms>",
+     "createdTimeMs": "<ms>",
+     "tenant": "",
+     "reportDefinition": {
+      "name": "report-a2",
+      "isEnabled": true,
+      "source": {
+       "description": "renamed",
+       "type": "Dashboard",
+       "origin": "http://localhost:5601",
+       "id": "722b74f0-b882-11e8-a6d9-e546fe2bba5f"
+      },
+      "format": {
+       "duration": "PT1H",
+       "fileFormat": "Png",
+       "header": "<p>head</p>",
+       "footer": "<p>foot</p>",
+       "timeFrom": null,
+       "timeTo": null
+      },
+      "trigger": {
+       "triggerType": "OnDemand"
+      }
+     }
+    },
+    "status": "Success",
+    "statusText": "boom"
+   }
+  }
+ },
+ "inst_get_i": {
+  "status": 200,
+  "body": {
+   "reportInstance": {
+    "id": "<id16>",
+    "lastUpdatedTimeMs": "<ms>",
+    "createdTimeMs": "<ms>",
+    "beginTimeMs": "<ms>",
+    "endTimeMs": "<ms>",
+    "tenant": "",
+    "reportDefinitionDetails": {
+     "id": "not-checked",
+     "lastUpdatedTimeMs": 5,
+     "createdTimeMs": 6,
+     "tenant": "t",
+     "reportDefinition": {
+      "name": "report-inline",
+      "isEnabled": true,
+      "source": {
+       "description": "d",
+       "type": "SavedSearch",
+       "origin": "http://localhost:5601",
+       "id": "s1"
+      },
+      "format": {
+       "duration": "PT10M",
+       "fileFormat": "Csv",
+       "limit": 10,
+       "timeFrom": null,
+       "timeTo": null
+      },
+      "trigger": {
+       "triggerType": "Download"
+      }
+     }
+    },
+    "status": "Success",
+    "statusText": "made in the browser",
+    "inContextDownloadUrlPath": "/app/discover#/view/s1"
+   }
+  }
+ },
+ "inst_get_m": {
+  "status": 200,
+  "body": {
+   "reportInstance": {
+    "id": "<id15>",
+    "lastUpdatedTimeMs": "<ms>",
+    "createdTimeMs": "<ms>",
+    "beginTimeMs": 1000,
+    "endTimeMs": 2000,
+    "tenant": "",
+    "status": "Success"
+   }
+  }
+ },
+ "inst_get_missing": {
+  "status": 404,
+  "body": {
+   "error": {
+    "root_cause": [
+     {
+      "type": "status_exception",
+      "reason": "Report Instance nope not found"
+     }
+    ],
+    "type": "status_exception",
+    "reason": "Report Instance nope not found"
+   },
+   "status": 404
+  }
+ },
+ "inst_get_scheduled": {
+  "status": 200,
+  "body": {
+   "reportInstance": {
+    "id": "<id18>",
+    "lastUpdatedTimeMs": "<ms>",
+    "createdTimeMs": "<ms>",
+    "beginTimeMs": "<ms>",
+    "endTimeMs": "<ms>",
+    "tenant": "",
+    "reportDefinitionDetails": {
+     "id": "<id17>",
+     "lastUpdatedTimeMs": "<ms>",
+     "createdTimeMs": "<ms>",
+     "tenant": "",
+     "reportDefinition": {
+      "name": "report-b",
+      "isEnabled": true,
+      "source": {
+       "description": "every minute",
+       "type": "Dashboard",
+       "origin": "http://localhost:5601",
+       "id": "d2"
+      },
+      "format": {
+       "duration": "PT1H",
+       "fileFormat": "Pdf",
+       "timeFrom": null,
+       "timeTo": null
+      },
+      "trigger": {
+       "triggerType": "IntervalSchedule",
+       "schedule": {
+        "interval": {
+         "start_time": "<ms>",
+         "period": 1,
+         "unit": "Minutes"
+        }
+       }
+      },
+      "delivery": {
+       "title": "report-b",
+       "textDescription": "t",
+       "htmlDescription": "<b>t</b>",
+       "configIds": [
+        "chan"
+       ]
+      }
+     }
+    },
+    "status": "Success"
+   }
+  }
+ },
+ "inst_update_bad_status": {
+  "status": 400,
+  "body": {
+   "error": {
+    "root_cause": [
+     {
+      "type": "illegal_argument_exception",
+      "reason": "No enum constant org.opensearch.reportsscheduler.model.ReportInstance.Status.Nope"
+     }
+    ],
+    "type": "illegal_argument_exception",
+    "reason": "No enum constant org.opensearch.reportsscheduler.model.ReportInstance.Status.Nope"
+   },
+   "status": 400
+  }
+ },
+ "inst_update_executing": {
+  "status": 200,
+  "body": {
+   "reportInstanceId": "<id15>"
+  }
+ },
+ "inst_update_failed": {
+  "status": 200,
+  "body": {
+   "reportInstanceId": "<id12>"
+  }
+ },
+ "inst_update_missing": {
+  "status": 404,
+  "body": {
+   "error": {
+    "root_cause": [
+     {
+      "type": "status_exception",
+      "reason": "Report Instance nope not found"
+     }
+    ],
+    "type": "status_exception",
+    "reason": "Report Instance nope not found"
+   },
+   "status": 404
+  }
+ },
+ "inst_update_no_body": {
+  "status": 400,
+  "body": {
+   "error": {
+    "root_cause": [
+     {
+      "type": "parse_exception",
+      "reason": "request body is required"
+     }
+    ],
+    "type": "parse_exception",
+    "reason": "request body is required"
+   },
+   "status": 400
+  }
+ },
+ "inst_update_no_status": {
+  "status": 400,
+  "body": {
+   "error": {
+    "root_cause": [
+     {
+      "type": "illegal_argument_exception",
+      "reason": "status field absent"
+     }
+    ],
+    "type": "illegal_argument_exception",
+    "reason": "status field absent"
+   },
+   "status": 400
+  }
+ },
+ "inst_update_scheduled": {
+  "status": 400,
+  "body": {
+   "error": {
+    "root_cause": [
+     {
+      "type": "status_exception",
+      "reason": "Status cannot be updated to Scheduled"
+     }
+    ],
+    "type": "status_exception",
+    "reason": "Status cannot be updated to Scheduled"
+   },
+   "status": 400
+  }
+ },
+ "inst_update_success_no_text": {
+  "status": 200,
+  "body": {
+   "reportInstanceId": "<id12>"
+  }
+ },
+ "insts_list": {
+  "status": 200,
+  "body": {
+   "startIndex": 0,
+   "totalHits": 5,
+   "totalHitRelation": "eq",
+   "reportInstanceList": [
+    {
+     "id": "<id13>",
+     "lastUpdatedTimeMs": "<ms>",
+     "createdTimeMs": "<ms>",
+     "beginTimeMs": "<ms>",
+     "endTimeMs": "<ms>",
+     "tenant": "",
+     "reportDefinitionDetails": {
+      "id": "<id10>",
+      "lastUpdatedTimeMs": "<ms>",
+      "createdTimeMs": "<ms>",
+      "tenant": "",
+      "reportDefinition": {
+       "name": "report-e",
+       "isEnabled": true,
+       "source": {
+        "description": "csv",
+        "type": "SavedSearch",
+        "origin": "http://localhost:5601",
+        "id": "s1"
+       },
+       "format": {
+        "duration": "PT24H",
+        "fileFormat": "Csv",
+        "limit": 100,
+        "timeFrom": null,
+        "timeTo": null
+       },
+       "trigger": {
+        "triggerType": "Download"
+       }
+      }
+     },
+     "status": "Success"
+    },
+    {
+     "id": "<id14>",
+     "lastUpdatedTimeMs": "<ms>",
+     "createdTimeMs": "<ms>",
+     "beginTimeMs": "<ms>",
+     "endTimeMs": "<ms>",
+     "tenant": "",
+     "reportDefinitionDetails": {
+      "id": "<id8>",
+      "lastUpdatedTimeMs": "<ms>",
+      "createdTimeMs": "<ms>",
+      "tenant": "",
+      "reportDefinition": {
+       "name": "report-c",
+       "isEnabled": true,
+       "source": {
+        "description": "",
+        "type": "Visualization",
+        "origin": "http://localhost:5601",
+        "id": "v1"
+       },
+       "format": {
+        "duration": "PT2H",
+        "fileFormat": "Png",
+        "timeFrom": null,
+        "timeTo": null
+       },
+       "trigger": {
+        "triggerType": "CronSchedule",
+        "schedule": {
+         "cron": {
+          "expression": "0 0 1 1 *",
+          "timezone": "America/Los_Angeles"
+         }
+        }
+       },
+       "delivery": {
+        "title": "report-c mail",
+        "textDescription": "see it",
+        "htmlDescription": "<p>see it</p>",
+        "configIds": [
+         "cfg1",
+         "cfg2"
+        ]
+       }
+      }
+     },
+     "status": "Success"
+    },
+    {
+     "id": "<id16>",
+     "lastUpdatedTimeMs": "<ms>",
+     "createdTimeMs": "<ms>",
+     "beginTimeMs": "<ms>",
+     "endTimeMs": "<ms>",
+     "tenant": "",
+     "reportDefinitionDetails": {
+      "id": "not-checked",
+      "lastUpdatedTimeMs": 5,
+      "createdTimeMs": 6,
+      "tenant": "t",
+      "reportDefinition": {
+       "name": "report-inline",
+       "isEnabled": true,
+       "source": {
+        "description": "d",
+        "type": "SavedSearch",
+        "origin": "http://localhost:5601",
+        "id": "s1"
+       },
+       "format": {
+        "duration": "PT10M",
+        "fileFormat": "Csv",
+        "limit": 10,
+        "timeFrom": null,
+        "timeTo": null
+       },
+       "trigger": {
+        "triggerType": "Download"
+       }
+      }
+     },
+     "status": "Success",
+     "statusText": "made in the browser",
+     "inContextDownloadUrlPath": "/app/discover#/view/s1"
+    },
+    {
+     "id": "<id12>",
+     "lastUpdatedTimeMs": "<ms>",
+     "createdTimeMs": "<ms>",
+     "beginTimeMs": "<ms>",
+     "endTimeMs": "<ms>",
+     "tenant": "",
+     "reportDefinitionDetails": {
+      "id": "<id7>",
+      "lastUpdatedTimeMs": "<ms>",
+      "createdTimeMs": "<ms>",
+      "tenant": "",
+      "reportDefinition": {
+       "name": "report-a2",
+       "isEnabled": true,
+       "source": {
+        "description": "renamed",
+        "type": "Dashboard",
+        "origin": "http://localhost:5601",
+        "id": "722b74f0-b882-11e8-a6d9-e546fe2bba5f"
+       },
+       "format": {
+        "duration": "PT1H",
+        "fileFormat": "Png",
+        "header": "<p>head</p>",
+        "footer": "<p>foot</p>",
+        "timeFrom": null,
+        "timeTo": null
+       },
+       "trigger": {
+        "triggerType": "OnDemand"
+       }
+      }
+     },
+     "status": "Success",
+     "statusText": "boom"
+    },
+    {
+     "id": "<id15>",
+     "lastUpdatedTimeMs": "<ms>",
+     "createdTimeMs": "<ms>",
+     "beginTimeMs": 1000,
+     "endTimeMs": 2000,
+     "tenant": "",
+     "status": "Executing",
+     "statusText": "again"
+    }
+   ]
+  }
+ },
+ "insts_list_empty": {
+  "status": 200,
+  "body": {
+   "startIndex": 0,
+   "totalHits": 0,
+   "totalHitRelation": "eq",
+   "reportInstanceList": []
+  }
+ },
+ "insts_list_from_negative": {
+  "status": 400,
+  "body": {
+   "error": {
+    "root_cause": [
+     {
+      "type": "action_request_validation_exception",
+      "reason": "Validation Failed: 1: fromIndex should be greater than 0;"
+     }
+    ],
+    "type": "action_request_validation_exception",
+    "reason": "Validation Failed: 1: fromIndex should be greater than 0;"
+   },
+   "status": 400
+  }
+ },
+ "insts_list_max_negative": {
+  "status": 400,
+  "body": {
+   "error": {
+    "root_cause": [
+     {
+      "type": "status_exception",
+      "reason": "[size] parameter cannot be negative, found [-1]"
+     }
+    ],
+    "type": "status_exception",
+    "reason": "[size] parameter cannot be negative, found [-1]"
+   },
+   "status": 400
+  }
+ },
+ "insts_list_page": {
+  "status": 200,
+  "body": {
+   "startIndex": 2,
+   "totalHits": 5,
+   "totalHitRelation": "eq",
+   "reportInstanceList": [
+    {
+     "id": "<id16>",
+     "lastUpdatedTimeMs": "<ms>",
+     "createdTimeMs": "<ms>",
+     "beginTimeMs": "<ms>",
+     "endTimeMs": "<ms>",
+     "tenant": "",
+     "reportDefinitionDetails": {
+      "id": "not-checked",
+      "lastUpdatedTimeMs": 5,
+      "createdTimeMs": 6,
+      "tenant": "t",
+      "reportDefinition": {
+       "name": "report-inline",
+       "isEnabled": true,
+       "source": {
+        "description": "d",
+        "type": "SavedSearch",
+        "origin": "http://localhost:5601",
+        "id": "s1"
+       },
+       "format": {
+        "duration": "PT10M",
+        "fileFormat": "Csv",
+        "limit": 10,
+        "timeFrom": null,
+        "timeTo": null
+       },
+       "trigger": {
+        "triggerType": "Download"
+       }
+      }
+     },
+     "status": "Success",
+     "statusText": "made in the browser",
+     "inContextDownloadUrlPath": "/app/discover#/view/s1"
+    },
+    {
+     "id": "<id12>",
+     "lastUpdatedTimeMs": "<ms>",
+     "createdTimeMs": "<ms>",
+     "beginTimeMs": "<ms>",
+     "endTimeMs": "<ms>",
+     "tenant": "",
+     "reportDefinitionDetails": {
+      "id": "<id7>",
+      "lastUpdatedTimeMs": "<ms>",
+      "createdTimeMs": "<ms>",
+      "tenant": "",
+      "reportDefinition": {
+       "name": "report-a2",
+       "isEnabled": true,
+       "source": {
+        "description": "renamed",
+        "type": "Dashboard",
+        "origin": "http://localhost:5601",
+        "id": "722b74f0-b882-11e8-a6d9-e546fe2bba5f"
+       },
+       "format": {
+        "duration": "PT1H",
+        "fileFormat": "Png",
+        "header": "<p>head</p>",
+        "footer": "<p>foot</p>",
+        "timeFrom": null,
+        "timeTo": null
+       },
+       "trigger": {
+        "triggerType": "OnDemand"
+       }
+      }
+     },
+     "status": "Success",
+     "statusText": "boom"
+    }
+   ]
+  }
+ },
+ "no_handler_instance": {
+  "status": 400,
+  "body": {
+   "error": "no handler found for uri [/_plugins/_reports/instance] and method [GET]"
+  }
+ },
+ "no_handler_other": {
+  "status": 400,
+  "body": {
+   "error": "no handler found for uri [/_plugins/_reports/nothing] and method [GET]"
+  }
+ },
+ "ondemand_from_a": {
+  "status": 200,
+  "body": {
+   "reportInstance": {
+    "id": "<id12>",
+    "lastUpdatedTimeMs": "<ms>",
+    "createdTimeMs": "<ms>",
+    "beginTimeMs": "<ms>",
+    "endTimeMs": "<ms>",
+    "tenant": "",
+    "reportDefinitionDetails": {
+     "id": "<id7>",
+     "lastUpdatedTimeMs": "<ms>",
+     "createdTimeMs": "<ms>",
+     "tenant": "",
+     "reportDefinition": {
+      "name": "report-a2",
+      "isEnabled": true,
+      "source": {
+       "description": "renamed",
+       "type": "Dashboard",
+       "origin": "http://localhost:5601",
+       "id": "722b74f0-b882-11e8-a6d9-e546fe2bba5f"
+      },
+      "format": {
+       "duration": "PT1H",
+       "fileFormat": "Png",
+       "header": "<p>head</p>",
+       "footer": "<p>foot</p>",
+       "timeFrom": null,
+       "timeTo": null
+      },
+      "trigger": {
+       "triggerType": "OnDemand"
+      }
+     }
+    },
+    "status": "Success"
+   }
+  }
+ },
+ "ondemand_from_c": {
+  "status": 200,
+  "body": {
+   "reportInstance": {
+    "id": "<id14>",
+    "lastUpdatedTimeMs": "<ms>",
+    "createdTimeMs": "<ms>",
+    "beginTimeMs": "<ms>",
+    "endTimeMs": "<ms>",
+    "tenant": "",
+    "reportDefinitionDetails": {
+     "id": "<id8>",
+     "lastUpdatedTimeMs": "<ms>",
+     "createdTimeMs": "<ms>",
+     "tenant": "",
+     "reportDefinition": {
+      "name": "report-c",
+      "isEnabled": true,
+      "source": {
+       "description": "",
+       "type": "Visualization",
+       "origin": "http://localhost:5601",
+       "id": "v1"
+      },
+      "format": {
+       "duration": "PT2H",
+       "fileFormat": "Png",
+       "timeFrom": null,
+       "timeTo": null
+      },
+      "trigger": {
+       "triggerType": "CronSchedule",
+       "schedule": {
+        "cron": {
+         "expression": "0 0 1 1 *",
+         "timezone": "America/Los_Angeles"
+        }
+       }
+      },
+      "delivery": {
+       "title": "report-c mail",
+       "textDescription": "see it",
+       "htmlDescription": "<p>see it</p>",
+       "configIds": [
+        "cfg1",
+        "cfg2"
+       ]
+      }
+     }
+    },
+    "status": "Success"
+   }
+  }
+ },
+ "ondemand_from_deleted": {
+  "status": 404,
+  "body": {
+   "error": {
+    "root_cause": [
+     {
+      "type": "status_exception",
+      "reason": "Report Definition <id7> not found"
+     }
+    ],
+    "type": "status_exception",
+    "reason": "Report Definition <id7> not found"
+   },
+   "status": 404
+  }
+ },
+ "ondemand_from_e": {
+  "status": 200,
+  "body": {
+   "reportInstance": {
+    "id": "<id13>",
+    "lastUpdatedTimeMs": "<ms>",
+    "createdTimeMs": "<ms>",
+    "beginTimeMs": "<ms>",
+    "endTimeMs": "<ms>",
+    "tenant": "",
+    "reportDefinitionDetails": {
+     "id": "<id10>",
+     "lastUpdatedTimeMs": "<ms>",
+     "createdTimeMs": "<ms>",
+     "tenant": "",
+     "reportDefinition": {
+      "name": "report-e",
+      "isEnabled": true,
+      "source": {
+       "description": "csv",
+       "type": "SavedSearch",
+       "origin": "http://localhost:5601",
+       "id": "s1"
+      },
+      "format": {
+       "duration": "PT24H",
+       "fileFormat": "Csv",
+       "limit": 100,
+       "timeFrom": null,
+       "timeTo": null
+      },
+      "trigger": {
+       "triggerType": "Download"
+      }
+     }
+    },
+    "status": "Success"
+   }
+  }
+ },
+ "ondemand_missing": {
+  "status": 404,
+  "body": {
+   "error": {
+    "root_cause": [
+     {
+      "type": "status_exception",
+      "reason": "Report Definition nope not found"
+     }
+    ],
+    "type": "status_exception",
+    "reason": "Report Definition nope not found"
+   },
+   "status": 404
+  }
+ },
+ "ondemand_no_body": {
+  "status": 400,
+  "body": {
+   "error": {
+    "root_cause": [
+     {
+      "type": "parse_exception",
+      "reason": "request body is required"
+     }
+    ],
+    "type": "parse_exception",
+    "reason": "request body is required"
+   },
+   "status": 400
+  }
+ }
+}
