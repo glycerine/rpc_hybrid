@@ -635,7 +635,7 @@ func (a *esAPI) state(ctx context.Context) (*esState, error) {
 	return st, nil
 }
 
-// resolveOpts are the index-resolution parameters (KIBANA_SPEC §1.6).
+// resolveOpts are the index-resolution parameters (OPENSEARCH_DASH_SPEC §1.6).
 type resolveOpts struct {
 	ignoreUnavailable bool
 	allowNoIndices    bool
@@ -900,7 +900,7 @@ func (a *esAPI) updateIndexDef(ctx context.Context, name string, f func(d *esInd
 // ---------------- aliases ----------------
 
 // applyAliasActions applies _aliases actions as ONE CAS of the alias
-// record (KIBANA_SPEC §3.4): all or nothing. remove_index marks indexes
+// record (OPENSEARCH_DASH_SPEC §3.7): all or nothing. remove_index marks indexes
 // deleting first; the resolver skips them.
 func (a *esAPI) applyAliasActions(ctx context.Context, actions []any) error {
 	st, err := a.state(ctx)

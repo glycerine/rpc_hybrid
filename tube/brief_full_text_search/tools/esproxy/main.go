@@ -1,5 +1,5 @@
 // Command esproxy sits between Kibana and a real Elasticsearch and logs
-// every exchange as one JSON line (KIBANA_SPEC §11.2): the capture that is
+// every exchange as one JSON line (OPENSEARCH_DASH_SPEC §8.2): the capture that is
 // the source of truth for what Brief's Elasticsearch API must answer.
 //
 //	esproxy -listen :9201 -target http://127.0.0.1:9200 -out capture.jsonl

@@ -16,7 +16,7 @@ import (
 )
 
 // Routes, tier T0 (handshake, cluster introspection) and the index and
-// resource administration APIs (KIBANA_SPEC §2, §3.1-3.7, §7).
+// resource administration APIs (OPENSEARCH_DASH_SPEC §2, §3, §7).
 
 const resolveParams = "ignore_unavailable allow_no_indices expand_wildcards"
 
@@ -325,8 +325,9 @@ func (a *esAPI) nodeUsage(q *esReq) error {
 }
 
 // xpack advertises only what Brief implements: a basic license, security
-// off, and every license-gated feature Brief lacks disabled, so Kibana's
-// plugins skip those APIs (KIBANA_SPEC §2.4).
+// off, and every license-gated feature Brief lacks disabled, so
+// Elasticsearch clients skip those APIs. (OpenSearch has no _xpack; the
+// route is served in both dialects, OPENSEARCH_DASH_SPEC §0.2.)
 func (a *esAPI) xpack(q *esReq) error {
 	f := func(av, en bool) map[string]any { return map[string]any{"available": av, "enabled": en} }
 	return q.ok(map[string]any{
@@ -452,7 +453,7 @@ func (a *esAPI) putClusterSettings(q *esReq) error {
 
 // health maps replication state to ES colors: green = every shard has its
 // whole copyset in sync; yellow = every shard has a live primary; red
-// otherwise (KIBANA_SPEC §2.6).
+// otherwise (OPENSEARCH_DASH_SPEC §2.4).
 func (a *esAPI) healthOf(ctx context.Context, only map[string]bool) map[string]any {
 	st := a.n.Status(ctx)
 	live := map[string]bool{}
@@ -1269,7 +1270,7 @@ func (a *esAPI) getAlias(q *esReq) error {
 			}
 		}
 		if len(missing) > 0 {
-			// ES's non-standard body for this API (KIBANA_SPEC §3.4)
+			// the non-standard body OpenSearch and ES give this API (OPENSEARCH_DASH_SPEC §3.1 row 6)
 			msg := fmt.Sprintf("alias [%s] missing", strings.Join(missing, ","))
 			if len(missing) > 1 {
 				msg = fmt.Sprintf("aliases [%s] missing", strings.Join(missing, ","))
@@ -1682,7 +1683,7 @@ func (a *esAPI) dataStreamRoutes() {
 }
 
 // rollover starts a data stream's next generation (conditions ignored:
-// always roll, KIBANA_SPEC §7).
+// always roll; OPENSEARCH_DASH_SPEC §7).
 func (a *esAPI) rollover(q *esReq) error {
 	name := q.vars["index"]
 	st, err := a.state(q.ctx)

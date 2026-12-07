@@ -18,7 +18,7 @@ import (
 	"time"
 )
 
-// The Elasticsearch-compatible REST API (DETAILED_DESIGN §20, KIBANA_SPEC).
+// The Elasticsearch-compatible REST API (DETAILED_DESIGN §20, OPENSEARCH_DASH_SPEC.md).
 // This file: routing, the product header, the error shape, parameter
 // checking, filter_path, and response writing.
 

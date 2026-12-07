@@ -1,6 +1,6 @@
 # OPENSEARCH_DASH_SPEC.md — OpenSearch wire compatibility required to run OpenSearch-Dashboards
 
-**Status:** draft v0.1, 2026-12-06
+**Status:** v1.0, 2026-12-07. Implemented: every T0–T3 row of §9 is served and measured.
 **Target:**
 - OpenSearch-Dashboards (OSD) `3.11.0`: `main` at `bc29a62c16` (2026-12-05), checked out in `~/go/src/github.com/opensearch-project/OpenSearch-Dashboards`.
 - OpenSearch `3.11.0`: `main` at `bb12b445bf1` (2026-12-05), checked out in `~/go/src/github.com/opensearch-project/opensearch`.
@@ -8,7 +8,7 @@
 
 **Audience:** implementers of the Brief full-text-search server in Go.
 
-**Why this replaces KIBANA_SPEC.md:** current Kibana is no longer Apache-2 licensed. OSD is the Apache-2 fork of Kibana 7.10.2 (2021), and OpenSearch is the Apache-2 fork of Elasticsearch 7.10.2. Brief targets that pair. KIBANA_SPEC.md and the `es_*.go` code it produced are prior art: most of the REST surface is shared, and this document says where OpenSearch differs.
+**Why OSD:** OSD is the Apache-2 fork of Kibana 7.10.2 (2021), and OpenSearch is the Apache-2 fork of Elasticsearch 7.10.2. Current Kibana is not Apache-2 licensed, so Brief targets the OpenSearch pair. This document is the whole contract: it does not depend on any other spec. Brief also serves an Elasticsearch dialect left from earlier work (§0.2); where this document compares with "ES", it means that dialect.
 
 ---
 
@@ -21,7 +21,7 @@ OSD, like Kibana, keeps all of its own state in the search engine. That covers s
 - no async search, no ES|QL;
 - no `X-Elastic-Product` product check.
 
-Core OSD boots against OpenSearch with **9 distinct calls** (§2.9). The extra load comes from the 16 plugins bundled in the docker image (§6). Each plugin talks to its own OpenSearch server plugin under `/_plugins/...`.
+Core OSD boots against OpenSearch with **9 distinct calls** (§3.1). The extra load comes from the 16 plugins bundled in the docker image (§6). Each plugin talks to its own OpenSearch server plugin under `/_plugins/...`.
 
 | Tier | Goal | You can... |
 |---|---|---|
@@ -39,13 +39,13 @@ Each requirement is tagged with its source:
 - **[cap]** seen in a capture of real OSD talking to real OpenSearch (§8.2). The captures are under `test_vectors/capture/os3.10.1/`.
 - **[infer]** inferred and not yet confirmed. Confirm with a capture before treating it as final.
 
-As with Kibana, **the capture is the source of truth**. The set of calls depends on the OSD version, its bundled plugins and its configuration.
+**The capture is the source of truth.** The set of calls depends on the OSD version, its bundled plugins and its configuration.
 
 ### 0.2 Persona: one server, two dialects
 
-Brief keeps serving Kibana's Elasticsearch dialect, and adds OpenSearch's. They differ in the identity Brief presents (§2.1, §2.2), in headers (§1.2), in a few error type names (§1.4) and in PIT routes (§4.6). Brief picks the dialect per request, with no flag:
+Brief serves two dialects: OpenSearch's, which this document specifies, and an Elasticsearch dialect for Elasticsearch clients. They differ in the identity Brief presents (§2.1, §2.2), in headers (§1.2), in a few error type names (§1.4) and in PIT routes (§4.6). Brief picks the dialect per request, with no flag:
 
-- **Elasticsearch dialect.** The request carries an Elasticsearch vendor media type (`application/vnd.elasticsearch+json` in `Accept` or `Content-Type`) or the `X-Elastic-Product-Origin` header. Kibana and the official ES clients always send one of these.
+- **Elasticsearch dialect.** The request carries an Elasticsearch vendor media type (`application/vnd.elasticsearch+json` in `Accept` or `Content-Type`) or the `X-Elastic-Product-Origin` header. The official ES clients always send one of these.
 - **OpenSearch dialect** otherwise, which includes curl and OSD. OSD sends `x-opensearch-product-origin: opensearch-dashboards` [osd: `src/core/server/opensearch/default_headers.ts`]. Plain clients send neither header.
 
 The OpenSearch dialect is the default. Routes that exist in only one product (for example `/_xpack` and `/_pit`, or `/_search/point_in_time` and `/_plugins/...`) are served in both dialects. They do not conflict, and serving both costs nothing.
@@ -56,11 +56,12 @@ The OpenSearch dialect is the default. Routes that exist in only one product (fo
 
 ### 1.1 Transport
 
-These match KIBANA_SPEC §1.1:
-- HTTP/1.1 with keep-alive and concurrent requests per connection pool;
-- `HEAD` wherever OpenSearch has it;
-- bodies on `GET`;
-- gzip only if OSD's `opensearch.requestCompression` is true (default false [osd: `opensearch_config.ts:135`]).
+- HTTP/1.1, default port 9200; TLS optional.
+- OSD uses keep-alive connection pools with many concurrent sockets. Requests must not be serialised per connection.
+- `HEAD` wherever OpenSearch has it: the same status as `GET`, with no body.
+- Request bodies are accepted on `GET` as well as `POST`.
+- `Content-Encoding: gzip` request bodies are accepted. OSD compresses only if `opensearch.requestCompression` is true (default false [osd: `opensearch_config.ts:135`]).
+- A body larger than the limit (OpenSearch's `http.max_content_length`, default 100 MB) gets 413.
 
 OpenSearch also routes `GET` for several "write-ish" actions that ES 9 rejects:
 - `GET /{index}/_refresh` [os: `rest/action/admin/indices/RestRefreshAction.java`]. **OSD sends it at the end of every migration** [cap].
@@ -81,12 +82,18 @@ OpenSearch also routes `GET` for several "write-ish" actions that ES 9 rejects:
 
 ### 1.3 Common query parameters
 
-These are the same as in KIBANA_SPEC §1.3:
-- `pretty`, `human`, `error_trace`;
-- `filter_path` (OSD uses it heavily: `_nodes` and the usage collectors);
-- `format=json|JSON` on `_cat` (case-insensitive: OSD sends both [cap]);
-- `ignore_unavailable`, `allow_no_indices`, `expand_wildcards`;
-- `timeout`.
+Accepted on every endpoint:
+- `pretty`, `human`, `error_trace`. `pretty` may indent; `error_trace=true` may add `stack_trace`.
+- `filter_path`. OSD uses it heavily, for `_nodes` and the usage collectors. Its rules:
+  - comma-separated paths;
+  - `*` matches one level and `**` any depth;
+  - a `-` prefix excludes;
+  - it applies to the response JSON after it is built;
+  - removing everything gives `{}`.
+- `format=json|JSON` on `_cat`, case-insensitive (OSD sends both [cap]).
+- `ignore_unavailable`, `allow_no_indices`, `expand_wildcards` (§1.6).
+- `timeout`, as a time value: `30s`, `1m`, `100ms`, `-1`, with units `d h m s ms micros nanos`.
+- `wait_for_active_shards`. `all` means the primary and every configured replica; if they are not available within `timeout`, the answer is 503 `unavailable_shards_exception`.
 
 OpenSearch-specific additions:
 - `cluster_manager_timeout` is accepted everywhere `master_timeout` is.
@@ -138,7 +145,14 @@ These are identical to ES 7+ [os: `action/DocWriteResponse.java:334-342`]:
 - `version_type=external`;
 - `refresh=true|false|wait_for`.
 
-OSD encodes a saved object's version as `base64(JSON([_seq_no,_primary_term]))` and sends it back as `if_seq_no`/`if_primary_term` [osd: `saved_objects/version/*`]. Brief's existing implementation already conforms (KIBANA_SPEC §1.5).
+The rules:
+- `_seq_no` is an int64 that increases monotonically per shard, including across failover.
+- `_primary_term` is an int64 that increases strictly with each change of primary.
+- `_version` is an int64: 1 on the first write of a document, +1 on each later write.
+- **The pair (`_seq_no`, `_primary_term`) identifies exactly one version of a document.** A conditional write succeeds if and only if the stored document's pair matches exactly. Otherwise it is a 409 `version_conflict_engine_exception`, and so is a conditional write to a missing document.
+- `if_seq_no` and `if_primary_term` must come together, or the request is a 400.
+
+OSD encodes a saved object's version as `base64(JSON([_seq_no,_primary_term]))` and sends it back as `if_seq_no`/`if_primary_term` [osd: `saved_objects/version/*`]. Both values must therefore round-trip losslessly as JSON numbers, below 2^53. Brief conforms: `_seq_no` is the shard's op sequence number and `_primary_term` its replication term.
 
 ### 1.6 Index names and system indices
 
@@ -149,7 +163,50 @@ OSD's indices are:
 - `opensearch_dashboards_sample_data_*`: sample data.
 - Each bundled plugin's own indices, for example `.opendistro-ism-config`, `.opendistro-job-scheduler-lock`, `.plugins-ml-config`, `.opendistro-alerting-config` (§6).
 
-Names starting with `.` are legal (as in ES).
+Names starting with `.` are legal (as in ES). An index name is lowercase; it must not start with `_`, `-` or `+`; it contains none of `\ / * ? " < > | , #` or a space; it is not `.` or `..`; and it is at most 255 bytes.
+
+**Index expressions.** Every `{index}` path segment and `index` body field accepts:
+- a concrete index, an alias, or a data stream;
+- a comma-separated list;
+- wildcards (`*`), with `-name*` exclusions inside a list;
+- `_all` or `*`.
+
+Wildcard expansion follows `expand_wildcards`: `open` (the default), `closed`, `hidden`, `all` or `none`, comma-combinable.
+- An index with `index.hidden: true`, or an alias with `is_hidden: true`, matches a wildcard only if `expand_wildcards` includes `hidden`.
+- A name starting with `.` matches a wildcard only if the pattern also starts with `.`.
+- `ignore_unavailable=true` skips missing concrete names.
+- `allow_no_indices=false` turns a wildcard that matches nothing into 404 `index_not_found_exception`.
+
+**Aliases** may point to several indices, at most one of them with `is_write_index: true`.
+- A write to an alias over several indices with no write index is a 400 `illegal_argument_exception`.
+- `require_alias=true` on a write fails with 404 `index_not_found_exception` if the target is not an alias. This exists so that a client never auto-creates a saved-objects index with the wrong mappings.
+
+**Auto-create.** A write to a missing name creates the index with dynamic mapping, unless `require_alias` is set. A matching index template applies.
+
+### 1.7 Refresh and visibility
+
+- `GET /{index}/_doc/{id}` and `_mget` are **real-time**: they see the latest acknowledged write.
+- `_search`, `_count`, `_msearch` and aggregations see refreshed data.
+- `refresh` on writes:
+  - `false` (default) returns at once;
+  - `true` refreshes the affected shards before answering;
+  - `wait_for` answers once the write is visible. OSD's saved objects use `wait_for` (§3.5).
+- `_refresh` (POST, or GET, §1.1): when it returns, every write acknowledged before the call is visible to search on every copy that serves reads.
+
+OpenSearch promises a *lower* bound on visibility, never an upper one. Making every acknowledged write searchable at once therefore satisfies all of the above. Brief does this: its search reads the document store, which is updated at commit, so `refresh` and `_refresh` hold trivially.
+
+### 1.8 Consistency contract
+
+Several OSD instances coordinate only through the search engine. OSD therefore relies on the following guarantees, none of which is an endpoint:
+1. **Linearizable metadata.** Index creation, alias changes, mapping changes, settings and write blocks are linearizable cluster-wide.
+   - Of several racing `PUT /{index}` calls, exactly one wins; the others get `resource_already_exists_exception`, which OSD's migration coordinator waits on (§3.3).
+   - `POST /_aliases` applies all of its actions or none (§3.7).
+2. **Per-document linearizable OCC** (§1.5).
+3. **Durability of acknowledged writes.** A migration deletes nothing it has not copied, but a lost acknowledged write to the new index loses the user's saved objects.
+4. **Monotonic `_seq_no` per shard across failover**, with `_primary_term` strictly increasing (§1.5).
+5. **Write blocks hold at once.** When `PUT /{index}/_settings` with `index.blocks.write: true` returns `acknowledged`, no later write to that index succeeds (§3.7).
+6. **No silent change of snapshot.** A search on a point in time or scroll whose state is gone fails with 404 `search_context_missing_exception`; it never returns a different snapshot.
+7. **Tasks end.** A `wait_for_completion=false` task's result survives a restart of the node that ran it. A task whose node died is eventually reported failed, not left running forever (§3.7).
 
 ---
 
@@ -242,7 +299,7 @@ These are golden replays (§8.3) recorded from real OpenSearch, scrubbed of uuid
 1. `GET /`: the shape and field set, `distribution == "opensearch"`, a semver `number`, and no `X-Elastic-Product` header.
 2. The `_nodes` version poll: exactly one node, `version` semver with major 3, `publish_address` without a scheme.
 3. `GET /_cat/plugins?format=JSON` and `?format=json`: a JSON array.
-4. Dialect selection: the same `GET /` with `Accept: application/vnd.elasticsearch+json;compatible-with=9` returns the ES 9 body and `X-Elastic-Product`, as now. KIBANA_SPEC's T0 tests keep passing.
+4. Dialect selection: the same `GET /` with `Accept: application/vnd.elasticsearch+json;compatible-with=9` returns the ES 9 body and `X-Elastic-Product`. The ES dialect's own tests (`TestES_*`) keep passing.
 5. Error shapes: the no-handler 400 has no `status` field and no query string; the wrong-method 405 has an `Allow` header; `GET /_unknown` is an `invalid_index_name_exception`.
 
 ---
@@ -265,7 +322,7 @@ The complete core boot on a fresh OpenSearch [cap: `osd_core_boot.jsonl`]:
 | 8 | `GET /.kibana_1/_refresh` | 200 | **GET**, not POST (§1.1) |
 | 9 | `GET /_cat/plugins?format=JSON` | 200 | §2.3 |
 
-Brief fails today at rows 1–2 (identity: Brief reports ES 9.5.0), row 4 (`_cat/templates` has no handler), row 8 (405) and row 9 (no handler).
+Before this work Brief failed at rows 1–2 (it reported ES 9.5.0), row 4 (no `_cat/templates`), row 8 (405 for GET) and row 9 (no `_cat/plugins`). Brief now answers all nine as OpenSearch does (golden `os_core_boot`).
 
 ### 3.2 Index creation and `GET /{index}`
 
@@ -283,7 +340,7 @@ On every later start OSD reads `GET /.kibana` and checks [osd: `migrations/core/
 - `mappings.dynamic === "strict"` as a string;
 - `mappings._meta.migrationMappingPropertyHashes` round-trips exactly. A missing or changed hash triggers a full migration to `.kibana_<N+1>`.
 
-`mappings.properties` must be present (OSD throws otherwise). Brief's `canonicalMappings` (KIBANA_SPEC work) already round-trips `dynamic` as a string and `_meta`. A test must pin that **`migrationVersion`'s `dynamic: "true"` and `type: "object"` survive GET**. Brief's ES canonicalisation drops `"type":"object"` on an object that has properties, as ES 9 does. OSD compares only the `_meta` hashes, not the property bodies, so this is harmless — but confirm against an OpenSearch golden.
+`mappings.properties` must be present (OSD throws otherwise). Brief's `canonicalMappings` round-trips `dynamic` as a string and `_meta`. A test must pin that **`migrationVersion`'s `dynamic: "true"` and `type: "object"` survive GET**. Brief's ES canonicalisation drops `"type":"object"` on an object that has properties, as ES 9 does. OSD compares only the `_meta` hashes, not the property bodies, so this is harmless — but confirm against an OpenSearch golden.
 
 `auto_expand_replicas: "0-1"` must be accepted. Brief may ignore it: replica count is its own copyset policy.
 
@@ -311,10 +368,10 @@ The defaults are `batchSize` 100, `scrollDuration` `15m`, `pollInterval` 1500 ms
    - `POST /_aliases` with `remove` for every holder and `add` for the destination.
    - `GET /.kibana_<N+1>/_refresh`.
 
-Brief already implements every call above for Kibana except:
+Brief serves every call above (golden `os_migrate`). Three were new for OSD:
 - `_cat/templates`;
 - the GET form of `_refresh`;
-- `_reindex` with `wait_for_completion=false` (verify Brief's task path).
+- `_reindex` with `wait_for_completion=false`.
 
 ### 3.4 `GET /_cat/templates[/{name}]`
 
@@ -327,7 +384,7 @@ This lists legacy and composable templates:
 
 ### 3.5 The saved-objects repository
 
-Every operation is listed in the survey in [osd: `saved_objects/service/lib/repository.ts`]. All of them are calls Brief already serves for Kibana. These need explicit tests in the OpenSearch dialect:
+Every operation is listed in the survey in [osd: `saved_objects/service/lib/repository.ts`]. Each is tested in the OpenSearch dialect (golden `os_saved_objects`):
 
 | Operation | Request | Contract OSD relies on |
 |---|---|---|
@@ -341,7 +398,7 @@ Every operation is listed in the survey in [osd: `saved_objects/service/lib/repo
 | delete | `DELETE /.kibana/_doc/<rawId>?refresh=wait_for` (404 allowed) | `result: "not_found"` |
 | deleteByNamespace / deleteByWorkspace | `POST /.kibana/_update_by_query?refresh&conflicts=proceed` with a Painless script | the scripts are in §5 |
 
-`_source_includes` on `_update` and on `_bulk` update items must return the filtered `get` object (`{_seq_no,_primary_term,found:true,_source:{...}}`). **This is new work for Brief** unless the Kibana path already covers it (check `es_doc.go`).
+`_source_includes` on `_update` and on `_bulk` update items must return the filtered `get` object (`{_seq_no,_primary_term,found:true,_source:{...}}`). Brief does.
 
 The find query DSL [osd: `saved_objects/service/lib/search_dsl/*`] uses:
 - `bool` with `filter`, `should`, `must`, `must_not` and `minimum_should_match`;
@@ -352,7 +409,7 @@ The find query DSL [osd: `saved_objects/service/lib/search_dsl/*`] uses:
 - DQL output;
 - sort as `{<field>:{order, unmapped_type}}`.
 
-All of these are in Brief's query subset (KIBANA_SPEC §4.4).
+All of these are in the query subset of §4.11.
 
 ### 3.6 T1 tests
 
@@ -362,6 +419,77 @@ All of these are in Brief's query subset (KIBANA_SPEC §4.4).
 4. Saved-object CRUD goldens recorded from OSD's API (`POST /api/saved_objects/index-pattern`, `PUT`, `_find`, `_bulk_get`, `DELETE`) through the proxy.
 5. Concurrent migration: two OSD-shaped migrators `PUT` the same `.kibana_2`; exactly one wins and the other observes `resource_already_exists_exception` with `error.index`.
 6. **Real OSD (§8.4):** the official image with `OSD_CORE=1` boots to green on `brief serve`.
+
+### 3.7 Contracts of the document and metadata APIs
+
+These are the behaviours, shared by OpenSearch and ES 7.10, that OSD's migrations and saved objects (and the plugins' own indices) depend on. Exact error texts are pinned by the goldens, not here.
+
+**Aliases.**
+- `POST /_aliases` with `add`, `remove` and `remove_index` actions. **All actions apply atomically, or none do**: this is the linearization point of a migration (§3.3).
+  - `must_exist: true` on `remove`: if the alias is not on that index, the whole request fails with 404 and nothing changes.
+  - `remove_index` deletes a concrete index (never an alias) atomically with the alias changes.
+  - `add` takes `is_write_index`, `is_hidden`, `filter` and the routing options.
+  - The answer is `{"acknowledged":true}` (OpenSearch has no `errors` field).
+- `GET /_alias[/{name}]`, `GET /{index}/_alias[/{name}]` answer `{<concrete>:{aliases:{<alias>:{...}}}}`. A missing alias gives the plain-string 404 of §3.1 row 6. `HEAD /_alias/{name}` gives 200 or 404.
+- `PUT|DELETE /{index}/_alias/{name}` are the single-alias forms.
+
+**Mappings.** `PUT /{index}/_mapping` with any of `properties`, `_meta` and `dynamic`.
+- New fields are added; existing fields may gain multi-fields and change updatable parameters.
+- Changing a field's `type` is a 400 `illegal_argument_exception`.
+- `_meta` is replaced, not merged.
+- `GET /{index}/_mapping` answers `{<concrete>:{mappings:{...}}}`.
+- Dynamic mapping on a write:
+  - `dynamic: strict` refuses an unmapped field with 400 `strict_dynamic_mapping_exception`;
+  - `dynamic: true` adds it before the write is acknowledged, so `_mapping` and `_field_caps` never lag the data.
+
+**Settings and write blocks.**
+- `PUT /{index}/_settings` takes nested (`{"index":{"blocks.write":true}}`) or flat (`{"index.blocks.write":true}`) bodies. `PUT /{index}/_block/write` is the short form.
+- Under `index.blocks.write`, every write to the index fails with 403 `cluster_block_exception`. That covers index, create, update, delete, bulk items (per item, `status: 403`) and the by-query APIs. Reads and searches still work.
+- **The block holds on every copy before the call returns `acknowledged`** (§1.8).
+- `GET /{index}/_settings[/{name}]` gives values as strings; `flat_settings` and `include_defaults` are honoured.
+
+**By-query and tasks.**
+- `POST /{index}/_update_by_query` and `_delete_by_query` take `conflicts=proceed|abort`, `refresh`, `scroll_size` and `wait_for_completion`, with a body of `query` and, for update, `script`.
+  - Each matching document is rewritten with OCC against the version it was read at. A script may set `ctx.op` to `delete` or `noop`. A conflict is counted in `version_conflicts` with `proceed`, and stops the request with `abort`.
+  - With no script, each document is re-indexed unchanged.
+  - Synchronous: `{took,timed_out,total,updated,deleted,batches,version_conflicts,noops,retries,throttled_millis,requests_per_second,throttled_until_millis,failures}`.
+  - Asynchronous: `{"task":"<node>:<n>"}`. `_reindex` behaves the same way.
+- `GET /_tasks/{id}?wait_for_completion=true&timeout=t` answers `{completed, task:{...}, response | error}`. The timeout is a 408; an unknown task is a 404. Results survive a restart (§1.8).
+
+**Single-document APIs.**
+- `PUT|POST /{index}/_doc/{id}`, `POST /{index}/_doc`, `PUT|POST /{index}/_create/{id}`:
+  - parameters `refresh`, `require_alias`, `if_seq_no`/`if_primary_term`, `op_type`, `routing`, `pipeline`, `timeout`;
+  - 201 when created, 200 when replaced;
+  - `_index` is always the concrete index, even through an alias;
+  - errors: `_create` on an existing id → 409; OCC mismatch → 409; strict mapping → 400; write block → 403; alias with no write index → 400.
+  - A write is answered only once it is durable on the required copies.
+- `GET /{index}/_doc/{id}` honours `_source`, `_source_includes`, `_source_excludes`.
+  - A missing document is a 404 with the body `{"_index","_id","found":false}`, not an error object.
+  - A missing index is 404 `index_not_found_exception`.
+  - `HEAD` gives 200 or 404; `GET /{index}/_source/{id}` gives the raw source.
+- `DELETE /{index}/_doc/{id}` gives 200 `result: "deleted"`, or 404 with `result: "not_found"`.
+  - A delete moves `_seq_no` and `_version`.
+  - Its tombstone outlives a conditional write that names the deleted version.
+- `POST /{index}/_update/{id}` takes these body forms:
+  - `doc` (a partial merge: objects recurse, arrays are replaced);
+  - `doc_as_upsert`;
+  - `upsert`;
+  - `script` with `scripted_upsert`;
+  - `_source` (adds `get` to the answer);
+  - `detect_noop` (default true: an unchanged document gives `result: "noop"` and no new `_seq_no`).
+
+  `retry_on_conflict` retries the read-modify-write. A missing document without an upsert is 404 `document_missing_exception`.
+- `POST [/{index}]/_mget` with `docs` or `ids` answers in request order. Per-document errors are inline, and the status stays 200.
+
+**Bulk.** `POST [/{index}]/_bulk`, NDJSON ending in a newline, with `index`, `create`, `update` and `delete` actions. An action's `_index` overrides the path. OCC fields, `require_alias`, `retry_on_conflict` and `_source` are allowed in the action line.
+- Items are independent: partial success is normal.
+- Items for the same `_id` apply in request order.
+- `items` follows the action order.
+- `errors` is true if any item has an `error`.
+- Each item carries its own `status`.
+- With `filter_path=items.*.error`, successful items reduce as OpenSearch reduces them (pinned by golden).
+- A malformed action line is a whole-request 400; a body over the limit is 413 (§1.1).
+- An item is never acknowledged unless it is durable.
 
 ---
 
@@ -381,6 +509,33 @@ The body comes from SearchSource [osd: `common/search/search_source/search_sourc
 - `version`, `track_total_hits`.
 
 `hits.total` comes back as `{value,relation}` and is passed to the browser unchanged. Brief must accept a numeric `preference`, which it may ignore.
+
+**The search contract** that OSD and its plugins rely on:
+- **Unknown query clauses, aggregations and body keys are a 400** (`parsing_exception` or `illegal_argument_exception`), never silently ignored. Silent acceptance makes results wrong in ways OSD cannot detect.
+- `from`/`size` default to 0/10. `from+size` beyond `index.max_result_window` (10000) is a 400 `Result window is too large`.
+- `track_total_hits`:
+  - `true` counts exactly;
+  - `false` omits `hits.total`;
+  - an integer N counts exactly up to N, then reports `relation: "gte"`;
+  - the default is 10000.
+
+  `rest_total_hits_as_int=true` renders `hits.total` as a plain integer (saved-objects `find`, §3.5).
+- `sort`:
+  - accepts a string, an array, or objects with `order`, `missing`, `unmapped_type`, `mode`, `numeric_type` and `format`;
+  - has the special keys `_score`, `_doc` and `_shard_doc`;
+  - accepts script sorts (§5).
+
+  `search_after` takes the sort values. `max_score` and `_score` are `null` when sorting by a field without `track_scores`.
+- `_source` takes `true`, `false`, patterns, or `{includes,excludes}`. Under `fields` (with an optional `format` per field) and `docvalue_fields`, values are always arrays, formatted by mapping type. `seq_no_primary_term` and `version` add those values to each hit.
+- `highlight` returns `hit.highlight: {field: [fragments]}` with OSD's tags passed through verbatim.
+- `timeout` is a soft per-shard timeout (`timed_out`). `terminate_after` caps documents per shard (`terminated_early`).
+- `_shards.failures[]` entries are `{shard,index,node,reason}`.
+  - When every shard fails, the whole request fails with `search_phase_execution_exception`.
+  - When some fail, the answer is 200 with the failures listed.
+  - A query a mapping cannot run (for example `geo_bounding_box` on a non-geo field) is a shard failure of that index, not of the request.
+- A pattern that matches no index, with `allow_no_indices=true`, gives 200 with zero hits and `_shards.total: 0` (Timeline relies on it, §4.5).
+- **Scoring** is BM25 per shard (`query_then_fetch`), and global with `dfs_query_then_fetch`. OSD does not depend on exact scores, but ordering must be stable: ties break by shard, then document order.
+- **Date math** wherever a date is accepted: `now`, `now-15m`, `now/d`, `2026-12-06||+1M/d`, with `time_zone`. Rounding follows the role: `gt` rounds up, `gte` rounds down, and so on. The time picker relies on it.
 
 ### 4.2 `POST /_msearch`
 
@@ -415,7 +570,25 @@ These are aggregation-heavy searches, all through the search strategy. The aggre
 - metric: `avg`, `sum`, `min`, `max`, `cardinality`, `percentiles`, `percentile_ranks`, `top_hits`, `std_deviation`/`extended_stats`;
 - pipeline: `derivative`, `cumulative_sum`, `moving_fn`, `bucket_script`, `serial_diff` [infer].
 
-Brief's aggregation coverage (KIBANA_SPEC §4.5) is a superset of the common part. Gaps are found by capture (§8.2: drive Discover, a bar chart, a TSVB panel and a Timeline expression).
+Brief serves this set and more (§9): the rest of OpenSearch's bucket, metric and pipeline aggregations, `composite`, `multi_terms`, `top_metrics`, HDR and t-digest percentiles, the significance heuristics, and the geo aggregations. Gaps are found by capture (§8.2: drive Discover, a bar chart, a TSVB panel and a Timeline expression).
+
+Every aggregation honours:
+- `meta` passthrough;
+- `missing`;
+- sub-aggregations;
+- `script` sources (§5);
+- `format` for keys;
+- `typed_keys` naming;
+- `keyed` output;
+- `doc_count` under `nested` and `reverse_nested`.
+
+An aggregation OpenSearch does not have is a 400 `parsing_exception` (`Unknown aggregation type [x]`), as in OpenSearch.
+
+**Accuracy contract:**
+- Metric aggregations, and `date_histogram` and `terms` counts, are exact on one shard. On several shards they match OpenSearch: `terms` over-requests with `shard_size` (`size*1.5+10`) and reports `doc_count_error_upper_bound` and `sum_other_doc_count`.
+- `cardinality` and the percentiles are approximate in OpenSearch.
+  - Brief computes `cardinality` exactly. That equals OpenSearch's HyperLogLog++ below `precision_threshold` (default 3000), and may differ above it.
+  - Brief ports OpenSearch's t-digest and HDR histograms, so its percentiles match the goldens exactly.
 
 TSVB puts `timeout` inside the body. Timeline reads `_shards.total == 0` as "index not found".
 
@@ -470,9 +643,49 @@ Installing the three sample sets (flights, ecommerce, logs) is the canonical T2 
    - `POST /internal/search/opensearch` with a Discover body and a date_histogram body;
    - value suggestions.
 2. Every OpenSearch request in those captures replayed against Brief; differences triaged with `esDiff`.
-3. **Real OSD:** install the flights sample, then open every dashboard panel through `GET /api/saved_objects/_find` plus the panel's search request (driven by a script like `tools/kibana/drive.sh`). Every panel's search returns 200 and the same aggregation buckets as real OpenSearch on the same data.
+3. **Real OSD:** install the flights sample, then open every dashboard panel through `GET /api/saved_objects/_find` plus the panel's search request (driven by a script against OSD's HTTP API, §8.2). Every panel's search returns 200 and the same aggregation buckets as real OpenSearch on the same data.
 4. OpenSearch PIT routes (§4.6): create, search, list, delete and delete-all goldens.
 5. `runtime_mappings` rejected in the OpenSearch dialect and accepted in the ES dialect.
+
+### 4.11 Query DSL subset
+
+OSD compiles DQL (its query language) and its filters to DSL inside OSD [osd: `src/plugins/data/common/opensearch_query/kuery/functions/*`]. Saved objects build DSL directly (§3.5). The subset below is what OSD, its bundled plugins and the sample dashboards send.
+
+**Saved objects and plugin indices:**
+
+| Query | Options |
+|---|---|
+| `bool` | `must`, `filter`, `should`, `must_not` (each an object or an array); `minimum_should_match` (an integer, a negative integer, or a percentage; default 1 with only `should`, else 0); `boost` |
+| `term` | `{"f":"v"}` or `{"f":{"value","boost","case_insensitive"}}` |
+| `terms` | `{"f":[...]}` |
+| `ids` | `values` |
+| `exists` | `field` |
+| `range` | `gt gte lt lte`, `format`, `time_zone`, `relation`; numbers and dates with date math |
+| `nested` | `path`, `query`, `score_mode`, `ignore_unmapped` (saved-object reference filters) |
+| `simple_query_string` | `query`, `fields` (with `^boost` and `*`), `default_operator`, `flags`, `analyze_wildcard`, `lenient`; syntax `+ \| - " * ( ) ~N` (the saved-objects search box) |
+| `match_phrase_prefix` | `query`, `boost` (saved-objects search) |
+| `match_all`, `match_none` | `boost` |
+
+**Discover, Visualize and Dashboards:**
+
+| Query | Options |
+|---|---|
+| `match` | `query`, `operator`, `analyzer`, `fuzziness`, `lenient`, `zero_terms_query`, `minimum_should_match` |
+| `match_phrase` | `query`, `slop`, `analyzer`: DQL `field:"quoted"` and phrase filters |
+| `multi_match` | `type` (`best_fields`, `phrase`, `most_fields`, `cross_fields`, `phrase_prefix`, `bool_prefix`), `fields` (`["*"]` when DQL names no field), `lenient` |
+| `query_string` | `query`, `default_field`, `fields`, `analyze_wildcard`, `lenient`, `time_zone`, `default_operator`, `allow_leading_wildcard`. This is the Lucene search bar: `field:value`, `[a TO b]` and `{a TO b}`, `AND OR NOT + -`, grouping, phrases with slop, `* ?` wildcards, `/regex/`, `~` fuzzy, `^` boost, `_exists_:f`, escapes |
+| `wildcard`, `prefix`, `regexp`, `fuzzy` | the standard options, `case_insensitive` |
+| `script` | scripted-field filters (§5) |
+| `geo_bounding_box` | coordinate maps; OpenSearch's mapping errors (§4.1) |
+| `constant_score`, `dis_max`, `function_score`, `boosting` | as OpenSearch |
+
+**Semantics:**
+- `fields: ["*"]` and `default_field: "*"` expand to every eligible field of the index's mapping (`index.query.default_field` defaults to `*`). With `lenient: true`, a field of the wrong type is skipped instead of failing. **`multi_match` on `["*"]` with `lenient: true` is DQL's default free-text search**, so it must be right on every field.
+- A field that is not mapped in an index matches nothing there, and it is not an error. Several indices resolve their mappings separately. There are two exceptions in OpenSearch, which are shard failures (§4.1):
+  - the geo queries without `ignore_unmapped`. Brief matches this.
+  - `nested` on an unmapped path without `ignore_unmapped`. Brief matches nothing instead. OSD's own `nested` queries (saved-object references) always name a mapped path, so OSD never sees the difference.
+- `term` on a `text` field compares against the analysed tokens; `match` on a `keyword` field is exact.
+- `filter` and `must_not` clauses do not score.
 
 ---
 
@@ -503,13 +716,15 @@ else {
 ctx._source.updated_at = params.time;
 ```
 
-Brief's two-tier approach carries over unchanged:
+Brief does not embed Painless; it recognises scripts and runs Go equivalents (DETAILED_DESIGN §20.7):
 - **Tier 1:** the fingerprint registry (`es_script.go`), keyed on whitespace-normalised source, gets these three. The source is indented inside a template literal, so normalisation must ignore leading whitespace and blank lines.
 - **Tier 2:** the interpreter (`es_painless.go`) gains:
   - the update context: `ctx._source`, `ctx.op`, indexing with `[...]`, `+=`;
   - `containsKey`, `removeAll`, `Collections.singleton`, `.empty`, `== null`.
 
   With these the three scripts run without registry entries. The registry entries stay as the fast path and as a pin on the expected behaviour.
+
+- **Expressions:** one-line doc-value scripts (scripted fields such as the logs sample's `doc['timestamp'].value.getHour()`) and `bucket_script`/`bucket_selector` run in a small expression language with Painless's arithmetic.
 
 User scripts reach Brief through `script_fields` (scripted fields, previewed by `index_pattern_management/server/routes/preview_scripted_field.ts`) and through `script` sorts and filters. They run in the interpreter's subset. Anything outside it gives 400 `script_exception`, as now.
 
@@ -542,12 +757,12 @@ The boot traffic of the full image is in `test_vectors/capture/os3.10.1/osd_full
 That is the same thing a user sees running these dashboards against an OpenSearch without the server plugin. **Booting to green does not depend on any `/_plugins/*` route** (§6.1).
 
 The ranked candidates, by how much of OSD they unlock and how well they fit Brief:
-1. **index-management (ISM)**: `/_plugins/_ism/*`, the Index Management app. It is the policy engine ILM was in KIBANA_SPEC. Brief has the index operations it needs (rollover, delete, read-only, replica count).
+1. **index-management (ISM)**: `/_plugins/_ism/*`, the Index Management app. It is OpenSearch's counterpart of Elasticsearch's ILM. Brief has the index operations it needs (rollover, delete, read-only, replica count).
 2. **query-workbench / SQL and PPL**: `/_plugins/_sql` and `/_plugins/_ppl`. It is also used by query_enhancements in core OSD when a user switches Discover to PPL or SQL. A PPL subset over Brief's query engine is a large project: T4.
 3. **observability**: `/_plugins/_observability/object` stores notebooks and saved queries in an index; it is cheap.
 4. **notifications, alerting, reports-scheduler**: these depend on a job scheduler. Out of scope until Brief has a scheduler.
 5. **ml, knn, neural-search, flow-framework, skills, assistant**: these need vectors and models. Out of scope.
-6. **security**: `/_plugins/_security/*`. Brief has no authentication yet (KIBANA_SPEC §9). Out of scope; run OSD with `DISABLE_SECURITY_DASHBOARDS_PLUGIN=true`.
+6. **security**: `/_plugins/_security/*`. Brief has no authentication yet. It accepts any `Authorization` header, and `_cat/plugins` does not list security, so OSD core runs without a login page. Out of scope; run the full image with `DISABLE_SECURITY_DASHBOARDS_PLUGIN=true`. Deploy Brief on an isolated network.
 
 ### 6.1 Captured full-image boot
 
@@ -579,7 +794,7 @@ None of the following is called by OSD core [osd: grep over `src/core/server` an
 - snapshots;
 - data streams.
 
-They are OpenSearch API surface and belong in "OpenSearch-compatible", but they are not on OSD's critical path. Brief already has most of them from the Kibana work. The OpenSearch shapes that differ from ES:
+They are OpenSearch API surface and belong in "OpenSearch-compatible", but they are not on OSD's critical path. Brief serves most of them anyway. The OpenSearch shapes that differ from ES:
 - **Data streams:** `GET /_data_stream` gives `{"data_streams":[{"name","timestamp_field":{"name"},"indices":[...],"generation","status","template"}]}`, with no `hidden`, `system`, `ilm_policy` or `_meta` [os: `action/admin/indices/datastream/GetDataStreamAction.java`].
 - **Index settings:** `index.version.created` is the OpenSearch version id (3.11.0 → `"137327827"`). `index.replication.type` is `"DOCUMENT"` [os: `cluster/metadata/MetadataCreateIndexService.java`, `IndexMetadata.java`].
 - **`_cluster/state`** carries both `master_node` and `cluster_manager_node`.
@@ -591,12 +806,23 @@ They are OpenSearch API surface and belong in "OpenSearch-compatible", but they 
 
 ### 8.1 Layout
 
-The same layout as KIBANA_SPEC §11.1:
-- `es_*_test.go` unit and golden tests;
-- `test_vectors/replay/*.json` golden steps;
-- `test_vectors/capture/<product><version>/*.jsonl` raw captures.
+- `os_*_test.go` (OpenSearch dialect) and `es_*_test.go` (the shared code and the ES dialect): unit, handler and golden tests. They are fast, hermetic and run under plain `go test`.
+- `test_vectors/replay/*.json`: golden request/response steps. OpenSearch goldens are `os_*.json`, so the two dialects never mix.
+- `test_vectors/os_query/`, `test_vectors/os_aggs/`, `test_vectors/os_meta/`: differential cases and their OpenSearch goldens.
+- `test_vectors/capture/<product><version>/*.jsonl`: raw captures.
+- `tools/esproxy` (capture proxy), `tools/osd/capture.sh` (§8.2), `tools/esreplay_record.py` (§8.3).
 
-OpenSearch goldens go in `test_vectors/replay/os_*.json` so the two dialects never mix.
+**Handler test conventions:**
+- Tests run against `httptest.NewServer` over a real in-process cluster.
+- Goldens are compared after masking volatile fields (§8.3) with one scrubber shared by unit and replay tests. Scores are compared to 1e-3 unless the case asks for exact.
+- Each endpoint family covers, where it applies:
+  1. the happy path;
+  2. each parameter OSD sends, on and off;
+  3. each error in its table, with the exact `type` and status;
+  4. `filter_path`;
+  5. alias and wildcard targets;
+  6. hidden indices;
+  7. concurrency, under `go test -race`.
 
 ### 8.2 Capture
 
@@ -627,7 +853,7 @@ After each run, diff the method/path/status multiset against the same run on rea
 
 ### 8.5 Regression
 
-KIBANA_SPEC's tests stay green. The ES dialect is selected by Kibana's headers, so the Kibana goldens and `TestES_*` must keep passing unchanged. The ES test client already sends those headers.
+The ES dialect's tests stay green unchanged: `TestES_*`, the ES 9.5.0 search goldens (`test_vectors/search/`) and the ES replays. The ES dialect is selected by headers (§0.2), which the ES test client sends.
 
 ---
 
@@ -662,8 +888,8 @@ Status: ✅ Brief serves it with the OpenSearch shape; 🟡 served, but the shap
 | T2 | `_field_caps` without `metadata_field` | ✅ |
 | T2 | `_resolve/index` | ✅ |
 | T2 | `terms` aggregation with an `include` regex, `execution_hint`, `terminate_after` | ✅ Lucene regexp syntax translated |
-| T2 | OSD 7.10 aggregation set (§4.5) | ✅ 74 bodies match OpenSearch (`TestOS_AggsDifferential`); `holt_winters`, `cumulative_cardinality`, `hdr` percentiles are 400s |
-| T2 | `geo_bounding_box` query (coordinate map) | ✅ constant score; an unmapped field matches nothing instead of a 400 |
+| T2 | OSD 7.10 aggregation set (§4.5) | ✅ 98 bodies match OpenSearch to 1e-15 (`TestOS_AggsDifferential`), including HDR percentiles, Holt-Winters and `moving_avg`; `cumulative_cardinality` gives OpenSearch's own 400 (it has no such aggregation) |
+| T2 | `geo_bounding_box` query (coordinate map) | ✅ constant score; an unmapped or non-geo field is a shard failure as in OpenSearch (400 when all fail, partial results otherwise) |
 | T2 | OpenSearch PIT routes (§4.6) | ✅ opens at the primary's LCP |
 | T2 | `runtime_mappings` → 400 in the OpenSearch dialect | ✅ |
 | T2 | `search_type=dfs_query_then_fetch` | ✅ global statistics; OpenSearch BM25 without the k1+1 factor |
@@ -678,7 +904,7 @@ Status: ✅ Brief serves it with the OpenSearch shape; 🟡 served, but the shap
 Boot: OSD 3.10.1, core-only and the full official image with all 16
 plugins, reaches `dashboards overall: green` on Brief with the same calls
 and statuses as on OpenSearch (`test_vectors/capture/os3.10.1/osd_*_on_brief.jsonl`).
-Checked by probing a Brief build on 2026-12-06 with OSD's headers.
+Checked by probing a Brief build on 2026-12-06 with OSD's headers, and by the tests of §8 on 2026-12-07.
 
 ---
 

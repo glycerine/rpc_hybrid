@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Endpoint inventory of an esproxy capture (KIBANA_SPEC 11.2):
+"""Endpoint inventory of an esproxy capture (OPENSEARCH_DASH_SPEC 8.2):
 (method, path template, query params) -> count, status codes."""
 import json, re, sys, collections
 def tmpl(p):

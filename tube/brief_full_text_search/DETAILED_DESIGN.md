@@ -50,7 +50,7 @@ real rpc_hybrid sockets.
 | 15 | Shard split 2^k -> 2^(k+1) (`_split`, ARCHITECTURE §9.6, §22) | `split.go`, `split_wire.go` | `split_test.go` | 2→4 and 1→8 exact, with routing; the seeding node killed mid-copy; an abandoned request resumed; TLC `BriefSplit_TRUE` complete with no error, `BriefSplit_FALSE` (no GCP = LCP guard) violates `ChildNoPhantom` (§22.7) | DONE |
 | 16 | Snapshots and restore (`_snapshot`, ARCHITECTURE §10, §21) | `snapshot.go`, `snapshot_http.go`, `snapshot_wire.go` | `snapshot_test.go` | TLC `BriefSnapshot` complete with no error; its five bug configs each violate their invariant (§21.8) | DONE |
 | 17 | Search: point-in-time + `search_after`, global-BM25 pre-search (DFS) | `es_scan.go`, `es_search.go`, `shard.go` (op-log pins) | `es_search2_test.go` (`TestES_PointInTime`) | PIT isolation under adds, deletes and updates; `_shard_doc` paging exactly once; close → 404; `TestES_DFS`: 4-shard DFS scores equal 1-shard scores | DONE |
-| 18 | Elasticsearch dialect, built for Kibana 9.5.0 (`KIBANA_SPEC.md`); **no longer a goal**, superseded by row 19 | `es_*.go` (shared with row 19) | `es_*_test.go`, `test_vectors/search/`, Kibana replays | kept green as regression for the ES dialect and the shared code (§20.8, §20.10) | RETIRED (was DONE for T0-T4) |
+| 18 | Elasticsearch dialect, built for Kibana 9.5.0; **no longer a goal**, superseded by row 19 | `es_*.go` (shared with row 19) | `es_*_test.go`, `test_vectors/search/`, Kibana replays | kept green as regression for the ES dialect and the shared code (§20.8, §20.10) | RETIRED (was DONE for T0-T4) |
 | 19 | OpenSearch wire compatibility for OpenSearch-Dashboards (`OPENSEARCH_DASH_SPEC.md`, §20) | `es_*.go`, `os_*.go` | `os_*_test.go`, `test_vectors/replay/os_*.json` | real OSD (core and full image) reaches green on `brief serve`; boot compared with the real-OpenSearch capture; spec §9 all T0-T3 rows served; known differences in §20.10 | DONE |
 | — | API sketch leftovers: `_cat/recovery`, `min_seqno`, `durability` setting, aggregations beyond facets, highlight tests | — | — | — | TODO (aggregations under 18) |
 | — | Deterministic simulation (`synctest` + simnet) and porcupine linearizability (ARCHITECTURE §1) | — | — | — | DEFERRED: the chaos drive covers the faults on the real clock |
@@ -1189,9 +1189,10 @@ Brief speaks the OpenSearch REST API at `/`, and its own API (§12)
 under `/_brief/`.
 
 **History.** This work began as Elasticsearch compatibility for Kibana
-9.5.0 (KIBANA_SPEC.md). Current Kibana is no longer Apache-2 licensed,
-so Kibana is no longer a goal, and KIBANA_SPEC.md is kept only as a
-record. The Elasticsearch dialect it produced is still served (§20.10):
+9.5.0, specified in KIBANA_SPEC.md. Current Kibana is no longer Apache-2
+licensed, so Kibana is no longer a goal. OPENSEARCH_DASH_SPEC.md is
+self-contained, and KIBANA_SPEC.md was removed (it remains in git
+history). The Elasticsearch dialect it produced is still served (§20.10):
 OpenSearch and Elasticsearch share most of their REST surface, so the
 same code serves both. Its tests stay green as regression tests
 (§20.8), but no new work targets Kibana.

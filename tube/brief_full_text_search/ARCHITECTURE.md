@@ -1,8 +1,9 @@
 # Brief: distributed full text search on Tube, Bleve and YogaDB
 
-Status: phases 1-4 built and tested (2026-12-06); phases 5-6 and the
-Kibana-compatible API (`KIBANA_SPEC.md`) are TODO. Progress markers live
-in DETAILED_DESIGN.md's status board.
+Status: phases 1-4 built and tested (2026-12-06); since then shard
+split, snapshots, PIT, DFS and the OpenSearch-compatible API
+(`OPENSEARCH_DASH_SPEC.md`) are built. Progress markers live in
+DETAILED_DESIGN.md's status board.
 
 Brief is a distributed, fault-tolerant full text search engine in the
 spirit of Elasticsearch and Quickwit. It is assembled from parts that
@@ -50,8 +51,9 @@ Goals
   hermes and zeusdb. TODO: not done; the chaos drive (DETAILED_DESIGN
   §13.8) covers the same faults on the real clock, and porcupine
   linearizability checking is not used yet.
-- An Elasticsearch wire-compatible HTTP API, to the extent that Kibana
-  needs it: `KIBANA_SPEC.md` (was a non-goal in the first version). TODO.
+- An OpenSearch wire-compatible HTTP API, to the extent that
+  OpenSearch-Dashboards needs it: `OPENSEARCH_DASH_SPEC.md` (was a
+  non-goal in the first version). DONE (DETAILED_DESIGN §20).
 
 Non-goals (first version)
 
@@ -717,8 +719,9 @@ Built: index create/delete, `_doc`, `_create`, `_update`, `_bulk`,
 `/_cat/shards`. TODO: `_split`, `_snapshot`, `_cat/recovery`,
 `search_after`/PIT, `min_seqno`, the `durability` setting, and
 aggregations beyond bleve facets. Highlighting is wired but untested.
-The Kibana work (`KIBANA_SPEC.md`) supersedes this sketch where they
-overlap.
+The OpenSearch-compatible API (`OPENSEARCH_DASH_SPEC.md`, served at
+`/`, with this native API under `/_brief/`) supersedes this sketch where
+they overlap.
 
 Query syntax is bleve's query DSL (query strings, match, phrase, bool,
 range, prefix, fuzzy, geo, numeric), so we do not invent a parser.
@@ -729,7 +732,7 @@ range, prefix, fuzzy, geo, numeric), so we do not invent a parser.
 
 ```
 tube/brief_full_text_search/
-  ARCHITECTURE.md, DETAILED_DESIGN.md, KIBANA_SPEC.md
+  ARCHITECTURE.md, DETAILED_DESIGN.md, OPENSEARCH_DASH_SPEC.md
   routing.go           doc id -> shard (2^k shards), shard keys
   copyset.go           copyset construction (failure-domain aware), spares, replacement
   records.go           control-plane records (catalog, shard maps, copysets, nodes, lease)
@@ -772,11 +775,14 @@ and the Elasticsearch-compatible API.
    yogadb snapshot mode, spares and replacement, delayed replacement.
    (Phases 1-4 are DONE as of 2026-12-06, along with the HTTP API, the
    `brief` CLI and the web demo; see DETAILED_DESIGN's status board.)
-5. Elasticity: new copysets, rebalance, drain, shard split. TODO (new
-   copysets from spares are DONE; the rest is not built).
-6. Snapshots and restore; global-BM25 pre-search; PIT/search_after. TODO.
-7. Elasticsearch wire compatibility for Kibana (`KIBANA_SPEC.md`). TODO;
-   PIT/search_after and aggregations are shared with phase 6.
+5. Elasticity: new copysets, rebalance, drain, shard split. New
+   copysets from spares and shard split are DONE; rebalance and drain
+   are not built.
+6. Snapshots and restore; global-BM25 pre-search; PIT/search_after. DONE.
+7. OpenSearch wire compatibility for OpenSearch-Dashboards
+   (`OPENSEARCH_DASH_SPEC.md`). DONE. (It began as Elasticsearch
+   compatibility for Kibana, dropped once Kibana left Apache-2; the ES
+   dialect is still served.)
 
 ---
 

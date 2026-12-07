@@ -1,5 +1,5 @@
 #!/bin/bash
-# Kibana test drive (KIBANA_SPEC §11.4) against whatever Elasticsearch
+# Kibana test drive, from the retired Kibana work (DETAILED_DESIGN §20) against whatever Elasticsearch
 # (real, or Brief's ES API) the Kibana at $KBN talks to.
 #   tools/kibana/drive.sh <es-url> <kibana-url>
 # Waits for Kibana to be available, loads test_vectors/weblogs.ndjson through

@@ -15,7 +15,7 @@ import (
 )
 
 // Elasticsearch wire compatibility, tiers T0 and T1 (DETAILED_DESIGN §20.8,
-// KIBANA_SPEC §2.8 and §3.12). Expected statuses, error types and reason
+// OPENSEARCH_DASH_SPEC §2.6, §3.6 and §3.7). Expected statuses, error types and reason
 // strings are the ones Kibana branches on; where the spec says "verify",
 // the value was checked against the real ES 9.5.0 capture.
 

@@ -14,7 +14,7 @@ import (
 	"time"
 )
 
-// Document APIs (KIBANA_SPEC §4): index, create, get, delete, update,
+// Document APIs (OPENSEARCH_DASH_SPEC §3.7): index, create, get, delete, update,
 // mget, bulk, the by-query APIs and their tasks.
 
 // ---------------- the write block (DETAILED_DESIGN §20.6) ----------------
@@ -626,7 +626,7 @@ func updateGet(it *esWriteItem, sf *sourceFilter) map[string]any {
 }
 
 // noPipelines refuses ?pipeline=: Brief stores pipelines but does not run
-// them (KIBANA_SPEC §7).
+// them; OPENSEARCH_DASH_SPEC §7).
 func noPipelines(q *esReq) error {
 	if p := q.param("pipeline"); p != "" && p != "_none" {
 		return esErr(400, "illegal_argument_exception", "brief: ingest pipelines are stored but not executed; cannot apply pipeline [%s]", p)
