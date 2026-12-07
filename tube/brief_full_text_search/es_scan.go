@@ -385,6 +385,12 @@ func esScanShard(ctx context.Context, n *Node, lr *localReplica, q *ESScanRPC) (
 	}
 	hits := eval()
 	resp := &ESScanResp{Total: int64(len(hits))}
+	for _, h := range hits {
+		if resp.MaxScore == nil || h.score > *resp.MaxScore {
+			s := h.score
+			resp.MaxScore = &s
+		}
+	}
 	if len(q.After) > 0 && len(c.sort) > 0 {
 		var after []any
 		if err := json.Unmarshal(q.After, &after); err == nil {

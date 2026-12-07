@@ -461,8 +461,12 @@ func (a *esAPI) runSearch(ctx context.Context, expr string, o resolveOpts, r *es
 	}
 	var total int64
 	var hits []esHitOut
+	var shardMax *float64 // the best score of every match (max_score)
 	for _, sr := range results {
 		total += sr.resp.Total
+		if m := sr.resp.MaxScore; m != nil && (shardMax == nil || *m > *shardMax) {
+			shardMax = m
+		}
 		for p, h := range sr.resp.Hits {
 			ho := esHitOut{index: sr.t.index, hit: h, shard: sr.ix, pos: p}
 			if len(h.Sort) > 0 {
@@ -611,16 +615,27 @@ func (a *esAPI) runSearch(ctx context.Context, expr string, o resolveOpts, r *es
 			scored = true
 		}
 	}
+	// max_score is the best score of every hit, whatever the page: the
+	// shards' maxima, or, when the shards sent every match (post_filter,
+	// min_score, collapse, ...: needAll), the best of those kept
 	var maxScore any
+	if scored && r.size > 0 { // size 0 collects no top docs: null
+		if needAll {
+			for _, h := range hits {
+				if maxScore == nil || h.hit.Score > maxScore.(float64) {
+					maxScore = h.hit.Score
+				}
+			}
+		} else if shardMax != nil && len(hits) > 0 {
+			maxScore = *shardMax
+		}
+	}
 	outHits := make([]any, 0, len(page))
 	for i := range page {
 		h := &page[i]
 		ho := map[string]any{"_index": h.index, "_id": h.hit.Doc.ID}
 		if scored {
 			ho["_score"] = h.hit.Score
-			if maxScore == nil || h.hit.Score > maxScore.(float64) {
-				maxScore = h.hit.Score
-			}
 		} else {
 			ho["_score"] = nil
 		}
@@ -647,9 +662,6 @@ func (a *esAPI) runSearch(ctx context.Context, expr string, o resolveOpts, r *es
 			}
 		}
 		outHits = append(outHits, ho)
-	}
-	if !scored && len(page) > 0 {
-		maxScore = nil
 	}
 	hitsObj := map[string]any{"max_score": maxScore, "hits": outHits}
 	switch tt := r.trackTotal.(type) {

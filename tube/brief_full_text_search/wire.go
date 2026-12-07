@@ -157,6 +157,9 @@ type ESScanResp struct {
 	Total int64   `json:"total" zid:"0"`
 	Hits  []ESHit `json:"hits" zid:"1"`
 	Stats []byte  `json:"stats,omitempty" zid:"2"` // dfs answer
+	// MaxScore is the best score of every match on the shard (hits
+	// holds only the top by the sort); nil with no match or no score
+	MaxScore *float64 `json:"max_score,omitempty" zid:"3"`
 }
 
 // ESHit is one matching document with its score and sort values.

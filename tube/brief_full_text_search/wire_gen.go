@@ -4385,7 +4385,7 @@ func (z *ESScanResp) DecodeMsg(dc *msgp.Reader) (err error) {
 
 	var field []byte
 	_ = field
-	const maxFields76zgensym_b622c988693923f0_77 = 3
+	const maxFields76zgensym_b622c988693923f0_77 = 4
 
 	// -- templateDecodeMsg starts here--
 	var totalEncodedFields76zgensym_b622c988693923f0_77 uint32
@@ -4538,6 +4538,25 @@ doneWithStruct76zgensym_b622c988693923f0_77:
 			if err != nil {
 				return
 			}
+		case "MaxScore_zid03_ptr":
+			found76zgensym_b622c988693923f0_77[3] = true
+			if dc.IsNil() {
+				err = dc.ReadNil()
+				if err != nil {
+					return
+				}
+
+			} else {
+
+				if z.MaxScore == nil {
+					z.MaxScore = new(float64)
+				}
+
+				*z.MaxScore, err = dc.ReadFloat64()
+				if err != nil {
+					return
+				}
+			}
 		default:
 			err = dc.Skip()
 			if err != nil {
@@ -4561,9 +4580,9 @@ doneWithStruct76zgensym_b622c988693923f0_77:
 }
 
 // fields of ESScanResp
-var decodeMsgFieldOrder76zgensym_b622c988693923f0_77 = []string{"Total_zid00_i64", "Hits_zid01_slc", "Stats_zid02_bin"}
+var decodeMsgFieldOrder76zgensym_b622c988693923f0_77 = []string{"Total_zid00_i64", "Hits_zid01_slc", "Stats_zid02_bin", "MaxScore_zid03_ptr"}
 
-var decodeMsgFieldSkip76zgensym_b622c988693923f0_77 = []bool{false, false, false}
+var decodeMsgFieldSkip76zgensym_b622c988693923f0_77 = []bool{false, false, false, false}
 
 // fields of ESHit
 var decodeMsgFieldOrder79zgensym_b622c988693923f0_80 = []string{"Doc_zid00_rct", "Score_zid01_f64", "Sort_zid02_bin"}
@@ -4573,9 +4592,9 @@ var decodeMsgFieldSkip79zgensym_b622c988693923f0_80 = []bool{false, false, false
 // fieldsNotEmpty supports omitempty tags
 func (z *ESScanResp) fieldsNotEmpty(isempty []bool) uint32 {
 	if len(isempty) == 0 {
-		return 3
+		return 4
 	}
-	var fieldsInUse uint32 = 3
+	var fieldsInUse uint32 = 4
 	isempty[0] = (z.Total == 0) // number, omitempty
 	if isempty[0] {
 		fieldsInUse--
@@ -4586,6 +4605,10 @@ func (z *ESScanResp) fieldsNotEmpty(isempty []bool) uint32 {
 	}
 	isempty[2] = (len(z.Stats) == 0) // string, omitempty
 	if isempty[2] {
+		fieldsInUse--
+	}
+	isempty[3] = (z.MaxScore == nil) // pointer, omitempty
+	if isempty[3] {
 		fieldsInUse--
 	}
 
@@ -4599,7 +4622,7 @@ func (z *ESScanResp) EncodeMsg(en *msgp.Writer) (err error) {
 	}
 
 	// honor the omitempty tags
-	var empty_zgensym_b622c988693923f0_81 [3]bool
+	var empty_zgensym_b622c988693923f0_81 [4]bool
 	fieldsInUse_zgensym_b622c988693923f0_82 := z.fieldsNotEmpty(empty_zgensym_b622c988693923f0_81[:])
 
 	// map header
@@ -4713,6 +4736,27 @@ func (z *ESScanResp) EncodeMsg(en *msgp.Writer) (err error) {
 		}
 	}
 
+	if !empty_zgensym_b622c988693923f0_81[3] {
+		// write "MaxScore_zid03_ptr"
+		err = en.Append(0xb2, 0x4d, 0x61, 0x78, 0x53, 0x63, 0x6f, 0x72, 0x65, 0x5f, 0x7a, 0x69, 0x64, 0x30, 0x33, 0x5f, 0x70, 0x74, 0x72)
+		if err != nil {
+			return err
+		}
+		// gPtr.encodeGen():
+
+		if z.MaxScore == nil {
+			err = en.WriteNil()
+			if err != nil {
+				return
+			}
+		} else {
+			err = en.WriteFloat64(*z.MaxScore)
+			if err != nil {
+				return
+			}
+		}
+	}
+
 	return
 }
 
@@ -4725,7 +4769,7 @@ func (z *ESScanResp) MarshalMsg(b []byte) (o []byte, err error) {
 	o = msgp.Require(b, z.Msgsize())
 
 	// honor the omitempty tags
-	var empty [3]bool
+	var empty [4]bool
 	fieldsInUse := z.fieldsNotEmpty(empty[:])
 	o = msgp.AppendMapHeader(o, fieldsInUse)
 
@@ -4776,6 +4820,20 @@ func (z *ESScanResp) MarshalMsg(b []byte) (o []byte, err error) {
 		o = msgp.AppendBytes(o, z.Stats)
 	}
 
+	if !empty[3] {
+		// string "MaxScore_zid03_ptr"
+		o = append(o, 0xb2, 0x4d, 0x61, 0x78, 0x53, 0x63, 0x6f, 0x72, 0x65, 0x5f, 0x7a, 0x69, 0x64, 0x30, 0x33, 0x5f, 0x70, 0x74, 0x72)
+		// marshalGen.gPtr()
+
+		if z.MaxScore == nil {
+			o = msgp.AppendNil(o)
+		} else {
+			// hmm.. no en, no place to check en.DedupWriteIsDup(z)
+
+			o = msgp.AppendFloat64(o, *z.MaxScore)
+		}
+	}
+
 	return
 }
 
@@ -4794,7 +4852,7 @@ func (z *ESScanResp) UnmarshalMsgWithCfg(bts []byte, cfg *msgp.RuntimeConfig) (o
 
 	var field []byte
 	_ = field
-	const maxFields85zgensym_b622c988693923f0_86 = 3
+	const maxFields85zgensym_b622c988693923f0_86 = 4
 
 	// -- templateUnmarshalMsg starts here--
 	var totalEncodedFields85zgensym_b622c988693923f0_86 uint32
@@ -4978,6 +5036,30 @@ doneWithStruct85zgensym_b622c988693923f0_86:
 			if err != nil {
 				return
 			}
+		case "MaxScore_zid03_ptr":
+			found85zgensym_b622c988693923f0_86[3] = true
+			// unmarshalGen.gPtr(): we have a BaseElem.
+
+			// default gPtr logic.
+			if nbs.PeekNil(bts) && z.MaxScore == nil {
+				// consume the nil
+				bts, err = nbs.ReadNilBytes(bts)
+				if err != nil {
+					return
+				}
+			} else {
+				// read as-if the wire has bytes, letting nbs take care of nils.
+
+				if z.MaxScore == nil {
+					z.MaxScore = new(float64)
+				}
+
+				*z.MaxScore, bts, err = nbs.ReadFloat64Bytes(bts)
+
+				if err != nil {
+					return
+				}
+			}
 		default:
 			bts, err = msgp.Skip(bts)
 			if err != nil {
@@ -5001,9 +5083,9 @@ doneWithStruct85zgensym_b622c988693923f0_86:
 }
 
 // fields of ESScanResp
-var unmarshalMsgFieldOrder85zgensym_b622c988693923f0_86 = []string{"Total_zid00_i64", "Hits_zid01_slc", "Stats_zid02_bin"}
+var unmarshalMsgFieldOrder85zgensym_b622c988693923f0_86 = []string{"Total_zid00_i64", "Hits_zid01_slc", "Stats_zid02_bin", "MaxScore_zid03_ptr"}
 
-var unmarshalMsgFieldSkip85zgensym_b622c988693923f0_86 = []bool{false, false, false}
+var unmarshalMsgFieldSkip85zgensym_b622c988693923f0_86 = []bool{false, false, false, false}
 
 // fields of ESHit
 var unmarshalMsgFieldOrder88zgensym_b622c988693923f0_89 = []string{"Doc_zid00_rct", "Score_zid01_f64", "Sort_zid02_bin"}
@@ -5016,14 +5098,20 @@ func (z *ESScanResp) Msgsize() (s int) {
 	for zgensym_b622c988693923f0_75 := range z.Hits {
 		s += 1 + 14 + z.Hits[zgensym_b622c988693923f0_75].Doc.Msgsize() + 16 + msgp.Float64Size + 15 + msgp.BytesPrefixSize + len(z.Hits[zgensym_b622c988693923f0_75].Sort)
 	}
-	s += 16 + msgp.BytesPrefixSize + len(z.Stats)
+	s += 16 + msgp.BytesPrefixSize + len(z.Stats) + 19
+	if z.MaxScore == nil {
+		s += msgp.NilSize
+	} else {
+		s += msgp.Float64Size
+	}
 	return
 }
 func (z *ESScanResp) Gstring() (r string) {
 	r = "&ESScanResp{\n"
-	r += fmt.Sprintf("Total: %v,\n", z.Total)
-	r += fmt.Sprintf(" Hits: %v,\n", z.Hits)
-	r += fmt.Sprintf("Stats: %v,\n", z.Stats)
+	r += fmt.Sprintf("   Total: %v,\n", z.Total)
+	r += fmt.Sprintf("    Hits: %v,\n", z.Hits)
+	r += fmt.Sprintf("   Stats: %v,\n", z.Stats)
+	r += fmt.Sprintf("MaxScore: %v,\n", z.MaxScore)
 	r += "}\n"
 	return
 }
