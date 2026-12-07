@@ -332,17 +332,26 @@ func TestOS_ISMAddExplainRemove(t *testing.T) {
 	if er := e.mustErr(404, "status_exception", "POST", "/_plugins/_ism/change_policy/ism-a1", `{"policy_id":"ism-nope"}`); ismReason(er) != "Could not find policy=ism-nope" {
 		t.Fatalf("change_policy missing policy: %v", er)
 	}
-	// change_policy applies at the next run: the state with the same name
-	// is gone, so the new default state
+	// change_policy applies at the next run. Its state a is not in ism-q,
+	// and no state was named: as the real server (3.10.1), the index stays
+	// in a, then fails to find it
 	jsonEq(t, e.must(200, "POST", "/_plugins/_ism/change_policy/ism-a1", `{"policy_id":"ism-q"}`), `{"updated_indices":1,"failures":false,"failed_indices":[]}`)
 	ismTickT(t, a)
 	x = ismExplainOf(e, "ism-a1")
-	if x["policy_id"] != "ism-q" || x["index.plugins.index_state_management.policy_id"] != "ism-q" || x["transition_to"] != "b" {
+	if x["policy_id"] != "ism-q" || x["index.plugins.index_state_management.policy_id"] != "ism-q" || x["transition_to"] != nil ||
+		get(x, "state.name") != "a" || get(x, "action.name") != "transition" || x["step"] != nil ||
+		get(x, "info.message") != "Attempting to change policy to ism-q" {
 		t.Fatalf("after change_policy: %v", x)
 	}
-	ismTickT(t, a) // b has no actions or transitions: done
-	if x = ismExplainOf(e, "ism-a1"); x["policy_completed"] != true {
-		t.Fatalf("in the new policy: %v", x)
+	ismTickT(t, a)
+	x = ismExplainOf(e, "ism-a1")
+	want := "Failed to find state=StateMetaData(name=a, startTime=" + ismJSONNum(get(x, "state.start_time")) + ") in policy=ism-q"
+	if get(x, "info.message") != want || get(x, "retry_info.failed") != true || x["enabled"] != true {
+		t.Fatalf("state not in the new policy: %v", x)
+	}
+	ismTickT(t, a) // the pass after a failure disables the job
+	if x = ismExplainOf(e, "ism-a1"); x["enabled"] != false || get(x, "info.message") != want {
+		t.Fatalf("failed job: %v", x)
 	}
 }
 
@@ -500,9 +509,41 @@ func TestOS_ISMStepRetries(t *testing.T) {
 		ismAdvance(a, d)
 		ismTickT(t, a)
 	}
+	// retries used up (as the real server, count 2 there): the action
+	// fails; consumed_retries and last_retry_time stay, the step keeps the
+	// start of its first attempt, retry_info stays unfailed, info is the
+	// step's message
+	y := ismExplainOf(e, "ism-noalias1")
+	if get(y, "action.failed") != true || get(y, "action.consumed_retries") != 3.0 {
+		t.Fatalf("retries exhausted: %v", y)
+	}
+	jsonEq(t, y["step"], `{"name":"attempt_rollover","start_time":`+ismNumOf(x, "step.start_time")+`,"step_status":"failed"}`)
+	jsonEq(t, y["retry_info"], `{"failed":false,"consumed_retries":0}`)
+	jsonEq(t, y["info"], `{"message":"Missing rollover_alias index setting [index=ism-noalias1]"}`)
+	if ismNumOf(y, "action.start_time") != ismNumOf(x, "action.start_time") || y["enabled"] != true {
+		t.Fatalf("retries exhausted: %v", y)
+	}
+	ismTickT(t, a) // the pass after the failure disables the job, metadata as it was
+	z := ismExplainOf(e, "ism-noalias1")
+	if z["enabled"] != false {
+		t.Fatalf("failed job: %v", z)
+	}
+	delete(z, "enabled")
+	delete(y, "enabled")
+	jsonEq(t, z, string(ismJSON(y)))
+
+	// retry: the action starts over, its step dropped, the job enabled
+	e.must(200, "POST", "/_plugins/_ism/retry/ism-noalias1", "")
 	x = ismExplainOf(e, "ism-noalias1")
-	if get(x, "action.failed") != true || get(x, "action.consumed_retries") != 3.0 {
-		t.Fatalf("retries exhausted: %v", x)
+	jsonEq(t, x["action"], `{"name":"rollover","start_time":null,"index":0,"failed":false,"consumed_retries":0,"last_retry_time":null}`)
+	if x["step"] != nil || x["enabled"] != true || get(x, "info.message") != "Pending retry of failed managed index" {
+		t.Fatalf("after retry: %v", x)
+	}
+	ismTickT(t, a)
+	x = ismExplainOf(e, "ism-noalias1")
+	if get(x, "action.consumed_retries") != 1.0 || get(x, "action.start_time") == nil || ismNumOf(x, "action.start_time") != ismNumOf(x, "step.start_time") ||
+		get(x, "step.step_status") != "failed" {
+		t.Fatalf("retried: %v", x)
 	}
 }
 
@@ -521,5 +562,174 @@ func TestOS_ISMCron(t *testing.T) {
 	}
 	if ismNextName("logs-000009") != "logs-000010" || ismNextName("logs") != "" {
 		t.Fatal("ismNextName")
+	}
+}
+
+// ismNum is a JSON number field of explain as its literal.
+func ismNumOf(x map[string]any, path string) string { return ismJSONNum(get(x, path)) }
+
+// read_write and alias steps, and the transition evaluation, as captured
+// from a real OpenSearch 3.10.1 runner (job_interval 1).
+func TestOS_ISMReadWriteAliasTransition(t *testing.T) {
+	e, a := newISM(t)
+	e.must(201, "PUT", "/_plugins/_ism/policies/ism-rwp", `{"policy":{"description":"rw","default_state":"a","states":[{"name":"a","actions":[
+		{"read_only":{}},{"read_write":{}},{"alias":{"actions":[{"add":{"alias":"ism-al1"}},{"add":{"aliases":["ism-al2","ism-al3"]}}]}},
+		{"alias":{"actions":[{"remove":{"alias":"ism-al2"}}]}}],"transitions":[{"state_name":"b","conditions":{"min_doc_count":1000}}]},{"name":"b"}]}}`)
+	e.must(200, "PUT", "/ism-rw-1", "")
+	e.must(200, "POST", "/_plugins/_ism/add/ism-rw-1", `{"policy_id":"ism-rwp"}`)
+	ismTickT(t, a) // initialize
+	ismTickT(t, a) // read_only
+	ismTickT(t, a)
+	x := ismExplainOf(e, "ism-rw-1")
+	jsonEq(t, x["action"], `{"name":"read_write","start_time":`+ismNumOf(x, "action.start_time")+`,"index":1,"failed":false,"consumed_retries":0,"last_retry_time":0}`)
+	jsonEq(t, x["step"], `{"name":"set_read_write","start_time":`+ismNumOf(x, "action.start_time")+`,"step_status":"completed"}`)
+	jsonEq(t, x["info"], `{"message":"Successfully set index to read-write [index=ism-rw-1]"}`)
+	e.must(201, "PUT", "/ism-rw-1/_doc/1", `{"x":1}`)
+	for i := 2; i <= 3; i++ {
+		ismTickT(t, a)
+		x = ismExplainOf(e, "ism-rw-1")
+		if get(x, "action.name") != "alias" || get(x, "action.index") != float64(i) || get(x, "step.name") != "attempt_alias" ||
+			get(x, "step.step_status") != "completed" || x["info"] == nil {
+			t.Fatalf("alias %d: %v", i, x)
+		}
+		jsonEq(t, x["info"], `{"message":"Successfully updated alias [index=ism-rw-1]"}`)
+	}
+	jsonEq(t, e.must(200, "GET", "/ism-rw-1/_alias", ""), `{"ism-rw-1":{"aliases":{"ism-al1":{},"ism-al3":{}}}}`)
+
+	// the transition action: index -1, the step starts with it, and keeps
+	// its start while the condition stays unmet
+	ismTickT(t, a)
+	x = ismExplainOf(e, "ism-rw-1")
+	start := ismNumOf(x, "action.start_time")
+	jsonEq(t, x["action"], `{"name":"transition","start_time":`+start+`,"index":-1,"failed":false,"consumed_retries":0,"last_retry_time":0}`)
+	jsonEq(t, x["step"], `{"name":"attempt_transition_step","start_time":`+start+`,"step_status":"condition_not_met"}`)
+	jsonEq(t, x["info"], `{"message":"Evaluating transition conditions [index=ism-rw-1]"}`)
+	r := e.do("GET", "/_plugins/_ism/explain/ism-rw-1", "")
+	if !strings.Contains(string(r.raw), `"action":{"name":"transition","start_time":`+start+`,"index":-1,"failed":false,"consumed_retries":0,"last_retry_time":0},"step":{"name":"attempt_transition_step","start_time":`+start+`,"step_status":"condition_not_met"},"retry_info":{"failed":false,"consumed_retries":0},"info":{"message":"Evaluating transition conditions [index=ism-rw-1]"},"enabled":true}`) {
+		t.Fatalf("transition order: %s", r.raw)
+	}
+	ismAdvance(a, time.Minute)
+	ismTickT(t, a)
+	x = ismExplainOf(e, "ism-rw-1")
+	if ismNumOf(x, "action.start_time") != start || ismNumOf(x, "step.start_time") != start {
+		t.Fatalf("transition re-evaluated: %v", x)
+	}
+}
+
+// change_policy: with no state the index stays in its state and, at its
+// transitions, evaluates the new policy's anew; with a state it moves
+// there. Shapes captured from a real OpenSearch 3.10.1.
+func TestOS_ISMChangePolicyShapes(t *testing.T) {
+	e, a := newISM(t)
+	e.must(201, "PUT", "/_plugins/_ism/policies/ism-cp1", `{"policy":{"description":"cp1","default_state":"a","states":[
+		{"name":"a","actions":[],"transitions":[{"state_name":"b","conditions":{"min_doc_count":1000}}]},{"name":"b"}]}}`)
+	e.must(201, "PUT", "/_plugins/_ism/policies/ism-cp2", `{"policy":{"description":"cp2","default_state":"x","states":[
+		{"name":"x","actions":[{"read_only":{}}]},{"name":"a","actions":[{"index_priority":{"priority":3}}]}]}}`)
+	e.must(200, "PUT", "/ism-cp-1", "")
+	e.must(200, "PUT", "/ism-cp-2", "")
+	e.must(200, "POST", "/_plugins/_ism/add/ism-cp-*", `{"policy_id":"ism-cp1"}`)
+	ismTickT(t, a) // initialize
+	ismTickT(t, a) // transition: condition not met
+	x1 := ismExplainOf(e, "ism-cp-1")
+	stateStart := ismNumOf(x1, "state.start_time")
+	if get(x1, "action.index") != -1.0 || get(x1, "step.step_status") != "condition_not_met" {
+		t.Fatalf("evaluating: %v", x1)
+	}
+	e.must(200, "POST", "/_plugins/_ism/change_policy/ism-cp-1", `{"policy_id":"ism-cp2"}`)
+	e.must(200, "POST", "/_plugins/_ism/change_policy/ism-cp-2", `{"policy_id":"ism-cp2","state":"x"}`)
+	// not applied until the next run
+	if x := ismExplainOf(e, "ism-cp-1"); x["policy_id"] != "ism-cp1" {
+		t.Fatalf("applied early: %v", x)
+	}
+	ismAdvance(a, time.Minute)
+	ismTickT(t, a)
+	x1 = ismExplainOf(e, "ism-cp-1")
+	seq := ismNumOf(x1, "policy_seq_no")
+	jsonEq(t, x1, `{"index.plugins.index_state_management.policy_id":"ism-cp2","index.opendistro.index_state_management.policy_id":"ism-cp2",
+		"index":"ism-cp-1","index_uuid":"`+x1["index_uuid"].(string)+`","policy_id":"ism-cp2","policy_seq_no":`+seq+`,"policy_primary_term":1,
+		"index_creation_date":`+ismNumOf(x1, "index_creation_date")+`,"state":{"name":"a","start_time":`+stateStart+`},
+		"action":{"name":"transition","start_time":`+ismNumOf(x1, "action.start_time")+`,"index":-1,"failed":false,"consumed_retries":0,"last_retry_time":0},
+		"retry_info":{"failed":false,"consumed_retries":0},"info":{"message":"Attempting to change policy to ism-cp2"},"enabled":true}`)
+	x2 := ismExplainOf(e, "ism-cp-2")
+	jsonEq(t, x2, `{"index.plugins.index_state_management.policy_id":"ism-cp2","index.opendistro.index_state_management.policy_id":"ism-cp2",
+		"index":"ism-cp-2","index_uuid":"`+x2["index_uuid"].(string)+`","policy_id":"ism-cp2","policy_seq_no":`+seq+`,"policy_primary_term":1,
+		"index_creation_date":`+ismNumOf(x2, "index_creation_date")+`,"transition_to":"x",
+		"retry_info":{"failed":false,"consumed_retries":0},"info":{"message":"Attempting to change policy to ism-cp2"},"enabled":true}`)
+	r := e.do("GET", "/_plugins/_ism/explain/ism-cp-2", "")
+	if !strings.Contains(string(r.raw), `"policy_primary_term":1,"index_creation_date":`+ismNumOf(x2, "index_creation_date")+`,"transition_to":"x","retry_info":`) {
+		t.Fatalf("change_policy order: %s", r.raw)
+	}
+
+	ismTickT(t, a)
+	// cp-1 was at its transitions: cp2's state a has none, so the policy
+	// completes without running a's index_priority
+	x1 = ismExplainOf(e, "ism-cp-1")
+	if x1["policy_completed"] != true || x1["state"] != nil || x1["action"] != nil || x1["enabled"] != true {
+		t.Fatalf("cp-1 in cp2: %v", x1)
+	}
+	if s := e.must(200, "GET", "/ism-cp-1/_settings", ""); get(s, "ism-cp-1.settings.index.priority") != nil {
+		t.Fatalf("index_priority ran: %v", s)
+	}
+	// cp-2 enters x and runs its first action in the same run
+	x2 = ismExplainOf(e, "ism-cp-2")
+	if get(x2, "state.name") != "x" || ismNumOf(x2, "state.start_time") != ismNumOf(x2, "action.start_time") ||
+		get(x2, "action.name") != "read_only" || get(x2, "action.index") != 0.0 || get(x2, "step.name") != "set_read_only" ||
+		get(x2, "info.message") != "Successfully set index to read-only [index=ism-cp-2]" || x2["transition_to"] != nil {
+		t.Fatalf("cp-2 in cp2: %v", x2)
+	}
+	ismTickT(t, a) // the pass after the policy completes disables the job
+	if x1 = ismExplainOf(e, "ism-cp-1"); x1["enabled"] != false || x1["policy_completed"] != true {
+		t.Fatalf("completed job: %v", x1)
+	}
+}
+
+// The plugin's queryString (explain and policy list) is a Lucene
+// query_string over the whole keyword: case-sensitive globs, AND by
+// default, OR/NOT/-/+; commas do not separate; an empty one matches
+// nothing. Answers captured from a real OpenSearch 3.10.1.
+func TestOS_ISMQueryString(t *testing.T) {
+	names := []string{"ism2-cp-1", "ism2-cp-2", "ism2-noalias-1", "ism2-rw-1"}
+	cases := []struct {
+		q    string
+		want string
+	}{
+		{"ism2", ""}, {"*ism2*", "ism2-cp-1 ism2-cp-2 ism2-noalias-1 ism2-rw-1"}, {"cp", ""}, {"*cp*", "ism2-cp-1 ism2-cp-2"},
+		{"ism2-c*", "ism2-cp-1 ism2-cp-2"}, {"cp*", ""}, {"*p-1", "ism2-cp-1"}, {"rw", ""}, {"1", ""},
+		{"ism2-cp-1", "ism2-cp-1"}, {"ISM2-CP-1", ""}, {"*oal*", "ism2-noalias-1"}, {"ism2-cp", ""},
+		{"*-1", "ism2-cp-1 ism2-noalias-1 ism2-rw-1"}, {"cp 1", ""}, {"-cp", "ism2-cp-1 ism2-cp-2 ism2-noalias-1 ism2-rw-1"},
+		{"IsM2*", ""}, {"*cp* *rw*", ""}, {"*cp*,*-1", ""}, {"*cp* *-1", "ism2-cp-1"}, {"*cp* -*-1", "ism2-cp-2"},
+		{"*cp* OR *rw*", "ism2-cp-1 ism2-cp-2 ism2-rw-1"}, {"ism2-cp-1 ism2-rw-1", ""}, {"*cp* AND *-1", "ism2-cp-1"},
+		{" ", ""}, {"", ""}, {"*", "ism2-cp-1 ism2-cp-2 ism2-noalias-1 ism2-rw-1"},
+		{"ism2-cp-?", "ism2-cp-1 ism2-cp-2"}, {"ism2-cp?1", "ism2-cp-1"}, {"+*cp*", "ism2-cp-1 ism2-cp-2"},
+		{"NOT *cp*", "ism2-noalias-1 ism2-rw-1"}, {"-*cp* -*rw*", "ism2-noalias-1"},
+		{"*cp* OR *rw* -*-2", "ism2-cp-1 ism2-rw-1"}, {"*cp* OR *rw* *-1", "ism2-cp-1 ism2-noalias-1 ism2-rw-1"},
+		{"*cp* *-1 OR *rw*", "ism2-cp-1 ism2-cp-2"}, {"*rw* OR *cp* AND *-2", "ism2-cp-2"},
+		{"*cp* || *rw*", "ism2-cp-1 ism2-cp-2 ism2-rw-1"}, {"*cp* && *-1", "ism2-cp-1"}, {"!*cp*", "ism2-noalias-1 ism2-rw-1"},
+		{"*cp* NOT *-1", "ism2-cp-2"},
+	}
+	for _, c := range cases {
+		var got []string
+		for _, n := range names {
+			if ismQueryString(c.q, n) {
+				got = append(got, n)
+			}
+		}
+		if strings.Join(got, " ") != c.want {
+			t.Errorf("queryString %q: %v, want %q", c.q, got, c.want)
+		}
+	}
+
+	// through the routes: absent matches all, empty nothing
+	e, _ := newISM(t)
+	e.must(201, "PUT", "/_plugins/_ism/policies/ism-a", `{"policy":{"description":"p","default_state":"a","states":[{"name":"a"}]}}`)
+	e.must(200, "PUT", "/ism-auto-1", "")
+	e.must(200, "POST", "/_plugins/_ism/add/ism-auto-1", `{"policy_id":"ism-a"}`)
+	for q, n := range map[string]float64{"": 1, "?queryString=": 0, "?queryString=*ism-a*": 1, "?queryString=*a*,*b*": 0} {
+		if l := e.must(200, "GET", "/_plugins/_ism/policies"+q, ""); l["total_policies"] != n {
+			t.Fatalf("policies %q: %v", q, l)
+		}
+		if l := e.must(200, "GET", "/_plugins/_ism/explain"+q, ""); l["total_managed_indices"] != n {
+			t.Fatalf("explain %q: %v", q, l)
+		}
 	}
 }

@@ -231,16 +231,22 @@ func (a *esAPI) ismStep(ctx context.Context, mi *ismDoc) error {
 			return err
 		}
 		if np != nil && md != nil {
+			// as the plugin's initChangePolicy: a named state is moved to
+			// next; with none the index stays in its state, and if it was
+			// at its transitions those are evaluated anew (of the new
+			// policy); the step is dropped
 			nd := cloneMap(md.doc)
 			nd["policy_id"], nd["policy_seq_no"], nd["policy_primary_term"] = np.id, esSeq(np.seq), np.term
-			to := scalarString(cp["state"])
-			if cp["state"] == nil {
-				to = ismStateName(md.doc)
-				if ismFindState(np.policy, to) == nil {
-					to = scalarString(np.policy["default_state"])
-				}
+			delete(nd, "step")
+			delete(nd, "transition_to")
+			if to := scalarString(cp["state"]); cp["state"] != nil && to != "" {
+				nd["transition_to"] = to
+				delete(nd, "state")
+				delete(nd, "action")
+			} else if ismAtTransition(md.doc, policy) {
+				nd["action"] = map[string]any{"name": "transition", "start_time": now, "index": -1, "failed": false,
+					"consumed_retries": 0, "last_retry_time": 0}
 			}
-			nd["transition_to"] = to
 			nd["info"] = map[string]any{"message": fmt.Sprintf("Attempting to change policy to %s", np.id)}
 			return a.ismPutMeta(ctx, uuid, md, nd)
 		}
@@ -260,7 +266,19 @@ func (a *esAPI) ismStep(ctx context.Context, mi *ismDoc) error {
 	}
 	d := md.doc
 	if d["policy_completed"] == true || ismIsFailed(d) {
-		return nil
+		// as the plugin: the pass after a policy completes or fails
+		// disables the job (explain's enabled: false) and leaves the
+		// metadata as it is; the retry API enables it again
+		nmi := cloneMap(mi.doc)
+		nmi["enabled"] = false
+		nmi["last_updated_time"] = now
+		s, t := mi.seq, mi.term
+		_, err := a.ismWrite(ctx, OpIndex, uuid, map[string]any{"managed_index": nmi}, &s, &t)
+		var ee *esError
+		if errors.As(err, &ee) && ee.Status == 409 {
+			return nil
+		}
+		return err
 	}
 	nd := cloneMap(d)
 
@@ -275,7 +293,9 @@ func (a *esAPI) ismStep(ctx context.Context, mi *ismDoc) error {
 	state := ismFindState(policy, ismStateName(d))
 	if state == nil {
 		nd["retry_info"] = map[string]any{"failed": true, "consumed_retries": 0}
-		nd["info"] = map[string]any{"message": fmt.Sprintf("Failed to find state=%s in policy=%s", ismStateName(d), mi.doc["policy_id"])}
+		// the plugin prints its StateMetaData (Kotlin's data class toString)
+		nd["info"] = map[string]any{"message": fmt.Sprintf("Failed to find state=StateMetaData(name=%s, startTime=%s) in policy=%s",
+			ismStateName(d), scalarString(ismMapOf(d["state"])["start_time"]), mi.doc["policy_id"])}
 		return a.ismPutMeta(ctx, uuid, md, nd)
 	}
 	actions := ismList(state["actions"])
@@ -284,21 +304,26 @@ func (a *esAPI) ismStep(ctx context.Context, mi *ismDoc) error {
 	// else the next; past the last, the transition
 	idx := 0
 	if act, ok := d["action"].(map[string]any); ok {
+		if act["name"] == "transition" {
+			return a.ismTransition(ctx, md, d, nd, state, meta, now)
+		}
 		i, _ := strconv.Atoi(scalarString(act["index"]))
 		idx = i
-		if ismStepCompleted(d) && act["name"] != "transition" {
+		if ismStepCompleted(d) {
 			idx = i + 1
 		}
 	}
 	if idx >= len(actions) {
-		return a.ismTransition(ctx, md, d, nd, state, meta, len(actions), now)
+		return a.ismTransition(ctx, md, d, nd, state, meta, now)
 	}
 	am, _ := actions[idx].(map[string]any)
 	typ := ismActionType(am)
 	cfg, _ := am[typ].(map[string]any)
 	startTime, consumed, lastRetry := now, int64(0), int64(0)
 	if act, ok := d["action"].(map[string]any); ok && scalarString(act["index"]) == strconv.Itoa(idx) && act["name"] == typ {
-		startTime, _ = strconv.ParseInt(scalarString(act["start_time"]), 10, 64)
+		if st, err := strconv.ParseInt(scalarString(act["start_time"]), 10, 64); err == nil && st > 0 {
+			startTime = st // null after the retry API: the action starts anew
+		}
 		consumed, _ = strconv.ParseInt(scalarString(act["consumed_retries"]), 10, 64)
 		lastRetry, _ = strconv.ParseInt(scalarString(act["last_retry_time"]), 10, 64)
 		if st := ismMapOf(d["step"]); st["step_status"] == "failed" && now < lastRetry+ismBackoff(ismMapOf(am["retry"]), consumed) {
@@ -317,7 +342,7 @@ func (a *esAPI) ismStep(ctx context.Context, mi *ismDoc) error {
 	if res.deleted {
 		return a.ismUnmanage(ctx, uuid)
 	}
-	nd["step"] = map[string]any{"name": res.step, "start_time": now, "step_status": res.status}
+	nd["step"] = map[string]any{"name": res.step, "start_time": ismStepStart(d, res.step, now), "step_status": res.status}
 	for k, v := range res.meta {
 		nd[k] = v
 	}
@@ -379,6 +404,32 @@ func ismFindState(policy map[string]any, name string) map[string]any {
 	return nil
 }
 
+// ismStepStart is a step's start_time, as the plugin's getStepStartTime:
+// a step that runs again after it failed or found its condition unmet
+// keeps its start; a new step, or one after a completed step, starts now.
+func ismStepStart(d map[string]any, step string, now int64) any {
+	prev := ismMapOf(d["step"])
+	if prev == nil || prev["name"] != step || prev["step_status"] == "completed" || prev["start_time"] == nil {
+		return now
+	}
+	return prev["start_time"]
+}
+
+// ismAtTransition: the next thing the index does in its policy is to
+// evaluate its state's transitions.
+func ismAtTransition(d, policy map[string]any) bool {
+	act := ismMapOf(d["action"])
+	if act["name"] == "transition" {
+		return true
+	}
+	n := len(ismList(ismMapOf(ismFindState(policy, ismStateName(d)))["actions"]))
+	if act == nil {
+		return n == 0
+	}
+	i, _ := strconv.Atoi(scalarString(act["index"]))
+	return ismStepCompleted(d) && i+1 >= n
+}
+
 func ismStepCompleted(d map[string]any) bool {
 	st, ok := d["step"].(map[string]any)
 	return ok && st["step_status"] == "completed"
@@ -397,7 +448,7 @@ func ismSafeToChange(md *ismDoc) bool {
 // ismTransition evaluates the state's transitions (the plugin's
 // transition action): the first one whose condition holds wins; a state
 // with none completes the policy.
-func (a *esAPI) ismTransition(ctx context.Context, md *ismDoc, d, nd, state map[string]any, meta *IndexMeta, idx int, now int64) error {
+func (a *esAPI) ismTransition(ctx context.Context, md *ismDoc, d, nd, state map[string]any, meta *IndexMeta, now int64) error {
 	uuid := meta.UUID
 	trs := ismList(state["transitions"])
 	startTime := now
@@ -412,7 +463,8 @@ func (a *esAPI) ismTransition(ctx context.Context, md *ismDoc, d, nd, state map[
 		nd["policy_completed"] = true
 		return a.ismPutMeta(ctx, uuid, md, nd)
 	}
-	nd["action"] = map[string]any{"name": "transition", "start_time": startTime, "index": idx, "failed": false,
+	// as the plugin: the transition action's index is always -1
+	nd["action"] = map[string]any{"name": "transition", "start_time": startTime, "index": -1, "failed": false,
 		"consumed_retries": 0, "last_retry_time": 0}
 	stateStart, _ := strconv.ParseInt(scalarString(ismMapOf(d["state"])["start_time"]), 10, 64)
 	for _, t := range trs {
@@ -432,7 +484,7 @@ func (a *esAPI) ismTransition(ctx context.Context, md *ismDoc, d, nd, state map[
 			return a.ismPutMeta(ctx, uuid, md, nd)
 		}
 	}
-	nd["step"] = map[string]any{"name": "attempt_transition_step", "start_time": now, "step_status": "condition_not_met"}
+	nd["step"] = map[string]any{"name": "attempt_transition_step", "start_time": ismStepStart(d, "attempt_transition_step", now), "step_status": "condition_not_met"}
 	nd["info"] = map[string]any{"message": fmt.Sprintf("Evaluating transition conditions [index=%s]", meta.Name)}
 	return a.ismPutMeta(ctx, uuid, md, nd)
 }
@@ -788,7 +840,7 @@ func (a *esAPI) ismExplain(q *esReq) error {
 			if st.indices[n] == nil || st.indices[n].UUID != scalarString(mi["index_uuid"]) {
 				continue
 			}
-			if ismQueryMatch(q.param("queryString"), n) {
+			if ismQueryMatch(q, n) {
 				names = append(names, n)
 			}
 		}

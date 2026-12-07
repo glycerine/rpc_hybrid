@@ -971,20 +971,122 @@ func (a *esAPI) ismDeletePolicy(q *esReq) error {
 		{"_seq_no", esSeq(it.res.Seq)}, {"_primary_term", it.res.Term}})
 }
 
-// ismQueryMatch matches s against the plugin's query_string: terms split
-// on spaces and commas are ANDed (default_operator AND); a leading - negates.
-func ismQueryMatch(qs, s string) bool {
-	for _, t := range strings.FieldsFunc(qs, func(r rune) bool { return r == ' ' || r == ',' }) {
-		neg := strings.HasPrefix(t, "-")
-		t = strings.TrimPrefix(t, "-")
-		if t == "" {
+// ismQueryMatch matches s against the plugin's queryString, a Lucene
+// query_string over a keyword field (the policy id; the managed index
+// name), with default_operator AND, as the real server answers: each
+// whitespace-separated term is a case-sensitive glob (* and ?) of the
+// whole value; commas are not separators; OR, AND, NOT, + and - work as
+// Lucene's classic parser has them. An absent queryString matches all;
+// a present but blank one matches nothing.
+func ismQueryMatch(q *esReq, s string) bool {
+	if _, ok := q.params["queryString"]; !ok {
+		return true
+	}
+	return ismQueryString(q.param("queryString"), s)
+}
+
+func ismQueryString(qs, s string) bool {
+	const (
+		must = iota
+		should
+		mustNot
+	)
+	type clause struct {
+		occur int
+		term  string
+	}
+	var cs []clause
+	conj := "" // the conjunction before the next term
+	not := false
+	for _, t := range strings.Fields(qs) {
+		switch t {
+		case "AND", "&&", "OR", "||":
+			conj = map[string]string{"AND": "AND", "&&": "AND", "OR": "OR", "||": "OR"}[t]
+			continue
+		case "NOT", "!":
+			not = true
 			continue
 		}
-		if esGlob(t, s) == neg {
-			return false
+		prohibited := not
+		not = false
+		switch {
+		case strings.HasPrefix(t, "-") || strings.HasPrefix(t, "!"):
+			prohibited, t = true, t[1:]
+		case strings.HasPrefix(t, "+"):
+			t = t[1:]
+		}
+		if n := len(cs); n > 0 && cs[n-1].occur != mustNot {
+			if conj == "AND" {
+				cs[n-1].occur = must
+			} else if conj == "OR" {
+				cs[n-1].occur = should
+			}
+		}
+		c := clause{occur: must, term: t}
+		if prohibited {
+			c.occur = mustNot
+		} else if conj == "OR" {
+			c.occur = should
+		}
+		conj = ""
+		if t != "" {
+			cs = append(cs, c)
 		}
 	}
-	return true
+	if len(cs) == 0 {
+		return false
+	}
+	hasMust, anyShould, hasShould := false, false, false
+	for _, c := range cs {
+		hit := ismWildcard(c.term, s)
+		switch c.occur {
+		case must:
+			hasMust = true
+			if !hit {
+				return false
+			}
+		case mustNot:
+			if hit {
+				return false
+			}
+		case should:
+			hasShould = true
+			anyShould = anyShould || hit
+		}
+	}
+	// a query of only prohibited clauses matches all (as query_string's
+	// pure-negative rewrite); with no required clause one SHOULD must hit
+	return hasMust || !hasShould || anyShould
+}
+
+// ismWildcard is a Lucene wildcard term: * any run, ? one character.
+func ismWildcard(p, s string) bool {
+	pr, sr := []rune(p), []rune(s)
+	var m func(i, j int) bool
+	m = func(i, j int) bool {
+		for i < len(pr) {
+			switch pr[i] {
+			case '*':
+				for k := j; k <= len(sr); k++ {
+					if m(i+1, k) {
+						return true
+					}
+				}
+				return false
+			case '?':
+				if j >= len(sr) {
+					return false
+				}
+			default:
+				if j >= len(sr) || sr[j] != pr[i] {
+					return false
+				}
+			}
+			i, j = i+1, j+1
+		}
+		return j == len(sr)
+	}
+	return m(0, 0)
 }
 
 // ismPage reads from and size.
@@ -1029,7 +1131,7 @@ func (a *esAPI) ismListPolicies(q *esReq) error {
 	}
 	var hits []*ismPolicyRec
 	for _, p := range all {
-		if ismQueryMatch(q.param("queryString"), p.id) {
+		if ismQueryMatch(q, p.id) {
 			hits = append(hits, p)
 		}
 	}
@@ -1310,14 +1412,17 @@ func (a *esAPI) ismRetry(q *esReq) error {
 			continue
 		}
 		nd := cloneMap(md.doc)
-		now := a.ismNow().UnixMilli()
+		// as the plugin: the action starts over (start_time and
+		// last_retry_time null), its failed step is dropped
 		if act, ok := nd["action"].(map[string]any); ok {
 			act = cloneMap(act)
+			act["start_time"] = nil
 			act["failed"] = false
 			act["consumed_retries"] = 0
-			act["last_retry_time"] = now
+			act["last_retry_time"] = nil
 			nd["action"] = act
 		}
+		delete(nd, "step")
 		if state != "" {
 			nd["transition_to"] = state
 		}
@@ -1326,6 +1431,19 @@ func (a *esAPI) ismRetry(q *esReq) error {
 		s, t := md.seq, md.term
 		if _, err := a.ismWrite(q.ctx, OpIndex, ismMetaID(m.UUID), map[string]any{"managed_index_metadata": nd}, &s, &t); err != nil {
 			return err
+		}
+		// the job a failure disabled runs again
+		if cur, err := a.ismLoadManaged(q.ctx, m.UUID); err != nil {
+			return err
+		} else if cur != nil && cur.doc["enabled"] != true {
+			mi := cloneMap(cur.doc)
+			mi["enabled"] = true
+			mi["enabled_time"] = a.ismNow().UnixMilli()
+			mi["last_updated_time"] = mi["enabled_time"]
+			s, t := cur.seq, cur.term
+			if _, err := a.ismWrite(q.ctx, OpIndex, m.UUID, map[string]any{"managed_index": mi}, &s, &t); err != nil {
+				return err
+			}
 		}
 		n++
 	}
