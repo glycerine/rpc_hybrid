@@ -70,6 +70,7 @@ type esError struct {
 	Reason string
 	Extra  map[string]any // more fields of the error object (index, resource.id, ...)
 	Cause  *esError
+	Plain  bool // the body is {"error":"<reason>","status":N}, as for an unknown route
 }
 
 func (e *esError) Error() string { return e.Type + ": " + e.Reason }
@@ -98,6 +99,9 @@ func (e *esError) object() map[string]any {
 }
 
 func (e *esError) body() map[string]any {
+	if e.Plain {
+		return map[string]any{"error": e.Reason, "status": e.Status}
+	}
 	root := map[string]any{"type": e.Type, "reason": e.Reason}
 	for k, v := range e.Extra {
 		root[k] = v
@@ -266,7 +270,9 @@ func (a *esAPI) serve(q *esReq) error {
 				return e
 			}
 		}
-		return esErr(400, "illegal_argument_exception", "no handler found for uri [%s] and method [%s]", r.URL.RequestURI(), r.Method)
+		e := esErr(400, "illegal_argument_exception", "no handler found for uri [%s] and method [%s]", r.URL.RequestURI(), r.Method)
+		e.Plain = true
+		return e
 	}
 	q.vars = vars
 	q.params = r.URL.Query()

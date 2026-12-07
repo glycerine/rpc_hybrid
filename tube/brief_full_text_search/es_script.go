@@ -377,6 +377,45 @@ func compileDocScript(v any) (docScript, *esError) {
 			}
 			return []any{0.0}
 		}, nil
+	// alerting telemetry: action policies (params._source runtime fields)
+	case s.has("def ap = params._source['alerting_action_policy'];", "emit("):
+		policy := func(d *esDoc) map[string]any {
+			ap, _ := d.src["alerting_action_policy"].(map[string]any)
+			return ap
+		}
+		switch {
+		case s.has("def destinations = ap['destinations'];", "emit(dest['id']);"):
+			return func(e *esEnv, d *esDoc) []any {
+				var out []any
+				for _, dest := range asList(policy(d)["destinations"]) {
+					if m, ok := dest.(map[string]any); ok && m["id"] != nil {
+						out = append(out, m["id"])
+					}
+				}
+				return out
+			}, nil
+		case s.has("def groupBy = ap['groupBy'];", "emit((long) groupBy.size());"):
+			return func(e *esEnv, d *esDoc) []any {
+				ap := policy(d)
+				if ap == nil || ap["groupBy"] == nil {
+					return nil
+				}
+				return []any{float64(len(asList(ap["groupBy"])))}
+			}, nil
+		case s.has("emit(ap['matcher'] != null);", "emit(false);"):
+			return func(e *esEnv, d *esDoc) []any {
+				ap := policy(d)
+				return []any{ap != nil && ap["matcher"] != nil}
+			}, nil
+		case s.has("def throttle = ap['throttle'];", "def interval = throttle['interval'];", "emit(interval);"):
+			return func(e *esEnv, d *esDoc) []any {
+				th, _ := policy(d)["throttle"].(map[string]any)
+				if th == nil || th["interval"] == nil {
+					return nil
+				}
+				return []any{th["interval"]}
+			}, nil
+		}
 	// alerting: rule list non-empty / tag present (params._source)
 	case s.has("params._source['alert']", "emit("):
 		return func(e *esEnv, d *esDoc) []any {
