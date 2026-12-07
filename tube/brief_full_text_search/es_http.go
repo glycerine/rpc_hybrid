@@ -12,6 +12,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -644,7 +645,9 @@ func fpInclude(v any, pats [][]string) any {
 			if len(sub) == 0 {
 				continue
 			}
-			if r := fpInclude(c, sub); r != nil {
+			if slices.ContainsFunc(sub, func(p []string) bool { return len(p) == 0 }) {
+				out[k] = c // selected whole, a null included (OpenSearch keeps it)
+			} else if r := fpInclude(c, sub); r != nil {
 				out[k] = r
 			}
 		}
