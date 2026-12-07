@@ -20,6 +20,7 @@ type LocalClusterConfig struct {
 	HTTPHost string // "" = no HTTP servers
 	HTTPPort int    // first node's port; node i uses HTTPPort+i; 0 = any free port
 	Timing   Timing
+	KeepOps  int // ops each shard keeps below its truncation floor (0 = the default)
 }
 
 // LocalCluster is a running in-process cluster.
@@ -58,7 +59,7 @@ func StartLocalCluster(ctx context.Context, cfg LocalClusterConfig) (*LocalClust
 		id := fmt.Sprintf("n%d", i)
 		lc.Members.SetLive(id, true)
 		ncfg := NodeConfig{Info: NodeInfo{ID: id, Domain: fmt.Sprintf("rack%d", i%R)}, CP: lc.CP,
-			Transport: lc.Net.Endpoint(id), Membership: lc.Members.ForNode(id), Timing: cfg.Timing,
+			Transport: lc.Net.Endpoint(id), Membership: lc.Members.ForNode(id), Timing: cfg.Timing, KeepOps: cfg.KeepOps,
 			Planner: PlannerConfig{R: R, DelayedReplacement: 30 * time.Second},
 			Poll:    50 * time.Millisecond, CtlEvery: 100 * time.Millisecond, LeaseDur: 2 * time.Second}
 		if cfg.DataDir != "" {

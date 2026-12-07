@@ -31,6 +31,10 @@ import (
 // The primary falls back to the page copy.
 var ErrNoFileCopy = errors.New("brief: file copy not possible")
 
+// ErrFileCopyBusy: a file copy cannot start just now (the giver's image or
+// the taker's gate is in use by another copy); the giver retries later.
+var ErrFileCopyBusy = errors.New("brief: file copy busy")
+
 const docsDirName = "docs.yoga"
 
 // yogaConfig is every shard store's configuration. OmitMemWalFsync:
