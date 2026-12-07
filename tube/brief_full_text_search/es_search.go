@@ -46,12 +46,20 @@ type esSearchReq struct {
 	collapse          string
 	highlight         any
 	now               int64
+	os                bool // the OpenSearch dialect (OPENSEARCH_DASH_SPEC §0.2)
+	phaseTook         bool // OpenSearch's ?phase_took=true
 }
 
 const esMaxResultWindow = 10000
 
 func parseSearchReq(q *esReq, body map[string]any) (*esSearchReq, error) {
-	r := &esSearchReq{size: 10, trackTotal: json.Number("10000"), now: time.Now().UnixMilli()}
+	return parseSearchBody(q, body, q != nil && q.os)
+}
+
+// parseSearchBody parses a search body, and q's parameters when q is not
+// nil; os selects the OpenSearch dialect's body keys.
+func parseSearchBody(q *esReq, body map[string]any, os bool) (*esSearchReq, error) {
+	r := &esSearchReq{size: 10, trackTotal: json.Number("10000"), now: time.Now().UnixMilli(), os: os}
 	if body == nil {
 		body = map[string]any{}
 	}
@@ -82,7 +90,24 @@ func parseSearchReq(q *esReq, body map[string]any) (*esSearchReq, error) {
 				r.pitKeepAlive, _ = parseESDuration(ka)
 			}
 		case "runtime_mappings":
+			if os {
+				// OpenSearch has derived fields instead (§4.7)
+				return nil, esErr(400, "parsing_exception", "Unknown key for a START_OBJECT in [%s].", k).with("line", 1).with("col", 1)
+			}
 			r.runtime, _ = v.(map[string]any)
+		case "derived":
+			if !os {
+				return nil, esErr(400, "parsing_exception", "Unknown key for a START_OBJECT in [%s].", k).with("line", 1).with("col", 1)
+			}
+			// OpenSearch's derived fields: {"<name>":{"type","script"}},
+			// the shape of a runtime field (OPENSEARCH_DASH_SPEC §4.7)
+			m, _ := v.(map[string]any)
+			if len(m) > 0 && r.runtime == nil {
+				r.runtime = map[string]any{}
+			}
+			for name, f := range m {
+				r.runtime[name] = f
+			}
 		case "fields":
 			r.fields, _ = v.([]any)
 		case "docvalue_fields":
@@ -145,6 +170,9 @@ func parseSearchReq(q *esReq, body map[string]any) (*esSearchReq, error) {
 				r.trackTotal = json.Number(s)
 			}
 		}
+		if v := q.param("terminate_after"); v != "" {
+			r.terminateAfter, _ = strconv.Atoi(v)
+		}
 		if q.boolParam("rest_total_hits_as_int", false) {
 			r.totalAsInt = true
 			r.trackTotal = true
@@ -182,6 +210,9 @@ func parseSearchReq(q *esReq, body map[string]any) (*esSearchReq, error) {
 		return nil, err
 	}
 	for _, k := range r.sortKeys {
+		if k.field == "_shard_doc" && os && r.pitID == "" {
+			return nil, esErr(400, "action_request_validation_exception", "Validation Failed: 1: _shard_doc is only supported with point-in-time (PIT). Add a PIT or remove _shard_doc.;")
+		}
 		if k.field == "_id" {
 			e := esErr(400, "illegal_argument_exception", "Fielddata access on the _id field is disallowed, you can re-enable it by updating the dynamic cluster setting: indices.id_field_data.enabled")
 			return nil, e
@@ -355,7 +386,13 @@ func (a *esAPI) runSearch(ctx context.Context, expr string, o resolveOpts, r *es
 		return nil, err
 	}
 	if r.pitID != "" && expr != "" {
+		if r.os {
+			return nil, esErr(400, "action_request_validation_exception", "Validation Failed: 1: [indices] cannot be used with point in time;")
+		}
 		return nil, esErr(400, "action_request_validation_exception", "Validation Failed: 1: [indices] cannot be used with point in time. Do not specify any index with point in time.;")
+	}
+	if r.pitID != "" {
+		a.pits.touch(r.pitID)
 	}
 	targets, _, err := a.targetsFor(ctx, st, expr, o, r)
 	if err != nil {
@@ -385,7 +422,10 @@ func (a *esAPI) runSearch(ctx context.Context, expr string, o resolveOpts, r *es
 			return nil, err
 		}
 	}
-	needAll := len(r.aggs) > 0 || r.postFilter != nil || r.collapse != "" || r.minScore != nil
+	// OpenSearch's terminate_after stops each shard after N docs: the
+	// shards return every match, in shard doc order, cut here
+	osTerminate := r.os && r.terminateAfter > 0
+	needAll := len(r.aggs) > 0 || r.postFilter != nil || r.collapse != "" || r.minScore != nil || osTerminate
 	size := r.from + r.size
 	if needAll {
 		size = -1
@@ -393,6 +433,16 @@ func (a *esAPI) runSearch(ctx context.Context, expr string, o resolveOpts, r *es
 	results, err := a.fanOut(ctx, st, targets, r, size)
 	if err != nil {
 		return nil, err
+	}
+	terminatedEarly := false
+	if osTerminate {
+		for i := range results {
+			if hs := results[i].resp.Hits; len(hs) > r.terminateAfter {
+				results[i].resp.Hits = hs[:r.terminateAfter]
+				terminatedEarly = true
+			}
+			results[i].resp.Total = int64(len(results[i].resp.Hits))
+		}
 	}
 	var total int64
 	var hits []esHitOut
@@ -528,7 +578,7 @@ func (a *esAPI) runSearch(ctx context.Context, expr string, o resolveOpts, r *es
 		}
 		hits = kept
 	}
-	if r.terminateAfter > 0 && total > int64(r.terminateAfter) {
+	if r.terminateAfter > 0 && !r.os && total > int64(r.terminateAfter) {
 		total = int64(r.terminateAfter)
 	}
 	page := hits
@@ -604,7 +654,14 @@ func (a *esAPI) runSearch(ctx context.Context, expr string, o resolveOpts, r *es
 	resp := map[string]any{"took": time.Since(start).Milliseconds(), "timed_out": false,
 		"_shards": map[string]any{"total": n, "successful": n, "skipped": 0, "failed": 0}, "hits": hitsObj}
 	if r.terminateAfter > 0 {
-		resp["terminated_early"] = total >= int64(r.terminateAfter)
+		if r.os {
+			resp["terminated_early"] = terminatedEarly
+		} else {
+			resp["terminated_early"] = total >= int64(r.terminateAfter)
+		}
+	}
+	if r.phaseTook {
+		resp["phase_took"] = osPhaseTook{Query: resp["took"].(int64)}
 	}
 	if aggs != nil {
 		resp["aggregations"] = aggs
@@ -815,14 +872,23 @@ func fieldsOut(env *esEnv, d *esDoc, specs []any) map[string]any {
 // ---------------- handlers ----------------
 
 func (a *esAPI) search(q *esReq) error {
+	if _, ok := q.params["phase_took"]; ok && !q.os {
+		return esErr(400, "illegal_argument_exception", "request [%s] contains unrecognized parameter: [phase_took]", q.r.URL.Path)
+	}
 	body, err := q.bodyMap()
 	if err != nil {
 		return err
+	}
+	if q.os {
+		if err := osRejectRuntime(q.body, body); err != nil {
+			return err
+		}
 	}
 	r, err := parseSearchReq(q, body)
 	if err != nil {
 		return err
 	}
+	r.phaseTook = q.os && q.param("phase_took") == "true"
 	if sc := q.param("scroll"); sc != "" {
 		return a.startScroll(q, r, sc)
 	}
@@ -830,7 +896,7 @@ func (a *esAPI) search(q *esReq) error {
 	if err != nil {
 		return err
 	}
-	return q.ok(res)
+	return q.ok(osSearchOut(q, res))
 }
 
 func (a *esAPI) count(q *esReq) error {
@@ -930,6 +996,11 @@ func (a *esAPI) msearch(q *esReq) error {
 		if err := decodeJSONNumber(lines[i+1], &b); err != nil {
 			return parseErr(err)
 		}
+		if q.os {
+			if err := osRejectRuntime(lines[i+1], b); err != nil {
+				return err
+			}
+		}
 		items = append(items, item{h, b})
 	}
 	out := make([]any, len(items))
@@ -969,7 +1040,7 @@ func (a *esAPI) msearch(q *esReq) error {
 					}
 				}
 			}
-			r, err := parseSearchReq(nil, it.body)
+			r, err := parseSearchBody(nil, it.body, q.os)
 			if err == nil && q.boolParam("rest_total_hits_as_int", false) {
 				r.totalAsInt, r.trackTotal = true, true
 			}
@@ -983,11 +1054,11 @@ func (a *esAPI) msearch(q *esReq) error {
 				return
 			}
 			res["status"] = 200
-			out[i] = res
+			out[i] = osSearchOut(q, res)
 		}()
 	}
 	wg.Wait()
-	return q.ok(map[string]any{"took": time.Since(start).Milliseconds(), "responses": out})
+	return q.ok(osOrdered{m: map[string]any{"took": time.Since(start).Milliseconds(), "responses": out}, order: []string{"took", "responses"}})
 }
 
 // ---------------- PIT ----------------
@@ -1001,34 +1072,11 @@ func (a *esAPI) openPIT(q *esReq) error {
 	if err != nil {
 		return esErr(400, "illegal_argument_exception", "failed to parse [keep_alive] with value [%s]", ka)
 	}
-	st, err := a.state(q.ctx)
+	e, n, err := a.openPitToken(q, ttl)
 	if err != nil {
 		return err
 	}
-	targets, names, err := a.targetsFor(q.ctx, st, q.vars["index"], q.resolveOpts(false, true), nil)
-	if err != nil {
-		return err
-	}
-	tok := &pitToken{Indices: names}
-	for _, t := range targets {
-		k := ShardKey{t.index, t.shard}
-		var resp ESPitResp
-		var node string
-		err := a.n.withRetry(q.ctx, func(v *view) error {
-			p, err := primaryOf(v, k)
-			if err != nil {
-				return err
-			}
-			node = p
-			return a.n.call(q.ctx, p, "espit", &ESPitRPC{Shard: k, Open: true, TTLms: ttl.Milliseconds()}, &resp)
-		})
-		if err != nil {
-			return err
-		}
-		tok.Shards = append(tok.Shards, pitShard{Index: t.index, Shard: t.shard, Node: node, ID: resp.ID})
-	}
-	n := len(targets)
-	return q.ok(map[string]any{"id": encodePit(tok), "_shards": map[string]any{"total": n, "successful": n, "skipped": 0, "failed": 0}})
+	return q.ok(map[string]any{"id": e.id, "_shards": map[string]any{"total": n, "successful": n, "skipped": 0, "failed": 0}})
 }
 
 func (a *esAPI) closePIT(q *esReq) error {
@@ -1041,13 +1089,8 @@ func (a *esAPI) closePIT(q *esReq) error {
 	if err != nil {
 		return err
 	}
-	freed := 0
-	for _, s := range tok.Shards {
-		var resp ESPitResp
-		if a.n.call(q.ctx, s.Node, "espit", &ESPitRPC{Shard: ShardKey{s.Index, s.Shard}, ID: s.ID}, &resp) == nil && resp.Found {
-			freed++
-		}
-	}
+	freed, _ := a.closePitToken(q.ctx, tok)
+	a.pits.remove(id)
 	if freed == 0 && len(tok.Shards) > 0 {
 		return q.json(404, map[string]any{"succeeded": true, "num_freed": 0})
 	}
@@ -1078,10 +1121,6 @@ type esScrollTable struct {
 
 func newESScrollTable() *esScrollTable { return &esScrollTable{m: map[string]*esScroll{}} }
 
-type esPitTable struct{}
-
-func newESPitTable() *esPitTable { return &esPitTable{} }
-
 func (a *esAPI) startScroll(q *esReq, r *esSearchReq, keep string) error {
 	ttl, err := parseESDuration(keep)
 	if err != nil {
@@ -1107,7 +1146,7 @@ func (a *esAPI) startScroll(q *esReq, r *esSearchReq, keep string) error {
 	s.pos = len(page)
 	hobj["hits"] = page
 	res["_scroll_id"] = id
-	return q.ok(res)
+	return q.ok(osSearchOut(q, res))
 }
 
 func (a *esAPI) scrollNext(q *esReq) error {
@@ -1151,9 +1190,9 @@ func (a *esAPI) scrollNext(q *esReq) error {
 	if q.boolParam("rest_total_hits_as_int", false) {
 		total = len(s.hits)
 	}
-	return q.ok(map[string]any{"_scroll_id": id, "took": 0, "timed_out": false,
+	return q.ok(osSearchOut(q, map[string]any{"_scroll_id": id, "took": 0, "timed_out": false,
 		"_shards": map[string]any{"total": 1, "successful": 1, "skipped": 0, "failed": 0},
-		"hits":    map[string]any{"total": total, "max_score": nil, "hits": page}})
+		"hits":    map[string]any{"total": total, "max_score": nil, "hits": page}}))
 }
 
 func (a *esAPI) clearScroll(q *esReq) error {
@@ -1400,6 +1439,9 @@ type esAsync struct {
 }
 
 func (a *esAPI) asyncSubmit(q *esReq) error {
+	if q.os {
+		return osAsyncSearch(q)
+	}
 	body, err := q.bodyMap()
 	if err != nil {
 		return err
@@ -1509,6 +1551,9 @@ func (a *esAPI) asyncLookup(id string) (*esAsync, error) {
 }
 
 func (a *esAPI) asyncGet(q *esReq) error {
+	if q.os {
+		return osAsyncSearch(q)
+	}
 	x, err := a.asyncLookup(q.vars["id"])
 	if err != nil {
 		return err
@@ -1530,6 +1575,9 @@ func (a *esAPI) asyncGet(q *esReq) error {
 }
 
 func (a *esAPI) asyncStatus(q *esReq) error {
+	if q.os {
+		return osAsyncSearch(q)
+	}
 	x, err := a.asyncLookup(q.vars["id"])
 	if err != nil {
 		return err
@@ -1550,6 +1598,9 @@ func (a *esAPI) asyncStatus(q *esReq) error {
 }
 
 func (a *esAPI) asyncDelete(q *esReq) error {
+	if q.os {
+		return osAsyncSearch(q)
+	}
 	a.asyncMu.Lock()
 	_, ok := a.async[q.vars["id"]]
 	delete(a.async, q.vars["id"])
