@@ -1,0 +1,1623 @@
+{
+ "aggs_min_max": {
+  "pages": [
+   {
+    "status": 200,
+    "content_type": "application/json; charset=UTF-8",
+    "body": "{\n  \"schema\": [\n    {\n      \"name\": \"MIN(age)\",\n      \"type\": \"integer\"\n    },\n    {\n      \"name\": \"MAX(age)\",\n      \"type\": \"integer\"\n    },\n    {\n      \"name\": \"MIN(bonus)\",\n      \"type\": \"float\"\n    },\n    {\n      \"name\": \"MAX(salary)\",\n      \"type\": \"double\"\n    },\n    {\n      \"name\": \"MIN(hired)\",\n      \"type\": \"timestamp\"\n    },\n    {\n      \"name\": \"MAX(hired)\",\n      \"type\": \"timestamp\"\n    },\n    {\n      \"name\": \"MIN(emp_id)\",\n      \"type\": \"long\"\n    }\n  ],\n  \"datarows\": [\n    [\n      27,\n      52,\n      0.0,\n      150000.0,\n      \"2005-01-10 00:00:00\",\n      \"2021-02-14 00:00:00\",\n      1001\n    ]\n  ],\n  \"total\": 1,\n  \"size\": 1,\n  \"status\": 200\n}"
+   }
+  ]
+ },
+ "aggs_no_group": {
+  "pages": [
+   {
+    "status": 200,
+    "content_type": "application/json; charset=UTF-8",
+    "body": "{\n  \"schema\": [\n    {\n      \"name\": \"COUNT(dept)\",\n      \"type\": \"long\"\n    },\n    {\n      \"name\": \"COUNT(bonus)\",\n      \"type\": \"long\"\n    },\n    {\n      \"name\": \"AVG(bonus)\",\n      \"type\": \"double\"\n    },\n    {\n      \"name\": \"SUM(tag)\",\n      \"type\": \"integer\"\n    },\n    {\n      \"name\": \"SUM(level)\",\n      \"type\": \"integer\"\n    },\n    {\n      \"name\": \"SUM(bonus)\",\n      \"type\": \"float\"\n    },\n    {\n      \"name\": \"SUM(salary)\",\n      \"type\": \"double\"\n    },\n    {\n      \"name\": \"SUM(age)\",\n      \"type\": \"integer\"\n    },\n    {\n      \"name\": \"SUM(emp_id)\",\n      \"type\": \"long\"\n    }\n  ],\n  \"datarows\": [\n    [\n      6,\n      6,\n      883.4583333333334,\n      13,\n      17,\n      5300.75,\n      724001.25,\n      266,\n      7028\n    ]\n  ],\n  \"total\": 1,\n  \"size\": 1,\n  \"status\": 200\n}"
+   }
+  ]
+ },
+ "alias_as": {
+  "pages": [
+   {
+    "status": 200,
+    "content_type": "application/json; charset=UTF-8",
+    "body": "{\n  \"schema\": [\n    {\n      \"name\": \"name\",\n      \"alias\": \"n\",\n      \"type\": \"text\"\n    },\n    {\n      \"name\": \"age\",\n      \"alias\": \"years\",\n      \"type\": \"integer\"\n    },\n    {\n      \"name\": \"age * 2\",\n      \"alias\": \"dbl\",\n      \"type\": \"integer\"\n    }\n  ],\n  \"datarows\": [\n    [\n      \"Alice Smith\",\n      34,\n      68\n    ]\n  ],\n  \"total\": 1,\n  \"size\": 1,\n  \"status\": 200\n}"
+   }
+  ]
+ },
+ "alias_backtick": {
+  "pages": [
+   {
+    "status": 200,
+    "content_type": "application/json; charset=UTF-8",
+    "body": "{\n  \"schema\": [\n    {\n      \"name\": \"name\",\n      \"alias\": \"the name\",\n      \"type\": \"text\"\n    }\n  ],\n  \"datarows\": [\n    [\n      \"Alice Smith\"\n    ]\n  ],\n  \"total\": 1,\n  \"size\": 1,\n  \"status\": 200\n}"
+   }
+  ]
+ },
+ "arith": {
+  "pages": [
+   {
+    "status": 200,
+    "content_type": "application/json; charset=UTF-8",
+    "body": "{\n  \"schema\": [\n    {\n      \"name\": \"age + 1\",\n      \"type\": \"integer\"\n    },\n    {\n      \"name\": \"age - 1\",\n      \"type\": \"integer\"\n    },\n    {\n      \"name\": \"age * 2\",\n      \"type\": \"integer\"\n    },\n    {\n      \"name\": \"salary / 3\",\n      \"type\": \"double\"\n    },\n    {\n      \"name\": \"age % 5\",\n      \"type\": \"integer\"\n    },\n    {\n      \"name\": \"0 - age\",\n      \"type\": \"integer\"\n    },\n    {\n      \"name\": \"age / 4\",\n      \"type\": \"integer\"\n    },\n    {\n      \"name\": \"bonus * 2\",\n      \"type\": \"float\"\n    }\n  ],\n  \"datarows\": [\n    [\n      35,\n      33,\n      68,\n      40000.166666666664,\n      4,\n      -34,\n      8,\n      2000.5\n    ]\n  ],\n  \"total\": 1,\n  \"size\": 1,\n  \"status\": 200\n}"
+   }
+  ]
+ },
+ "bad_json": {
+  "pages": [
+   {
+    "status": 400,
+    "content_type": "text/plain; charset=UTF-8",
+    "body": "{\n  \"error\": {\n    \"reason\": \"Invalid SQL query\",\n    \"details\": \"Failed to parse request payload\",\n    \"type\": \"IllegalArgumentException\"\n  },\n  \"status\": 400\n}"
+   }
+  ]
+ },
+ "close_bad": {
+  "pages": [
+   {
+    "status": 500,
+    "content_type": "text/plain; charset=UTF-8",
+    "body": "{\n  \"error\": {\n    \"reason\": \"There was internal problem at backend\",\n    \"details\": \"Unsupported cursor\",\n    \"type\": \"UnsupportedOperationException\"\n  },\n  \"status\": 500\n}"
+   }
+  ]
+ },
+ "close_empty": {
+  "pages": [
+   {
+    "status": 400,
+    "content_type": "text/plain; charset=UTF-8",
+    "body": "{\n  \"error\": {\n    \"reason\": \"Invalid SQL query\",\n    \"details\": \"Failed to parse request payload\",\n    \"type\": \"IllegalArgumentException\"\n  },\n  \"status\": 400\n}"
+   }
+  ]
+ },
+ "columns": {
+  "pages": [
+   {
+    "status": 200,
+    "content_type": "application/json; charset=UTF-8",
+    "body": "{\n  \"schema\": [\n    {\n      \"name\": \"name\",\n      \"type\": \"text\"\n    },\n    {\n      \"name\": \"age\",\n      \"type\": \"integer\"\n    },\n    {\n      \"name\": \"dept\",\n      \"type\": \"keyword\"\n    }\n  ],\n  \"datarows\": [\n    [\n      \"Alice Smith\",\n      34,\n      \"eng\"\n    ],\n    [\n      \"Bob Jones\",\n      45,\n      \"eng\"\n    ],\n    [\n      \"Carol White\",\n      29,\n      \"sales\"\n    ],\n    [\n      \"Dan Brown\",\n      52,\n      \"sales\"\n    ],\n    [\n      \"Eve Black\",\n      38,\n      \"hr\"\n    ],\n    [\n      \"Frank Green\",\n      27,\n      \"eng\"\n    ],\n    [\n      \"Grace Hall\",\n      41,\n      null\n    ]\n  ],\n  \"total\": 7,\n  \"size\": 7,\n  \"status\": 200\n}"
+   }
+  ]
+ },
+ "count_distinct": {
+  "pages": [
+   {
+    "status": 200,
+    "content_type": "application/json; charset=UTF-8",
+    "body": "{\n  \"schema\": [\n    {\n      \"name\": \"COUNT(DISTINCT dept)\",\n      \"type\": \"long\"\n    }\n  ],\n  \"datarows\": [\n    [\n      3\n    ]\n  ],\n  \"total\": 1,\n  \"size\": 1,\n  \"status\": 200\n}"
+   }
+  ]
+ },
+ "count_star": {
+  "pages": [
+   {
+    "status": 200,
+    "content_type": "application/json; charset=UTF-8",
+    "body": "{\n  \"schema\": [\n    {\n      \"name\": \"COUNT(*)\",\n      \"type\": \"long\"\n    }\n  ],\n  \"datarows\": [\n    [\n      7\n    ]\n  ],\n  \"total\": 1,\n  \"size\": 1,\n  \"status\": 200\n}"
+   }
+  ]
+ },
+ "count_where": {
+  "pages": [
+   {
+    "status": 200,
+    "content_type": "application/json; charset=UTF-8",
+    "body": "{\n  \"schema\": [\n    {\n      \"name\": \"COUNT(*)\",\n      \"type\": \"long\"\n    }\n  ],\n  \"datarows\": [\n    [\n      3\n    ]\n  ],\n  \"total\": 1,\n  \"size\": 1,\n  \"status\": 200\n}"
+   }
+  ]
+ },
+ "csv": {
+  "pages": [
+   {
+    "status": 200,
+    "content_type": "plain/text; charset=UTF-8",
+    "body": "name,age,note\nAlice Smith,34,likes go and rust\nBob Jones,45,quick brown fox\nCarol White,29,the quick fox jumps\nDan Brown,52,enjoys rust\nEve Black,38,\nFrank Green,27,go go go\nGrace Hall,41,brown bear"
+   }
+  ]
+ },
+ "csv_nosanitize": {
+  "pages": [
+   {
+    "status": 200,
+    "content_type": "plain/text; charset=UTF-8",
+    "body": "'=1+2',name\n=1+2,Alice Smith\n=1+2,Bob Jones"
+   }
+  ]
+ },
+ "csv_null_obj": {
+  "pages": [
+   {
+    "status": 200,
+    "content_type": "plain/text; charset=UTF-8",
+    "body": "dept,addr,hired\neng,\"{zip=98101, city=Seattle}\",2015-03-01 00:00:00\neng,\"{zip=97201, city=Portland}\",2010-07-15 12:30:00\nsales,\"{zip=98102, city=Seattle}\",2019-11-20 08:00:00\nsales,\"{zip=2101, city=Boston}\",2005-01-10 00:00:00\nhr,,2018-06-30 00:00:00\neng,\"{zip=73301, city=Austin}\",2021-02-14 00:00:00\n,\"{zip=98103, city=Seattle}\",2012-09-09 00:00:00"
+   }
+  ]
+ },
+ "csv_quote": {
+  "pages": [
+   {
+    "status": 200,
+    "content_type": "plain/text; charset=UTF-8",
+    "body": "\"'a,b'\",\"'x\"\"y'\",'=1+2',name\n\"a,b\",\"x\"\"y\",'=1+2,Alice Smith\n\"a,b\",\"x\"\"y\",'=1+2,Bob Jones"
+   }
+  ]
+ },
+ "csv_upper": {
+  "pages": [
+   {
+    "status": 200,
+    "content_type": "plain/text; charset=UTF-8",
+    "body": "name\nAlice Smith\nBob Jones"
+   }
+  ]
+ },
+ "cursor_bad": {
+  "pages": [
+   {
+    "status": 500,
+    "content_type": "text/plain; charset=UTF-8",
+    "body": "{\n  \"error\": {\n    \"reason\": \"There was internal problem at backend\",\n    \"details\": \"Unsupported cursor\",\n    \"type\": \"UnsupportedOperationException\"\n  },\n  \"status\": 500\n}"
+   }
+  ]
+ },
+ "cursor_bad2": {
+  "pages": [
+   {
+    "status": 500,
+    "content_type": "text/plain; charset=UTF-8",
+    "body": "{\n  \"error\": {\n    \"reason\": \"There was internal problem at backend\",\n    \"details\": \"Unsupported cursor\",\n    \"type\": \"UnsupportedOperationException\"\n  },\n  \"status\": 500\n}"
+   }
+  ]
+ },
+ "cursor_csv": {
+  "pages": [
+   {
+    "status": 200,
+    "content_type": "plain/text; charset=UTF-8",
+    "body": "name\nAlice Smith\nBob Jones"
+   }
+  ]
+ },
+ "cursor_exact": {
+  "pages": [
+   {
+    "status": 200,
+    "content_type": "application/json; charset=UTF-8",
+    "body": "{\n  \"schema\": [\n    {\n      \"name\": \"name\",\n      \"type\": \"text\"\n    }\n  ],\n  \"datarows\": [\n    [\n      \"Alice Smith\"\n    ],\n    [\n      \"Bob Jones\"\n    ],\n    [\n      \"Carol White\"\n    ],\n    [\n      \"Dan Brown\"\n    ],\n    [\n      \"Eve Black\"\n    ],\n    [\n      \"Frank Green\"\n    ],\n    [\n      \"Grace Hall\"\n    ]\n  ],\n  \"total\": 7,\n  \"size\": 7,\n  \"status\": 200,\n  \"cursor\": \"n:1f8b08000000000000ffcd554b6c1b45181e3f621788681b1e875620b1448216779dc524154e8b94d45ec7adbb49fc049b2a9aec4eec4df631991d27eb46c9058138212424c40d2440420ab921c40510e2c2851e5a09a9e71e220e882b27c43f6b276b5153504facb48f99fff17df3fdffcc7ef91b1af318cab8ac2dbb94381ec14cefc8dea625530b3b0e6132edf43c53c796bcc4dc75a2f3454a18e62e3b542f7d73f1b9aff2e308f91472cce8ae2db75db76d11193e6dd781976541845cb4ed2ec7ab1629991e9fac106662cbbc490cd565361a5c511469a113c4223671b8c7d113add23adec26960d14e2fae0ae4599f76d991411606796078ffd6eb1f9ff2ce5951c105924580cf85116b223e65c4f34ce0a6619b18f9e3f11fef4c7cf8e7c1477351142ba131a08781c3c410850a67a6d39e2da1470c20d9c69c181c9d2f01483a044903483a044987f92130ee00e426da43277c2a04531e4cb04cd608238e4ec224fbb9dfdf9c48befd4b14c5211de69c05e98030c5bc03844ff50977b969a585d6809a64787b09ac03cf38ef51c2d10ba3881b98e3b4b007bcabf0018af33e6fe07b26905de496e718c33d6f3278099cbb9f5dfaeee77713b7832246b0c08add5fac818407b7eb87bf3eb353382e96703f193c00253b4295a1a1e0280b8e32f4a1530926abc4e782edc15b9f7e10bfa7e480450925d64c6219a0c9c9214dae633aeb3f14460ee604c6e68bdffe904f4fdf09fa645c94eb8acb483510f5a57f17f5c8190af3988d29053dfab10ba3628786619afb394d5e0f3341e247298340c64de209519ff2e91e43e7462c395ce730b5a30d3901e561e8f1b07c79a76b0f1ba1359235ed9ab6d8d000407d784d87f90f0308f667a1ff447da133a6ffc3010399fef17c8942f76f90dedff6f5e0048186d9c256b72f9904bd2bde632230fc020ea7c33d7005b001aaf1defed7d9b35f9c8ea14811c5386e073d1ddb8e0b4c500810b75d6604799fde13cf331c252ad572512b04c367c1e95adf490c9ff7c31df7da8335f5e014c66d227b3a7686642d3a06f12b30b7fffd8f87e75b9f478213fa26d07912eef19fa23bd21a736d293b95923c9049ca5e4c49dcb489dbe55256526c2925ad786e97e960da914c47b7ba06f1a46c4b12bca41bbb10e732f06ded482b86ab0b2f604f1844634f9776775360f03a9819a3cd372041407505af7131df9a49cdc0243579806880279deebdbabc9c5fd033aa576ad4b93edf9c5a568ad3d54c99362dd5a9650ca5b1a0366a2ab557336a796ebe59ad16b4723da3d634ebeaa6519d7f452f182f1bb90dbfbca13873c7179b52ed5a465368072bda764d5117b41afcd61a2e5fb5aefa75253faf3ae55c6ddd5a320a965d6b185523537f43af37971b76734bafe721c7e5cbb08c68fc93c8ff9d6624e8a548125ae702b16934026d99880ef64402eea4efff05c7942f2805080000\"\n}"
+   },
+   {
+    "status": 200,
+    "content_type": "application/json; charset=UTF-8",
+    "body": "{\n  \"schema\": [\n    {\n      \"name\": \"name\",\n      \"type\": \"text\"\n    }\n  ],\n  \"datarows\": [],\n  \"total\": 0,\n  \"size\": 0,\n  \"status\": 200\n}"
+   }
+  ]
+ },
+ "cursor_filter_expr": {
+  "pages": [
+   {
+    "status": 200,
+    "content_type": "application/json; charset=UTF-8",
+    "body": "{\n  \"schema\": [\n    {\n      \"name\": \"name\",\n      \"type\": \"text\"\n    }\n  ],\n  \"datarows\": [\n    [\n      \"Alice Smith\"\n    ],\n    [\n      \"Bob Jones\"\n    ]\n  ],\n  \"total\": 2,\n  \"size\": 2,\n  \"status\": 200,\n  \"cursor\": \"n:1f8b08000000000000ffd5595d8ce35615cecc6ebb052ada2e02a45620112a41bbdb8c9d8c779a698b6427719c4ce28c1dffc4dead568eed8d93f86ffc93c459b52f08c413424242bc81044848a56f08f10215e2812778281212cf3c543c205e919010e75e673699e9ccec30ad1044dab57d7def39df3de73b3fd7f3b3bf159e88a342258846a520b4fdd83622d329c5476e29740ddfb7a352e864f1d834dcd261144c6c33e98576642441f401fbfa2ff7bef4f3c6d385c222041977ccc02b8d8260e4da25b8f5021f2eae0b2b4a2dcf4b1363e8da9d719cbcd8b7a3b1e18e97b6c506915758fdb60b5b770b4fd9aeedd97e122785cfdced4c8c99b10328463bbd21d2fcda224ca3e31725f4a2b47af19d3f0c7ef06cfc92bb8db080b02dc0f3ca197bb2176164c7f118b0f186675b8d47cffff8e6cdeffdebddefd3db856b9dc21300cf000c373720f49368ec8f5eeb143e6101c89191d8565278b9034a76d64a7640c9ce5ac9ce5a3e2cbcee83caa3c2db85a716213218793140d17e6047b66fda6b21efd4ff7eefe68d6ffc69bb701dc419491261710038341207003f9b034e93b1bb836c0d5a6f44c6fc10deae665e4fb2d04e0a5f390bb86524c60e7a8f714b7003164f72dc80f7796c7624bb44479191c52fe20bd2f3e71fbffeebdf7febc9f7b113b70ca4ebda879db532e1bbef2b1ffcf50b0f9b8f9c85a63f83ff032dfb675865e311612c218c25e0a1dfc78392bd4810da77bffea3ef5eff0b5907149dc2930fc6b66b814d9ed9b049d7085f5b5c49471dc6908ea3affeea378d1dea8f98274f2377d582c896b0516f3ddea8c793c1319ff28c30047be46bb9b3d66e3caec57c18d38bddb52410fcc93082855132b66364d4cf2ec2b7a3c24b676c79bdcf4d68c7017913dc13153ebd765fc34fbdcd97408d1b327fc0f7541e14b057b7e926fe4d0508fd0bc03fe45f60067589040392cecd2fdbc0fea99d9d8aeb550601c2cc0c37cd4d5604eea2eb1368e1fa0e303cb78e811ae80655eab7dff9c5fe0b3f7dee5a61ab55b8961823cce96bf3eb4827580834ce83c8c2723ff736fafff9a4f0645f125b7c133f7e11261de493d0e39717eb88fbdac5368d210b1b23bb149b86bf61d6966fd98b3e8cbdf3de6f3f78f9ee4fb670865e160a08d2e7dffbe72b0f8b0fa2c02bee13b78b3198a9b85fbe5d4cc69e1da44971bf487ac5dbc5a3d48eb2e2fec3626c46e330397517a49109cb8a0fef15910d91dfee15f7ef1567e57bc5dbf75633f148d4236866c067745d9c999e990e2b8c3bf479571bb427468d5a9aea3cd507cedcf494a5597667c331e5592a35b19af8bef9e87e2a4a524d58726a2dab8c7b76e6cb359a56ba344d9635753e0579bea592205b5c5a342d48cdd0b1bcc6cc1a88e1b056ed1a039ee81173bacee9ceb026ae75f8022d341608dbec24b62ac2363b89adba81ad2ae98376a8a98bd0f6d8f1b0a9c8a6e7aef14e922ecd30189bee2ba956011c65aaa70146c0474acd6aa667d599d95452b3ac38a6c7079d0abf00acaecd31993ee097865a4d3b659d1c7a3c81ef89f5bde4b1892e211dfa691d82e955e7800de629c8167b1f5597ccb5d1da0cf6e59a4bd049535827d885b006ed54e15cd027d06de2023b365942eb57097bc0b81d42d935b9b68cee7b1507b8c15c961b1b7cc0325cb3c2c39eef640793ba54e194237bdea2e9e99caea96ca65794445729c2ac34e807239a9168ba7bda17a6c0dca2691e64014719fe481be84ec75760dff35418b4336de062eed82daecfe93ea7e9449da6d9364d8b4b631082fd68f4ab5973015f57bae8d5b585dffa6623bfa238602fbbd7beaeea2e3ca75a596137fd744448b301d3e21c4b831810c11fa263716206beee1ff37ed86453f0b96471ed70e8997bb077d66cb238091006c72f686e97a6e539cd54da8e45328ed574f0581d8d7122050ec7cf0c8002c1754db5c0d82dbae96105691e581463fa6dc71e74a79bc62a1bc2abb3b8dc629216006487f0cf0119924a2c720397170e809a49e5f691ae42605640c7a04537c8a46b786c59eb53b1a6527ec7e50908aa545fa60901e6ba23927b227230e7ccb14107d8c887b913abb7cc111d0e2b6dbf830240a5963a90402b8f52b3c2c61d0f8cd404dc88ac7d0a1b542843602868af32fde8c760f919903cc7ea61aca9a852e450584f6b8093410641d3565b72455624943eb24f07c9cca893c1e6a360a34e06db74115a105490404e3857945bc9abad25371a0bc876e05c17af533c36b65485a06b6e17efb17c628f33bcc732dee36ca856a73a049d8808e542c2e3141468738ccf3b171f245111f64b42b02a71270fb0362454572f2b2bfdaa37a46d7d3cb45261beb2535d399fd038e8a96458165dc415cd47fe64275603cbee41c21e43a252c106a42e498496466cb86cedd179b0b2d6f19e99f68a17d59c1704f84285e09f24bbe0f3d9e37cbeb2472aa8ed2504840309805ddb74d036f69432e3888df128e716b25343cd799e0712f5c80e8df460141eda8cb31cd5f244a09431fe01d882614e7046f29544f394cc39ca144e48e5dd560c6b985d133388dd457aba97e58bb7919ca7a70a819006bd46a557f5ec017d61a223c1ee024e02902b121ce0b50a64a51a7b02b8a152e561397121002103b9ceb0e9ded155b1ab218735d99966d5e44e6d5a7684165d9b4ee9bae7266673c1eb033100677760fd549dd35dadccce2d4ec9602d637ad612836010a9a989366050f580ec64d5c1c84bb322d00df9648210e06a56ba287b691b1b72860d3745c1a3039974998f3530d26a835011c975950607f7a10200c93c4de55d09c86434ab536cb43c79f0207b7cbe6ca8d64d67a6b37ca8c33bbc97f5bab6a192f361e3947e9a0a8703263e479794afb950ae0af65b5a403cd8031058991ecbca2b6d3e6f55799a6726ce69756c78cac4aaa7c2d21d3f6870dd70486f26cebc00b4f1934e62ecb500a7bf55e5f2f1839f178183117e2a9b23a6717eb06d56e45d9c1020d88961a5956aa81b69a23dbb93ce94cd0cc413b427955f5774bf4b9ff871b8f054cf4f7627f4cdd63edc9dc910a886cac650a11dcd5bb8c26667061d1fa3b273e02b05f2770f1ae714a5f38a55e69e4a46c7b64e08ba215eb693c41d1524dc9939ae3aa67f6c8fee0c0a29140607382386da461786e2a3a90216b53dd5faa2a337c51af0ce6dd7ad694f621c6d4967ed3a4fd01c115cd0f1e549be4ce2249067fabc1d5b65e1e46ad525bb6a55c264ab583e6442efa3654291e54f3108322d87e56798e0f59cf43c27ac745dbd2546ba803c2e242ec8f0a2d36e4245820468e07594df4755a3b940add75493e479b72e67bd7a63da8536795673ba1f3ba92757f4dbe35bf655f5ae6e544c79ef40bedabadc0f16f6430f6c7178153f90eba2a4a9ed183ab8cc90370225f7350463109c6a870f352f74b58ab0f79f8e1fc8e775ae985f77800bea9a0ba818c29154623c6dd225f4ba80fd5ecdfedb7e3f5fa698dfe324f0a133e355497189ac7346c289c3abad836cdb19051ff7d9f6ff26886a5049463475d96abce1fc543ce75bc172b9d0352a0d6e0dbbd0a6a2644a4ea043cbd0195af5aaa92ebbd3cd3326d82cd1fb5503e4b87d55405ddac1d0ab56fac7dd0b24dac6711545fa5479f6e85d1d7d477017d0de67363e82a1a38d75219921e0480bfcdd215968b7db14ee86a4243fbbd3e4eaec8ef5a428685ca5dc489d78dcefb4ba7931306b3574c541cb70d69ca8e53d54ac9abbdd11a1dedab5390aba61e5a2333a2404057735f240714ddfc5df3136aa4e1febc29dae0ec7435e92e5054e786c252f40cd55f7c5ad8ee12d74ac64a8152e1ad99839f4f17dfbfc6e8ccd3bce9ab9ea02f1bca3c77477342ab47df544a1852470ed7717545b4c10071bde67502b1f425b4fc019ba06950e5a171748a44ca19543adeae1a3b6e68c762ecfcc6d0cae9b6f8cb0e07077d90cb6d152ced0b80eed24e8723b043a46b040a40d7cf21af7a9d6c907bc082bb44b53b25b177675afbb68d7d9bc3b587524395637c79a3b2337785dccab573eb6aa688bcdb5543e466eeef3563e16e2b1c39c80341e6be47a65dca930cd07b95c0548c009d3eaa1d4501869f4c61bf78a6f156fe3afadc5fde2fa1bf07d33f0c220f52ddbbabffa40fbd6ede23008e2a4b84f9688b7e0e9fef1f7da87c5b16fc2e9c68e8bfb778be81b73f14d781f07114cbefbb078df0a4c342b882c3b0235466c164100bc881d23b2ce7efd2608c8a1180f12347e97bc4dc26038c6df8ac716cc0ca9ac2a080d0e3b555512132243205b9404594177595fae58a4cab1aacc86deb0c28a103992d4e445a5c2cad0e11e59124454d32a5bf5e9429c92fe9a555199f5e40a4f868e41f2739964395e36939e1a2443b7bd50c806c3fa625d9eb88790ad3c59b524aba268a6a20baaa7cf4c057d987be30dd8c6f6f51f6efdafc3dcc27f17d8ba111fb9afd85eb8bd85fe78b6bdfafb067ad85e2cfe0d965ad209d11d0000\"\n}"
+   },
+   {
+    "status": 200,
+    "content_type": "application/json; charset=UTF-8",
+    "body": "{\n  \"schema\": [\n    {\n      \"name\": \"name\",\n      \"type\": \"text\"\n    }\n  ],\n  \"datarows\": [\n    [\n      \"Dan Brown\"\n    ],\n    [\n      \"Eve Black\"\n    ]\n  ],\n  \"total\": 2,\n  \"size\": 2,\n  \"status\": 200,\n  \"cursor\": \"n:1f8b08000000000000ffd5595d8ce35615cecc6ebb052ada2e02a45620112a41bbdb8c9d8c779a698b6427719c4ce28c1dffc4dead568eed8d93f86ffc93c459b52f08c413424242bc81044848a56f08f10215e2812778281212cf3c543c205e919010e75e673699e9ccec30ad1044dab57d7def39df3de73b3fd7f3b3bf159e88a342258846a520b4fdd83622d329c5476e29740ddfb7a352e864f1d834dcd261144c6c33e98576642441f401fbfa2ff7bef4f3c6d385c222041977ccc02b8d8260e4da25b8f5021f2eae0b2b4a2dcf4b1363e8da9d719cbcd8b7a3b1e18e97b6c506915758fdb60b5b770b4fd9aeedd97e122785cfdced4c8c99b10328463bbd21d2fcda224ca3e31725f4a2b47af19d3f0c7ef06cfc92bb8db080b02dc0f3ca197bb2176164c7f118b0f186675b8d47cffff8e6cdeffdebddefd3db856b9dc21300cf000c373720f49368ec8f5eeb143e6101c89191d8565278b9034a76d64a7640c9ce5ac9ce5a3e2cbcee83caa3c2db85a716213218793140d17e6047b66fda6b21efd4ff7eefe68d6ffc69bb701dc419491261710038341207003f9b034e93b1bb836c0d5a6f44c6fc10deae665e4fb2d04e0a5f390bb86524c60e7a8f714b7003164f72dc80f7796c7624bb44479191c52fe20bd2f3e71fbffeebdf7febc9f7b113b70ca4ebda879db532e1bbef2b1ffcf50b0f9b8f9c85a63f83ff032dfb675865e311612c218c25e0a1dfc78392bd4810da77bffea3ef5eff0b5907149dc2930fc6b66b814d9ed9b049d7085f5b5c49471dc6908ea3affeea378d1dea8f98274f2377d582c896b0516f3ddea8c793c1319ff28c30047be46bb9b3d66e3caec57c18d38bddb52410fcc93082855132b66364d4cf2ec2b7a3c24b676c79bdcf4d68c7017913dc13153ebd765fc34fbdcd97408d1b327fc0f7541e14b057b7e926fe4d0508fd0bc03fe45f60067589040392cecd2fdbc0fea99d9d8aeb550601c2cc0c37cd4d5604eea2eb1368e1fa0e303cb78e811ae80655eab7dff9c5fe0b3f7dee5a61ab55b8961823cce96bf3eb4827580834ce83c8c2723ff736fafff9a4f0645f125b7c133f7e11261de493d0e39717eb88fbdac5368d210b1b23bb149b86bf61d6966fd98b3e8cbdf3de6f3f78f9ee4fb670865e160a08d2e7dffbe72b0f8b0fa2c02bee13b78b3198a9b85fbe5d4cc69e1da44971bf487ac5dbc5a3d48eb2e2fec3626c46e330397517a49109cb8a0fef15910d91dfee15f7ef1567e57bc5dbf75633f148d4236866c067745d9c999e990e2b8c3bf479571bb427468d5a9aea3cd507cedcf494a5597667c331e5592a35b19af8bef9e87e2a4a524d58726a2dab8c7b76e6cb359a56ba344d9635753e0579bea592205b5c5a342d48cdd0b1bcc6cc1a88e1b056ed1a039ee81173bacee9ceb026ae75f8022d341608dbec24b62ac2363b89adba81ad2ae98376a8a98bd0f6d8f1b0a9c8a6e7aef14e922ecd30189bee2ba956011c65aaa70146c0474acd6aa667d599d95452b3ac38a6c7079d0abf00acaecd31993ee097865a4d3b659d1c7a3c81ef89f5bde4b1892e211dfa691d82e955e7800de629c8167b1f5597ccb5d1da0cf6e59a4bd049535827d885b006ed54e15cd027d06de2023b365942eb57097bc0b81d42d935b9b68cee7b1507b8c15c961b1b7cc0325cb3c2c39eef640793ba54e194237bdea2e9e99caea96ca65794445729c2ac34e807239a9168ba7bda17a6c0dca2691e64014719fe481be84ec75760dff35418b4336de062eed82daecfe93ea7e9449da6d9364d8b4b631082fd68f4ab5973015f57bae8d5b585dffa6623bfa238602fbbd7beaeea2e3ca75a596137fd744448b301d3e21c4b831810c11fa263716206beee1ff37ed86453f0b96471ed70e8997bb077d66cb238091006c72f686e97a6e539cd54da8e45328ed574f0581d8d7122050ec7cf0c8002c1754db5c0d82dbae96105691e581463fa6dc71e74a79bc62a1bc2abb3b8dc629216006487f0cf0119924a2c720397170e809a49e5f691ae42605640c7a04537c8a46b786c59eb53b1a6527ec7e50908aa545fa60901e6ba23927b227230e7ccb14107d8c887b913abb7cc111d0e2b6dbf830240a5963a90402b8f52b3c2c61d0f8cd404dc88ac7d0a1b542843602868af32fde8c760f919903cc7ea61aca9a852e450584f6b8093410641d3565b72455624943eb24f07c9cca893c1e6a360a34e06db74115a105490404e3857945bc9abad25371a0bc876e05c17af533c36b65485a06b6e17efb17c628f33bcc732dee36ca856a73a049d8808e542c2e3141468738ccf3b171f245111f64b42b02a71270fb0362454572f2b2bfdaa37a46d7d3cb45261beb2535d399fd038e8a96458165dc415cd47fe64275603cbee41c21e43a252c106a42e498496466cb86cedd179b0b2d6f19e99f68a17d59c1704f84285e09f24bbe0f3d9e37cbeb2472aa8ed2504840309805ddb74d036f69432e3888df128e716b25343cd799e0712f5c80e8df460141eda8cb31cd5f244a09431fe01d882614e7046f29544f394cc39ca144e48e5dd560c6b985d133388dd457aba97e58bb7919ca7a70a819006bd46a557f5ec017d61a223c1ee024e02902b121ce0b50a64a51a7b02b8a152e561397121002103b9ceb0e9ded155b1ab218735d99966d5e44e6d5a7684165d9b4ee9bae7266673c1eb033100677760fd549dd35dadccce2d4ec9602d637ad612836010a9a989366050f580ec64d5c1c84bb322d00df9648210e06a56ba287b691b1b72860d3745c1a3039974998f3530d26a835011c975950607f7a10200c93c4de55d09c86434ab536cb43c79f0207b7cbe6ca8d64d67a6b37ca8c33bbc97f5bab6a192f361e3947e9a0a8703263e479794afb950ae0af65b5a403cd8031058991ecbca2b6d3e6f55799a6726ce69756c78cac4aaa7c2d21d3f6870dd70486f26cebc00b4f1934e62ecb500a7bf55e5f2f1839f178183117e2a9b23a6717eb06d56e45d9c1020d88961a5956aa81b69a23dbb93ce94cd0cc413b427955f5774bf4b9ff871b8f054cf4f7627f4cdd63edc9dc910a886cac650a11dcd5bb8c26667061d1fa3b273e02b05f2770f1ae714a5f38a55e69e4a46c7b64e08ba215eb693c41d1524dc9939ae3aa67f6c8fee0c0a29140607382386da461786e2a3a90216b53dd5faa2a337c51af0ce6dd7ad694f621c6d4967ed3a4fd01c115cd0f1e549be4ce2249067fabc1d5b65e1e46ad525bb6a55c264ab583e6442efa3654291e54f3108322d87e56798e0f59cf43c27ac745dbd2546ba803c2e242ec8f0a2d36e4245820468e07594df4755a3b940add75493e479b72e67bd7a63da8536795673ba1f3ba92757f4dbe35bf655f5ae6e544c79ef40bedabadc0f16f6430f6c7178153f90eba2a4a9ed183ab8cc90370225f7350463109c6a870f352f74b58ab0f79f8e1fc8e775ae985f77800bea9a0ba818c29154623c6dd225f4ba80fd5ecdfedb7e3f5fa698dfe324f0a133e355497189ac7346c289c3abad836cdb19051ff7d9f6ff26886a5049463475d96abce1fc543ce75bc172b9d0352a0d6e0dbbd0a6a2644a4ea043cbd0195af5aaa92ebbd3cd3326d82cd1fb5503e4b87d55405ddac1d0ab56fac7dd0b24dac6711545fa5479f6e85d1d7d477017d0de67363e82a1a38d75219921e0480bfcdd215968b7db14ee86a4243fbbd3e4eaec8ef5a428685ca5dc489d78dcefb4ba7931306b3574c541cb70d69ca8e53d54ac9abbdd11a1dedab5390aba61e5a2333a2404057735f240714ddfc5df3136aa4e1febc29dae0ec7435e92e5054e786c252f40cd55f7c5ad8ee12d74ac64a8152e1ad99839f4f17dfbfc6e8ccd3bce9ab9ea02f1bca3c77477342ab47df544a1852470ed7717545b4c10071bde67502b1f425b4fc019ba06950e5a171748a44ca19543adeae1a3b6e68c762ecfcc6d0cae9b6f8cb0e07077d90cb6d152ced0b80eed24e8723b043a46b040a40d7cf21af7a9d6c907bc082bb44b53b25b177675afbb68d7d9bc3b587524395637c79a3b2337785dccab573eb6aa688bcdb5543e466eeef3563e16e2b1c39c80341e6be47a65dca930cd07b95c0548c009d3eaa1d4501869f4c61bf78a6f156fe3afadc5fde2fa1bf07d33f0c220f52ddbbabffa40fbd6ede23008e2a4b84f9688b7e0e9fef1f7da87c5b16fc2e9c68e8bfb778be81b73f14d781f07114cbefbb078df0a4c342b882c3b0235466c164100bc881d23b2ce7efd2608c8a1180f12347e77f7f62e0c8663fcad786cc1cc90caaa82d0e0b053552531213204b2454990157497f5e58a45aa1cabca6ce80d2bac089123494d5e542aac0c1dee9125414435adb2559f2ec429e9af591595594faef064e818243f974996e36533e9a9413274db0b856c30ac2fd6e5897b08d9ca93554bb22a8a662abaa07afacc54d087b937de806d6c5fffe1d6ff3acc2dfc7781ad1bf191fb8aed85db5b05a8dfdbabbf6fe0bf372c16ff0695a6b178d11d0000\"\n}"
+   },
+   {
+    "status": 200,
+    "content_type": "application/json; charset=UTF-8",
+    "body": "{\n  \"schema\": [\n    {\n      \"name\": \"name\",\n      \"type\": \"text\"\n    }\n  ],\n  \"datarows\": [\n    [\n      \"Grace Hall\"\n    ]\n  ],\n  \"total\": 1,\n  \"size\": 1,\n  \"status\": 200\n}"
+   }
+  ]
+ },
+ "cursor_num": {
+  "pages": [
+   {
+    "status": 200,
+    "content_type": "application/json; charset=UTF-8",
+    "body": "{\n  \"schema\": [\n    {\n      \"name\": \"g\",\n      \"type\": \"keyword\"\n    },\n    {\n      \"name\": \"i\",\n      \"type\": \"integer\"\n    }\n  ],\n  \"datarows\": [\n    [\n      null,\n      4\n    ],\n    [\n      \"b\",\n      24\n    ],\n    [\n      \"a\",\n      19\n    ],\n    [\n      \"c\",\n      41\n    ]\n  ],\n  \"total\": 4,\n  \"size\": 4,\n  \"status\": 200,\n  \"cursor\": \"n:1f8b08000000000000ffcd54416f1b45149e75dc3a080491cb09c4815125d4ca5d67e3068adb22c5d4761c19b759af5d1a5345e3ddc97a9bd99df5cc2c59274a6e208e9c103738c0a9e4c681131c38c3a107247e41d403e2ca09f166e3c491b038b3d2be997defcdf77df366de7ef707ba2405aa70e19b3ca691a444b823538e99193312455498f16822039730f381e04fa8abeec75410c5c549e3ce0fefbcf97dfd2584d21830de767968fa9cfb8c9a300d79040363b0c26c8561a2c890d17620d5d52e150161c13ef51a5c8468fae49031408b94d190464a2a7465d07e423e266550e197ef0f35f3ed344ec459c0d401731af8fcd70fbf5a92d7584e6bd160a0e7c69c3dd1341654ca00b4754848bdfaf9f75f9f16bff8fbf8cbb51c5a68a34b208f8086e205095d2582c8bfdd462f7820d2278a7a0a5d6f03497946520692f28ca43cc38785f90828c7e8082da6b12e98f5df026dba43058d5c3a03797aefcf8f8a854f7ecba13cc011a54406078263a2462078e95470a20256d6b506d682207b0f203acdccab494c157a6b9e708f2852d6f14cb70313a8b842860f625fcb6aae81cd3521c8445ecd064df2fb37777efce5b3cbcfb2133488265af8f7494deb77fcac7ff2fc8d83e6d949193afd95cc1c09746d4e49b42a53ab32b5aaf7b9a05ad9d9b529028e402fcf78ea51125e0cc2062e771dbbd569663bd14c85381b5e044790cd96126d8b67725ecfcc91b6af2a5468759c7ab36e67d902bd3747e2c54fe80ce25353ba2432a155a26ee66f451e4dbbe07bfad3cf27d707df1a59d7ecc34d4de18d8f170ef08ee021ae2e97b084d6c0d59b25ac8290f244e12ab6425cc2e3848a09ae1e6001fba47a126873be4e715c8d12c64a38885c9678749bf13d2a707587304967de248eb55789049c43ce253058e6f2e1e161096f4b9e08f714fc345de2ea00fb401fe0c79020b980f4c101def6b8abd3b8f0341a26d2c58000013922c29b1f7e0c00593db6c98ed2fec1add22d70c681ca283dc88c5727ef6e6ed6d7dd4a43b61fae5a437b6bc5eea9cd5e2fad74fb76a7edd4c6ee8ad5da0a571f0d7757edb5da96e3343b76bfd2e875d8c6d8736a37dda6b7e2dddb4ded5d2b5a3b7f44a511f62a1d2b1e11abb3d7b31aeb9d1efccf1e7235641b69dfaad71ad156a36bd56c67dddbe8d797d507cd787fd81b8543364a1c56078cbb77611bb9fcd7c6ff5d66cef08dc028c0f5bc011d9133e0722fe6a67db1086f3e4dff01611cbc26fd050000\"\n}"
+   },
+   {
+    "status": 200,
+    "content_type": "application/json; charset=UTF-8",
+    "body": "{\n  \"schema\": [\n    {\n      \"name\": \"g\",\n      \"type\": \"keyword\"\n    },\n    {\n      \"name\": \"i\",\n      \"type\": \"integer\"\n    }\n  ],\n  \"datarows\": [\n    [\n      \"a\",\n      37\n    ],\n    [\n      null,\n      8\n    ],\n    [\n      \"c\",\n      12\n    ],\n    [\n      \"b\",\n      8\n    ]\n  ],\n  \"total\": 4,\n  \"size\": 4,\n  \"status\": 200,\n  \"cursor\": \"n:1f8b08000000000000ffcd54416f1b45149e75dcba080496e104e2c0a8126ae5aeb3711384db22c5d4761c19b759af5d88a9a2f1ee64bdcdecce7a6696ac13253710474e881b1ce0542a2e1c38c181331c7a40e217443d20ae9c106f364e1c098b332bed9bd9f7de7cdf376fe6edb77fa04b52a02a17bec9631a494a843b36e584993123514485198fa732700933ef0bfe88baea5e4c05515c9c346ffff0d61bdf375e40288d0163cde5a1e973ee336ac234e4110c8cc10ab31d86892223463b8154577b5404840507d46b7211a2d99343c6105da18c86345252a197879d47e4235201157ee5de4833df4ae3449c054c1d306781cf7e7dffcba2bcc6725a8b06033d3716ec89a6b1a05206a0ad4b42ea35cebffffaa4f4f9df4fbe58cfa1a50eba04f20868285d90d0532288fc5b1df49c07227da2a8a7d0f50e9054e6241520a9cc492a737c58988f8072828ed19534d605b3fe5ba04d77a9a0914be7208feffef961a9f0f16f39940738a294c8e040704cd41804174f05272a60155d6b602d08b27f1fa2b3ccbc9ac654a1371709f78822151dcf743b30818a2b64f820f6d5ace61ad85c17824ce5d56cd024bf7f7dfbc75f3ebdfc343b418368a2a57f9fd4ac7e4f9e0e4e9ebd7ed83a3b2943a7bf94996381ae2d288956656a55a656f52e17542b3bbb3625c011e8c5394f234ac28b41d8c0e59e63b7bbad6c279aa91067c3f3e008b25931d1b67426e7b5cc1c6bfb8a428576d769b41a76962dd03b0b245efc84ce203e35a54b22135a25ea65fe76e4d1b407bec73ffd7c727df88d9175cd01dc54fd8aef960ef1aee021ae2d97b184d6c0b59b65ac8290f244e11ab6425cc693848a29ae1d6201fba47a126873be4e715c8b12c6ca38885c96787487f17d2a706d973049e7de248eb55789049c23ce253058e6f2d1d15119ef489e08f714fc345de2da10fb401fe0879020b980f4e121def1b8abd3b8f0341a26d2c58000013926c25b1c7e0800593d76c8aed2fea1b556b6d6c01d072a23f520375e9dbebdb5d5d870ab4dd979b06a8deced15bbafb6fafdb4da1bd8dd8e539fb82b567b3b5cfd60b4b76aafd7b71da7d5b507d566bfcb36279e53bfe9b6bc15efee5e6aef59d1faf923aacdb05fed5af19858ddfdbed5dce8f6e18ff680ab11db4c0756a3de8cb69b3dab6e3b1bdee6a0b1acde6bc507a3fe381cb171e2b00660dcb9031bc9e5bf32feef3273866f0446012ee80de8899c01d7bb989b754611de7c9afe0349935c1eff050000\"\n}"
+   },
+   {
+    "status": 200,
+    "content_type": "application/json; charset=UTF-8",
+    "body": "{\n  \"schema\": [\n    {\n      \"name\": \"g\",\n      \"type\": \"keyword\"\n    },\n    {\n      \"name\": \"i\",\n      \"type\": \"integer\"\n    }\n  ],\n  \"datarows\": [\n    [\n      null,\n      35\n    ],\n    [\n      \"a\",\n      37\n    ],\n    [\n      \"b\",\n      35\n    ],\n    [\n      \"b\",\n      1\n    ]\n  ],\n  \"total\": 4,\n  \"size\": 4,\n  \"status\": 200,\n  \"cursor\": \"n:1f8b08000000000000ffcd54416f1b45149e75dcba080491413d803830aa845ab9ebacdd80705ba498da8e23e336ebb5dbc654d17877b2de6676673d334bd689921b882327c40d0e702a15170e9ce0c0190e3d20f10b220e882b27c49b8d1347c2e2cc4afb66f6bd37dff7cd9b79fbcd1fe88214a8ca856ff298469212e18e4d396166cc48145161c6e3a90c5cc2cc7b823fa6aeba1b53411417c7cd5bdfbffdc6778d17104a63c078cbe5a1e973ee336ac234e4110c8cc10ab31d86892223463b8154577a54048405fbd46b7211a2d99343c6105da28c86345252a197879dc7e4435206157ef9ee4833df4ce3449c064c1d3067814f7f79f0c5b2bcca725a8b06033dd717ec89a6b1a05206a0ad4b42ea35cebefffab8f8d9df4f3f5fcba1a50eba00f20868289e93d0532288fc9b1df49c07227da2a8a7d0b50e9094e724652029cf49ca737c58988f8072828ed0a534d605b3fe5ba04d77a8a0914be7204feefcf941b1f0d1af39940738a294c8e040704cd418042f9f084e54c0cabad6c05a1064ef1e44679979358da9426f2e12ee1145ca3a9ee97660021557c8f041ecab59cd35b0b9260499ca2bd9a0497efbead60f3f7f72f159768206d1444bff3ea959fd9e3e1b1cfffefa41ebf4a40c9dfe52668e04babaa0245a95a955995ad57b5c50adecf4da140147a017e73c8d2809cf076103177b8eddeeb6b29d68a6429c0dcf8323c866cb89b6c55339af65e648db57142ab4bb4ea3d5b0b36c81de5d20f1fc277406f1a9295d1299d02a512ff3b7238fa63df03df9f1a7e36bc3af8dac6bf6e1a6ea577cbb748077040f716da58425b406aedd2861158494270ad7b015e2129e24544c71ed000bd827d593409bb3758ae35a943056c241e4b2c4a3db8cef51816b3b84493af72671acbd4a24e01c712e81c132570e0f0f4b785bf244b827e027e912d786d807fa003f8204c905a40f0ff0b6c75d9dc685a7d130912e060408c83111dee2f02300c8eab14d7694f60f2b9552a502ee385019a907b9f1eaf49dcdcdc6ba5b6dcacefd556b646f55ecbedaecf7d36a6f60773b4e7de256acf656b8fa70b4bb6aafd5b71ca7d5b507d566bfcb36269e53bfe1b6bc8a776737b577ad68edec11d566d8af76ad784cacee5edf6aae77fbf047bbcfd5886da403ab516f465bcd9e55b79d756f63d05851efb7e2fd517f1c8ed838715803306edf868de4f25f1aff779939c33702a30017f43af444ce80eb7d3937eb8ccbf0e6d3f41fa2872d04ff050000\"\n}"
+   },
+   {
+    "status": 200,
+    "content_type": "application/json; charset=UTF-8",
+    "body": "{\n  \"schema\": [\n    {\n      \"name\": \"g\",\n      \"type\": \"keyword\"\n    },\n    {\n      \"name\": \"i\",\n      \"type\": \"integer\"\n    }\n  ],\n  \"datarows\": [],\n  \"total\": 0,\n  \"size\": 0,\n  \"status\": 200\n}"
+   }
+  ]
+ },
+ "cursor_order": {
+  "pages": [
+   {
+    "status": 200,
+    "content_type": "application/json; charset=UTF-8",
+    "body": "{\n  \"schema\": [\n    {\n      \"name\": \"name\",\n      \"type\": \"text\"\n    }\n  ],\n  \"datarows\": [\n    [\n      \"Frank Green\"\n    ],\n    [\n      \"Carol White\"\n    ]\n  ],\n  \"total\": 2,\n  \"size\": 2,\n  \"status\": 200,\n  \"cursor\": \"n:1f8b08000000000000ffcd554b6c1b45181e3f9214a8681b048756456289042deeba6b13509d1694d45ec7adbb49fc049b2a9aec8eed4df631991d27eb5ac9058138212424c40d2440420ab921c405aa8a331c8a84c49943c40171439c10ffac9dacd59a827a62a57dccfc8fef9befff67f68bdfd084c750da656dd9a5c4f108667a47f6362d995ad871089369a7e7993ab6e465e6ae139d2f51c23077d9817af9eb979ff932771c219f428e9774d796dbaedbb6880c9fb6ebc0cbb220422ed87697e3358b144d8fcf940933b165de2286ea321b0daf288a34d13162119b38dce3e88966711d6fe124b0682797d604f29c4fbbecd0200b833c34bcf7c36b1f9df4ce5951c105924580cf85316b223e65c4f34ce0a6619b18b9a3f19f6f4f7ff0d7fe87f351142ba209a08781c3f408853267a6d39e2ba2470c20d9c69c181c9d2f0248320449024832044986f92130ee00e426da45c77c2a04531e4cb0445a841147276192bdecef6f4c4fbdf55314c5211de69c05e98030c5bc03844f0e0877b9692585d6803ac5f0f63258879e71dea384a3e7c6113730c749610f7857e00314e703dec0f77420bbc82dcf33867bde4cf012383f7f7af9dbefdf99bc1b1431820556ecfe620d25dcbf5b3bf8f56c3f7f542ce17e2278004a668c2a2343c151161c65e843a71c4c5688cf05dbfd373f793ffe8b9205164534d93289658026274634b981e99cff5018599813189bcf7f7327979cfd31e893e3a25c575d462a81a82ffcbba887ce5098c76c4c29e831885d1c173b320cd3dccf69e6469809123f4a1904326e124f88faa44f77193a3766c9e13a47a91d6ec869280f438f87e5cb395d7bd408ad3155d5ae6b4b750d00d487d77494ff2880607f06fa4fd4173a63f63f1c3090e91fcf972874ff06e9ddb3af87270834cc16b6ba03c924e85df19e1081e117703815ee81ab800d50f577f7beca9cf9fc540c450a28c6713be8e9d8765c60824280b8ed3223c8fbd4ae789ee668b25c2915b47c307c1a9cae0f9cc4f0593fdc71af3c58530f4e61dc26b2a7636744d6826310bf0c737bb7bf3b38dffc2c129cd0b7804e1eee57ff88f6a516736d29733121792093944925246edac4ed72292329b69490563db7cb7430f525d3d1adae413c29d394042fe9e60ec4b90c7c9b7d09f0851390270c82b1a743b46dc271e5b461bcda3299c7a59d9d445f5a355cfd5edf81c1eb60668c37df04ac6055abb8c5c57c337529914aa4609e9a3ce06780339ded5d5a59c92dea69d52bd66b5c5f685c5c510ab3957489362cd5a9a60da5bea8d6ab2ab5d7d26a697ea151a9e4b5522dad5635ebdaa651597851cf1b2923bbe197361467fee8628a6a57d39a423b58d1b6ab8abaa855e1275877f99a75cdaf29b905d52965abebd6b291b7ec6adda818e9daeb7aadb152b71b5b7a2d0739ae5c819544e31f47feef342341e745a6a0d12e109bc622d0c467c5231a3dda4670fbfedfdaf0040838080000\"\n}"
+   },
+   {
+    "status": 200,
+    "content_type": "application/json; charset=UTF-8",
+    "body": "{\n  \"schema\": [\n    {\n      \"name\": \"name\",\n      \"type\": \"text\"\n    }\n  ],\n  \"datarows\": [\n    [\n      \"Alice Smith\"\n    ],\n    [\n      \"Eve Black\"\n    ]\n  ],\n  \"total\": 2,\n  \"size\": 2,\n  \"status\": 200,\n  \"cursor\": \"n:1f8b08000000000000ffcd554b6c1b45181e3f9214a8681b04875620b144408bbbeed6090fa70525b5d771eb3a899f60534593ddb1bdc93e2633e364dd28b9201027848484b881049590426e0871018438c3a148489c39441c1037c409f1cfdac95aad29a82756f2cecefc8fef9befff67fcd96f688c3394f2585bf5287139c1cce8a87cc356a98d5d973095767adc32b0ad2e316f8d186291128685c70ef44b5fbef0e4e7d9e308f914723c6f788edaf6bcb64d54f8743c1706db860835ef385d81576d52b0b8982a136661dbba494cdd630e1a3c511469a263c4260e710517e89166610d6fe224b06827175725f2ac4fbbecd0a04a833a30bcfbc3ab1f9ee467eda8e402c922c0e7fc883d119f32c2b905dc8ad82166f668fee75b93efffb5ffc15c14c50a680ce861e0303944a12c98e5b6670be8011348b6b120a640e70a00920c419200920c4192617e088cbb00b98176d1319f4ac1b47b132c911661c4354898642ff3fbeb93136ffe14457148878560413a204cb1e800e1937dc25d61d949a935a04e30bcb504d681675cf42811e89951c44d2c7052da03de15f800c5459f37f03d1dc82e73ab738ce11e9f0a0689f3f32797befefeedf1db4111235862c5ee2ed640c2fddbb5835f1fdfce1d154bba9f085e80921ea1cad0547254254715fad02d078b15e20bc976ff8d8fdf8bffa2658045018db72c629ba0c989214dae633aebdf174606d624c6c6b35f7d9b4dcefc18f4c97159ae2b1e239540d4e7fe5dd4436728cc430ea614f4e8c72e8c8a1d9a8669eee634753dcc04891fa40c0299b00897a23eead35d86ce8ed872b8cf616a87077212cac3d0c361f9b26ed71936426b4c548bd78a8bf52200e8f7afe930ff6100c9fe0cf49fac2f74c6cc7fb86020d33fde2f51e8fe75d2bbe35c0f6e1068984d6c77fb9229d0bb721c9381e1177038159e812b800d50f577f6be489ff9f4540c45f22826703be8e9d8565c62824280b8e53133c8fbd8ae7c9f1668bc5c29e58bb960fa04385deb3bc9e9537e78e25ebeb7a61c6e61dc262a37b03b246bde35895f86b5bd6fbe3b38d7bc15096ee89b402707bf57fe886e2b2de6394afa4242e1209392be985084e510af2b94b4a2394a4259e15e971960da562cd7b0bb26e14abaa9485eca8d1d88f318f836b715c0974e409e3008c6dc8068c782ebca6dc37ca565312e949d9dc4b6b2627ac69dbe7d03ef60668e36df00ac60572bb825e47a33f562623a310debd412013f139ce94cefa5e5e5ec8291d279a15e13c67ce3c2b2969fa9a44ab461eb6e35656af505bd5ed5a9b39ad24b73f38d4a25572cd5527ab5685fdd302bf3d346cebc6866d6fdd2bae6ce1d3d4cd39d6aaaa8d10ed68a5b554d5f2856e14fb0ee8955fbaa5fd3b2f3ba5bca54d7ec2533673bd5ba593153b5d78c5a63b9ee34368d5a16725cbe0c3b89c63f8afcdf694682ce8b4c40a39d270e8d45a0899f96af7874708c82b6f6fdbf01e242ae5a38080000\"\n}"
+   },
+   {
+    "status": 200,
+    "content_type": "application/json; charset=UTF-8",
+    "body": "{\n  \"schema\": [\n    {\n      \"name\": \"name\",\n      \"type\": \"text\"\n    }\n  ],\n  \"datarows\": [\n    [\n      \"Grace Hall\"\n    ],\n    [\n      \"Bob Jones\"\n    ]\n  ],\n  \"total\": 2,\n  \"size\": 2,\n  \"status\": 200,\n  \"cursor\": \"n:1f8b08000000000000ffcd554b6c1b45181e3f9214a8681b04875620b144821667ddad6b104e0b4a6aafe3d6dd247e824d154d76c7f626fb98cc8e9375ade482409c101212e206122021a5b921c4855688331c8a84c49943c40171439c10ffac9dacd59a827a6225efecccfff8bef9fe7fc6b77e43131e432997b5659712c72398e91dd9dbb4646a61c7214ca69d9e67ead8929799bb4e74be4409c3dc6507eaa5af5f7ef6cbdc71847c0a395ed25d5b6ebb6edb22327cdaae03836541845cb0ed2ec76b16299a1e9f29136662cbbc490cd565361a3e511469a263c4223671b8c7d113cde23adec24960d14e2ead09e4399f76d9a1411606796878ff87d73f3ee99db5a2820b248b009fd9317b223e65c4f34ce0a6619b18b9a3f99fef4c7ff8d7fe47f351142ba209a08781c3f408853267a6d39e2ba2470c20d9c69c181c9d2b0248320449024832044986f92130ee00e426da45c77c2a04531e4cb0445a841147276192bdecef6f4e4fbdfd5314c5211de69c05e98030c5bc03844f0e0877b9692585d6803ac5f0f63258879e71dea384a3e7c7113730c749610f7857e00314e703dec0f77420bbc82dcf33867bde4c30089c9f3fbb74fbfb7727ef06458c608115bbbf584309f7efd60e7e7dba9f3f2a96703f11bc002533469591a9e0280b8e32f4a1530e162bc4e782edfe5b9f7e10ff45c9028b229a6c99c432409313239a5cc774ce7f288c2cac098ccd17bef936974cff18f4c97151ae2b2e239540d417ff5dd4436728cc6336a614f418c42e8e8b1d998669eee734733dcc04891fa50c0219378927447dd2a7bb0c9d1db3e5709fa3d40e0fe4349487a1c7c3f2e59cae3d6a84d698aa6ad7b4a5ba0600eac36b3aca7f1440b03f03fd27ea0b9d91fe0f170c64fac7fb250addbf417af79cebe10d020db385adee4032097a578c132230fc020ea7c2337005b001aafedede5799335f9c8aa14801c5386e073d1ddb8e0b4c500810b75d6604799fda15efd31c4d962ba582960fa6cf80d3b58193983ee78727eed5076beac12d8cdb44f674ec8cc85a700ce297616defce7707e79a9f47821bfa26d0c9c3efb53fa27da9c55c5bca9c4f481ec824652e24246edac4ed72292329b69490563db7cb7430f525d3d1adae413c29d394042fe9c60ec4b90c7c9b7d09f0851390270c82b1a743b46dc275e5b461beda3299c7a59d9d445f5a355cfd5edf81c1eb60668c37df00ac6057abb8c5c57af3623aa1241458a7260ff819e04cd3bd575656728b7a4af58af51ad7171ae7579442ba922ad186a53ad594a1d417d57a55a5f65a4a2dcd2f342a95bc56aaa5d4aa665ddd342a0b17f5bc71c1c86ef8a50dc5993f7a98a2dad594a6d00e56b4edaaa22e6a55f813acbb7ccdbaead794dc82ea94b2d5756bd9c85b76b56e548c54ed0dbdd658a9db8d2dbd96831c972fc34ea2f14f22ff779a91a0f32253d068b3c4a6b10834f1ac7845a2c363242651dfff1b0e32e3f938080000\"\n}"
+   },
+   {
+    "status": 200,
+    "content_type": "application/json; charset=UTF-8",
+    "body": "{\n  \"schema\": [\n    {\n      \"name\": \"name\",\n      \"type\": \"text\"\n    }\n  ],\n  \"datarows\": [\n    [\n      \"Dan Brown\"\n    ]\n  ],\n  \"total\": 1,\n  \"size\": 1,\n  \"status\": 200\n}"
+   }
+  ]
+ },
+ "cursor_pages": {
+  "pages": [
+   {
+    "status": 200,
+    "content_type": "application/json; charset=UTF-8",
+    "body": "{\n  \"schema\": [\n    {\n      \"name\": \"age\",\n      \"type\": \"integer\"\n    }\n  ],\n  \"datarows\": [\n    [\n      34\n    ],\n    [\n      45\n    ],\n    [\n      29\n    ]\n  ],\n  \"total\": 3,\n  \"size\": 3,\n  \"status\": 200,\n  \"cursor\": \"n:1f8b08000000000000ffcd94bf4f144114c7e7161034460d7626166e480ce6d87359d1c80f1390db037239e1b81f7aa721c3ce70b730bbb3ccccc101c14e636965ecb4d00aed2cacb4b0b0d2c2c2c4bf8058185b2be39b15ef48bc58bbc5fe98f7e6fbfdcc9bb7f3e21bea9102395cd42c1ed150522cbcba25d79915311c865458517d4bfa1e66d6bce0abd45337222ab0e262df1d7f7de5dcabf471849a11685cf67860d538af316ac16bc04378300633acd9206828bccc68d6976a60910a1f337f9b12978b001d5c064a54511f6534a0a1920a9dae6657f1064e01452d7563593b8f35a386f813b074c03a083cfc78f3c92939c80ccd026209e019eab026da8c0495d207b61c0e2849b7be7fdcef7ff4f3e5e349037565510fe06160e83f84b0a8841fd6c6b2e82801c81a56942874210b26a9b6490a4c526d93545b1f26768760b98eeea2be66a40b66ff1b304f57a8a0a147db227bd3df6ff7f7defb6ca06e90c34a89580e8023acea007cea377043f92ca56b0daebd026fce43f420b35b6d4554a1f39dc0095638a5e33177015ea0e20a75e11a05dc3371d5b5b4352904de9203f143db7c7936fee6c383239fe23d4c606dd5f5f75e1d54f0e5a7d2fed7b33b99d65ee9f493f1edae40831d8aa2b92ccd6569aeeb5c50cdf6a771fa4147a0136d9f74d8080e076109bdb3b9423a93ceb71673ad83cde14fe86f48b4a487430b1a3e5c8cc76743429b8b30b6f7f6ddfe85eaf344dcfbdbd0bce0631c7b6fec982b8207e6e8c5a429a1c1cd5127692a3fa0bca1cc51d30ecca4b92479437810da31fdd0630d42a5395a35c1cdbcb30bd3b880d4ea8eb944b8a793b82054c0642c3d737737090159c782740edf0181987409af283d5e1d4e0ec360e4abd890406634b2757561213de339aecc964bca9baa5c5cb067470a4e3eaa30372c3ac42ecfb8e5a21b05cb8e9b9f9caa140a995cbee4b8c51c9b5b2785a94b5e860c93e9b5667ecd0e275b97d87683a293b3a33ab6739b45db9dc915e1bc2873b5cce69a253b3de586f9e9e22a9b27191614cba4409cd22daf54592807950daf94068d89095886d1fd34f1bf63267427257aa17186681019097d8419adb30cc10fd0fc05547d5f9e5d050000\"\n}"
+   },
+   {
+    "status": 200,
+    "content_type": "application/json; charset=UTF-8",
+    "body": "{\n  \"schema\": [\n    {\n      \"name\": \"age\",\n      \"type\": \"integer\"\n    }\n  ],\n  \"datarows\": [\n    [\n      52\n    ],\n    [\n      38\n    ],\n    [\n      27\n    ]\n  ],\n  \"total\": 3,\n  \"size\": 3,\n  \"status\": 200,\n  \"cursor\": \"n:1f8b08000000000000ffcd94bf6fd34014c72f6e4b0121a8ca86c4808584a88253630aa2fc905a1aa7ada2d0a6f90109a8bafaae89cbd9e7de5dc06dd56e204626c406034ca51b03130c0c4c307440e22fa818102b13e29d499b4a44cc58b2cfbef7eefbfddcbb27bffe8efaa4400e170d8b473494140baf69c96566450c87211556d45c91be87993523f812f5d4cd880aacb8d871afbebd74ea4df6084271041a173d1e580dce1b8c5af01af01006c660853515042d851718cdfb529d9ea3c2c7cc5fa5c4e52240edcb40a93a3a48190d68a8a442c7ebf9257c1f6780a291b9b9a09dafc4514bec062c1db0da81279f6f3d1f906799a159402c053ce7baec89c691a052fac056c00125d9bdef9f8f069ffeda7a3666a09e3cea033c0c0c83fb10e694f0c3c6953c3a4400b28115250a0de5c124d331c98049a66392e9e8c3c2de102c97d1063a1847ba60f6bf018b74910a1a7ab423b239f1e3ce60ffc32f06ea0539ac9448e40038c2aa09c0037f805bca67195d6b70ed17f8c10c44db99bd6a25a20a9de9064eb0c2191d4fb84bf0021557a8073728e09e48aaaea5ad3121f08a3c9d0cdae6ebcbabef3e3d3eb09d9c610a6bab9ebfcfaa5dc1adedcaceb7936bb9bdb3d2e9c792c7864067bb144573599acbd25c37b8a09a6db771064147a0a31d9f6cd80af607610bfd53855236972dee6de67a179bfd9fd0df9068490f8716347c3897cc4f8584c67330b7f9fec3ce50fd552ae9fd55685ef0310e7f34d6cc45c1037374386d4a687073d4499bca0f286f2973d4b403336dce4bde121e84d64c3ff4588b50698ed64d7033efaec3322e20b5be66ce13eee9242e0815b0184bcf5c5f4f434036b120ddc3774120219dc78b4acfd747d2233019f92a312490198dac5c9e9dcd4e7a8e2bf3d58af2c66bc3b3f6d448c9294635e6866587d8d549b75a76a360c1718b63e3b552295728561cb75c60d3cba4347ec1cb91f364e25e5cbc6787637b97587583b253b0a326b60b0fcab63b5928c3ffa2cad5029b8e2b7676dc0d8b13e5253643722c285749893895db5ea5365b0d6af7bd4a1634ae5d836d18bd2f52ff3b664a7752aa1f1ae71c0d222305cdd667b4bbae0fee9e38fe0d5e089c305d050000\"\n}"
+   },
+   {
+    "status": 200,
+    "content_type": "application/json; charset=UTF-8",
+    "body": "{\n  \"schema\": [\n    {\n      \"name\": \"age\",\n      \"type\": \"integer\"\n    }\n  ],\n  \"datarows\": [\n    [\n      41\n    ]\n  ],\n  \"total\": 1,\n  \"size\": 1,\n  \"status\": 200\n}"
+   }
+  ]
+ },
+ "describe": {
+  "pages": [
+   {
+    "status": 200,
+    "content_type": "application/json; charset=UTF-8",
+    "body": "{\n  \"schema\": [\n    {\n      \"name\": \"TABLE_CAT\",\n      \"type\": \"keyword\"\n    },\n    {\n      \"name\": \"TABLE_SCHEM\",\n      \"type\": \"keyword\"\n    },\n    {\n      \"name\": \"TABLE_NAME\",\n      \"type\": \"keyword\"\n    },\n    {\n      \"name\": \"COLUMN_NAME\",\n      \"type\": \"keyword\"\n    },\n    {\n      \"name\": \"DATA_TYPE\",\n      \"type\": \"integer\"\n    },\n    {\n      \"name\": \"TYPE_NAME\",\n      \"type\": \"keyword\"\n    },\n    {\n      \"name\": \"COLUMN_SIZE\",\n      \"type\": \"integer\"\n    },\n    {\n      \"name\": \"BUFFER_LENGTH\",\n      \"type\": \"integer\"\n    },\n    {\n      \"name\": \"DECIMAL_DIGITS\",\n      \"type\": \"integer\"\n    },\n    {\n      \"name\": \"NUM_PREC_RADIX\",\n      \"type\": \"integer\"\n    },\n    {\n      \"name\": \"NULLABLE\",\n      \"type\": \"integer\"\n    },\n    {\n      \"name\": \"REMARKS\",\n      \"type\": \"keyword\"\n    },\n    {\n      \"name\": \"COLUMN_DEF\",\n      \"type\": \"keyword\"\n    },\n    {\n      \"name\": \"SQL_DATA_TYPE\",\n      \"type\": \"integer\"\n    },\n    {\n      \"name\": \"SQL_DATETIME_SUB\",\n      \"type\": \"integer\"\n    },\n    {\n      \"name\": \"CHAR_OCTET_LENGTH\",\n      \"type\": \"integer\"\n    },\n    {\n      \"name\": \"ORDINAL_POSITION\",\n      \"type\": \"integer\"\n    },\n    {\n      \"name\": \"IS_NULLABLE\",\n      \"type\": \"keyword\"\n    },\n    {\n      \"name\": \"SCOPE_CATALOG\",\n      \"type\": \"keyword\"\n    },\n    {\n      \"name\": \"SCOPE_SCHEMA\",\n      \"type\": \"keyword\"\n    },\n    {\n      \"name\": \"SCOPE_TABLE\",\n      \"type\": \"keyword\"\n    },\n    {\n      \"name\": \"SOURCE_DATA_TYPE\",\n      \"type\": \"short\"\n    },\n    {\n      \"name\": \"IS_AUTOINCREMENT\",\n      \"type\": \"keyword\"\n    },\n    {\n      \"name\": \"IS_GENERATEDCOLUMN\",\n      \"type\": \"keyword\"\n    }\n  ],\n  \"datarows\": [\n    [\n      \"docker-cluster\",\n      null,\n      \"sql-emp\",\n      \"note\",\n      null,\n      \"text\",\n      null,\n      null,\n      null,\n      10,\n      2,\n      null,\n      null,\n      null,\n      null,\n      null,\n      0,\n      \"\",\n      null,\n      null,\n      null,\n      null,\n      \"NO\",\n      \"\"\n    ],\n    [\n      \"docker-cluster\",\n      null,\n      \"sql-emp\",\n      \"level\",\n      null,\n      \"short\",\n      null,\n      null,\n      null,\n      10,\n      2,\n      null,\n      null,\n      null,\n      null,\n      null,\n      1,\n      \"\",\n      null,\n      null,\n      null,\n      null,\n      \"NO\",\n      \"\"\n    ],\n    [\n      \"docker-cluster\",\n      null,\n      \"sql-emp\",\n      \"bonus\",\n      null,\n      \"float\",\n      null,\n      null,\n      null,\n      10,\n      2,\n      null,\n      null,\n      null,\n      null,\n      null,\n      2,\n      \"\",\n      null,\n      null,\n      null,\n      null,\n      \"NO\",\n      \"\"\n    ],\n    [\n      \"docker-cluster\",\n      null,\n      \"sql-emp\",\n      \"ip\",\n      null,\n      \"ip\",\n      null,\n      null,\n      null,\n      10,\n      2,\n      null,\n      null,\n      null,\n      null,\n      null,\n      3,\n      \"\",\n      null,\n      null,\n      null,\n      null,\n      \"NO\",\n      \"\"\n    ],\n    [\n      \"docker-cluster\",\n      null,\n      \"sql-emp\",\n      \"active\",\n      null,\n      \"boolean\",\n      null,\n      null,\n      null,\n      10,\n      2,\n      null,\n      null,\n      null,\n      null,\n      null,\n      4,\n      \"\",\n      null,\n      null,\n      null,\n      null,\n      \"NO\",\n      \"\"\n    ],\n    [\n      \"docker-cluster\",\n      null,\n      \"sql-emp\",\n      \"dept\",\n      null,\n      \"keyword\",\n      null,\n      null,\n      null,\n      10,\n      2,\n      null,\n      null,\n      null,\n      null,\n      null,\n      5,\n      \"\",\n      null,\n      null,\n      null,\n      null,\n      \"NO\",\n      \"\"\n    ],\n    [\n      \"docker-cluster\",\n      null,\n      \"sql-emp\",\n      \"salary\",\n      null,\n      \"double\",\n      null,\n      null,\n      null,\n      10,\n      2,\n      null,\n      null,\n      null,\n      null,\n      null,\n      6,\n      \"\",\n      null,\n      null,\n      null,\n      null,\n      \"NO\",\n      \"\"\n    ],\n    [\n      \"docker-cluster\",\n      null,\n      \"sql-emp\",\n      \"name\",\n      null,\n      \"text\",\n      null,\n      null,\n      null,\n      10,\n      2,\n      null,\n      null,\n      null,\n      null,\n      null,\n      7,\n      \"\",\n      null,\n      null,\n      null,\n      null,\n      \"NO\",\n      \"\"\n    ],\n    [\n      \"docker-cluster\",\n      null,\n      \"sql-emp\",\n      \"hired\",\n      null,\n      \"timestamp\",\n      null,\n      null,\n      null,\n      10,\n      2,\n      null,\n      null,\n      null,\n      null,\n      null,\n      8,\n      \"\",\n      null,\n      null,\n      null,\n      null,\n      \"NO\",\n      \"\"\n    ],\n    [\n      \"docker-cluster\",\n      null,\n      \"sql-emp\",\n      \"tag\",\n      null,\n      \"byte\",\n      null,\n      null,\n      null,\n      10,\n      2,\n      null,\n      null,\n      null,\n      null,\n      null,\n      9,\n      \"\",\n      null,\n      null,\n      null,\n      null,\n      \"NO\",\n      \"\"\n    ],\n    [\n      \"docker-cluster\",\n      null,\n      \"sql-emp\",\n      \"addr\",\n      null,\n      \"object\",\n      null,\n      null,\n      null,\n      10,\n      2,\n      null,\n      null,\n      null,\n      null,\n      null,\n      10,\n      \"\",\n      null,\n      null,\n      null,\n      null,\n      \"NO\",\n      \"\"\n    ],\n    [\n      \"docker-cluster\",\n      null,\n      \"sql-emp\",\n      \"addr.city\",\n      null,\n      \"keyword\",\n      null,\n      null,\n      null,\n      10,\n      2,\n      null,\n      null,\n      null,\n      null,\n      null,\n      11,\n      \"\",\n      null,\n      null,\n      null,\n      null,\n      \"NO\",\n      \"\"\n    ],\n    [\n      \"docker-cluster\",\n      null,\n      \"sql-emp\",\n      \"addr.zip\",\n      null,\n      \"integer\",\n      null,\n      null,\n      null,\n      10,\n      2,\n      null,\n      null,\n      null,\n      null,\n      null,\n      12,\n      \"\",\n      null,\n      null,\n      null,\n      null,\n      \"NO\",\n      \"\"\n    ],\n    [\n      \"docker-cluster\",\n      null,\n      \"sql-emp\",\n      \"age\",\n      null,\n      \"integer\",\n      null,\n      null,\n      null,\n      10,\n      2,\n      null,\n      null,\n      null,\n      null,\n      null,\n      13,\n      \"\",\n      null,\n      null,\n      null,\n      null,\n      \"NO\",\n      \"\"\n    ],\n    [\n      \"docker-cluster\",\n      null,\n      \"sql-emp\",\n      \"emp_id\",\n      null,\n      \"long\",\n      null,\n      null,\n      null,\n      10,\n      2,\n      null,\n      null,\n      null,\n      null,\n      null,\n      14,\n      \"\",\n      null,\n      null,\n      null,\n      null,\n      \"NO\",\n      \"\"\n    ]\n  ],\n  \"total\": 15,\n  \"size\": 15,\n  \"status\": 200\n}"
+   }
+  ]
+ },
+ "describe_columns": {
+  "pages": [
+   {
+    "status": 200,
+    "content_type": "application/json; charset=UTF-8",
+    "body": "{\n  \"schema\": [\n    {\n      \"name\": \"TABLE_CAT\",\n      \"type\": \"keyword\"\n    },\n    {\n      \"name\": \"TABLE_SCHEM\",\n      \"type\": \"keyword\"\n    },\n    {\n      \"name\": \"TABLE_NAME\",\n      \"type\": \"keyword\"\n    },\n    {\n      \"name\": \"COLUMN_NAME\",\n      \"type\": \"keyword\"\n    },\n    {\n      \"name\": \"DATA_TYPE\",\n      \"type\": \"integer\"\n    },\n    {\n      \"name\": \"TYPE_NAME\",\n      \"type\": \"keyword\"\n    },\n    {\n      \"name\": \"COLUMN_SIZE\",\n      \"type\": \"integer\"\n    },\n    {\n      \"name\": \"BUFFER_LENGTH\",\n      \"type\": \"integer\"\n    },\n    {\n      \"name\": \"DECIMAL_DIGITS\",\n      \"type\": \"integer\"\n    },\n    {\n      \"name\": \"NUM_PREC_RADIX\",\n      \"type\": \"integer\"\n    },\n    {\n      \"name\": \"NULLABLE\",\n      \"type\": \"integer\"\n    },\n    {\n      \"name\": \"REMARKS\",\n      \"type\": \"keyword\"\n    },\n    {\n      \"name\": \"COLUMN_DEF\",\n      \"type\": \"keyword\"\n    },\n    {\n      \"name\": \"SQL_DATA_TYPE\",\n      \"type\": \"integer\"\n    },\n    {\n      \"name\": \"SQL_DATETIME_SUB\",\n      \"type\": \"integer\"\n    },\n    {\n      \"name\": \"CHAR_OCTET_LENGTH\",\n      \"type\": \"integer\"\n    },\n    {\n      \"name\": \"ORDINAL_POSITION\",\n      \"type\": \"integer\"\n    },\n    {\n      \"name\": \"IS_NULLABLE\",\n      \"type\": \"keyword\"\n    },\n    {\n      \"name\": \"SCOPE_CATALOG\",\n      \"type\": \"keyword\"\n    },\n    {\n      \"name\": \"SCOPE_SCHEMA\",\n      \"type\": \"keyword\"\n    },\n    {\n      \"name\": \"SCOPE_TABLE\",\n      \"type\": \"keyword\"\n    },\n    {\n      \"name\": \"SOURCE_DATA_TYPE\",\n      \"type\": \"short\"\n    },\n    {\n      \"name\": \"IS_AUTOINCREMENT\",\n      \"type\": \"keyword\"\n    },\n    {\n      \"name\": \"IS_GENERATEDCOLUMN\",\n      \"type\": \"keyword\"\n    }\n  ],\n  \"datarows\": [\n    [\n      \"docker-cluster\",\n      null,\n      \"sql-emp\",\n      \"active\",\n      null,\n      \"boolean\",\n      null,\n      null,\n      null,\n      10,\n      2,\n      null,\n      null,\n      null,\n      null,\n      null,\n      4,\n      \"\",\n      null,\n      null,\n      null,\n      null,\n      \"NO\",\n      \"\"\n    ],\n    [\n      \"docker-cluster\",\n      null,\n      \"sql-emp\",\n      \"addr\",\n      null,\n      \"object\",\n      null,\n      null,\n      null,\n      10,\n      2,\n      null,\n      null,\n      null,\n      null,\n      null,\n      10,\n      \"\",\n      null,\n      null,\n      null,\n      null,\n      \"NO\",\n      \"\"\n    ],\n    [\n      \"docker-cluster\",\n      null,\n      \"sql-emp\",\n      \"addr.city\",\n      null,\n      \"keyword\",\n      null,\n      null,\n      null,\n      10,\n      2,\n      null,\n      null,\n      null,\n      null,\n      null,\n      11,\n      \"\",\n      null,\n      null,\n      null,\n      null,\n      \"NO\",\n      \"\"\n    ],\n    [\n      \"docker-cluster\",\n      null,\n      \"sql-emp\",\n      \"addr.zip\",\n      null,\n      \"integer\",\n      null,\n      null,\n      null,\n      10,\n      2,\n      null,\n      null,\n      null,\n      null,\n      null,\n      12,\n      \"\",\n      null,\n      null,\n      null,\n      null,\n      \"NO\",\n      \"\"\n    ],\n    [\n      \"docker-cluster\",\n      null,\n      \"sql-emp\",\n      \"age\",\n      null,\n      \"integer\",\n      null,\n      null,\n      null,\n      10,\n      2,\n      null,\n      null,\n      null,\n      null,\n      null,\n      13,\n      \"\",\n      null,\n      null,\n      null,\n      null,\n      \"NO\",\n      \"\"\n    ]\n  ],\n  \"total\": 5,\n  \"size\": 5,\n  \"status\": 200\n}"
+   }
+  ]
+ },
+ "describe_misc": {
+  "pages": [
+   {
+    "status": 200,
+    "content_type": "application/json; charset=UTF-8",
+    "body": "{\n  \"schema\": [\n    {\n      \"name\": \"TABLE_CAT\",\n      \"type\": \"keyword\"\n    },\n    {\n      \"name\": \"TABLE_SCHEM\",\n      \"type\": \"keyword\"\n    },\n    {\n      \"name\": \"TABLE_NAME\",\n      \"type\": \"keyword\"\n    },\n    {\n      \"name\": \"COLUMN_NAME\",\n      \"type\": \"keyword\"\n    },\n    {\n      \"name\": \"DATA_TYPE\",\n      \"type\": \"integer\"\n    },\n    {\n      \"name\": \"TYPE_NAME\",\n      \"type\": \"keyword\"\n    },\n    {\n      \"name\": \"COLUMN_SIZE\",\n      \"type\": \"integer\"\n    },\n    {\n      \"name\": \"BUFFER_LENGTH\",\n      \"type\": \"integer\"\n    },\n    {\n      \"name\": \"DECIMAL_DIGITS\",\n      \"type\": \"integer\"\n    },\n    {\n      \"name\": \"NUM_PREC_RADIX\",\n      \"type\": \"integer\"\n    },\n    {\n      \"name\": \"NULLABLE\",\n      \"type\": \"integer\"\n    },\n    {\n      \"name\": \"REMARKS\",\n      \"type\": \"keyword\"\n    },\n    {\n      \"name\": \"COLUMN_DEF\",\n      \"type\": \"keyword\"\n    },\n    {\n      \"name\": \"SQL_DATA_TYPE\",\n      \"type\": \"integer\"\n    },\n    {\n      \"name\": \"SQL_DATETIME_SUB\",\n      \"type\": \"integer\"\n    },\n    {\n      \"name\": \"CHAR_OCTET_LENGTH\",\n      \"type\": \"integer\"\n    },\n    {\n      \"name\": \"ORDINAL_POSITION\",\n      \"type\": \"integer\"\n    },\n    {\n      \"name\": \"IS_NULLABLE\",\n      \"type\": \"keyword\"\n    },\n    {\n      \"name\": \"SCOPE_CATALOG\",\n      \"type\": \"keyword\"\n    },\n    {\n      \"name\": \"SCOPE_SCHEMA\",\n      \"type\": \"keyword\"\n    },\n    {\n      \"name\": \"SCOPE_TABLE\",\n      \"type\": \"keyword\"\n    },\n    {\n      \"name\": \"SOURCE_DATA_TYPE\",\n      \"type\": \"short\"\n    },\n    {\n      \"name\": \"IS_AUTOINCREMENT\",\n      \"type\": \"keyword\"\n    },\n    {\n      \"name\": \"IS_GENERATEDCOLUMN\",\n      \"type\": \"keyword\"\n    }\n  ],\n  \"datarows\": [\n    [\n      \"docker-cluster\",\n      null,\n      \"sql-misc\",\n      \"dd\",\n      null,\n      \"date\",\n      null,\n      null,\n      null,\n      10,\n      2,\n      null,\n      null,\n      null,\n      null,\n      null,\n      0,\n      \"\",\n      null,\n      null,\n      null,\n      null,\n      \"NO\",\n      \"\"\n    ],\n    [\n      \"docker-cluster\",\n      null,\n      \"sql-misc\",\n      \"d\",\n      null,\n      \"double\",\n      null,\n      null,\n      null,\n      10,\n      2,\n      null,\n      null,\n      null,\n      null,\n      null,\n      1,\n      \"\",\n      null,\n      null,\n      null,\n      null,\n      \"NO\",\n      \"\"\n    ],\n    [\n      \"docker-cluster\",\n      null,\n      \"sql-misc\",\n      \"bin\",\n      null,\n      \"binary\",\n      null,\n      null,\n      null,\n      10,\n      2,\n      null,\n      null,\n      null,\n      null,\n      null,\n      2,\n      \"\",\n      null,\n      null,\n      null,\n      null,\n      \"NO\",\n      \"\"\n    ],\n    [\n      \"docker-cluster\",\n      null,\n      \"sql-misc\",\n      \"f\",\n      null,\n      \"float\",\n      null,\n      null,\n      null,\n      10,\n      2,\n      null,\n      null,\n      null,\n      null,\n      null,\n      3,\n      \"\",\n      null,\n      null,\n      null,\n      null,\n      \"NO\",\n      \"\"\n    ],\n    [\n      \"docker-cluster\",\n      null,\n      \"sql-misc\",\n      \"ck\",\n      null,\n      \"constant_keyword\",\n      null,\n      null,\n      null,\n      10,\n      2,\n      null,\n      null,\n      null,\n      null,\n      null,\n      4,\n      \"\",\n      null,\n      null,\n      null,\n      null,\n      \"NO\",\n      \"\"\n    ],\n    [\n      \"docker-cluster\",\n      null,\n      \"sql-misc\",\n      \"gp\",\n      null,\n      \"geo_point\",\n      null,\n      null,\n      null,\n      10,\n      2,\n      null,\n      null,\n      null,\n      null,\n      null,\n      5,\n      \"\",\n      null,\n      null,\n      null,\n      null,\n      \"NO\",\n      \"\"\n    ],\n    [\n      \"docker-cluster\",\n      null,\n      \"sql-misc\",\n      \"dn\",\n      null,\n      \"timestamp\",\n      null,\n      null,\n      null,\n      10,\n      2,\n      null,\n      null,\n      null,\n      null,\n      null,\n      6,\n      \"\",\n      null,\n      null,\n      null,\n      null,\n      \"NO\",\n      \"\"\n    ],\n    [\n      \"docker-cluster\",\n      null,\n      \"sql-misc\",\n      \"al\",\n      null,\n      \"long\",\n      null,\n      null,\n      null,\n      10,\n      2,\n      null,\n      null,\n      null,\n      null,\n      null,\n      7,\n      \"\",\n      null,\n      null,\n      null,\n      null,\n      \"NO\",\n      \"\"\n    ],\n    [\n      \"docker-cluster\",\n      null,\n      \"sql-misc\",\n      \"k\",\n      null,\n      \"keyword\",\n      null,\n      null,\n      null,\n      10,\n      2,\n      null,\n      null,\n      null,\n      null,\n      null,\n      8,\n      \"\",\n      null,\n      null,\n      null,\n      null,\n      \"NO\",\n      \"\"\n    ],\n    [\n      \"docker-cluster\",\n      null,\n      \"sql-misc\",\n      \"nest\",\n      null,\n      \"nested\",\n      null,\n      null,\n      null,\n      10,\n      2,\n      null,\n      null,\n      null,\n      null,\n      null,\n      9,\n      \"\",\n      null,\n      null,\n      null,\n      null,\n      \"NO\",\n      \"\"\n    ],\n    [\n      \"docker-cluster\",\n      null,\n      \"sql-misc\",\n      \"nest.a\",\n      null,\n      \"integer\",\n      null,\n      null,\n      null,\n      10,\n      2,\n      null,\n      null,\n      null,\n      null,\n      null,\n      10,\n      \"\",\n      null,\n      null,\n      null,\n      null,\n      \"NO\",\n      \"\"\n    ],\n    [\n      \"docker-cluster\",\n      null,\n      \"sql-misc\",\n      \"l\",\n      null,\n      \"long\",\n      null,\n      null,\n      null,\n      10,\n      2,\n      null,\n      null,\n      null,\n      null,\n      null,\n      11,\n      \"\",\n      null,\n      null,\n      null,\n      null,\n      \"NO\",\n      \"\"\n    ],\n    [\n      \"docker-cluster\",\n      null,\n      \"sql-misc\",\n      \"d2\",\n      null,\n      \"text\",\n      null,\n      null,\n      null,\n      10,\n      2,\n      null,\n      null,\n      null,\n      null,\n      null,\n      12,\n      \"\",\n      null,\n      null,\n      null,\n      null,\n      \"NO\",\n      \"\"\n    ],\n    [\n      \"docker-cluster\",\n      null,\n      \"sql-misc\",\n      \"txt\",\n      null,\n      \"text\",\n      null,\n      null,\n      null,\n      10,\n      2,\n      null,\n      null,\n      null,\n      null,\n      null,\n      13,\n      \"\",\n      null,\n      null,\n      null,\n      null,\n      \"NO\",\n      \"\"\n    ],\n    [\n      \"docker-cluster\",\n      null,\n      \"sql-misc\",\n      \"mot\",\n      null,\n      \"text\",\n      null,\n      null,\n      null,\n      10,\n      2,\n      null,\n      null,\n      null,\n      null,\n      null,\n      14,\n      \"\",\n      null,\n      null,\n      null,\n      null,\n      \"NO\",\n      \"\"\n    ],\n    [\n      \"docker-cluster\",\n      null,\n      \"sql-misc\",\n      \"sf\",\n      null,\n      \"scaled_float\",\n      null,\n      null,\n      null,\n      10,\n      2,\n      null,\n      null,\n      null,\n      null,\n      null,\n      15,\n      \"\",\n      null,\n      null,\n      null,\n      null,\n      \"NO\",\n      \"\"\n    ],\n    [\n      \"docker-cluster\",\n      null,\n      \"sql-misc\",\n      \"hf\",\n      null,\n      \"half_float\",\n      null,\n      null,\n      null,\n      10,\n      2,\n      null,\n      null,\n      null,\n      null,\n      null,\n      16,\n      \"\",\n      null,\n      null,\n      null,\n      null,\n      \"NO\",\n      \"\"\n    ],\n    [\n      \"docker-cluster\",\n      null,\n      \"sql-misc\",\n      \"ts\",\n      null,\n      \"timestamp\",\n      null,\n      null,\n      null,\n      10,\n      2,\n      null,\n      null,\n      null,\n      null,\n      null,\n      17,\n      \"\",\n      null,\n      null,\n      null,\n      null,\n      \"NO\",\n      \"\"\n    ]\n  ],\n  \"total\": 18,\n  \"size\": 18,\n  \"status\": 200\n}"
+   }
+  ]
+ },
+ "distinct": {
+  "pages": [
+   {
+    "status": 200,
+    "content_type": "application/json; charset=UTF-8",
+    "body": "{\n  \"schema\": [\n    {\n      \"name\": \"dept\",\n      \"type\": \"keyword\"\n    }\n  ],\n  \"datarows\": [\n    [\n      null\n    ],\n    [\n      \"eng\"\n    ],\n    [\n      \"hr\"\n    ],\n    [\n      \"sales\"\n    ]\n  ],\n  \"total\": 4,\n  \"size\": 4,\n  \"status\": 200\n}"
+   }
+  ]
+ },
+ "distinct_two": {
+  "pages": [
+   {
+    "status": 200,
+    "content_type": "application/json; charset=UTF-8",
+    "body": "{\n  \"schema\": [\n    {\n      \"name\": \"dept\",\n      \"type\": \"keyword\"\n    },\n    {\n      \"name\": \"active\",\n      \"type\": \"boolean\"\n    }\n  ],\n  \"datarows\": [\n    [\n      null,\n      true\n    ],\n    [\n      \"eng\",\n      false\n    ],\n    [\n      \"eng\",\n      true\n    ],\n    [\n      \"hr\",\n      false\n    ],\n    [\n      \"sales\",\n      true\n    ]\n  ],\n  \"total\": 5,\n  \"size\": 5,\n  \"status\": 200\n}"
+   }
+  ]
+ },
+ "div_zero": {
+  "pages": [
+   {
+    "status": 200,
+    "content_type": "application/json; charset=UTF-8",
+    "body": "{\n  \"schema\": [\n    {\n      \"name\": \"1 / 0\",\n      \"type\": \"integer\"\n    },\n    {\n      \"name\": \"7 % 0\",\n      \"type\": \"integer\"\n    },\n    {\n      \"name\": \"age / 0\",\n      \"type\": \"integer\"\n    }\n  ],\n  \"datarows\": [\n    [\n      null,\n      null,\n      null\n    ]\n  ],\n  \"total\": 1,\n  \"size\": 1,\n  \"status\": 200\n}"
+   }
+  ]
+ },
+ "empty_body": {
+  "pages": [
+   {
+    "status": 400,
+    "content_type": "text/plain; charset=UTF-8",
+    "body": "{\n  \"error\": {\n    \"reason\": \"Invalid SQL query\",\n    \"details\": \"Failed to parse request payload\",\n    \"type\": \"IllegalArgumentException\"\n  },\n  \"status\": 400\n}"
+   }
+  ]
+ },
+ "err_desc": {
+  "pages": [
+   {
+    "status": 400,
+    "content_type": "text/plain; charset=UTF-8",
+    "body": "{\n  \"error\": {\n    \"reason\": \"Invalid SQL query\",\n    \"details\": \"Query must start with SELECT, DELETE, SHOW or DESCRIBE: DESC sql-emp\",\n    \"type\": \"SQLFeatureNotSupportedException\"\n  },\n  \"status\": 400\n}"
+   }
+  ]
+ },
+ "err_eof": {
+  "pages": [
+   {
+    "status": 400,
+    "content_type": "text/plain; charset=UTF-8",
+    "body": "{\n  \"error\": {\n    \"reason\": \"Invalid SQL query\",\n    \"details\": \"EOF\",\n    \"type\": \"EOFParserException\"\n  },\n  \"status\": 400\n}"
+   }
+  ]
+ },
+ "err_field_case": {
+  "pages": [
+   {
+    "status": 400,
+    "content_type": "text/plain; charset=UTF-8",
+    "body": "{\n  \"error\": {\n    \"reason\": \"Invalid SQL query\",\n    \"details\": \"can't resolve Symbol(namespace=FIELD_NAME, name=Name) in type env\",\n    \"type\": \"SemanticCheckException\"\n  },\n  \"status\": 400\n}"
+   }
+  ]
+ },
+ "err_greatest": {
+  "pages": [
+   {
+    "status": 400,
+    "content_type": "application/json; charset=UTF-8",
+    "body": "{\n  \"error\": {\n    \"reason\": \"Invalid SQL query\",\n    \"details\": \"The following method is not supported in Schema: GREATEST\",\n    \"type\": \"UnsupportedOperationException\"\n  },\n  \"status\": 400\n}"
+   }
+  ]
+ },
+ "err_index_case": {
+  "pages": [
+   {
+    "status": 404,
+    "content_type": "text/plain; charset=UTF-8",
+    "body": "{\n  \"error\": {\n    \"reason\": \"Error occurred in OpenSearch engine: no such index [SQL-EMP]\",\n    \"details\": \"[SQL-EMP] IndexNotFoundException[no such index [SQL-EMP]]\\nFor more details, please send request for Json format to see the raw response from OpenSearch engine.\",\n    \"type\": \"IndexNotFoundException\"\n  },\n  \"status\": 404\n}"
+   }
+  ]
+ },
+ "err_no_index": {
+  "pages": [
+   {
+    "status": 404,
+    "content_type": "text/plain; charset=UTF-8",
+    "body": "{\n  \"error\": {\n    \"reason\": \"Error occurred in OpenSearch engine: no such index [sql-nope]\",\n    \"details\": \"[sql-nope] IndexNotFoundException[no such index [sql-nope]]\\nFor more details, please send request for Json format to see the raw response from OpenSearch engine.\",\n    \"type\": \"IndexNotFoundException\"\n  },\n  \"status\": 404\n}"
+   }
+  ]
+ },
+ "err_not_select": {
+  "pages": [
+   {
+    "status": 400,
+    "content_type": "text/plain; charset=UTF-8",
+    "body": "{\n  \"error\": {\n    \"reason\": \"Invalid SQL query\",\n    \"details\": \"Query must start with SELECT, DELETE, SHOW or DESCRIBE: SELEC x\",\n    \"type\": \"SQLFeatureNotSupportedException\"\n  },\n  \"status\": 400\n}"
+   }
+  ]
+ },
+ "err_order_unknown": {
+  "pages": [
+   {
+    "status": 400,
+    "content_type": "text/plain; charset=UTF-8",
+    "body": "{\n  \"error\": {\n    \"reason\": \"Invalid SQL query\",\n    \"details\": \"can't resolve Symbol(namespace=FIELD_NAME, name=nope) in type env\",\n    \"type\": \"SemanticCheckException\"\n  },\n  \"status\": 400\n}"
+   }
+  ]
+ },
+ "err_overflow": {
+  "pages": [
+   {
+    "status": 500,
+    "content_type": "text/plain; charset=UTF-8",
+    "body": "{\n  \"error\": {\n    \"reason\": \"There was internal problem at backend\",\n    \"details\": \"integer overflow\",\n    \"type\": \"ArithmeticException\"\n  },\n  \"status\": 500\n}"
+   }
+  ]
+ },
+ "err_select_from": {
+  "pages": [
+   {
+    "status": 400,
+    "content_type": "text/plain; charset=UTF-8",
+    "body": "{\n  \"error\": {\n    \"reason\": \"Invalid SQL query\",\n    \"details\": \"ERROR. token : FROM, pos : 11\",\n    \"type\": \"ParserException\"\n  },\n  \"status\": 400\n}"
+   }
+  ]
+ },
+ "err_subfield": {
+  "pages": [
+   {
+    "status": 400,
+    "content_type": "text/plain; charset=UTF-8",
+    "body": "{\n  \"error\": {\n    \"reason\": \"Invalid SQL query\",\n    \"details\": \"can't resolve Symbol(namespace=FIELD_NAME, name=name.keyword) in type env\",\n    \"type\": \"SemanticCheckException\"\n  },\n  \"status\": 400\n}"
+   }
+  ]
+ },
+ "err_sum_string": {
+  "pages": [
+   {
+    "status": 400,
+    "content_type": "text/plain; charset=UTF-8",
+    "body": "{\n  \"error\": {\n    \"reason\": \"Invalid SQL query\",\n    \"details\": \"sum function expected {[INTEGER],[LONG],[FLOAT],[DOUBLE]}, but got [STRING]\",\n    \"type\": \"ExpressionEvaluationException\"\n  },\n  \"status\": 400\n}"
+   }
+  ]
+ },
+ "err_type_eq": {
+  "pages": [
+   {
+    "status": 400,
+    "content_type": "text/plain; charset=UTF-8",
+    "body": "{\n  \"error\": {\n    \"reason\": \"Invalid SQL query\",\n    \"details\": \"= function expected {[BYTE,BYTE],[SHORT,SHORT],[INTEGER,INTEGER],[LONG,LONG],[FLOAT,FLOAT],[DOUBLE,DOUBLE],[STRING,STRING],[BOOLEAN,BOOLEAN],[DATE,DATE],[TIME,TIME],[TIMESTAMP,TIMESTAMP],[INTERVAL,INTERVAL],[IP,IP],[GEO_POINT,GEO_POINT],[BINARY,BINARY],[STRUCT,STRUCT],[ARRAY,ARRAY]}, but got [INTEGER,STRING]\",\n    \"type\": \"ExpressionEvaluationException\"\n  },\n  \"status\": 400\n}"
+   }
+  ]
+ },
+ "err_type_eq2": {
+  "pages": [
+   {
+    "status": 400,
+    "content_type": "text/plain; charset=UTF-8",
+    "body": "{\n  \"error\": {\n    \"reason\": \"Invalid SQL query\",\n    \"details\": \"= function expected {[BYTE,BYTE],[SHORT,SHORT],[INTEGER,INTEGER],[LONG,LONG],[FLOAT,FLOAT],[DOUBLE,DOUBLE],[STRING,STRING],[BOOLEAN,BOOLEAN],[DATE,DATE],[TIME,TIME],[TIMESTAMP,TIMESTAMP],[INTERVAL,INTERVAL],[IP,IP],[GEO_POINT,GEO_POINT],[BINARY,BINARY],[STRUCT,STRUCT],[ARRAY,ARRAY]}, but got [STRING,INTEGER]\",\n    \"type\": \"ExpressionEvaluationException\"\n  },\n  \"status\": 400\n}"
+   }
+  ]
+ },
+ "err_unknown_field": {
+  "pages": [
+   {
+    "status": 400,
+    "content_type": "text/plain; charset=UTF-8",
+    "body": "{\n  \"error\": {\n    \"reason\": \"Invalid SQL query\",\n    \"details\": \"can't resolve Symbol(namespace=FIELD_NAME, name=nope) in type env\",\n    \"type\": \"SemanticCheckException\"\n  },\n  \"status\": 400\n}"
+   }
+  ]
+ },
+ "err_unknown_func": {
+  "pages": [
+   {
+    "status": 400,
+    "content_type": "application/json; charset=UTF-8",
+    "body": "{\n  \"error\": {\n    \"reason\": \"Invalid SQL query\",\n    \"details\": \"The following method is not supported in Schema: nofunc\",\n    \"type\": \"UnsupportedOperationException\"\n  },\n  \"status\": 400\n}"
+   }
+  ]
+ },
+ "err_upper_int": {
+  "pages": [
+   {
+    "status": 400,
+    "content_type": "text/plain; charset=UTF-8",
+    "body": "{\n  \"error\": {\n    \"reason\": \"Invalid SQL query\",\n    \"details\": \"upper function expected {[STRING]}, but got [INTEGER]\",\n    \"type\": \"ExpressionEvaluationException\"\n  },\n  \"status\": 400\n}"
+   }
+  ]
+ },
+ "explain_aggs": {
+  "pages": [
+   {
+    "status": 200,
+    "content_type": "application/json; charset=UTF-8",
+    "body": "{\n  \"root\": {\n    \"name\": \"ProjectOperator\",\n    \"description\": {\n      \"fields\": \"[COUNT(DISTINCT dept), SUM(salary), MIN(age), MAX(hired), COUNT(bonus), AVG(age)]\"\n    },\n    \"children\": [\n      {\n        \"name\": \"OpenSearchIndexScan\",\n        \"description\": {\n          \"request\": \"OpenSearchQueryRequest(indexName=sql-emp, sourceBuilder={\\\"from\\\":0,\\\"size\\\":0,\\\"timeout\\\":\\\"1m\\\",\\\"aggregations\\\":{\\\"COUNT(DISTINCT dept)\\\":{\\\"cardinality\\\":{\\\"field\\\":\\\"dept\\\"}},\\\"SUM(salary)\\\":{\\\"sum\\\":{\\\"field\\\":\\\"salary\\\"}},\\\"MIN(age)\\\":{\\\"min\\\":{\\\"field\\\":\\\"age\\\"}},\\\"MAX(hired)\\\":{\\\"max\\\":{\\\"field\\\":\\\"hired\\\"}},\\\"COUNT(bonus)\\\":{\\\"value_count\\\":{\\\"field\\\":\\\"bonus\\\"}},\\\"AVG(age)\\\":{\\\"avg\\\":{\\\"field\\\":\\\"age\\\"}}}}, pitId=null, cursorKeepAlive=null, searchAfter=null, searchResponse=null)\"\n        },\n        \"children\": []\n      }\n    ]\n  }\n}"
+   }
+  ]
+ },
+ "explain_bool": {
+  "pages": [
+   {
+    "status": 200,
+    "content_type": "application/json; charset=UTF-8",
+    "body": "{\n  \"root\": {\n    \"name\": \"ProjectOperator\",\n    \"description\": {\n      \"fields\": \"[name]\"\n    },\n    \"children\": [\n      {\n        \"name\": \"OpenSearchIndexScan\",\n        \"description\": {\n          \"request\": \"OpenSearchQueryRequest(indexName=sql-emp, sourceBuilder={\\\"from\\\":0,\\\"size\\\":10000,\\\"timeout\\\":\\\"1m\\\",\\\"query\\\":{\\\"bool\\\":{\\\"should\\\":[{\\\"bool\\\":{\\\"should\\\":[{\\\"term\\\":{\\\"dept\\\":{\\\"value\\\":\\\"hr\\\",\\\"boost\\\":1.0}}},{\\\"term\\\":{\\\"dept\\\":{\\\"value\\\":\\\"sales\\\",\\\"boost\\\":1.0}}}],\\\"adjust_pure_negative\\\":true,\\\"boost\\\":1.0}},{\\\"bool\\\":{\\\"filter\\\":[{\\\"bool\\\":{\\\"filter\\\":[{\\\"range\\\":{\\\"age\\\":{\\\"from\\\":30,\\\"to\\\":null,\\\"include_lower\\\":true,\\\"include_upper\\\":true,\\\"boost\\\":1.0}}},{\\\"range\\\":{\\\"age\\\":{\\\"from\\\":null,\\\"to\\\":40,\\\"include_lower\\\":true,\\\"include_upper\\\":true,\\\"boost\\\":1.0}}}],\\\"adjust_pure_negative\\\":true,\\\"boost\\\":1.0}},{\\\"exists\\\":{\\\"field\\\":\\\"dept\\\",\\\"boost\\\":1.0}}],\\\"adjust_pure_negative\\\":true,\\\"boost\\\":1.0}}],\\\"adjust_pure_negative\\\":true,\\\"boost\\\":1.0}},\\\"_source\\\":{\\\"includes\\\":[\\\"name\\\"]}}, pitId=p5y9QQEHc3FsLWVtcBZ0Q1I5T3RpZlFnU3d1WHFWUFpmb3FRABZTTGNRV3FUNlJqdTB4cGd2dDkxRk1nAAAAAAAAAAr_FmU3N1pha1NwU1FHNUctOWotblJxV1EBFnRDUjlPdGlmUWdTd3VYcVZQWmZvcVEAAA==, cursorKeepAlive=1m, searchAfter=null, searchResponse=null)\"\n        },\n        \"children\": []\n      }\n    ]\n  }\n}"
+   }
+  ]
+ },
+ "explain_get": {
+  "pages": [
+   {
+    "status": 405,
+    "content_type": "application/json; charset=UTF-8",
+    "body": "{\"error\":\"Incorrect HTTP method for uri [/_plugins/_sql/_explain] and method [GET], allowed: [POST]\",\"status\":405}"
+   }
+  ]
+ },
+ "explain_group": {
+  "pages": [
+   {
+    "status": 200,
+    "content_type": "application/json; charset=UTF-8",
+    "body": "{\n  \"root\": {\n    \"name\": \"ProjectOperator\",\n    \"description\": {\n      \"fields\": \"[dept, COUNT(*)]\"\n    },\n    \"children\": [\n      {\n        \"name\": \"OpenSearchIndexScan\",\n        \"description\": {\n          \"request\": \"OpenSearchQueryRequest(indexName=sql-emp, sourceBuilder={\\\"from\\\":0,\\\"size\\\":0,\\\"timeout\\\":\\\"1m\\\",\\\"aggregations\\\":{\\\"composite_buckets\\\":{\\\"composite\\\":{\\\"size\\\":1000,\\\"sources\\\":[{\\\"dept\\\":{\\\"terms\\\":{\\\"field\\\":\\\"dept\\\",\\\"missing_bucket\\\":true,\\\"missing_order\\\":\\\"first\\\",\\\"order\\\":\\\"asc\\\"}}}]},\\\"aggregations\\\":{\\\"COUNT(*)\\\":{\\\"value_count\\\":{\\\"field\\\":\\\"_index\\\"}}}}}}, pitId=null, cursorKeepAlive=null, searchAfter=null, searchResponse=null)\"\n        },\n        \"children\": []\n      }\n    ]\n  }\n}"
+   }
+  ]
+ },
+ "explain_match": {
+  "pages": [
+   {
+    "status": 200,
+    "content_type": "application/json; charset=UTF-8",
+    "body": "{\n  \"root\": {\n    \"name\": \"ProjectOperator\",\n    \"description\": {\n      \"fields\": \"[name]\"\n    },\n    \"children\": [\n      {\n        \"name\": \"OpenSearchIndexScan\",\n        \"description\": {\n          \"request\": \"OpenSearchQueryRequest(indexName=sql-emp, sourceBuilder={\\\"from\\\":0,\\\"size\\\":10000,\\\"timeout\\\":\\\"1m\\\",\\\"query\\\":{\\\"bool\\\":{\\\"filter\\\":[{\\\"match\\\":{\\\"note\\\":{\\\"query\\\":\\\"quick\\\",\\\"operator\\\":\\\"OR\\\",\\\"prefix_length\\\":0,\\\"max_expansions\\\":50,\\\"fuzzy_transpositions\\\":true,\\\"lenient\\\":false,\\\"zero_terms_query\\\":\\\"NONE\\\",\\\"auto_generate_synonyms_phrase_query\\\":true,\\\"boost\\\":1.0}}},{\\\"wildcard\\\":{\\\"name.keyword\\\":{\\\"wildcard\\\":\\\"A*\\\",\\\"case_insensitive\\\":true,\\\"boost\\\":1.0}}}],\\\"adjust_pure_negative\\\":true,\\\"boost\\\":1.0}},\\\"_source\\\":{\\\"includes\\\":[\\\"name\\\"]}}, pitId=p5y9QQEHc3FsLWVtcBZ0Q1I5T3RpZlFnU3d1WHFWUFpmb3FRABZTTGNRV3FUNlJqdTB4cGd2dDkxRk1nAAAAAAAAAAsAFmU3N1pha1NwU1FHNUctOWotblJxV1EBFnRDUjlPdGlmUWdTd3VYcVZQWmZvcVEAAA==, cursorKeepAlive=1m, searchAfter=null, searchResponse=null)\"\n        },\n        \"children\": []\n      }\n    ]\n  }\n}"
+   }
+  ]
+ },
+ "explain_no_index": {
+  "pages": [
+   {
+    "status": 404,
+    "content_type": "text/plain; charset=UTF-8",
+    "body": "{\n  \"error\": {\n    \"reason\": \"Error occurred in OpenSearch engine: no such index [sql-nope]\",\n    \"details\": \"[sql-nope] IndexNotFoundException[no such index [sql-nope]]\\nFor more details, please send request for Json format to see the raw response from OpenSearch engine.\",\n    \"type\": \"IndexNotFoundException\"\n  },\n  \"status\": 404\n}"
+   }
+  ]
+ },
+ "explain_simple": {
+  "pages": [
+   {
+    "status": 200,
+    "content_type": "application/json; charset=UTF-8",
+    "body": "{\n  \"root\": {\n    \"name\": \"ProjectOperator\",\n    \"description\": {\n      \"fields\": \"[name, age]\"\n    },\n    \"children\": [\n      {\n        \"name\": \"OpenSearchIndexScan\",\n        \"description\": {\n          \"request\": \"OpenSearchQueryRequest(indexName=sql-emp, sourceBuilder={\\\"from\\\":0,\\\"size\\\":5,\\\"timeout\\\":\\\"1m\\\",\\\"query\\\":{\\\"range\\\":{\\\"age\\\":{\\\"from\\\":30,\\\"to\\\":null,\\\"include_lower\\\":false,\\\"include_upper\\\":true,\\\"boost\\\":1.0}}},\\\"_source\\\":{\\\"includes\\\":[\\\"name\\\",\\\"age\\\"]},\\\"sort\\\":[{\\\"age\\\":{\\\"order\\\":\\\"asc\\\",\\\"missing\\\":\\\"_first\\\"}}]}, pitId=null, cursorKeepAlive=null, searchAfter=null, searchResponse=null)\"\n        },\n        \"children\": []\n      }\n    ]\n  }\n}"
+   }
+  ]
+ },
+ "explain_star": {
+  "pages": [
+   {
+    "status": 200,
+    "content_type": "application/json; charset=UTF-8",
+    "body": "{\n  \"root\": {\n    \"name\": \"ProjectOperator\",\n    \"description\": {\n      \"fields\": \"[note, level, bonus, ip, active, dept, salary, name, hired, tag, addr, age, emp_id]\"\n    },\n    \"children\": [\n      {\n        \"name\": \"OpenSearchIndexScan\",\n        \"description\": {\n          \"request\": \"OpenSearchQueryRequest(indexName=sql-emp, sourceBuilder={\\\"from\\\":0,\\\"size\\\":10000,\\\"timeout\\\":\\\"1m\\\",\\\"_source\\\":{\\\"includes\\\":[\\\"note\\\",\\\"level\\\",\\\"bonus\\\",\\\"ip\\\",\\\"active\\\",\\\"dept\\\",\\\"salary\\\",\\\"name\\\",\\\"hired\\\",\\\"tag\\\",\\\"addr\\\",\\\"age\\\",\\\"emp_id\\\"]}}, pitId=p5y9QQEHc3FsLWVtcBZ0Q1I5T3RpZlFnU3d1WHFWUFpmb3FRABZTTGNRV3FUNlJqdTB4cGd2dDkxRk1nAAAAAAAAAAr-FmU3N1pha1NwU1FHNUctOWotblJxV1EBFnRDUjlPdGlmUWdTd3VYcVZQWmZvcVEAAA==, cursorKeepAlive=1m, searchAfter=null, searchResponse=null)\"\n        },\n        \"children\": []\n      }\n    ]\n  }\n}"
+   }
+  ]
+ },
+ "explain_term": {
+  "pages": [
+   {
+    "status": 200,
+    "content_type": "application/json; charset=UTF-8",
+    "body": "{\n  \"root\": {\n    \"name\": \"ProjectOperator\",\n    \"description\": {\n      \"fields\": \"[name]\"\n    },\n    \"children\": [\n      {\n        \"name\": \"OpenSearchIndexScan\",\n        \"description\": {\n          \"request\": \"OpenSearchQueryRequest(indexName=sql-emp, sourceBuilder={\\\"from\\\":0,\\\"size\\\":10000,\\\"timeout\\\":\\\"1m\\\",\\\"query\\\":{\\\"term\\\":{\\\"name.keyword\\\":{\\\"value\\\":\\\"Alice Smith\\\",\\\"boost\\\":1.0}}},\\\"_source\\\":{\\\"includes\\\":[\\\"name\\\"]}}, pitId=p5y9QQEHc3FsLWVtcBZ0Q1I5T3RpZlFnU3d1WHFWUFpmb3FRABZTTGNRV3FUNlJqdTB4cGd2dDkxRk1nAAAAAAAAAAr9FmU3N1pha1NwU1FHNUctOWotblJxV1EBFnRDUjlPdGlmUWdTd3VYcVZQWmZvcVEAAA==, cursorKeepAlive=1m, searchAfter=null, searchResponse=null)\"\n        },\n        \"children\": []\n      }\n    ]\n  }\n}"
+   }
+  ]
+ },
+ "fetch_size_neg": {
+  "pages": [
+   {
+    "status": 400,
+    "content_type": "text/plain; charset=UTF-8",
+    "body": "{\n  \"error\": {\n    \"reason\": \"Invalid SQL query\",\n    \"details\": \"Fetch_size must be greater or equal to 0\",\n    \"type\": \"IllegalArgumentException\"\n  },\n  \"status\": 400\n}"
+   }
+  ]
+ },
+ "fetch_size_zero": {
+  "pages": [
+   {
+    "status": 200,
+    "content_type": "application/json; charset=UTF-8",
+    "body": "{\n  \"schema\": [\n    {\n      \"name\": \"name\",\n      \"type\": \"text\"\n    }\n  ],\n  \"datarows\": [\n    [\n      \"Alice Smith\"\n    ],\n    [\n      \"Bob Jones\"\n    ],\n    [\n      \"Carol White\"\n    ],\n    [\n      \"Dan Brown\"\n    ],\n    [\n      \"Eve Black\"\n    ],\n    [\n      \"Frank Green\"\n    ],\n    [\n      \"Grace Hall\"\n    ]\n  ],\n  \"total\": 7,\n  \"size\": 7,\n  \"status\": 200\n}"
+   }
+  ]
+ },
+ "fn_agg_expr": {
+  "pages": [
+   {
+    "status": 200,
+    "content_type": "application/json; charset=UTF-8",
+    "body": "{\n  \"schema\": [\n    {\n      \"name\": \"dept\",\n      \"type\": \"keyword\"\n    },\n    {\n      \"name\": \"SUM(age * 2)\",\n      \"type\": \"integer\"\n    },\n    {\n      \"name\": \"MAX(LENGTH(name))\",\n      \"type\": \"integer\"\n    }\n  ],\n  \"datarows\": [\n    [\n      null,\n      82,\n      10\n    ],\n    [\n      \"eng\",\n      212,\n      11\n    ],\n    [\n      \"hr\",\n      76,\n      9\n    ],\n    [\n      \"sales\",\n      162,\n      11\n    ]\n  ],\n  \"total\": 4,\n  \"size\": 4,\n  \"status\": 200\n}"
+   }
+  ]
+ },
+ "fn_cast": {
+  "pages": [
+   {
+    "status": 200,
+    "content_type": "application/json; charset=UTF-8",
+    "body": "{\n  \"schema\": [\n    {\n      \"name\": \"CAST(age AS DOUBLE)\",\n      \"type\": \"double\"\n    },\n    {\n      \"name\": \"CAST(salary AS INT)\",\n      \"type\": \"integer\"\n    },\n    {\n      \"name\": \"CAST(age AS STRING)\",\n      \"type\": \"keyword\"\n    },\n    {\n      \"name\": \"CAST('12' AS INT)\",\n      \"type\": \"integer\"\n    },\n    {\n      \"name\": \"CAST(age AS LONG)\",\n      \"type\": \"long\"\n    },\n    {\n      \"name\": \"CAST(bonus AS FLOAT)\",\n      \"type\": \"float\"\n    },\n    {\n      \"name\": \"CAST(1 AS BOOLEAN)\",\n      \"type\": \"boolean\"\n    },\n    {\n      \"name\": \"CAST('2020-01-02' AS DATE)\",\n      \"type\": \"date\"\n    }\n  ],\n  \"datarows\": [\n    [\n      34.0,\n      120000,\n      \"34\",\n      12,\n      34,\n      1000.25,\n      true,\n      \"2020-01-02\"\n    ]\n  ],\n  \"total\": 1,\n  \"size\": 1,\n  \"status\": 200\n}"
+   }
+  ]
+ },
+ "fn_cond": {
+  "pages": [
+   {
+    "status": 200,
+    "content_type": "application/json; charset=UTF-8",
+    "body": "{\n  \"schema\": [\n    {\n      \"name\": \"IF(age > 40, 'old', 'young')\",\n      \"type\": \"keyword\"\n    },\n    {\n      \"name\": \"IFNULL(bonus, 0)\",\n      \"type\": \"float\"\n    },\n    {\n      \"name\": \"CASE WHEN age > 40 THEN 'a' ELSE 'b' END\",\n      \"type\": \"keyword\"\n    },\n    {\n      \"name\": \"CASE dept WHEN 'sales' THEN 1 WHEN 'eng' THEN 2 END\",\n      \"type\": \"integer\"\n    },\n    {\n      \"name\": \"NULLIF(dept, 'sales')\",\n      \"type\": \"keyword\"\n    }\n  ],\n  \"datarows\": [\n    [\n      \"old\",\n      0,\n      \"a\",\n      1,\n      null\n    ]\n  ],\n  \"total\": 1,\n  \"size\": 1,\n  \"status\": 200\n}"
+   }
+  ]
+ },
+ "fn_date": {
+  "pages": [
+   {
+    "status": 200,
+    "content_type": "application/json; charset=UTF-8",
+    "body": "{\n  \"schema\": [\n    {\n      \"name\": \"YEAR(hired)\",\n      \"type\": \"integer\"\n    },\n    {\n      \"name\": \"MONTH(hired)\",\n      \"type\": \"integer\"\n    },\n    {\n      \"name\": \"DAYOFMONTH(hired)\",\n      \"type\": \"integer\"\n    },\n    {\n      \"name\": \"DAY(hired)\",\n      \"type\": \"integer\"\n    },\n    {\n      \"name\": \"HOUR(hired)\",\n      \"type\": \"integer\"\n    },\n    {\n      \"name\": \"MINUTE(hired)\",\n      \"type\": \"integer\"\n    },\n    {\n      \"name\": \"SECOND(hired)\",\n      \"type\": \"integer\"\n    },\n    {\n      \"name\": \"DAYOFWEEK(hired)\",\n      \"type\": \"integer\"\n    },\n    {\n      \"name\": \"DAYOFYEAR(hired)\",\n      \"type\": \"integer\"\n    },\n    {\n      \"name\": \"QUARTER(hired)\",\n      \"type\": \"integer\"\n    },\n    {\n      \"name\": \"DATE(hired)\",\n      \"type\": \"date\"\n    },\n    {\n      \"name\": \"DATE_FORMAT(hired, '%Y-%m-%d %H:%i:%s')\",\n      \"type\": \"keyword\"\n    },\n    {\n      \"name\": \"hired\",\n      \"type\": \"timestamp\"\n    }\n  ],\n  \"datarows\": [\n    [\n      2010,\n      7,\n      15,\n      15,\n      12,\n      30,\n      0,\n      5,\n      196,\n      3,\n      \"2010-07-15\",\n      \"2010-07-15 12:30:00\",\n      \"2010-07-15 12:30:00\"\n    ]\n  ],\n  \"total\": 1,\n  \"size\": 1,\n  \"status\": 200\n}"
+   }
+  ]
+ },
+ "fn_date_format_more": {
+  "pages": [
+   {
+    "status": 200,
+    "content_type": "application/json; charset=UTF-8",
+    "body": "{\n  \"schema\": [\n    {\n      \"name\": \"DATE_FORMAT(hired, '%a %b %e %D %j %M %W %y %p %T %f')\",\n      \"type\": \"keyword\"\n    }\n  ],\n  \"datarows\": [\n    [\n      \"Thu Jul 15 15th 196 July Thursday 10 PM 12:30:00 000000\"\n    ]\n  ],\n  \"total\": 1,\n  \"size\": 1,\n  \"status\": 200\n}"
+   }
+  ]
+ },
+ "fn_in_where_select": {
+  "pages": [
+   {
+    "status": 200,
+    "content_type": "application/json; charset=UTF-8",
+    "body": "{\n  \"schema\": [\n    {\n      \"name\": \"name\",\n      \"type\": \"text\"\n    },\n    {\n      \"name\": \"LENGTH(name)\",\n      \"alias\": \"len\",\n      \"type\": \"integer\"\n    }\n  ],\n  \"datarows\": [\n    [\n      \"Grace Hall\",\n      10\n    ],\n    [\n      \"Alice Smith\",\n      11\n    ],\n    [\n      \"Carol White\",\n      11\n    ],\n    [\n      \"Frank Green\",\n      11\n    ]\n  ],\n  \"total\": 4,\n  \"size\": 4,\n  \"status\": 200\n}"
+   }
+  ]
+ },
+ "fn_math": {
+  "pages": [
+   {
+    "status": 200,
+    "content_type": "application/json; charset=UTF-8",
+    "body": "{\n  \"schema\": [\n    {\n      \"name\": \"ABS(0 - age)\",\n      \"type\": \"integer\"\n    },\n    {\n      \"name\": \"ROUND(salary / 7, 2)\",\n      \"type\": \"double\"\n    },\n    {\n      \"name\": \"ROUND(bonus)\",\n      \"type\": \"double\"\n    },\n    {\n      \"name\": \"FLOOR(bonus)\",\n      \"type\": \"long\"\n    },\n    {\n      \"name\": \"CEIL(bonus)\",\n      \"type\": \"long\"\n    },\n    {\n      \"name\": \"CEILING(salary)\",\n      \"type\": \"long\"\n    },\n    {\n      \"name\": \"SQRT(age)\",\n      \"type\": \"double\"\n    },\n    {\n      \"name\": \"POWER(age, 2)\",\n      \"type\": \"double\"\n    },\n    {\n      \"name\": \"POW(2, 10)\",\n      \"type\": \"double\"\n    },\n    {\n      \"name\": \"MOD(age, 7)\",\n      \"type\": \"integer\"\n    },\n    {\n      \"name\": \"SIGN(0 - age)\",\n      \"type\": \"integer\"\n    },\n    {\n      \"name\": \"EXP(1)\",\n      \"type\": \"double\"\n    },\n    {\n      \"name\": \"LN(age)\",\n      \"type\": \"double\"\n    },\n    {\n      \"name\": \"LOG10(1000)\",\n      \"type\": \"double\"\n    },\n    {\n      \"name\": \"LOG2(8)\",\n      \"type\": \"double\"\n    },\n    {\n      \"name\": \"PI()\",\n      \"type\": \"double\"\n    },\n    {\n      \"name\": \"TRUNCATE(salary, 0)\",\n      \"type\": \"double\"\n    },\n    {\n      \"name\": \"LOG(10)\",\n      \"type\": \"double\"\n    },\n    {\n      \"name\": \"LOG(2, 8)\",\n      \"type\": \"double\"\n    }\n  ],\n  \"datarows\": [\n    [\n      34,\n      17142.93,\n      1000.0,\n      1000,\n      1001,\n      120001,\n      5.830951894845301,\n      1156.0,\n      1024.0,\n      6,\n      -1,\n      2.718281828459045,\n      3.5263605246161616,\n      3.0,\n      3.0,\n      3.141592653589793,\n      120000.0,\n      2.302585092994046,\n      3.0\n    ]\n  ],\n  \"total\": 1,\n  \"size\": 1,\n  \"status\": 200\n}"
+   }
+  ]
+ },
+ "fn_string": {
+  "pages": [
+   {
+    "status": 200,
+    "content_type": "application/json; charset=UTF-8",
+    "body": "{\n  \"schema\": [\n    {\n      \"name\": \"UPPER(dept)\",\n      \"type\": \"keyword\"\n    },\n    {\n      \"name\": \"LOWER(name)\",\n      \"type\": \"keyword\"\n    },\n    {\n      \"name\": \"LENGTH(name)\",\n      \"type\": \"integer\"\n    },\n    {\n      \"name\": \"CONCAT(name, '-', dept)\",\n      \"type\": \"keyword\"\n    },\n    {\n      \"name\": \"SUBSTRING(name, 1, 3)\",\n      \"type\": \"keyword\"\n    },\n    {\n      \"name\": \"TRIM('  x ')\",\n      \"type\": \"keyword\"\n    },\n    {\n      \"name\": \"LTRIM('  x ')\",\n      \"type\": \"keyword\"\n    },\n    {\n      \"name\": \"RTRIM(' x  ')\",\n      \"type\": \"keyword\"\n    },\n    {\n      \"name\": \"REVERSE(dept)\",\n      \"type\": \"keyword\"\n    },\n    {\n      \"name\": \"REPLACE(name, 'Smith', 'S')\",\n      \"type\": \"keyword\"\n    },\n    {\n      \"name\": \"LEFT(name, 2)\",\n      \"type\": \"keyword\"\n    },\n    {\n      \"name\": \"RIGHT(name, 2)\",\n      \"type\": \"keyword\"\n    },\n    {\n      \"name\": \"LOCATE('i', name)\",\n      \"type\": \"integer\"\n    },\n    {\n      \"name\": \"CONCAT_WS(',', dept, name)\",\n      \"type\": \"keyword\"\n    },\n    {\n      \"name\": \"ASCII(name)\",\n      \"type\": \"integer\"\n    }\n  ],\n  \"datarows\": [\n    [\n      \"ENG\",\n      \"alice smith\",\n      11,\n      \"Alice Smith-eng\",\n      \"Ali\",\n      \"x\",\n      \"x \",\n      \" x\",\n      \"gne\",\n      \"Alice S\",\n      \"Al\",\n      \"th\",\n      3,\n      \"eng,Alice Smith\",\n      65\n    ]\n  ],\n  \"total\": 1,\n  \"size\": 1,\n  \"status\": 200\n}"
+   }
+  ]
+ },
+ "format_empty": {
+  "pages": [
+   {
+    "status": 400,
+    "content_type": "text/plain; charset=UTF-8",
+    "body": "{\n  \"error\": {\n    \"reason\": \"Invalid SQL query\",\n    \"details\": \"Failed to create executor due to unknown response format: \",\n    \"type\": \"IllegalArgumentException\"\n  },\n  \"status\": 400\n}"
+   }
+  ]
+ },
+ "format_json": {
+  "pages": [
+   {
+    "status": 400,
+    "content_type": "text/plain; charset=UTF-8",
+    "body": "{\n  \"error\": {\n    \"reason\": \"Invalid SQL query\",\n    \"details\": \"Failed to create executor due to unknown response format: json\",\n    \"type\": \"IllegalArgumentException\"\n  },\n  \"status\": 400\n}"
+   }
+  ]
+ },
+ "format_viz": {
+  "pages": [
+   {
+    "status": 400,
+    "content_type": "text/plain; charset=UTF-8",
+    "body": "{\n  \"error\": {\n    \"reason\": \"Invalid SQL query\",\n    \"details\": \"Failed to create executor due to unknown response format: viz\",\n    \"type\": \"IllegalArgumentException\"\n  },\n  \"status\": 400\n}"
+   }
+  ]
+ },
+ "get_method": {
+  "pages": [
+   {
+    "status": 405,
+    "content_type": "application/json; charset=UTF-8",
+    "body": "{\"error\":\"Incorrect HTTP method for uri [/_plugins/_sql] and method [GET], allowed: [POST]\",\"status\":405}"
+   }
+  ]
+ },
+ "group_bool": {
+  "pages": [
+   {
+    "status": 200,
+    "content_type": "application/json; charset=UTF-8",
+    "body": "{\n  \"schema\": [\n    {\n      \"name\": \"active\",\n      \"type\": \"boolean\"\n    },\n    {\n      \"name\": \"COUNT(*)\",\n      \"type\": \"long\"\n    }\n  ],\n  \"datarows\": [\n    [\n      false,\n      2\n    ],\n    [\n      true,\n      5\n    ]\n  ],\n  \"total\": 2,\n  \"size\": 2,\n  \"status\": 200\n}"
+   }
+  ]
+ },
+ "group_count": {
+  "pages": [
+   {
+    "status": 200,
+    "content_type": "application/json; charset=UTF-8",
+    "body": "{\n  \"schema\": [\n    {\n      \"name\": \"dept\",\n      \"type\": \"keyword\"\n    },\n    {\n      \"name\": \"COUNT(*)\",\n      \"type\": \"long\"\n    }\n  ],\n  \"datarows\": [\n    [\n      null,\n      1\n    ],\n    [\n      \"eng\",\n      3\n    ],\n    [\n      \"hr\",\n      1\n    ],\n    [\n      \"sales\",\n      2\n    ]\n  ],\n  \"total\": 4,\n  \"size\": 4,\n  \"status\": 200\n}"
+   }
+  ]
+ },
+ "group_expr": {
+  "pages": [
+   {
+    "status": 200,
+    "content_type": "application/json; charset=UTF-8",
+    "body": "{\n  \"schema\": [\n    {\n      \"name\": \"YEAR(hired)\",\n      \"alias\": \"y\",\n      \"type\": \"integer\"\n    },\n    {\n      \"name\": \"COUNT(*)\",\n      \"type\": \"long\"\n    }\n  ],\n  \"datarows\": [\n    [\n      2005,\n      1\n    ],\n    [\n      2010,\n      1\n    ],\n    [\n      2012,\n      1\n    ],\n    [\n      2015,\n      1\n    ],\n    [\n      2018,\n      1\n    ],\n    [\n      2019,\n      1\n    ],\n    [\n      2021,\n      1\n    ]\n  ],\n  \"total\": 7,\n  \"size\": 7,\n  \"status\": 200\n}"
+   }
+  ]
+ },
+ "group_having": {
+  "pages": [
+   {
+    "status": 200,
+    "content_type": "application/json; charset=UTF-8",
+    "body": "{\n  \"schema\": [\n    {\n      \"name\": \"dept\",\n      \"type\": \"keyword\"\n    },\n    {\n      \"name\": \"COUNT(*)\",\n      \"type\": \"long\"\n    }\n  ],\n  \"datarows\": [\n    [\n      \"eng\",\n      3\n    ],\n    [\n      \"sales\",\n      2\n    ]\n  ],\n  \"total\": 2,\n  \"size\": 2,\n  \"status\": 200\n}"
+   }
+  ]
+ },
+ "group_having_alias": {
+  "pages": [
+   {
+    "status": 200,
+    "content_type": "application/json; charset=UTF-8",
+    "body": "{\n  \"schema\": [\n    {\n      \"name\": \"dept\",\n      \"type\": \"keyword\"\n    },\n    {\n      \"name\": \"SUM(age)\",\n      \"alias\": \"s\",\n      \"type\": \"integer\"\n    }\n  ],\n  \"datarows\": [\n    [\n      \"eng\",\n      106\n    ],\n    [\n      \"sales\",\n      81\n    ]\n  ],\n  \"total\": 2,\n  \"size\": 2,\n  \"status\": 200\n}"
+   }
+  ]
+ },
+ "group_many": {
+  "pages": [
+   {
+    "status": 200,
+    "content_type": "application/json; charset=UTF-8",
+    "body": "{\n  \"schema\": [\n    {\n      \"name\": \"dept\",\n      \"type\": \"keyword\"\n    },\n    {\n      \"name\": \"COUNT(*)\",\n      \"alias\": \"c\",\n      \"type\": \"long\"\n    },\n    {\n      \"name\": \"AVG(age)\",\n      \"type\": \"double\"\n    },\n    {\n      \"name\": \"SUM(salary)\",\n      \"type\": \"double\"\n    },\n    {\n      \"name\": \"MIN(age)\",\n      \"type\": \"integer\"\n    },\n    {\n      \"name\": \"MAX(hired)\",\n      \"type\": \"timestamp\"\n    }\n  ],\n  \"datarows\": [\n    [\n      \"eng\",\n      3,\n      35.333333333333336,\n      369001.25,\n      27,\n      \"2021-02-14 00:00:00\"\n    ],\n    [\n      \"sales\",\n      2,\n      40.5,\n      175000.0,\n      29,\n      \"2019-11-20 08:00:00\"\n    ],\n    [\n      \"hr\",\n      1,\n      38.0,\n      70000.0,\n      38,\n      \"2018-06-30 00:00:00\"\n    ],\n    [\n      null,\n      1,\n      41.0,\n      110000.0,\n      41,\n      \"2012-09-09 00:00:00\"\n    ]\n  ],\n  \"total\": 4,\n  \"size\": 4,\n  \"status\": 200\n}"
+   }
+  ]
+ },
+ "group_nonagg_col": {
+  "pages": [
+   {
+    "status": 200,
+    "content_type": "application/json; charset=UTF-8",
+    "body": "{\n  \"schema\": [\n    {\n      \"name\": \"name\",\n      \"type\": \"text\"\n    },\n    {\n      \"name\": \"COUNT(*)\",\n      \"type\": \"long\"\n    }\n  ],\n  \"datarows\": [\n    [\n      null,\n      1\n    ],\n    [\n      null,\n      3\n    ],\n    [\n      null,\n      1\n    ],\n    [\n      null,\n      2\n    ]\n  ],\n  \"total\": 4,\n  \"size\": 4,\n  \"status\": 200\n}"
+   }
+  ]
+ },
+ "group_order_limit": {
+  "pages": [
+   {
+    "status": 200,
+    "content_type": "application/json; charset=UTF-8",
+    "body": "{\n  \"schema\": [\n    {\n      \"name\": \"count(*)\",\n      \"alias\": \"cnt\",\n      \"type\": \"long\"\n    },\n    {\n      \"name\": \"dept\",\n      \"type\": \"keyword\"\n    }\n  ],\n  \"datarows\": [\n    [\n      3,\n      \"eng\"\n    ],\n    [\n      2,\n      \"sales\"\n    ]\n  ],\n  \"total\": 2,\n  \"size\": 2,\n  \"status\": 200\n}"
+   }
+  ]
+ },
+ "group_subfield": {
+  "pages": [
+   {
+    "status": 200,
+    "content_type": "application/json; charset=UTF-8",
+    "body": "{\n  \"schema\": [\n    {\n      \"name\": \"addr.city\",\n      \"type\": \"keyword\"\n    },\n    {\n      \"name\": \"COUNT(*)\",\n      \"type\": \"long\"\n    },\n    {\n      \"name\": \"AVG(addr.zip)\",\n      \"type\": \"double\"\n    }\n  ],\n  \"datarows\": [\n    [\n      null,\n      1,\n      null\n    ],\n    [\n      \"Austin\",\n      1,\n      73301.0\n    ],\n    [\n      \"Boston\",\n      1,\n      2101.0\n    ],\n    [\n      \"Portland\",\n      1,\n      97201.0\n    ],\n    [\n      \"Seattle\",\n      3,\n      98102.0\n    ]\n  ],\n  \"total\": 5,\n  \"size\": 5,\n  \"status\": 200\n}"
+   }
+  ]
+ },
+ "group_text": {
+  "pages": [
+   {
+    "status": 200,
+    "content_type": "application/json; charset=UTF-8",
+    "body": "{\n  \"schema\": [\n    {\n      \"name\": \"name\",\n      \"type\": \"text\"\n    }\n  ],\n  \"datarows\": [\n    [\n      \"Alice Smith\"\n    ],\n    [\n      \"Bob Jones\"\n    ],\n    [\n      \"Carol White\"\n    ],\n    [\n      \"Dan Brown\"\n    ],\n    [\n      \"Eve Black\"\n    ],\n    [\n      \"Frank Green\"\n    ],\n    [\n      \"Grace Hall\"\n    ]\n  ],\n  \"total\": 7,\n  \"size\": 7,\n  \"status\": 200\n}"
+   }
+  ]
+ },
+ "group_text_nokw": {
+  "pages": [
+   {
+    "status": 400,
+    "content_type": "text/plain; charset=UTF-8",
+    "body": "{\n  \"error\": {\n    \"reason\": \"Error occurred in OpenSearch engine: all shards failed\",\n    \"details\": \"Shard[0]: java.lang.IllegalArgumentException: Text fields are not optimised for operations that require per-document field data like aggregations and sorting, so these operations are disabled by default. Please use a keyword field instead. Alternatively, set fielddata=true on [note] in order to load field data by uninverting the inverted index. Note that this can use significant memory.\\n\\nFor more details, please send request for Json format to see the raw response from OpenSearch engine.\",\n    \"type\": \"SearchPhaseExecutionException\"\n  },\n  \"status\": 400\n}"
+   }
+  ]
+ },
+ "group_two": {
+  "pages": [
+   {
+    "status": 200,
+    "content_type": "application/json; charset=UTF-8",
+    "body": "{\n  \"schema\": [\n    {\n      \"name\": \"dept\",\n      \"type\": \"keyword\"\n    },\n    {\n      \"name\": \"active\",\n      \"type\": \"boolean\"\n    },\n    {\n      \"name\": \"COUNT(*)\",\n      \"type\": \"long\"\n    }\n  ],\n  \"datarows\": [\n    [\n      null,\n      true,\n      1\n    ],\n    [\n      \"eng\",\n      false,\n      1\n    ],\n    [\n      \"eng\",\n      true,\n      2\n    ],\n    [\n      \"hr\",\n      false,\n      1\n    ],\n    [\n      \"sales\",\n      true,\n      2\n    ]\n  ],\n  \"total\": 5,\n  \"size\": 5,\n  \"status\": 200\n}"
+   }
+  ]
+ },
+ "group_where_having_order": {
+  "pages": [
+   {
+    "status": 200,
+    "content_type": "application/json; charset=UTF-8",
+    "body": "{\n  \"schema\": [\n    {\n      \"name\": \"dept\",\n      \"type\": \"keyword\"\n    },\n    {\n      \"name\": \"AVG(age)\",\n      \"type\": \"double\"\n    }\n  ],\n  \"datarows\": [\n    [\n      null,\n      41.0\n    ],\n    [\n      \"sales\",\n      40.5\n    ]\n  ],\n  \"total\": 2,\n  \"size\": 2,\n  \"status\": 200\n}"
+   }
+  ]
+ },
+ "html_chars": {
+  "pages": [
+   {
+    "status": 200,
+    "content_type": "application/json; charset=UTF-8",
+    "body": "{\n  \"schema\": [\n    {\n      \"name\": \"name\",\n      \"type\": \"text\"\n    },\n    {\n      \"name\": \"'a<b=c&d'\",\n      \"alias\": \"x\",\n      \"type\": \"keyword\"\n    }\n  ],\n  \"datarows\": [\n    [\n      \"Alice Smith\",\n      \"a<b=c&d\"\n    ]\n  ],\n  \"total\": 1,\n  \"size\": 1,\n  \"status\": 200\n}"
+   }
+  ]
+ },
+ "jdbc_explicit": {
+  "pages": [
+   {
+    "status": 200,
+    "content_type": "application/json; charset=UTF-8",
+    "body": "{\n  \"schema\": [\n    {\n      \"name\": \"age\",\n      \"type\": \"integer\"\n    }\n  ],\n  \"datarows\": [\n    [\n      34\n    ]\n  ],\n  \"total\": 1,\n  \"size\": 1,\n  \"status\": 200\n}"
+   }
+  ]
+ },
+ "jdbc_pretty_false": {
+  "pages": [
+   {
+    "status": 200,
+    "content_type": "application/json; charset=UTF-8",
+    "body": "{\n  \"schema\": [\n    {\n      \"name\": \"age\",\n      \"type\": \"integer\"\n    }\n  ],\n  \"datarows\": [\n    [\n      34\n    ]\n  ],\n  \"total\": 1,\n  \"size\": 1,\n  \"status\": 200\n}"
+   }
+  ]
+ },
+ "limit": {
+  "pages": [
+   {
+    "status": 200,
+    "content_type": "application/json; charset=UTF-8",
+    "body": "{\n  \"schema\": [\n    {\n      \"name\": \"name\",\n      \"type\": \"text\"\n    }\n  ],\n  \"datarows\": [\n    [\n      \"Alice Smith\"\n    ],\n    [\n      \"Bob Jones\"\n    ]\n  ],\n  \"total\": 2,\n  \"size\": 2,\n  \"status\": 200\n}"
+   }
+  ]
+ },
+ "limit_comma": {
+  "pages": [
+   {
+    "status": 200,
+    "content_type": "application/json; charset=UTF-8",
+    "body": "{\n  \"schema\": [\n    {\n      \"name\": \"name\",\n      \"type\": \"text\"\n    }\n  ],\n  \"datarows\": [\n    [\n      \"Bob Jones\"\n    ],\n    [\n      \"Carol White\"\n    ]\n  ],\n  \"total\": 2,\n  \"size\": 2,\n  \"status\": 200\n}"
+   }
+  ]
+ },
+ "limit_zero": {
+  "pages": [
+   {
+    "status": 200,
+    "content_type": "application/json; charset=UTF-8",
+    "body": "{\n  \"schema\": [\n    {\n      \"name\": \"name\",\n      \"type\": \"text\"\n    }\n  ],\n  \"datarows\": [],\n  \"total\": 0,\n  \"size\": 0,\n  \"status\": 200\n}"
+   }
+  ]
+ },
+ "literals": {
+  "pages": [
+   {
+    "status": 200,
+    "content_type": "application/json; charset=UTF-8",
+    "body": "{\n  \"schema\": [\n    {\n      \"name\": \"1 + 1\",\n      \"type\": \"integer\"\n    },\n    {\n      \"name\": \"'abc'\",\n      \"type\": \"keyword\"\n    },\n    {\n      \"name\": \"2.5\",\n      \"type\": \"double\"\n    },\n    {\n      \"name\": \"true\",\n      \"type\": \"boolean\"\n    },\n    {\n      \"name\": \"NULL\",\n      \"type\": \"undefined\"\n    },\n    {\n      \"name\": \"'it''s'\",\n      \"type\": \"keyword\"\n    },\n    {\n      \"name\": \"\\\"dq\\\"\",\n      \"type\": \"keyword\"\n    }\n  ],\n  \"datarows\": [\n    [\n      2,\n      \"abc\",\n      2.5,\n      true,\n      null,\n      \"it's\",\n      \"dq\"\n    ]\n  ],\n  \"total\": 1,\n  \"size\": 1,\n  \"status\": 200\n}"
+   }
+  ]
+ },
+ "lowercase_keywords": {
+  "pages": [
+   {
+    "status": 200,
+    "content_type": "application/json; charset=UTF-8",
+    "body": "{\n  \"schema\": [\n    {\n      \"name\": \"name\",\n      \"type\": \"text\"\n    }\n  ],\n  \"datarows\": [\n    [\n      \"Dan Brown\"\n    ]\n  ],\n  \"total\": 1,\n  \"size\": 1,\n  \"status\": 200\n}"
+   }
+  ]
+ },
+ "meta_id": {
+  "pages": [
+   {
+    "status": 200,
+    "content_type": "application/json; charset=UTF-8",
+    "body": "{\n  \"schema\": [\n    {\n      \"name\": \"name\",\n      \"type\": \"text\"\n    },\n    {\n      \"name\": \"_id\",\n      \"type\": \"keyword\"\n    },\n    {\n      \"name\": \"_index\",\n      \"type\": \"keyword\"\n    }\n  ],\n  \"datarows\": [\n    [\n      \"Alice Smith\",\n      \"1\",\n      \"sql-emp\"\n    ],\n    [\n      \"Bob Jones\",\n      \"2\",\n      \"sql-emp\"\n    ]\n  ],\n  \"total\": 2,\n  \"size\": 2,\n  \"status\": 200\n}"
+   }
+  ]
+ },
+ "misc_columns": {
+  "pages": [
+   {
+    "status": 200,
+    "content_type": "application/json; charset=UTF-8",
+    "body": "{\n  \"schema\": [\n    {\n      \"name\": \"k\",\n      \"type\": \"keyword\"\n    },\n    {\n      \"name\": \"d\",\n      \"type\": \"double\"\n    },\n    {\n      \"name\": \"f\",\n      \"type\": \"float\"\n    },\n    {\n      \"name\": \"hf\",\n      \"type\": \"float\"\n    },\n    {\n      \"name\": \"sf\",\n      \"type\": \"double\"\n    },\n    {\n      \"name\": \"l\",\n      \"type\": \"long\"\n    },\n    {\n      \"name\": \"al\",\n      \"type\": \"long\"\n    },\n    {\n      \"name\": \"ts\",\n      \"type\": \"timestamp\"\n    },\n    {\n      \"name\": \"dn\",\n      \"type\": \"timestamp\"\n    },\n    {\n      \"name\": \"dd\",\n      \"type\": \"date\"\n    },\n    {\n      \"name\": \"gp\",\n      \"type\": \"geo_point\"\n    },\n    {\n      \"name\": \"bin\",\n      \"type\": \"binary\"\n    },\n    {\n      \"name\": \"nest\",\n      \"type\": \"nested\"\n    },\n    {\n      \"name\": \"txt\",\n      \"type\": \"text\"\n    },\n    {\n      \"name\": \"mot\",\n      \"type\": \"text\"\n    }\n  ],\n  \"datarows\": [\n    [\n      \"x\",\n      1.23456789E7,\n      0.1,\n      1.5,\n      3.14159,\n      9007199254740993,\n      9007199254740993,\n      \"2020-01-02 03:04:05.678\",\n      \"2020-01-02 03:04:05.123456789\",\n      \"2020-05-06\",\n      {\n        \"lat\": 40.5,\n        \"lon\": -73.25\n      },\n      \"aGVsbG8=\",\n      [\n        {\n          \"a\": 1\n        },\n        {\n          \"a\": 2\n        }\n      ],\n      \"Hello World\",\n      \"some text\"\n    ],\n    [\n      [\n        \"y\",\n        \"z\"\n      ],\n      1.2E-5,\n      3.4E38,\n      null,\n      null,\n      -5,\n      -5,\n      \"2020-01-02 03:04:05.678\",\n      null,\n      null,\n      {\n        \"lat\": 41.0,\n        \"lon\": -74.0\n      },\n      null,\n      null,\n      \"multi\",\n      null\n    ],\n    [\n      \"w\",\n      1.0E21,\n      100.0,\n      null,\n      null,\n      0,\n      0,\n      \"2020-01-02 00:00:00\",\n      null,\n      \"2021-12-31\",\n      null,\n      null,\n      null,\n      null,\n      null\n    ],\n    [\n      \"v\",\n      -0.0,\n      null,\n      null,\n      null,\n      42,\n      42,\n      \"2020-01-02 03:04:05\",\n      null,\n      null,\n      null,\n      null,\n      null,\n      null,\n      null\n    ]\n  ],\n  \"total\": 4,\n  \"size\": 4,\n  \"status\": 200\n}"
+   }
+  ]
+ },
+ "no_from": {
+  "pages": [
+   {
+    "status": 200,
+    "content_type": "application/json; charset=UTF-8",
+    "body": "{\n  \"schema\": [\n    {\n      \"name\": \"1 + 1\",\n      \"type\": \"integer\"\n    },\n    {\n      \"name\": \"'abc'\",\n      \"type\": \"keyword\"\n    },\n    {\n      \"name\": \"2.5\",\n      \"type\": \"double\"\n    },\n    {\n      \"name\": \"true\",\n      \"type\": \"boolean\"\n    },\n    {\n      \"name\": \"NULL\",\n      \"type\": \"undefined\"\n    }\n  ],\n  \"datarows\": [\n    [\n      2,\n      \"abc\",\n      2.5,\n      true,\n      null\n    ]\n  ],\n  \"total\": 1,\n  \"size\": 1,\n  \"status\": 200\n}"
+   }
+  ]
+ },
+ "num_group_avg": {
+  "pages": [
+   {
+    "status": 200,
+    "content_type": "application/json; charset=UTF-8",
+    "body": "{\n  \"schema\": [\n    {\n      \"name\": \"g\",\n      \"type\": \"keyword\"\n    },\n    {\n      \"name\": \"COUNT(*)\",\n      \"type\": \"long\"\n    },\n    {\n      \"name\": \"COUNT(v)\",\n      \"type\": \"long\"\n    },\n    {\n      \"name\": \"AVG(v)\",\n      \"type\": \"double\"\n    },\n    {\n      \"name\": \"SUM(v)\",\n      \"type\": \"double\"\n    },\n    {\n      \"name\": \"MIN(v)\",\n      \"type\": \"double\"\n    },\n    {\n      \"name\": \"MAX(v)\",\n      \"type\": \"double\"\n    },\n    {\n      \"name\": \"SUM(i)\",\n      \"type\": \"integer\"\n    },\n    {\n      \"name\": \"AVG(i)\",\n      \"type\": \"double\"\n    },\n    {\n      \"name\": \"SUM(f)\",\n      \"type\": \"float\"\n    },\n    {\n      \"name\": \"AVG(f)\",\n      \"type\": \"double\"\n    }\n  ],\n  \"datarows\": [\n    [\n      null,\n      4,\n      3,\n      -233.08433333333332,\n      -699.2529999999999,\n      -818.574,\n      171.124,\n      26,\n      6.5,\n      6.37,\n      1.5924999564886093\n    ],\n    [\n      \"a\",\n      7,\n      6,\n      -160.5331666666667,\n      -963.1990000000001,\n      -741.32,\n      155.892,\n      26,\n      3.7142857142857144,\n      33.34,\n      4.762857215745108\n    ],\n    [\n      \"b\",\n      7,\n      5,\n      312.247,\n      1561.2350000000001,\n      -667.267,\n      960.35,\n      -32,\n      -4.571428571428571,\n      28.939999,\n      4.134285611765725\n    ],\n    [\n      \"c\",\n      7,\n      6,\n      6.470333333333315,\n      38.82199999999989,\n      -805.139,\n      952.51,\n      -101,\n      -14.428571428571429,\n      27.58,\n      3.9400000146457126\n    ]\n  ],\n  \"total\": 4,\n  \"size\": 4,\n  \"status\": 200\n}"
+   }
+  ]
+ },
+ "num_group_date": {
+  "pages": [
+   {
+    "status": 200,
+    "content_type": "application/json; charset=UTF-8",
+    "body": "{\n  \"schema\": [\n    {\n      \"name\": \"DAYOFMONTH(t)\",\n      \"alias\": \"d\",\n      \"type\": \"integer\"\n    },\n    {\n      \"name\": \"COUNT(*)\",\n      \"type\": \"long\"\n    }\n  ],\n  \"datarows\": [\n    [\n      9,\n      1\n    ],\n    [\n      8,\n      1\n    ],\n    [\n      7,\n      1\n    ],\n    [\n      6,\n      1\n    ],\n    [\n      5,\n      1\n    ]\n  ],\n  \"total\": 5,\n  \"size\": 5,\n  \"status\": 200\n}"
+   }
+  ]
+ },
+ "num_order_float": {
+  "pages": [
+   {
+    "status": 200,
+    "content_type": "application/json; charset=UTF-8",
+    "body": "{\n  \"schema\": [\n    {\n      \"name\": \"f\",\n      \"type\": \"float\"\n    },\n    {\n      \"name\": \"v\",\n      \"type\": \"double\"\n    }\n  ],\n  \"datarows\": [\n    [\n      9.48,\n      null\n    ],\n    [\n      8.22,\n      155.892\n    ],\n    [\n      7.29,\n      -9.767\n    ],\n    [\n      7.06,\n      727.969\n    ],\n    [\n      5.57,\n      952.51\n    ],\n    [\n      5.49,\n      -667.267\n    ],\n    [\n      5.32,\n      null\n    ],\n    [\n      5.12,\n      960.35\n    ],\n    [\n      4.94,\n      -663.903\n    ],\n    [\n      4.34,\n      -570.604\n    ]\n  ],\n  \"total\": 10,\n  \"size\": 10,\n  \"status\": 200\n}"
+   }
+  ]
+ },
+ "num_rows": {
+  "pages": [
+   {
+    "status": 200,
+    "content_type": "application/json; charset=UTF-8",
+    "body": "{\n  \"schema\": [\n    {\n      \"name\": \"i\",\n      \"type\": \"integer\"\n    },\n    {\n      \"name\": \"s\",\n      \"type\": \"text\"\n    },\n    {\n      \"name\": \"t\",\n      \"type\": \"timestamp\"\n    },\n    {\n      \"name\": \"f\",\n      \"type\": \"float\"\n    },\n    {\n      \"name\": \"v\",\n      \"type\": \"double\"\n    },\n    {\n      \"name\": \"g\",\n      \"type\": \"keyword\"\n    }\n  ],\n  \"datarows\": [\n    [\n      -31,\n      \"alpha one\",\n      \"2024-01-01 00:00:00\",\n      3.95,\n      -352.334,\n      \"a\"\n    ],\n    [\n      -38,\n      \"alpha three\",\n      \"2024-01-02 01:07:00\",\n      3.66,\n      642.549,\n      \"b\"\n    ],\n    [\n      -39,\n      \"alpha one\",\n      \"2024-01-03 02:14:00\",\n      4.34,\n      -570.604,\n      \"c\"\n    ],\n    [\n      4,\n      \"alpha one\",\n      \"2024-01-04 03:21:00\",\n      0.59,\n      -818.574,\n      null\n    ],\n    [\n      24,\n      \"delta one\",\n      \"2024-01-05 04:28:00\",\n      9.48,\n      null,\n      \"b\"\n    ],\n    [\n      -45,\n      \"beta two\",\n      \"2024-01-06 05:35:00\",\n      5.57,\n      952.51,\n      \"c\"\n    ],\n    [\n      19,\n      \"gamma three\",\n      \"2024-01-07 06:42:00\",\n      1.18,\n      -161.722,\n      \"a\"\n    ],\n    [\n      -27,\n      \"beta two\",\n      \"2024-01-08 07:49:00\",\n      1.03,\n      632.253,\n      \"b\"\n    ],\n    [\n      41,\n      \"alpha three\",\n      \"2024-01-09 08:56:00\",\n      0.63,\n      -805.139,\n      \"c\"\n    ],\n    [\n      37,\n      \"gamma two\",\n      \"2024-01-10 09:03:00\",\n      5.32,\n      null,\n      \"a\"\n    ],\n    [\n      8,\n      \"beta one\",\n      \"2024-01-11 10:10:00\",\n      3.62,\n      171.124,\n      null\n    ],\n    [\n      -19,\n      \"gamma three\",\n      \"2024-01-12 11:17:00\",\n      0.82,\n      397.989,\n      \"c\"\n    ],\n    [\n      -7,\n      \"gamma three\",\n      \"2024-01-13 12:24:00\",\n      7.29,\n      -9.767,\n      \"a\"\n    ],\n    [\n      -35,\n      \"beta two\",\n      \"2024-01-14 13:31:00\",\n      5.12,\n      960.35,\n      \"b\"\n    ],\n    [\n      12,\n      \"alpha three\",\n      \"2024-01-15 14:38:00\",\n      4.22,\n      null,\n      \"c\"\n    ],\n    [\n      -10,\n      \"gamma three\",\n      \"2024-01-16 15:45:00\",\n      3.4,\n      146.052,\n      \"a\"\n    ],\n    [\n      8,\n      \"alpha two\",\n      \"2024-01-17 16:52:00\",\n      0.69,\n      -6.65,\n      \"b\"\n    ],\n    [\n      35,\n      \"gamma three\",\n      \"2024-01-18 17:59:00\",\n      0.65,\n      -51.803,\n      null\n    ],\n    [\n      37,\n      \"gamma three\",\n      \"2024-01-19 18:06:00\",\n      8.22,\n      155.892,\n      \"a\"\n    ],\n    [\n      35,\n      \"delta two\",\n      \"2024-01-20 19:13:00\",\n      3.47,\n      null,\n      \"b\"\n    ],\n    [\n      -36,\n      \"beta two\",\n      \"2024-01-21 20:20:00\",\n      4.94,\n      -663.903,\n      \"c\"\n    ],\n    [\n      -19,\n      \"delta one\",\n      \"2024-01-22 21:27:00\",\n      3.98,\n      -741.32,\n      \"a\"\n    ],\n    [\n      1,\n      \"beta two\",\n      \"2024-01-23 22:34:00\",\n      5.49,\n      -667.267,\n      \"b\"\n    ],\n    [\n      -15,\n      \"gamma three\",\n      \"2024-01-24 23:41:00\",\n      7.06,\n      727.969,\n      \"c\"\n    ],\n    [\n      -21,\n      \"beta one\",\n      \"2024-01-25 00:48:00\",\n      1.51,\n      null,\n      null\n    ]\n  ],\n  \"total\": 25,\n  \"size\": 25,\n  \"status\": 200\n}"
+   }
+  ]
+ },
+ "num_text_kw_group": {
+  "pages": [
+   {
+    "status": 200,
+    "content_type": "application/json; charset=UTF-8",
+    "body": "{\n  \"schema\": [\n    {\n      \"name\": \"s\",\n      \"type\": \"text\"\n    },\n    {\n      \"name\": \"COUNT(*)\",\n      \"type\": \"long\"\n    }\n  ],\n  \"datarows\": [\n    [\n      \"gamma three\",\n      7\n    ],\n    [\n      \"beta two\",\n      5\n    ],\n    [\n      \"alpha one\",\n      3\n    ],\n    [\n      \"alpha three\",\n      3\n    ],\n    [\n      \"beta one\",\n      2\n    ],\n    [\n      \"delta one\",\n      2\n    ],\n    [\n      \"alpha two\",\n      1\n    ],\n    [\n      \"delta two\",\n      1\n    ],\n    [\n      \"gamma two\",\n      1\n    ]\n  ],\n  \"total\": 9,\n  \"size\": 9,\n  \"status\": 200\n}"
+   }
+  ]
+ },
+ "object_column": {
+  "pages": [
+   {
+    "status": 200,
+    "content_type": "application/json; charset=UTF-8",
+    "body": "{\n  \"schema\": [\n    {\n      \"name\": \"addr\",\n      \"type\": \"object\"\n    },\n    {\n      \"name\": \"addr.city\",\n      \"type\": \"keyword\"\n    },\n    {\n      \"name\": \"addr.zip\",\n      \"type\": \"integer\"\n    }\n  ],\n  \"datarows\": [\n    [\n      {\n        \"zip\": 98101,\n        \"city\": \"Seattle\"\n      },\n      \"Seattle\",\n      98101\n    ],\n    [\n      {\n        \"zip\": 97201,\n        \"city\": \"Portland\"\n      },\n      \"Portland\",\n      97201\n    ],\n    [\n      {\n        \"zip\": 98102,\n        \"city\": \"Seattle\"\n      },\n      \"Seattle\",\n      98102\n    ],\n    [\n      {\n        \"zip\": 2101,\n        \"city\": \"Boston\"\n      },\n      \"Boston\",\n      2101\n    ],\n    [\n      null,\n      null,\n      null\n    ],\n    [\n      {\n        \"zip\": 73301,\n        \"city\": \"Austin\"\n      },\n      \"Austin\",\n      73301\n    ],\n    [\n      {\n        \"zip\": 98103,\n        \"city\": \"Seattle\"\n      },\n      \"Seattle\",\n      98103\n    ]\n  ],\n  \"total\": 7,\n  \"size\": 7,\n  \"status\": 200\n}"
+   }
+  ]
+ },
+ "opendistro_sql": {
+  "pages": [
+   {
+    "status": 400,
+    "content_type": "application/json; charset=UTF-8",
+    "body": "{\"error\":\"no handler found for uri [/_opendistro/_sql] and method [POST]\"}"
+   }
+  ]
+ },
+ "order_alias": {
+  "pages": [
+   {
+    "status": 200,
+    "content_type": "application/json; charset=UTF-8",
+    "body": "{\n  \"schema\": [\n    {\n      \"name\": \"name\",\n      \"type\": \"text\"\n    },\n    {\n      \"name\": \"age\",\n      \"alias\": \"a\",\n      \"type\": \"integer\"\n    }\n  ],\n  \"datarows\": [\n    [\n      \"Frank Green\",\n      27\n    ],\n    [\n      \"Carol White\",\n      29\n    ],\n    [\n      \"Alice Smith\",\n      34\n    ],\n    [\n      \"Eve Black\",\n      38\n    ],\n    [\n      \"Grace Hall\",\n      41\n    ],\n    [\n      \"Bob Jones\",\n      45\n    ],\n    [\n      \"Dan Brown\",\n      52\n    ]\n  ],\n  \"total\": 7,\n  \"size\": 7,\n  \"status\": 200\n}"
+   }
+  ]
+ },
+ "order_by_age": {
+  "pages": [
+   {
+    "status": 200,
+    "content_type": "application/json; charset=UTF-8",
+    "body": "{\n  \"schema\": [\n    {\n      \"name\": \"name\",\n      \"type\": \"text\"\n    },\n    {\n      \"name\": \"age\",\n      \"type\": \"integer\"\n    }\n  ],\n  \"datarows\": [\n    [\n      \"Grace Hall\",\n      41\n    ],\n    [\n      \"Bob Jones\",\n      45\n    ],\n    [\n      \"Dan Brown\",\n      52\n    ]\n  ],\n  \"total\": 3,\n  \"size\": 3,\n  \"status\": 200\n}"
+   }
+  ]
+ },
+ "order_desc_limit_offset": {
+  "pages": [
+   {
+    "status": 200,
+    "content_type": "application/json; charset=UTF-8",
+    "body": "{\n  \"schema\": [\n    {\n      \"name\": \"name\",\n      \"type\": \"text\"\n    }\n  ],\n  \"datarows\": [\n    [\n      \"Bob Jones\"\n    ],\n    [\n      \"Grace Hall\"\n    ]\n  ],\n  \"total\": 2,\n  \"size\": 2,\n  \"status\": 200\n}"
+   }
+  ]
+ },
+ "order_expr": {
+  "pages": [
+   {
+    "status": 200,
+    "content_type": "application/json; charset=UTF-8",
+    "body": "{\n  \"schema\": [\n    {\n      \"name\": \"name\",\n      \"type\": \"text\"\n    },\n    {\n      \"name\": \"age + 1\",\n      \"type\": \"integer\"\n    }\n  ],\n  \"datarows\": [\n    [\n      \"Dan Brown\",\n      53\n    ],\n    [\n      \"Bob Jones\",\n      46\n    ],\n    [\n      \"Grace Hall\",\n      42\n    ],\n    [\n      \"Eve Black\",\n      39\n    ],\n    [\n      \"Alice Smith\",\n      35\n    ],\n    [\n      \"Carol White\",\n      30\n    ],\n    [\n      \"Frank Green\",\n      28\n    ]\n  ],\n  \"total\": 7,\n  \"size\": 7,\n  \"status\": 200\n}"
+   }
+  ]
+ },
+ "order_nulls_asc": {
+  "pages": [
+   {
+    "status": 200,
+    "content_type": "application/json; charset=UTF-8",
+    "body": "{\n  \"schema\": [\n    {\n      \"name\": \"name\",\n      \"type\": \"text\"\n    },\n    {\n      \"name\": \"bonus\",\n      \"type\": \"float\"\n    }\n  ],\n  \"datarows\": [\n    [\n      \"Dan Brown\",\n      null\n    ],\n    [\n      \"Frank Green\",\n      0.0\n    ],\n    [\n      \"Eve Black\",\n      300.0\n    ],\n    [\n      \"Carol White\",\n      500.5\n    ],\n    [\n      \"Alice Smith\",\n      1000.25\n    ],\n    [\n      \"Grace Hall\",\n      1500.0\n    ],\n    [\n      \"Bob Jones\",\n      2000.0\n    ]\n  ],\n  \"total\": 7,\n  \"size\": 7,\n  \"status\": 200\n}"
+   }
+  ]
+ },
+ "order_nulls_desc": {
+  "pages": [
+   {
+    "status": 200,
+    "content_type": "application/json; charset=UTF-8",
+    "body": "{\n  \"schema\": [\n    {\n      \"name\": \"name\",\n      \"type\": \"text\"\n    },\n    {\n      \"name\": \"bonus\",\n      \"type\": \"float\"\n    }\n  ],\n  \"datarows\": [\n    [\n      \"Bob Jones\",\n      2000.0\n    ],\n    [\n      \"Grace Hall\",\n      1500.0\n    ],\n    [\n      \"Alice Smith\",\n      1000.25\n    ],\n    [\n      \"Carol White\",\n      500.5\n    ],\n    [\n      \"Eve Black\",\n      300.0\n    ],\n    [\n      \"Frank Green\",\n      0.0\n    ],\n    [\n      \"Dan Brown\",\n      null\n    ]\n  ],\n  \"total\": 7,\n  \"size\": 7,\n  \"status\": 200\n}"
+   }
+  ]
+ },
+ "order_subfield": {
+  "pages": [
+   {
+    "status": 200,
+    "content_type": "application/json; charset=UTF-8",
+    "body": "{\n  \"schema\": [\n    {\n      \"name\": \"addr.zip\",\n      \"type\": \"integer\"\n    }\n  ],\n  \"datarows\": [\n    [\n      null\n    ],\n    [\n      2101\n    ],\n    [\n      73301\n    ],\n    [\n      97201\n    ],\n    [\n      98101\n    ],\n    [\n      98102\n    ],\n    [\n      98103\n    ]\n  ],\n  \"total\": 7,\n  \"size\": 7,\n  \"status\": 200\n}"
+   }
+  ]
+ },
+ "order_text": {
+  "pages": [
+   {
+    "status": 200,
+    "content_type": "application/json; charset=UTF-8",
+    "body": "{\n  \"schema\": [\n    {\n      \"name\": \"name\",\n      \"type\": \"text\"\n    }\n  ],\n  \"datarows\": [\n    [\n      \"Grace Hall\"\n    ],\n    [\n      \"Frank Green\"\n    ],\n    [\n      \"Eve Black\"\n    ],\n    [\n      \"Dan Brown\"\n    ],\n    [\n      \"Carol White\"\n    ],\n    [\n      \"Bob Jones\"\n    ],\n    [\n      \"Alice Smith\"\n    ]\n  ],\n  \"total\": 7,\n  \"size\": 7,\n  \"status\": 200\n}"
+   }
+  ]
+ },
+ "order_text_nokw": {
+  "pages": [
+   {
+    "status": 400,
+    "content_type": "text/plain; charset=UTF-8",
+    "body": "{\n  \"error\": {\n    \"reason\": \"Error occurred in OpenSearch engine: all shards failed\",\n    \"details\": \"Shard[0]: java.lang.IllegalArgumentException: Text fields are not optimised for operations that require per-document field data like aggregations and sorting, so these operations are disabled by default. Please use a keyword field instead. Alternatively, set fielddata=true on [note] in order to load field data by uninverting the inverted index. Note that this can use significant memory.\\n\\nFor more details, please send request for Json format to see the raw response from OpenSearch engine.\",\n    \"type\": \"SearchPhaseExecutionException\"\n  },\n  \"status\": 400\n}"
+   }
+  ]
+ },
+ "order_two_keys": {
+  "pages": [
+   {
+    "status": 200,
+    "content_type": "application/json; charset=UTF-8",
+    "body": "{\n  \"schema\": [\n    {\n      \"name\": \"dept\",\n      \"type\": \"keyword\"\n    },\n    {\n      \"name\": \"age\",\n      \"type\": \"integer\"\n    }\n  ],\n  \"datarows\": [\n    [\n      null,\n      41\n    ],\n    [\n      \"eng\",\n      27\n    ],\n    [\n      \"eng\",\n      34\n    ],\n    [\n      \"eng\",\n      45\n    ],\n    [\n      \"hr\",\n      38\n    ],\n    [\n      \"sales\",\n      29\n    ],\n    [\n      \"sales\",\n      52\n    ]\n  ],\n  \"total\": 7,\n  \"size\": 7,\n  \"status\": 200\n}"
+   }
+  ]
+ },
+ "param_timeout": {
+  "pages": [
+   {
+    "status": 400,
+    "content_type": "application/json; charset=UTF-8",
+    "body": "{\"error\":{\"root_cause\":[{\"type\":\"illegal_argument_exception\",\"reason\":\"request [/_plugins/_sql] contains unrecognized parameter: [timeout]\"}],\"type\":\"illegal_argument_exception\",\"reason\":\"request [/_plugins/_sql] contains unrecognized parameter: [timeout]\"},\"status\":400}"
+   }
+  ]
+ },
+ "param_unknown": {
+  "pages": [
+   {
+    "status": 400,
+    "content_type": "application/json; charset=UTF-8",
+    "body": "{\"error\":{\"root_cause\":[{\"type\":\"illegal_argument_exception\",\"reason\":\"request [/_plugins/_sql] contains unrecognized parameter: [foo]\"}],\"type\":\"illegal_argument_exception\",\"reason\":\"request [/_plugins/_sql] contains unrecognized parameter: [foo]\"},\"status\":400}"
+   }
+  ]
+ },
+ "params": {
+  "pages": [
+   {
+    "status": 200,
+    "content_type": "application/json; charset=UTF-8",
+    "body": "{\n  \"schema\": [\n    {\n      \"name\": \"name\",\n      \"type\": \"text\"\n    }\n  ],\n  \"datarows\": [\n    [\n      \"Bob Jones\"\n    ],\n    [\n      \"Dan Brown\"\n    ],\n    [\n      \"Grace Hall\"\n    ]\n  ],\n  \"total\": 3,\n  \"size\": 3,\n  \"status\": 200\n}"
+   }
+  ]
+ },
+ "raw": {
+  "pages": [
+   {
+    "status": 200,
+    "content_type": "plain/text; charset=UTF-8",
+    "body": "name|age|bonus\nAlice Smith|34|1000.25\nBob Jones|45|2000.0\nCarol White|29|500.5\nDan Brown|52|\nEve Black|38|300.0\nFrank Green|27|0.0\nGrace Hall|41|1500.0"
+   }
+  ]
+ },
+ "semicolon": {
+  "pages": [
+   {
+    "status": 200,
+    "content_type": "application/json; charset=UTF-8",
+    "body": "{\n  \"schema\": [\n    {\n      \"name\": \"name\",\n      \"type\": \"text\"\n    }\n  ],\n  \"datarows\": [\n    [\n      \"Alice Smith\"\n    ],\n    [\n      \"Bob Jones\"\n    ],\n    [\n      \"Carol White\"\n    ],\n    [\n      \"Dan Brown\"\n    ],\n    [\n      \"Eve Black\"\n    ],\n    [\n      \"Frank Green\"\n    ],\n    [\n      \"Grace Hall\"\n    ]\n  ],\n  \"total\": 7,\n  \"size\": 7,\n  \"status\": 200\n}"
+   }
+  ]
+ },
+ "settings_empty": {
+  "pages": [
+   {
+    "status": 400,
+    "content_type": "application/json; charset=UTF-8",
+    "body": "{\"error\":{\"root_cause\":[{\"type\":\"action_request_validation_exception\",\"reason\":\"Validation Failed: 1: no settings to update;\"}],\"type\":\"action_request_validation_exception\",\"reason\":\"Validation Failed: 1: no settings to update;\"},\"status\":400}"
+   }
+  ]
+ },
+ "settings_get": {
+  "pages": [
+   {
+    "status": 405,
+    "content_type": "application/json; charset=UTF-8",
+    "body": "{\"error\":\"Incorrect HTTP method for uri [/_plugins/_query/settings] and method [GET], allowed: [PUT]\",\"status\":405}"
+   }
+  ]
+ },
+ "show_tables": {
+  "pages": [
+   {
+    "status": 200,
+    "content_type": "application/json; charset=UTF-8",
+    "body": "{\n  \"schema\": [\n    {\n      \"name\": \"TABLE_CAT\",\n      \"type\": \"keyword\"\n    },\n    {\n      \"name\": \"TABLE_SCHEM\",\n      \"type\": \"keyword\"\n    },\n    {\n      \"name\": \"TABLE_NAME\",\n      \"type\": \"keyword\"\n    },\n    {\n      \"name\": \"TABLE_TYPE\",\n      \"type\": \"keyword\"\n    },\n    {\n      \"name\": \"REMARKS\",\n      \"type\": \"keyword\"\n    },\n    {\n      \"name\": \"TYPE_CAT\",\n      \"type\": \"keyword\"\n    },\n    {\n      \"name\": \"TYPE_SCHEM\",\n      \"type\": \"keyword\"\n    },\n    {\n      \"name\": \"TYPE_NAME\",\n      \"type\": \"keyword\"\n    },\n    {\n      \"name\": \"SELF_REFERENCING_COL_NAME\",\n      \"type\": \"keyword\"\n    },\n    {\n      \"name\": \"REF_GENERATION\",\n      \"type\": \"keyword\"\n    }\n  ],\n  \"datarows\": [\n    [\n      \"docker-cluster\",\n      null,\n      \"sql-emp\",\n      \"BASE TABLE\",\n      null,\n      null,\n      null,\n      null,\n      null,\n      null\n    ],\n    [\n      \"docker-cluster\",\n      null,\n      \"sql-misc\",\n      \"BASE TABLE\",\n      null,\n      null,\n      null,\n      null,\n      null,\n      null\n    ],\n    [\n      \"docker-cluster\",\n      null,\n      \"sql-num\",\n      \"BASE TABLE\",\n      null,\n      null,\n      null,\n      null,\n      null,\n      null\n    ]\n  ],\n  \"total\": 3,\n  \"size\": 3,\n  \"status\": 200\n}"
+   }
+  ]
+ },
+ "show_tables_case": {
+  "pages": [
+   {
+    "status": 200,
+    "content_type": "application/json; charset=UTF-8",
+    "body": "{\n  \"schema\": [\n    {\n      \"name\": \"TABLE_CAT\",\n      \"type\": \"keyword\"\n    },\n    {\n      \"name\": \"TABLE_SCHEM\",\n      \"type\": \"keyword\"\n    },\n    {\n      \"name\": \"TABLE_NAME\",\n      \"type\": \"keyword\"\n    },\n    {\n      \"name\": \"TABLE_TYPE\",\n      \"type\": \"keyword\"\n    },\n    {\n      \"name\": \"REMARKS\",\n      \"type\": \"keyword\"\n    },\n    {\n      \"name\": \"TYPE_CAT\",\n      \"type\": \"keyword\"\n    },\n    {\n      \"name\": \"TYPE_SCHEM\",\n      \"type\": \"keyword\"\n    },\n    {\n      \"name\": \"TYPE_NAME\",\n      \"type\": \"keyword\"\n    },\n    {\n      \"name\": \"SELF_REFERENCING_COL_NAME\",\n      \"type\": \"keyword\"\n    },\n    {\n      \"name\": \"REF_GENERATION\",\n      \"type\": \"keyword\"\n    }\n  ],\n  \"datarows\": [\n    [\n      \"docker-cluster\",\n      null,\n      \"sql-emp\",\n      \"BASE TABLE\",\n      null,\n      null,\n      null,\n      null,\n      null,\n      null\n    ]\n  ],\n  \"total\": 1,\n  \"size\": 1,\n  \"status\": 200\n}"
+   }
+  ]
+ },
+ "show_tables_nolike": {
+  "pages": [
+   {
+    "status": 400,
+    "content_type": "text/plain; charset=UTF-8",
+    "body": "{\n  \"error\": {\n    \"reason\": \"Invalid SQL query\",\n    \"details\": \"Expected syntax example: 'SHOW TABLES LIKE <table pattern>'\",\n    \"type\": \"IllegalArgumentException\"\n  },\n  \"status\": 400\n}"
+   }
+  ]
+ },
+ "show_tables_star": {
+  "pages": [
+   {
+    "status": 200,
+    "content_type": "application/json; charset=UTF-8",
+    "body": "{\n  \"schema\": [\n    {\n      \"name\": \"TABLE_CAT\",\n      \"type\": \"keyword\"\n    },\n    {\n      \"name\": \"TABLE_SCHEM\",\n      \"type\": \"keyword\"\n    },\n    {\n      \"name\": \"TABLE_NAME\",\n      \"type\": \"keyword\"\n    },\n    {\n      \"name\": \"TABLE_TYPE\",\n      \"type\": \"keyword\"\n    },\n    {\n      \"name\": \"REMARKS\",\n      \"type\": \"keyword\"\n    },\n    {\n      \"name\": \"TYPE_CAT\",\n      \"type\": \"keyword\"\n    },\n    {\n      \"name\": \"TYPE_SCHEM\",\n      \"type\": \"keyword\"\n    },\n    {\n      \"name\": \"TYPE_NAME\",\n      \"type\": \"keyword\"\n    },\n    {\n      \"name\": \"SELF_REFERENCING_COL_NAME\",\n      \"type\": \"keyword\"\n    },\n    {\n      \"name\": \"REF_GENERATION\",\n      \"type\": \"keyword\"\n    }\n  ],\n  \"datarows\": [],\n  \"total\": 0,\n  \"size\": 0,\n  \"status\": 200\n}"
+   }
+  ]
+ },
+ "show_tables_underscore": {
+  "pages": [
+   {
+    "status": 200,
+    "content_type": "application/json; charset=UTF-8",
+    "body": "{\n  \"schema\": [\n    {\n      \"name\": \"TABLE_CAT\",\n      \"type\": \"keyword\"\n    },\n    {\n      \"name\": \"TABLE_SCHEM\",\n      \"type\": \"keyword\"\n    },\n    {\n      \"name\": \"TABLE_NAME\",\n      \"type\": \"keyword\"\n    },\n    {\n      \"name\": \"TABLE_TYPE\",\n      \"type\": \"keyword\"\n    },\n    {\n      \"name\": \"REMARKS\",\n      \"type\": \"keyword\"\n    },\n    {\n      \"name\": \"TYPE_CAT\",\n      \"type\": \"keyword\"\n    },\n    {\n      \"name\": \"TYPE_SCHEM\",\n      \"type\": \"keyword\"\n    },\n    {\n      \"name\": \"TYPE_NAME\",\n      \"type\": \"keyword\"\n    },\n    {\n      \"name\": \"SELF_REFERENCING_COL_NAME\",\n      \"type\": \"keyword\"\n    },\n    {\n      \"name\": \"REF_GENERATION\",\n      \"type\": \"keyword\"\n    }\n  ],\n  \"datarows\": [\n    [\n      \"docker-cluster\",\n      null,\n      \"sql-emp\",\n      \"BASE TABLE\",\n      null,\n      null,\n      null,\n      null,\n      null,\n      null\n    ]\n  ],\n  \"total\": 1,\n  \"size\": 1,\n  \"status\": 200\n}"
+   }
+  ]
+ },
+ "star": {
+  "pages": [
+   {
+    "status": 200,
+    "content_type": "application/json; charset=UTF-8",
+    "body": "{\n  \"schema\": [\n    {\n      \"name\": \"note\",\n      \"type\": \"text\"\n    },\n    {\n      \"name\": \"level\",\n      \"type\": \"short\"\n    },\n    {\n      \"name\": \"bonus\",\n      \"type\": \"float\"\n    },\n    {\n      \"name\": \"ip\",\n      \"type\": \"ip\"\n    },\n    {\n      \"name\": \"active\",\n      \"type\": \"boolean\"\n    },\n    {\n      \"name\": \"dept\",\n      \"type\": \"keyword\"\n    },\n    {\n      \"name\": \"salary\",\n      \"type\": \"double\"\n    },\n    {\n      \"name\": \"name\",\n      \"type\": \"text\"\n    },\n    {\n      \"name\": \"hired\",\n      \"type\": \"timestamp\"\n    },\n    {\n      \"name\": \"tag\",\n      \"type\": \"byte\"\n    },\n    {\n      \"name\": \"addr\",\n      \"type\": \"object\"\n    },\n    {\n      \"name\": \"age\",\n      \"type\": \"integer\"\n    },\n    {\n      \"name\": \"emp_id\",\n      \"type\": \"long\"\n    }\n  ],\n  \"datarows\": [\n    [\n      \"likes go and rust\",\n      3,\n      1000.25,\n      \"10.0.0.1\",\n      true,\n      \"eng\",\n      120000.5,\n      \"Alice Smith\",\n      \"2015-03-01 00:00:00\",\n      1,\n      {\n        \"zip\": 98101,\n        \"city\": \"Seattle\"\n      },\n      34,\n      1001\n    ],\n    [\n      \"quick brown fox\",\n      4,\n      2000.0,\n      \"10.0.0.2\",\n      false,\n      \"eng\",\n      150000.0,\n      \"Bob Jones\",\n      \"2010-07-15 12:30:00\",\n      2,\n      {\n        \"zip\": 97201,\n        \"city\": \"Portland\"\n      },\n      45,\n      1002\n    ],\n    [\n      \"the quick fox jumps\",\n      2,\n      500.5,\n      \"10.0.0.3\",\n      true,\n      \"sales\",\n      80000.0,\n      \"Carol White\",\n      \"2019-11-20 08:00:00\",\n      1,\n      {\n        \"zip\": 98102,\n        \"city\": \"Seattle\"\n      },\n      29,\n      1003\n    ],\n    [\n      \"enjoys rust\",\n      3,\n      null,\n      null,\n      true,\n      \"sales\",\n      95000.0,\n      \"Dan Brown\",\n      \"2005-01-10 00:00:00\",\n      3,\n      {\n        \"zip\": 2101,\n        \"city\": \"Boston\"\n      },\n      52,\n      1004\n    ],\n    [\n      null,\n      1,\n      300.0,\n      \"10.0.0.5\",\n      false,\n      \"hr\",\n      70000.0,\n      \"Eve Black\",\n      \"2018-06-30 00:00:00\",\n      2,\n      null,\n      38,\n      1005\n    ],\n    [\n      \"go go go\",\n      1,\n      0.0,\n      \"10.0.0.6\",\n      true,\n      \"eng\",\n      99000.75,\n      \"Frank Green\",\n      \"2021-02-14 00:00:00\",\n      1,\n      {\n        \"zip\": 73301,\n        \"city\": \"Austin\"\n      },\n      27,\n      1006\n    ],\n    [\n      \"brown bear\",\n      3,\n      1500.0,\n      null,\n      true,\n      null,\n      110000.0,\n      \"Grace Hall\",\n      \"2012-09-09 00:00:00\",\n      3,\n      {\n        \"zip\": 98103,\n        \"city\": \"Seattle\"\n      },\n      41,\n      1007\n    ]\n  ],\n  \"total\": 7,\n  \"size\": 7,\n  \"status\": 200\n}"
+   }
+  ]
+ },
+ "star_backticks": {
+  "pages": [
+   {
+    "status": 200,
+    "content_type": "application/json; charset=UTF-8",
+    "body": "{\n  \"schema\": [\n    {\n      \"name\": \"note\",\n      \"type\": \"text\"\n    },\n    {\n      \"name\": \"level\",\n      \"type\": \"short\"\n    },\n    {\n      \"name\": \"bonus\",\n      \"type\": \"float\"\n    },\n    {\n      \"name\": \"ip\",\n      \"type\": \"ip\"\n    },\n    {\n      \"name\": \"active\",\n      \"type\": \"boolean\"\n    },\n    {\n      \"name\": \"dept\",\n      \"type\": \"keyword\"\n    },\n    {\n      \"name\": \"salary\",\n      \"type\": \"double\"\n    },\n    {\n      \"name\": \"name\",\n      \"type\": \"text\"\n    },\n    {\n      \"name\": \"hired\",\n      \"type\": \"timestamp\"\n    },\n    {\n      \"name\": \"tag\",\n      \"type\": \"byte\"\n    },\n    {\n      \"name\": \"addr\",\n      \"type\": \"object\"\n    },\n    {\n      \"name\": \"age\",\n      \"type\": \"integer\"\n    },\n    {\n      \"name\": \"emp_id\",\n      \"type\": \"long\"\n    }\n  ],\n  \"datarows\": [\n    [\n      \"enjoys rust\",\n      3,\n      null,\n      null,\n      true,\n      \"sales\",\n      95000.0,\n      \"Dan Brown\",\n      \"2005-01-10 00:00:00\",\n      3,\n      {\n        \"zip\": 2101,\n        \"city\": \"Boston\"\n      },\n      52,\n      1004\n    ]\n  ],\n  \"total\": 1,\n  \"size\": 1,\n  \"status\": 200\n}"
+   }
+  ]
+ },
+ "star_misc_types": {
+  "pages": [
+   {
+    "status": 200,
+    "content_type": "application/json; charset=UTF-8",
+    "body": "{\n  \"schema\": [\n    {\n      \"name\": \"dd\",\n      \"type\": \"date\"\n    },\n    {\n      \"name\": \"d\",\n      \"type\": \"double\"\n    },\n    {\n      \"name\": \"bin\",\n      \"type\": \"binary\"\n    },\n    {\n      \"name\": \"f\",\n      \"type\": \"float\"\n    },\n    {\n      \"name\": \"ck\",\n      \"type\": \"keyword\"\n    },\n    {\n      \"name\": \"gp\",\n      \"type\": \"geo_point\"\n    },\n    {\n      \"name\": \"dn\",\n      \"type\": \"timestamp\"\n    },\n    {\n      \"name\": \"al\",\n      \"type\": \"long\"\n    },\n    {\n      \"name\": \"k\",\n      \"type\": \"keyword\"\n    },\n    {\n      \"name\": \"nest\",\n      \"type\": \"nested\"\n    },\n    {\n      \"name\": \"l\",\n      \"type\": \"long\"\n    },\n    {\n      \"name\": \"d2\",\n      \"type\": \"text\"\n    },\n    {\n      \"name\": \"txt\",\n      \"type\": \"text\"\n    },\n    {\n      \"name\": \"mot\",\n      \"type\": \"text\"\n    },\n    {\n      \"name\": \"sf\",\n      \"type\": \"double\"\n    },\n    {\n      \"name\": \"hf\",\n      \"type\": \"float\"\n    },\n    {\n      \"name\": \"ts\",\n      \"type\": \"timestamp\"\n    }\n  ],\n  \"datarows\": [\n    [\n      \"2020-05-06\",\n      1.23456789E7,\n      \"aGVsbG8=\",\n      0.1,\n      null,\n      {\n        \"lat\": 40.5,\n        \"lon\": -73.25\n      },\n      \"2020-01-02 03:04:05.123456789\",\n      9007199254740993,\n      \"x\",\n      [\n        {\n          \"a\": 1\n        },\n        {\n          \"a\": 2\n        }\n      ],\n      9007199254740993,\n      null,\n      \"Hello World\",\n      \"some text\",\n      3.14159,\n      1.5,\n      \"2020-01-02 03:04:05.678\"\n    ],\n    [\n      null,\n      1.2E-5,\n      null,\n      3.4E38,\n      null,\n      {\n        \"lat\": 41.0,\n        \"lon\": -74.0\n      },\n      null,\n      -5,\n      [\n        \"y\",\n        \"z\"\n      ],\n      null,\n      -5,\n      \"x\",\n      \"multi\",\n      null,\n      null,\n      null,\n      \"2020-01-02 03:04:05.678\"\n    ],\n    [\n      \"2021-12-31\",\n      1.0E21,\n      null,\n      100.0,\n      null,\n      null,\n      null,\n      0,\n      \"w\",\n      null,\n      0,\n      null,\n      null,\n      null,\n      null,\n      null,\n      \"2020-01-02 00:00:00\"\n    ],\n    [\n      null,\n      -0.0,\n      null,\n      null,\n      null,\n      null,\n      null,\n      42,\n      \"v\",\n      null,\n      42,\n      null,\n      null,\n      null,\n      null,\n      null,\n      \"2020-01-02 03:04:05\"\n    ]\n  ],\n  \"total\": 4,\n  \"size\": 4,\n  \"status\": 200\n}"
+   }
+  ]
+ },
+ "table_alias": {
+  "pages": [
+   {
+    "status": 200,
+    "content_type": "application/json; charset=UTF-8",
+    "body": "{\n  \"schema\": [\n    {\n      \"name\": \"name\",\n      \"type\": \"text\"\n    },\n    {\n      \"name\": \"age\",\n      \"type\": \"integer\"\n    }\n  ],\n  \"datarows\": [\n    [\n      \"Bob Jones\",\n      45\n    ],\n    [\n      \"Dan Brown\",\n      52\n    ],\n    [\n      \"Grace Hall\",\n      41\n    ]\n  ],\n  \"total\": 3,\n  \"size\": 3,\n  \"status\": 200\n}"
+   }
+  ]
+ },
+ "table_alias_bare": {
+  "pages": [
+   {
+    "status": 200,
+    "content_type": "application/json; charset=UTF-8",
+    "body": "{\n  \"schema\": [\n    {\n      \"name\": \"name\",\n      \"type\": \"text\"\n    }\n  ],\n  \"datarows\": [\n    [\n      \"Alice Smith\"\n    ],\n    [\n      \"Bob Jones\"\n    ],\n    [\n      \"Carol White\"\n    ],\n    [\n      \"Dan Brown\"\n    ],\n    [\n      \"Eve Black\"\n    ],\n    [\n      \"Frank Green\"\n    ],\n    [\n      \"Grace Hall\"\n    ]\n  ],\n  \"total\": 7,\n  \"size\": 7,\n  \"status\": 200\n}"
+   }
+  ]
+ },
+ "three_valued": {
+  "pages": [
+   {
+    "status": 200,
+    "content_type": "application/json; charset=UTF-8",
+    "body": "{\n  \"schema\": [\n    {\n      \"name\": \"TRUE AND NULL\",\n      \"type\": \"boolean\"\n    },\n    {\n      \"name\": \"FALSE OR NULL\",\n      \"type\": \"boolean\"\n    },\n    {\n      \"name\": \"NOT NULL\",\n      \"type\": \"boolean\"\n    },\n    {\n      \"name\": \"NULL = NULL\",\n      \"type\": \"boolean\"\n    },\n    {\n      \"name\": \"1 = 1\",\n      \"type\": \"boolean\"\n    },\n    {\n      \"name\": \"1 < 2\",\n      \"type\": \"boolean\"\n    },\n    {\n      \"name\": \"'a' <> 'b'\",\n      \"type\": \"boolean\"\n    }\n  ],\n  \"datarows\": [\n    [\n      null,\n      null,\n      null,\n      null,\n      true,\n      true,\n      true\n    ]\n  ],\n  \"total\": 1,\n  \"size\": 1,\n  \"status\": 200\n}"
+   }
+  ]
+ },
+ "where_and_not": {
+  "pages": [
+   {
+    "status": 200,
+    "content_type": "application/json; charset=UTF-8",
+    "body": "{\n  \"schema\": [\n    {\n      \"name\": \"name\",\n      \"type\": \"text\"\n    }\n  ],\n  \"datarows\": [\n    [\n      \"Bob Jones\"\n    ]\n  ],\n  \"total\": 1,\n  \"size\": 1,\n  \"status\": 200\n}"
+   }
+  ]
+ },
+ "where_between": {
+  "pages": [
+   {
+    "status": 200,
+    "content_type": "application/json; charset=UTF-8",
+    "body": "{\n  \"schema\": [\n    {\n      \"name\": \"name\",\n      \"type\": \"text\"\n    }\n  ],\n  \"datarows\": [\n    [\n      \"Alice Smith\"\n    ],\n    [\n      \"Eve Black\"\n    ]\n  ],\n  \"total\": 2,\n  \"size\": 2,\n  \"status\": 200\n}"
+   }
+  ]
+ },
+ "where_bool": {
+  "pages": [
+   {
+    "status": 200,
+    "content_type": "application/json; charset=UTF-8",
+    "body": "{\n  \"schema\": [\n    {\n      \"name\": \"active\",\n      \"type\": \"boolean\"\n    },\n    {\n      \"name\": \"ip\",\n      \"type\": \"ip\"\n    },\n    {\n      \"name\": \"tag\",\n      \"type\": \"byte\"\n    }\n  ],\n  \"datarows\": [\n    [\n      true,\n      \"10.0.0.1\",\n      1\n    ],\n    [\n      true,\n      \"10.0.0.3\",\n      1\n    ],\n    [\n      true,\n      null,\n      3\n    ],\n    [\n      true,\n      \"10.0.0.6\",\n      1\n    ],\n    [\n      true,\n      null,\n      3\n    ]\n  ],\n  \"total\": 5,\n  \"size\": 5,\n  \"status\": 200\n}"
+   }
+  ]
+ },
+ "where_bool_false": {
+  "pages": [
+   {
+    "status": 200,
+    "content_type": "application/json; charset=UTF-8",
+    "body": "{\n  \"schema\": [\n    {\n      \"name\": \"name\",\n      \"type\": \"text\"\n    }\n  ],\n  \"datarows\": [\n    [\n      \"Bob Jones\"\n    ],\n    [\n      \"Eve Black\"\n    ]\n  ],\n  \"total\": 2,\n  \"size\": 2,\n  \"status\": 200\n}"
+   }
+  ]
+ },
+ "where_date_str": {
+  "pages": [
+   {
+    "status": 200,
+    "content_type": "application/json; charset=UTF-8",
+    "body": "{\n  \"schema\": [\n    {\n      \"name\": \"hired\",\n      \"type\": \"timestamp\"\n    }\n  ],\n  \"datarows\": [\n    [\n      \"2019-11-20 08:00:00\"\n    ],\n    [\n      \"2018-06-30 00:00:00\"\n    ],\n    [\n      \"2021-02-14 00:00:00\"\n    ]\n  ],\n  \"total\": 3,\n  \"size\": 3,\n  \"status\": 200\n}"
+   }
+  ]
+ },
+ "where_date_ts": {
+  "pages": [
+   {
+    "status": 200,
+    "content_type": "application/json; charset=UTF-8",
+    "body": "{\n  \"schema\": [\n    {\n      \"name\": \"hired\",\n      \"type\": \"timestamp\"\n    }\n  ],\n  \"datarows\": [\n    [\n      \"2019-11-20 08:00:00\"\n    ],\n    [\n      \"2018-06-30 00:00:00\"\n    ],\n    [\n      \"2021-02-14 00:00:00\"\n    ]\n  ],\n  \"total\": 3,\n  \"size\": 3,\n  \"status\": 200\n}"
+   }
+  ]
+ },
+ "where_dq_string": {
+  "pages": [
+   {
+    "status": 200,
+    "content_type": "application/json; charset=UTF-8",
+    "body": "{\n  \"schema\": [\n    {\n      \"name\": \"name\",\n      \"type\": \"text\"\n    }\n  ],\n  \"datarows\": [\n    [\n      \"Alice Smith\"\n    ],\n    [\n      \"Bob Jones\"\n    ],\n    [\n      \"Frank Green\"\n    ]\n  ],\n  \"total\": 3,\n  \"size\": 3,\n  \"status\": 200\n}"
+   }
+  ]
+ },
+ "where_eq_keyword": {
+  "pages": [
+   {
+    "status": 200,
+    "content_type": "application/json; charset=UTF-8",
+    "body": "{\n  \"schema\": [\n    {\n      \"name\": \"name\",\n      \"type\": \"text\"\n    }\n  ],\n  \"datarows\": [\n    [\n      \"Alice Smith\"\n    ],\n    [\n      \"Bob Jones\"\n    ],\n    [\n      \"Frank Green\"\n    ]\n  ],\n  \"total\": 3,\n  \"size\": 3,\n  \"status\": 200\n}"
+   }
+  ]
+ },
+ "where_eq_keyword_case": {
+  "pages": [
+   {
+    "status": 200,
+    "content_type": "application/json; charset=UTF-8",
+    "body": "{\n  \"schema\": [\n    {\n      \"name\": \"name\",\n      \"type\": \"text\"\n    }\n  ],\n  \"datarows\": [],\n  \"total\": 0,\n  \"size\": 0,\n  \"status\": 200\n}"
+   }
+  ]
+ },
+ "where_eq_text_kw": {
+  "pages": [
+   {
+    "status": 200,
+    "content_type": "application/json; charset=UTF-8",
+    "body": "{\n  \"schema\": [\n    {\n      \"name\": \"name\",\n      \"type\": \"text\"\n    }\n  ],\n  \"datarows\": [\n    [\n      \"Alice Smith\"\n    ]\n  ],\n  \"total\": 1,\n  \"size\": 1,\n  \"status\": 200\n}"
+   }
+  ]
+ },
+ "where_eq_text_lower": {
+  "pages": [
+   {
+    "status": 200,
+    "content_type": "application/json; charset=UTF-8",
+    "body": "{\n  \"schema\": [\n    {\n      \"name\": \"name\",\n      \"type\": \"text\"\n    }\n  ],\n  \"datarows\": [],\n  \"total\": 0,\n  \"size\": 0,\n  \"status\": 200\n}"
+   }
+  ]
+ },
+ "where_eq_text_term": {
+  "pages": [
+   {
+    "status": 200,
+    "content_type": "application/json; charset=UTF-8",
+    "body": "{\n  \"schema\": [\n    {\n      \"name\": \"name\",\n      \"type\": \"text\"\n    }\n  ],\n  \"datarows\": [\n    [\n      \"Alice Smith\"\n    ],\n    [\n      \"Dan Brown\"\n    ]\n  ],\n  \"total\": 2,\n  \"size\": 2,\n  \"status\": 200\n}"
+   }
+  ]
+ },
+ "where_expr": {
+  "pages": [
+   {
+    "status": 200,
+    "content_type": "application/json; charset=UTF-8",
+    "body": "{\n  \"schema\": [\n    {\n      \"name\": \"name\",\n      \"type\": \"text\"\n    }\n  ],\n  \"datarows\": [\n    [\n      \"Alice Smith\"\n    ],\n    [\n      \"Bob Jones\"\n    ],\n    [\n      \"Dan Brown\"\n    ],\n    [\n      \"Eve Black\"\n    ],\n    [\n      \"Grace Hall\"\n    ]\n  ],\n  \"total\": 5,\n  \"size\": 5,\n  \"status\": 200\n}"
+   }
+  ]
+ },
+ "where_func": {
+  "pages": [
+   {
+    "status": 200,
+    "content_type": "application/json; charset=UTF-8",
+    "body": "{\n  \"schema\": [\n    {\n      \"name\": \"name\",\n      \"type\": \"text\"\n    }\n  ],\n  \"datarows\": [\n    [\n      \"Alice Smith\"\n    ],\n    [\n      \"Bob Jones\"\n    ],\n    [\n      \"Frank Green\"\n    ]\n  ],\n  \"total\": 3,\n  \"size\": 3,\n  \"status\": 200\n}"
+   }
+  ]
+ },
+ "where_in": {
+  "pages": [
+   {
+    "status": 200,
+    "content_type": "application/json; charset=UTF-8",
+    "body": "{\n  \"schema\": [\n    {\n      \"name\": \"name\",\n      \"type\": \"text\"\n    }\n  ],\n  \"datarows\": [\n    [\n      \"Carol White\"\n    ],\n    [\n      \"Dan Brown\"\n    ],\n    [\n      \"Eve Black\"\n    ]\n  ],\n  \"total\": 3,\n  \"size\": 3,\n  \"status\": 200\n}"
+   }
+  ]
+ },
+ "where_in_numbers": {
+  "pages": [
+   {
+    "status": 200,
+    "content_type": "application/json; charset=UTF-8",
+    "body": "{\n  \"schema\": [\n    {\n      \"name\": \"name\",\n      \"type\": \"text\"\n    }\n  ],\n  \"datarows\": [\n    [\n      \"Alice Smith\"\n    ],\n    [\n      \"Dan Brown\"\n    ]\n  ],\n  \"total\": 2,\n  \"size\": 2,\n  \"status\": 200\n}"
+   }
+  ]
+ },
+ "where_ip": {
+  "pages": [
+   {
+    "status": 200,
+    "content_type": "application/json; charset=UTF-8",
+    "body": "{\n  \"schema\": [\n    {\n      \"name\": \"name\",\n      \"type\": \"text\"\n    }\n  ],\n  \"datarows\": [\n    [\n      \"Alice Smith\"\n    ]\n  ],\n  \"total\": 1,\n  \"size\": 1,\n  \"status\": 200\n}"
+   }
+  ]
+ },
+ "where_is_not_null": {
+  "pages": [
+   {
+    "status": 200,
+    "content_type": "application/json; charset=UTF-8",
+    "body": "{\n  \"schema\": [\n    {\n      \"name\": \"name\",\n      \"type\": \"text\"\n    }\n  ],\n  \"datarows\": [\n    [\n      \"Alice Smith\"\n    ],\n    [\n      \"Bob Jones\"\n    ],\n    [\n      \"Carol White\"\n    ],\n    [\n      \"Eve Black\"\n    ],\n    [\n      \"Frank Green\"\n    ],\n    [\n      \"Grace Hall\"\n    ]\n  ],\n  \"total\": 6,\n  \"size\": 6,\n  \"status\": 200\n}"
+   }
+  ]
+ },
+ "where_is_null": {
+  "pages": [
+   {
+    "status": 200,
+    "content_type": "application/json; charset=UTF-8",
+    "body": "{\n  \"schema\": [\n    {\n      \"name\": \"name\",\n      \"type\": \"text\"\n    }\n  ],\n  \"datarows\": [\n    [\n      \"Grace Hall\"\n    ]\n  ],\n  \"total\": 1,\n  \"size\": 1,\n  \"status\": 200\n}"
+   }
+  ]
+ },
+ "where_like_lower": {
+  "pages": [
+   {
+    "status": 200,
+    "content_type": "application/json; charset=UTF-8",
+    "body": "{\n  \"schema\": [\n    {\n      \"name\": \"name\",\n      \"type\": \"text\"\n    }\n  ],\n  \"datarows\": [\n    [\n      \"Alice Smith\"\n    ]\n  ],\n  \"total\": 1,\n  \"size\": 1,\n  \"status\": 200\n}"
+   }
+  ]
+ },
+ "where_like_text": {
+  "pages": [
+   {
+    "status": 200,
+    "content_type": "application/json; charset=UTF-8",
+    "body": "{\n  \"schema\": [\n    {\n      \"name\": \"name\",\n      \"type\": \"text\"\n    }\n  ],\n  \"datarows\": [\n    [\n      \"Alice Smith\"\n    ]\n  ],\n  \"total\": 1,\n  \"size\": 1,\n  \"status\": 200\n}"
+   }
+  ]
+ },
+ "where_like_textonly": {
+  "pages": [
+   {
+    "status": 200,
+    "content_type": "application/json; charset=UTF-8",
+    "body": "{\n  \"schema\": [\n    {\n      \"name\": \"name\",\n      \"type\": \"text\"\n    }\n  ],\n  \"datarows\": [\n    [\n      \"Alice Smith\"\n    ],\n    [\n      \"Dan Brown\"\n    ]\n  ],\n  \"total\": 2,\n  \"size\": 2,\n  \"status\": 200\n}"
+   }
+  ]
+ },
+ "where_like_underscore": {
+  "pages": [
+   {
+    "status": 200,
+    "content_type": "application/json; charset=UTF-8",
+    "body": "{\n  \"schema\": [\n    {\n      \"name\": \"dept\",\n      \"type\": \"keyword\"\n    }\n  ],\n  \"datarows\": [\n    [\n      \"eng\"\n    ],\n    [\n      \"eng\"\n    ],\n    [\n      \"eng\"\n    ]\n  ],\n  \"total\": 3,\n  \"size\": 3,\n  \"status\": 200\n}"
+   }
+  ]
+ },
+ "where_match": {
+  "pages": [
+   {
+    "status": 200,
+    "content_type": "application/json; charset=UTF-8",
+    "body": "{\n  \"schema\": [\n    {\n      \"name\": \"name\",\n      \"type\": \"text\"\n    }\n  ],\n  \"datarows\": [\n    [\n      \"Bob Jones\"\n    ],\n    [\n      \"Carol White\"\n    ]\n  ],\n  \"total\": 2,\n  \"size\": 2,\n  \"status\": 200\n}"
+   }
+  ]
+ },
+ "where_match_and": {
+  "pages": [
+   {
+    "status": 200,
+    "content_type": "application/json; charset=UTF-8",
+    "body": "{\n  \"schema\": [\n    {\n      \"name\": \"name\",\n      \"type\": \"text\"\n    }\n  ],\n  \"datarows\": [\n    [\n      \"Dan Brown\"\n    ]\n  ],\n  \"total\": 1,\n  \"size\": 1,\n  \"status\": 200\n}"
+   }
+  ]
+ },
+ "where_match_bool_prefix": {
+  "pages": [
+   {
+    "status": 200,
+    "content_type": "application/json; charset=UTF-8",
+    "body": "{\n  \"schema\": [\n    {\n      \"name\": \"name\",\n      \"type\": \"text\"\n    }\n  ],\n  \"datarows\": [\n    [\n      \"Bob Jones\"\n    ],\n    [\n      \"Carol White\"\n    ]\n  ],\n  \"total\": 2,\n  \"size\": 2,\n  \"status\": 200\n}"
+   }
+  ]
+ },
+ "where_match_phrase": {
+  "pages": [
+   {
+    "status": 200,
+    "content_type": "application/json; charset=UTF-8",
+    "body": "{\n  \"schema\": [\n    {\n      \"name\": \"name\",\n      \"type\": \"text\"\n    }\n  ],\n  \"datarows\": [\n    [\n      \"Carol White\"\n    ]\n  ],\n  \"total\": 1,\n  \"size\": 1,\n  \"status\": 200\n}"
+   }
+  ]
+ },
+ "where_match_phrase_prefix": {
+  "pages": [
+   {
+    "status": 200,
+    "content_type": "application/json; charset=UTF-8",
+    "body": "{\n  \"schema\": [\n    {\n      \"name\": \"name\",\n      \"type\": \"text\"\n    }\n  ],\n  \"datarows\": [\n    [\n      \"Carol White\"\n    ]\n  ],\n  \"total\": 1,\n  \"size\": 1,\n  \"status\": 200\n}"
+   }
+  ]
+ },
+ "where_match_query": {
+  "pages": [
+   {
+    "status": 200,
+    "content_type": "application/json; charset=UTF-8",
+    "body": "{\n  \"schema\": [\n    {\n      \"name\": \"name\",\n      \"type\": \"text\"\n    }\n  ],\n  \"datarows\": [\n    [\n      \"Alice Smith\"\n    ],\n    [\n      \"Dan Brown\"\n    ]\n  ],\n  \"total\": 2,\n  \"size\": 2,\n  \"status\": 200\n}"
+   }
+  ]
+ },
+ "where_multi_match": {
+  "pages": [
+   {
+    "status": 200,
+    "content_type": "application/json; charset=UTF-8",
+    "body": "{\n  \"schema\": [\n    {\n      \"name\": \"name\",\n      \"type\": \"text\"\n    }\n  ],\n  \"datarows\": [\n    [\n      \"Bob Jones\"\n    ],\n    [\n      \"Dan Brown\"\n    ],\n    [\n      \"Grace Hall\"\n    ]\n  ],\n  \"total\": 3,\n  \"size\": 3,\n  \"status\": 200\n}"
+   }
+  ]
+ },
+ "where_ne": {
+  "pages": [
+   {
+    "status": 200,
+    "content_type": "application/json; charset=UTF-8",
+    "body": "{\n  \"schema\": [\n    {\n      \"name\": \"name\",\n      \"type\": \"text\"\n    }\n  ],\n  \"datarows\": [\n    [\n      \"Carol White\"\n    ],\n    [\n      \"Dan Brown\"\n    ],\n    [\n      \"Eve Black\"\n    ]\n  ],\n  \"total\": 3,\n  \"size\": 3,\n  \"status\": 200\n}"
+   }
+  ]
+ },
+ "where_ne2": {
+  "pages": [
+   {
+    "status": 200,
+    "content_type": "application/json; charset=UTF-8",
+    "body": "{\n  \"schema\": [\n    {\n      \"name\": \"name\",\n      \"type\": \"text\"\n    }\n  ],\n  \"datarows\": [\n    [\n      \"Carol White\"\n    ],\n    [\n      \"Eve Black\"\n    ],\n    [\n      \"Grace Hall\"\n    ]\n  ],\n  \"total\": 3,\n  \"size\": 3,\n  \"status\": 200\n}"
+   }
+  ]
+ },
+ "where_nested_field": {
+  "pages": [
+   {
+    "status": 200,
+    "content_type": "application/json; charset=UTF-8",
+    "body": "{\n  \"schema\": [\n    {\n      \"name\": \"name\",\n      \"type\": \"text\"\n    },\n    {\n      \"name\": \"addr.city\",\n      \"type\": \"keyword\"\n    }\n  ],\n  \"datarows\": [\n    [\n      \"Alice Smith\",\n      \"Seattle\"\n    ],\n    [\n      \"Carol White\",\n      \"Seattle\"\n    ],\n    [\n      \"Grace Hall\",\n      \"Seattle\"\n    ]\n  ],\n  \"total\": 3,\n  \"size\": 3,\n  \"status\": 200\n}"
+   }
+  ]
+ },
+ "where_not_between": {
+  "pages": [
+   {
+    "status": 200,
+    "content_type": "application/json; charset=UTF-8",
+    "body": "{\n  \"schema\": [\n    {\n      \"name\": \"name\",\n      \"type\": \"text\"\n    }\n  ],\n  \"datarows\": [\n    [\n      \"Bob Jones\"\n    ],\n    [\n      \"Carol White\"\n    ],\n    [\n      \"Dan Brown\"\n    ],\n    [\n      \"Frank Green\"\n    ],\n    [\n      \"Grace Hall\"\n    ]\n  ],\n  \"total\": 5,\n  \"size\": 5,\n  \"status\": 200\n}"
+   }
+  ]
+ },
+ "where_not_in": {
+  "pages": [
+   {
+    "status": 200,
+    "content_type": "application/json; charset=UTF-8",
+    "body": "{\n  \"schema\": [\n    {\n      \"name\": \"name\",\n      \"type\": \"text\"\n    }\n  ],\n  \"datarows\": [\n    [\n      \"Carol White\"\n    ],\n    [\n      \"Dan Brown\"\n    ],\n    [\n      \"Eve Black\"\n    ],\n    [\n      \"Grace Hall\"\n    ]\n  ],\n  \"total\": 4,\n  \"size\": 4,\n  \"status\": 200\n}"
+   }
+  ]
+ },
+ "where_not_like": {
+  "pages": [
+   {
+    "status": 200,
+    "content_type": "application/json; charset=UTF-8",
+    "body": "{\n  \"schema\": [\n    {\n      \"name\": \"name\",\n      \"type\": \"text\"\n    }\n  ],\n  \"datarows\": [\n    [\n      \"Bob Jones\"\n    ]\n  ],\n  \"total\": 1,\n  \"size\": 1,\n  \"status\": 200\n}"
+   }
+  ]
+ },
+ "where_not_paren": {
+  "pages": [
+   {
+    "status": 200,
+    "content_type": "application/json; charset=UTF-8",
+    "body": "{\n  \"schema\": [\n    {\n      \"name\": \"name\",\n      \"type\": \"text\"\n    }\n  ],\n  \"datarows\": [\n    [\n      \"Carol White\"\n    ],\n    [\n      \"Frank Green\"\n    ]\n  ],\n  \"total\": 2,\n  \"size\": 2,\n  \"status\": 200\n}"
+   }
+  ]
+ },
+ "where_or": {
+  "pages": [
+   {
+    "status": 200,
+    "content_type": "application/json; charset=UTF-8",
+    "body": "{\n  \"schema\": [\n    {\n      \"name\": \"name\",\n      \"type\": \"text\"\n    }\n  ],\n  \"datarows\": [\n    [\n      \"Alice Smith\"\n    ],\n    [\n      \"Bob Jones\"\n    ],\n    [\n      \"Dan Brown\"\n    ],\n    [\n      \"Eve Black\"\n    ],\n    [\n      \"Grace Hall\"\n    ]\n  ],\n  \"total\": 5,\n  \"size\": 5,\n  \"status\": 200\n}"
+   }
+  ]
+ },
+ "where_query_string": {
+  "pages": [
+   {
+    "status": 200,
+    "content_type": "application/json; charset=UTF-8",
+    "body": "{\n  \"schema\": [\n    {\n      \"name\": \"name\",\n      \"type\": \"text\"\n    }\n  ],\n  \"datarows\": [\n    [\n      \"Alice Smith\"\n    ],\n    [\n      \"Dan Brown\"\n    ],\n    [\n      \"Grace Hall\"\n    ]\n  ],\n  \"total\": 3,\n  \"size\": 3,\n  \"status\": 200\n}"
+   }
+  ]
+ },
+ "where_range_double": {
+  "pages": [
+   {
+    "status": 200,
+    "content_type": "application/json; charset=UTF-8",
+    "body": "{\n  \"schema\": [\n    {\n      \"name\": \"name\",\n      \"type\": \"text\"\n    },\n    {\n      \"name\": \"salary\",\n      \"type\": \"double\"\n    }\n  ],\n  \"datarows\": [\n    [\n      \"Alice Smith\",\n      120000.5\n    ],\n    [\n      \"Bob Jones\",\n      150000.0\n    ],\n    [\n      \"Grace Hall\",\n      110000.0\n    ]\n  ],\n  \"total\": 3,\n  \"size\": 3,\n  \"status\": 200\n}"
+   }
+  ]
+ },
+ "where_score_order": {
+  "pages": [
+   {
+    "status": 200,
+    "content_type": "application/json; charset=UTF-8",
+    "body": "{\n  \"schema\": [\n    {\n      \"name\": \"name\",\n      \"type\": \"text\"\n    }\n  ],\n  \"datarows\": [\n    [\n      \"Alice Smith\"\n    ],\n    [\n      \"Bob Jones\"\n    ],\n    [\n      \"Dan Brown\"\n    ],\n    [\n      \"Frank Green\"\n    ],\n    [\n      \"Grace Hall\"\n    ]\n  ],\n  \"total\": 5,\n  \"size\": 5,\n  \"status\": 200\n}"
+   }
+  ]
+ },
+ "where_simple_qs": {
+  "pages": [
+   {
+    "status": 200,
+    "content_type": "application/json; charset=UTF-8",
+    "body": "{\n  \"schema\": [\n    {\n      \"name\": \"name\",\n      \"type\": \"text\"\n    }\n  ],\n  \"datarows\": [\n    [\n      \"Alice Smith\"\n    ],\n    [\n      \"Dan Brown\"\n    ]\n  ],\n  \"total\": 2,\n  \"size\": 2,\n  \"status\": 200\n}"
+   }
+  ]
+ },
+ "where_wildcard_query": {
+  "pages": [
+   {
+    "status": 200,
+    "content_type": "application/json; charset=UTF-8",
+    "body": "{\n  \"schema\": [\n    {\n      \"name\": \"name\",\n      \"type\": \"text\"\n    }\n  ],\n  \"datarows\": [\n    [\n      \"Alice Smith\"\n    ],\n    [\n      \"Bob Jones\"\n    ],\n    [\n      \"Frank Green\"\n    ]\n  ],\n  \"total\": 3,\n  \"size\": 3,\n  \"status\": 200\n}"
+   }
+  ]
+ }
+}
