@@ -34,7 +34,11 @@ func NewHTTPHandler(n *Node) http.Handler {
 			if !strings.HasPrefix(p, NativePrefix+"/drain/") {
 				r2 := r.Clone(r.Context())
 				r2.URL.Path = strings.TrimPrefix(p, NativePrefix)
+				// keep escapes such as %2F in a doc id: {id} matches the unescaped segment
 				r2.URL.RawPath = ""
+				if r.URL.RawPath != "" {
+					r2.URL.RawPath = strings.TrimPrefix(r.URL.RawPath, NativePrefix)
+				}
 				if r2.URL.Path == "" {
 					r2.URL.Path = "/"
 				}

@@ -124,3 +124,116 @@ func TestWebDemo_EndToEnd(t *testing.T) {
 		t.Fatalf("backend down: %d", code)
 	}
 }
+
+func TestWebDemo_DocQueryTermsUseAnalyzer(t *testing.T) {
+	got := docQueryTerms(`title:Quick +the -lazy "O'Neil stop" fox* OR x~2 NOT`)
+	var s []string
+	for _, m := range got {
+		s = append(s, m.term+map[bool]string{true: "*"}[m.prefix])
+	}
+	// "the" is a stop word; o'neil stays one token (UAX #29); fox* is a prefix
+	if strings.Join(s, ",") != "quick,o'neil,stop,fox*,x" {
+		t.Fatalf("%v", s)
+	}
+}
+
+func TestWebDemo_RenderLines(t *testing.T) {
+	text := "alpha <b>\r\nfoxes & Fox\n"
+	h, n := renderLines(text, matchSpans(text, docQueryTerms("fox*")))
+	if n != 2 {
+		t.Fatalf("lines %d: %s", n, h)
+	}
+	for _, want := range []string{`id="L1"`, `id="L2"`, `&lt;b&gt;`, `&amp;`,
+		`<mark class="hit" id="m0">foxes</mark>`, `<mark class="hit" id="m1">Fox</mark>`} {
+		if !strings.Contains(h, want) {
+			t.Fatalf("missing %s in %s", want, h)
+		}
+	}
+	if strings.Contains(h, "<b>") || strings.Contains(h, "\r") || strings.Contains(h, `id="L3"`) {
+		t.Fatalf("%s", h)
+	}
+}
+
+func TestWebDemo_DocView(t *testing.T) {
+	c := newTestCluster(t, "a", "b", "c")
+	api := httptest.NewServer(NewHTTPHandler(c.any()))
+	defer api.Close()
+	c.createIndex("files", 2)
+	body := "package main\n\n// intro line\nfunc main() {\n\tprintln(\"Gophers & <friends>\")\n}\n// more gophers here\n"
+	src1, _ := json.Marshal(map[string]any{"title": "main.go", "url": "file:///src/main.go", "path": "cmd/main.go", "body": body})
+	src2, _ := json.Marshal(map[string]any{"title": "evil <i>", "body": "xss <script>alert('gophers')</script> done"})
+	c.bulk("files", WriteReq{Op: OpIndex, ID: "f1", Source: src1}, WriteReq{Op: OpIndex, ID: "f/2 x", Source: src2})
+	demo := httptest.NewServer(NewWebDemoHandler(api.URL, "files"))
+	defer demo.Close()
+
+	getPage := func(path string) (int, string) {
+		resp, err := http.Get(demo.URL + path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer resp.Body.Close()
+		b, _ := io.ReadAll(resp.Body)
+		return resp.StatusCode, string(b)
+	}
+
+	// the results link to the doc view, and the results page uses the link
+	resp, err := http.Get(demo.URL + "/api/search?q=gophers")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var d demoResponse
+	json.NewDecoder(resp.Body).Decode(&d)
+	resp.Body.Close()
+	if len(d.Results) != 2 {
+		t.Fatalf("%+v", d)
+	}
+	links := map[string]string{}
+	for _, r := range d.Results {
+		links[r.ID] = r.Doc
+		if !strings.HasPrefix(r.Doc, "/doc?") || !strings.Contains(r.Doc, "q=gophers") || !strings.Contains(r.Doc, "index=files") {
+			t.Fatalf("doc link %q", r.Doc)
+		}
+	}
+	if _, page := getPage("/"); !strings.Contains(page, "a.href = r.doc") {
+		t.Fatalf("results page does not link the doc view")
+	}
+
+	// the doc view: escaped text, highlighted terms, first match anchor, lines, path, back link
+	code, page := getPage(links["f1"])
+	if code != 200 {
+		t.Fatalf("%d %s", code, page)
+	}
+	for _, want := range []string{
+		`<mark class="hit" id="m0">Gophers</mark> &amp; &lt;friends&gt;`,
+		`// more <mark class="hit" id="m1">gophers</mark> here`,
+		`id="L5"`, `id="L7"`, `>7</a>`, "cmd/main.go", "7 lines", "2 matches",
+		`href="/?q=gophers"`, `id="next"`, `id="prev"`,
+	} {
+		if !strings.Contains(page, want) {
+			t.Fatalf("doc view lacks %q:\n%s", want, page)
+		}
+	}
+	if strings.Contains(page, `id="m2"`) || strings.Contains(page, "<friends>") {
+		t.Fatalf("%s", page)
+	}
+	// a doc id needing escaping, with <script> in the text
+	code, page = getPage(links["f/2 x"])
+	if code != 200 || strings.Contains(page, "<script>alert") || strings.Contains(page, "evil <i>") ||
+		!strings.Contains(page, `&lt;script&gt;alert(&#39;<mark class="hit" id="m0">gophers</mark>&#39;)&lt;/script&gt;`) {
+		t.Fatalf("%d %s", code, page)
+	}
+	// the back link keeps a results page beyond the first
+	if _, page = getPage("/doc?index=files&id=f1&q=gophers&page=3"); !strings.Contains(page, `href="/?page=3&amp;q=gophers"`) {
+		t.Fatalf("back link: %s", page)
+	}
+	// unknown doc and bad requests
+	if code, page = getPage("/doc?index=files&id=nope&q=x"); code != 404 || !strings.Contains(page, "No document") || !strings.Contains(page, `href="/?q=x"`) {
+		t.Fatalf("%d %s", code, page)
+	}
+	if code, _ = getPage("/doc?index=nosuch&id=f1"); code != 404 {
+		t.Fatalf("missing index: %d", code)
+	}
+	if code, _ = getPage("/doc?index=files"); code != 400 {
+		t.Fatalf("no id: %d", code)
+	}
+}

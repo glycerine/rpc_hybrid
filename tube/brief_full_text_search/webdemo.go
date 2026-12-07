@@ -26,6 +26,7 @@ type demoResult struct {
 	Title   string `json:"title"`
 	URL     string `json:"url"`
 	Snippet string `json:"snippet"` // HTML: escaped text with <b> around query terms
+	Doc     string `json:"doc"`     // the demo's document view, at the matches
 }
 
 type demoResponse struct {
@@ -50,6 +51,7 @@ func NewWebDemoHandler(backend, index string) http.Handler {
 		w.Write(webDemoHTML)
 	})
 	mux.HandleFunc("GET /api/search", d.search)
+	mux.HandleFunc("GET /doc", d.doc)
 	return mux
 }
 
@@ -114,7 +116,9 @@ func (d *webDemo) search(w http.ResponseWriter, r *http.Request) {
 	out.Total, out.TookMS = sr.Hits.Total, sr.Took
 	out.Pages = int((sr.Hits.Total + DemoPageSize - 1) / DemoPageSize)
 	for _, h := range sr.Hits.Hits {
-		out.Results = append(out.Results, toResult(index, h.ID, h.Source, terms))
+		res := toResult(index, h.ID, h.Source, terms)
+		res.Doc = docLink(index, h.ID, q, page)
+		out.Results = append(out.Results, res)
 	}
 	writeJSON(w, 200, out)
 }

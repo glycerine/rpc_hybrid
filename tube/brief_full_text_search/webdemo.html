@@ -23,6 +23,7 @@
   body.home main { display:none; }
   .stats { color:#70757a; font-size:14px; margin:6px 0 22px; }
   .result { margin-bottom:26px; }
+  .result .url a { color:inherit; text-decoration:none; }
   .result .url { color:var(--url); font-size:14px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
   .result a.title { color:var(--link); font-size:20px; text-decoration:none; display:inline-block; margin:2px 0 3px; }
   .result a.title:hover { text-decoration:underline; }
@@ -79,9 +80,13 @@ function render(d) {
   $('stats').textContent = `About ${d.total.toLocaleString()} result${d.total === 1 ? '' : 's'} (${(d.took_ms / 1000).toFixed(3)} seconds)`;
   for (const r of d.results) {
     const div = document.createElement('div'); div.className = 'result';
-    const u = document.createElement('div'); u.className = 'url'; u.textContent = r.url;
+    const u = document.createElement('div'); u.className = 'url';
+    if (/^https?:\/\//.test(r.url)) {
+      const ua = document.createElement('a'); ua.href = r.url; ua.textContent = r.url; u.appendChild(ua);
+    } else u.textContent = r.url;
+    // the title opens the document view, scrolled to the first match
     const a = document.createElement('a'); a.className = 'title'; a.textContent = r.title;
-    if (/^https?:\/\//.test(r.url)) a.href = r.url;
+    a.href = r.doc;
     const s = document.createElement('div'); s.className = 'snippet';
     s.innerHTML = r.snippet; // server-escaped; only <b> is markup
     div.append(u, a, s); res.appendChild(div);
