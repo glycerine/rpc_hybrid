@@ -56,3 +56,29 @@ func TestPlacementShortfall_NoneWhenPlaceable(t *testing.T) {
 		t.Fatalf("with a copyset: shortfall %q", msg)
 	}
 }
+
+// An index that was recorded but cannot be placed (a refused create
+// keeps its record) refuses writes promptly too, saying why, instead of
+// each bulk request waiting out its deadline: "brief index" run twice on
+// a too-small cluster waited 30 s and said only "1 of 1 bulk items failed".
+func TestBulk_UnplacedIndexFailsFastAndSaysWhy(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+	defer cancel()
+	lc, err := StartLocalCluster(ctx, LocalClusterConfig{Nodes: 1, Replicas: 3})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer lc.Close()
+	n := lc.Nodes[0]
+	if err := n.CreateIndex(ctx, IndexSpec{Name: "doc", Shards: 1}); err == nil {
+		t.Fatal("an index no copyset can hold was created")
+	}
+	t0 := time.Now()
+	_, err = n.Bulk(ctx, "doc", []WriteReq{{Op: OpIndex, ID: "a", Source: []byte(`{"t":"x"}`)}})
+	if took := time.Since(t0); took > 20*time.Second {
+		t.Fatalf("took %v to refuse the write", took)
+	}
+	if !errors.Is(err, ErrUnavailable) || !strings.Contains(err.Error(), "not placed") || !strings.Contains(err.Error(), "-replicas") {
+		t.Fatalf("write to an unplaced index: %v", err)
+	}
+}

@@ -416,3 +416,62 @@ func TestDeindex_FilesAndDirs(t *testing.T) {
 		t.Fatalf("missing index: exit %d, want 1", code)
 	}
 }
+
+// "brief index" says at once what it is doing, "brief -v index" lists
+// each file as it sends it, and failures say why: the reason of each
+// failed item, or the node's reason for refusing the index.
+func TestIndex_ProgressVerboseAndReasons(t *testing.T) {
+	lc := localCluster(t)
+	base := lc.URLs[0]
+	runBrief := func(args ...string) (int, string, string) {
+		t.Helper()
+		var out, errb bytes.Buffer
+		code := run(context.Background(), args, strings.NewReader(""), &out, &errb)
+		return code, out.String(), errb.String()
+	}
+	d := t.TempDir()
+	os.WriteFile(filepath.Join(d, "a.md"), []byte("alpha"), 0o644)
+	os.WriteFile(filepath.Join(d, "b.txt"), []byte("beta"), 0o644)
+
+	code, out, errs := runBrief("-v", "index", "-url", base, "doc", d)
+	if code != 0 {
+		t.Fatalf("exit %d\n%s\n%s", code, out, errs)
+	}
+	if !strings.HasPrefix(errs, "brief index: indexing") {
+		t.Fatalf("does not start by saying what it is doing: %q", errs)
+	}
+	for _, f := range []string{"a.md", "b.txt"} {
+		if !strings.Contains(errs, filepath.Join(d, f)) {
+			t.Fatalf("-v did not list %s: %q", f, errs)
+		}
+	}
+	// without -v, files are not listed
+	if _, _, errs := runBrief("index", "-url", base, "doc", d); strings.Contains(errs, filepath.Join(d, "a.md")) {
+		t.Fatalf("files listed without -v: %q", errs)
+	}
+
+	// an item that fails says why
+	a := &adminClient{base: base, http: http.DefaultClient, stdout: io.Discard}
+	var eb bytes.Buffer
+	err := a.loadDocs(context.Background(), "doc", 0, []brief.WriteReq{
+		{Op: brief.OpIndex, ID: "good", Source: []byte(`{"t":"ok"}`)},
+		{Op: brief.OpIndex, ID: "bad", Source: []byte(`[1,2]`)},
+	}, &eb)
+	if err == nil || !strings.Contains(eb.String(), "bad") || !strings.Contains(eb.String(), "JSON object") {
+		t.Fatalf("item failure without its reason: err %v, stderr %q", err, eb.String())
+	}
+
+	// an index the cluster cannot place: the node's reason, at once
+	small, err2 := brief.StartLocalCluster(context.Background(), brief.LocalClusterConfig{Nodes: 1, Replicas: 3, HTTPHost: "127.0.0.1"})
+	if err2 != nil {
+		t.Fatal(err2)
+	}
+	defer small.Close()
+	for i := range 2 { // the second run finds the refused index already recorded
+		t0 := time.Now()
+		code, _, errs := runBrief("index", "-url", small.URLs[0], "doc", d)
+		if code == 0 || !strings.Contains(errs, "-replicas") || time.Since(t0) > 20*time.Second {
+			t.Fatalf("run %d on a too-small cluster: exit %d after %v: %q", i, code, time.Since(t0), errs)
+		}
+	}
+}

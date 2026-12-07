@@ -62,7 +62,7 @@ func indexCmd(ctx context.Context, args []string, stdout, stderr io.Writer) int 
 		fmt.Fprintf(stderr, "brief index: skipped %s (binary, over 4 MB, or not a regular file)\n", p)
 	}
 	a := &adminClient{base: strings.TrimRight(*base, "/"), http: &http.Client{Timeout: 5 * time.Minute}, stdout: stdout}
-	if err := a.loadDocs(ctx, index, *shards, docs); err != nil {
+	if err := a.loadDocs(ctx, index, *shards, docs, stderr); err != nil {
 		fmt.Fprintln(stderr, "brief index:", err)
 		return 1
 	}
