@@ -72,8 +72,9 @@ type esError struct {
 	Cause  *esError
 	Plain  bool // the body is {"error":"<reason>","status":N}, as for an unknown route
 
-	NoStatus bool   // with Plain: no "status" field (OpenSearch's no-handler 400)
-	Allow    string // the Allow header of a 405
+	NoStatus  bool   // with Plain: no "status" field (OpenSearch's no-handler 400)
+	RootCause []any  // the root_cause list, when not the error itself (shard failures)
+	Allow     string // the Allow header of a 405
 }
 
 func (e *esError) Error() string { return e.Type + ": " + e.Reason }
@@ -114,6 +115,9 @@ func (e *esError) body() map[string]any {
 	}
 	o := e.object()
 	o["root_cause"] = []any{root}
+	if e.RootCause != nil {
+		o["root_cause"] = e.RootCause
+	}
 	return map[string]any{"error": o, "status": e.Status}
 }
 

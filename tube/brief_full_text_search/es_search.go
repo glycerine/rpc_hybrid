@@ -417,6 +417,11 @@ func (a *esAPI) runSearch(ctx context.Context, expr string, o resolveOpts, r *es
 	if err := checkScripts(r); err != nil {
 		return nil, err
 	}
+	nTargets := len(targets)
+	targets, shardFailures, shardsFailed := a.shardCheckFailures(st, targets, r)
+	if len(targets) == 0 && shardsFailed > 0 {
+		return nil, allShardsFailedErr(shardFailures)
+	}
 	if r.searchType == "dfs_query_then_fetch" {
 		if r.dfsStats, err = a.dfsRound(ctx, st, targets, r); err != nil {
 			return nil, err
@@ -650,9 +655,12 @@ func (a *esAPI) runSearch(ctx context.Context, expr string, o resolveOpts, r *es
 			hitsObj["total"] = t["value"]
 		}
 	}
-	n := len(targets)
+	shardsObj := map[string]any{"total": nTargets, "successful": nTargets - shardsFailed, "skipped": 0, "failed": shardsFailed}
+	if shardsFailed > 0 {
+		shardsObj["failures"] = shardFailures
+	}
 	resp := map[string]any{"took": time.Since(start).Milliseconds(), "timed_out": false,
-		"_shards": map[string]any{"total": n, "successful": n, "skipped": 0, "failed": 0}, "hits": hitsObj}
+		"_shards": shardsObj, "hits": hitsObj}
 	if r.terminateAfter > 0 {
 		if r.os {
 			resp["terminated_early"] = terminatedEarly

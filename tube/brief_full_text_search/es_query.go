@@ -742,8 +742,8 @@ func compileNamed(name string, body any) (esQuery, error) {
 	case "geo_bounding_box":
 		// the matcher is the filter aggregation's (os_aggs_geo.go); a
 		// constant score of the boost, as OpenSearch scores it. An unmapped
-		// field matches nothing (OpenSearch: 400 query_shard_exception
-		// unless ignore_unmapped; Brief compiles queries without the mapping)
+		// or non-geo field fails the index's shards before the search runs
+		// (os_query_check.go); here it matches nothing (ignore_unmapped)
 		in, err := geoBoundingBox(bm)
 		if err != nil {
 			return nil, err

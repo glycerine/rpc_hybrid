@@ -72,3 +72,23 @@ func TestOS_GeoBoundingBoxQueryMappingErrors(t *testing.T) {
 		t.Fatalf("root_cause %v", r.body)
 	}
 }
+
+// TestOS_GeoBoundingBoxQueryPartialShardFailure: when only some target
+// indices lack the geo field, OpenSearch answers 200 with the others'
+// hits and lists the failed index (grouped, shard 0) under _shards.
+func TestOS_GeoBoundingBoxQueryPartialShardFailure(t *testing.T) {
+	e := newOS(t)
+	e.must(200, "PUT", "/gqa", `{"mappings":{"properties":{"loc":{"type":"geo_point"}}}}`)
+	e.must(200, "PUT", "/gqb", `{"settings":{"number_of_shards":2},"mappings":{"properties":{"x":{"type":"keyword"}}}}`)
+	e.must(201, "PUT", "/gqa/_doc/1?refresh=true", `{"loc":{"lat":40.7,"lon":-74}}`)
+	r := e.must(200, "POST", "/gqa,gqb/_search", `{"query":{"geo_bounding_box":{"loc":{"top_left":{"lat":41,"lon":-75},"bottom_right":{"lat":40,"lon":-73}}}}}`)
+	sh := js(get(r, "_shards"))
+	for _, want := range []string{`"total":3`, `"successful":1`, `"failed":2`, `"reason":"failed to find geo field [loc]"`, `"index":"gqb"`, `"shard":0`} {
+		if !strings.Contains(sh, want) {
+			t.Fatalf("_shards %s lacks %s", sh, want)
+		}
+	}
+	if get(r, "hits.hits.0._id") != "1" || get(r, "hits.total.value") != float64(1) {
+		t.Fatalf("%v", r)
+	}
+}
