@@ -33,6 +33,20 @@ type esEnv struct {
 	rt      map[string]docScript // runtime fields with a script
 	now     int64
 	stats   *esStats
+	gather  bool // DFS: evaluate every clause and touch every term's statistics
+}
+
+// touch records the statistics of terms in a DFS gather pass, whether or
+// not this document matches them (each shard must report every term the
+// query names).
+func (e *esEnv) touch(field string, text bool, terms ...string) {
+	if !e.gather {
+		return
+	}
+	e.avgLen(field, text)
+	for _, t := range terms {
+		e.docFreq(field, t, text)
+	}
 }
 
 // esStats are corpus statistics for BM25 (per shard, or global with DFS).
@@ -680,21 +694,31 @@ func compileBool(m map[string]any) (esQuery, error) {
 	b := boostOf(m)
 	return qFunc(func(e *esEnv, d *esDoc) (bool, float64) {
 		score := 0.0
+		fail := false
 		for _, q := range must {
 			ok, s := q.match(e, d)
 			if !ok {
-				return false, 0
+				if !e.gather {
+					return false, 0
+				}
+				fail = true
 			}
 			score += s
 		}
 		for _, q := range filter {
 			if ok, _ := q.match(e, d); !ok {
-				return false, 0
+				if !e.gather {
+					return false, 0
+				}
+				fail = true
 			}
 		}
 		for _, q := range mustNot {
 			if ok, _ := q.match(e, d); ok {
-				return false, 0
+				if !e.gather {
+					return false, 0
+				}
+				fail = true
 			}
 		}
 		n := 0
@@ -704,7 +728,7 @@ func compileBool(m map[string]any) (esQuery, error) {
 				score += s
 			}
 		}
-		if n < msm {
+		if n < msm || fail {
 			return false, 0
 		}
 		if len(must) == 0 && len(should) == 0 {
@@ -764,6 +788,11 @@ func termQuery(field string, vals []any, boost float64, ci, constant bool) esQue
 		}
 		if isText(f) {
 			toks := e.tokens(d, field)
+			if e.gather && !constant {
+				for _, v := range vals {
+					e.touch(field, true, scalarString(v))
+				}
+			}
 			for _, v := range vals {
 				want := scalarString(v)
 				tf := 0
@@ -786,6 +815,9 @@ func termQuery(field string, vals []any, boost float64, ci, constant bool) esQue
 			want, ok := queryValue(f, v, e.now)
 			if !ok {
 				continue
+			}
+			if !constant && isKeyword(f) {
+				e.touch(field, false, scalarString(want))
 			}
 			for _, x := range dv {
 				if eqValue(x, want, ci) {
@@ -1134,6 +1166,9 @@ func matchQuery(kind string, fields []string, p map[string]any) (esQuery, error)
 					}
 					return false, 0
 				}
+				if isKeyword(f) {
+					e.touch(field, false, scalarString(want))
+				}
 				for _, x := range e.docValues(d, field) {
 					if eqValue(x, want, false) {
 						if isKeyword(f) {
@@ -1150,6 +1185,12 @@ func matchQuery(kind string, fields []string, p map[string]any) (esQuery, error)
 			}
 			toks := e.tokens(d, field)
 			dl := realLen(toks)
+			if e.gather {
+				e.touch(field, true, qt...)
+				if kind == "match_phrase_prefix" {
+					e.touch(field, true, e.prefixTerms(field, qt[len(qt)-1])...)
+				}
+			}
 			switch kind {
 			case "match_phrase", "match_phrase_prefix":
 				prefix := kind == "match_phrase_prefix"

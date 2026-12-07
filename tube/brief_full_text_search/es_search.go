@@ -21,6 +21,9 @@ import (
 
 // esSearchReq is a parsed search request.
 type esSearchReq struct {
+	searchType        string // query_then_fetch (default) or dfs_query_then_fetch
+	dfsGather         bool   // the DFS statistics round
+	dfsStats          []byte // corpus-wide statistics for the scoring round
 	query, postFilter any
 	from, size        int
 	sort              any
@@ -145,6 +148,12 @@ func parseSearchReq(q *esReq, body map[string]any) (*esSearchReq, error) {
 		if q.boolParam("rest_total_hits_as_int", false) {
 			r.totalAsInt = true
 			r.trackTotal = true
+		}
+		switch st := q.param("search_type"); st {
+		case "", "query_then_fetch", "dfs_query_then_fetch":
+			r.searchType = st
+		default:
+			return nil, esErr(400, "illegal_argument_exception", "No search type for [%s]", st)
 		}
 		if q.boolParam("seq_no_primary_term", false) {
 			r.seqNoPrimaryTerm = true
@@ -281,7 +290,7 @@ func (a *esAPI) fanOut(ctx context.Context, st *esState, targets []shardTarget, 
 		}
 		mb, _ := json.Marshal(def.Mappings)
 		rpc := &ESScanRPC{Shard: ShardKey{t.index, t.shard}, Query: qb, Mapping: mb, Sort: sb, Size: size, After: after,
-			PIT: t.pit, Runtime: rb, Now: r.now, ShardIx: i}
+			PIT: t.pit, Runtime: rb, Now: r.now, ShardIx: i, Stats: r.dfsStats, DFS: r.dfsGather}
 		wg.Add(1)
 		go func(i int, t shardTarget) {
 			defer wg.Done()
@@ -370,6 +379,11 @@ func (a *esAPI) runSearch(ctx context.Context, expr string, o resolveOpts, r *es
 	}
 	if err := checkScripts(r); err != nil {
 		return nil, err
+	}
+	if r.searchType == "dfs_query_then_fetch" {
+		if r.dfsStats, err = a.dfsRound(ctx, st, targets, r); err != nil {
+			return nil, err
+		}
 	}
 	needAll := len(r.aggs) > 0 || r.postFilter != nil || r.collapse != "" || r.minScore != nil
 	size := r.from + r.size
@@ -599,6 +613,42 @@ func (a *esAPI) runSearch(ctx context.Context, expr string, o resolveOpts, r *es
 		resp["pit_id"] = r.pitID
 	}
 	return resp, nil
+}
+
+// dfsRound is the first round of dfs_query_then_fetch: every target
+// shard reports the statistics of the query's terms, summed here into the
+// corpus-wide statistics the scoring round uses.
+func (a *esAPI) dfsRound(ctx context.Context, st *esState, targets []shardTarget, r *esSearchReq) ([]byte, error) {
+	gr := *r
+	gr.dfsGather, gr.dfsStats = true, nil
+	res, err := a.fanOut(ctx, st, targets, &gr, -1)
+	if err != nil {
+		return nil, err
+	}
+	g := esGlobalStats{DocCount: map[string]int{}, DF: map[string]int{}, AvgLen: map[string]float64{}}
+	for _, sr := range res {
+		var s esGlobalStats
+		if err := json.Unmarshal(sr.resp.Stats, &s); err != nil {
+			return nil, fmt.Errorf("brief: dfs statistics from %s/%d: %w", sr.t.index, sr.t.shard, err)
+		}
+		for f, n := range s.DocCount {
+			g.DocCount[f] += n
+		}
+		for f, sum := range s.AvgLen {
+			g.AvgLen[f] += sum
+		}
+		for k, n := range s.DF {
+			g.DF[k] += n
+		}
+	}
+	for f, sum := range g.AvgLen {
+		if n := g.DocCount[f]; n > 0 {
+			g.AvgLen[f] = sum / float64(n)
+		} else {
+			g.AvgLen[f] = 1
+		}
+	}
+	return json.Marshal(g)
 }
 
 // checkScripts refuses, before any shard runs, the scripts of r that

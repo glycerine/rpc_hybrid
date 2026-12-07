@@ -306,6 +306,23 @@ func esScanShard(ctx context.Context, n *Node, lr *localReplica, q *ESScanRPC) (
 			c.env.stats = &esStats{ext: &g, df: map[string]int{}, avgLen: map[string]float64{}}
 		}
 	}
+	if q.DFS {
+		// the gather pass: evaluate everything, report the statistics
+		// of every term and field the query consulted
+		c.env.gather = true
+		c.evalDocs(q.Shard.Index, recs, q.ShardIx)
+		st := c.env.stats
+		g := esGlobalStats{DocCount: map[string]int{}, DF: map[string]int{}, AvgLen: map[string]float64{}}
+		for f, fs := range st.fs {
+			g.DocCount[f] = fs.docCount
+			g.AvgLen[f] = fs.avg * float64(fs.docCount) // a sum here; the coordinator divides
+		}
+		for k, n := range st.df {
+			g.DF[k] = n
+		}
+		b, _ := json.Marshal(g)
+		return &ESScanResp{Stats: b}, nil
+	}
 	hits := c.evalDocs(q.Shard.Index, recs, q.ShardIx)
 	resp := &ESScanResp{Total: int64(len(hits))}
 	if len(q.After) > 0 && len(c.sort) > 0 {
