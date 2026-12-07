@@ -1,0 +1,2425 @@
+[
+ {
+  "method": "PUT",
+  "path": "/.kibana_alerting_cases",
+  "query": "",
+  "reqBody": {
+   "mappings": {
+    "_meta": {
+     "mappingVersions": {
+      "action": "10.2.0",
+      "action_task_params": "10.2.0",
+      "ad_hoc_run_params": "10.4.0",
+      "alert": "10.14.0",
+      "alerting_action_policy": "10.1.0",
+      "alerting_api_key_pending_invalidation": "10.1.0",
+      "alerting_rule": "10.2.0",
+      "alerting_rule_template": "10.3.0",
+      "api_key_pending_invalidation": "10.2.0",
+      "cases": "10.10.0",
+      "cases-attachments": "10.1.0",
+      "cases-comments": "10.1.0",
+      "cases-configure": "10.1.0",
+      "cases-connector-mappings": "10.0.0",
+      "cases-field-definition": "10.1.0",
+      "cases-incrementing-id": "10.0.0",
+      "cases-rules": "10.1.0",
+      "cases-telemetry": "10.0.0",
+      "cases-templates": "10.3.0",
+      "cases-user-actions": "10.0.0",
+      "connector_token": "10.2.0",
+      "gap_auto_fill_scheduler": "10.2.0",
+      "maintenance-window": "10.4.0",
+      "oauth_state": "10.1.0",
+      "rules-settings": "10.1.0",
+      "scheduled_report": "10.5.0",
+      "uiam_api_keys_provisioning_status": "10.2.0",
+      "user_connector_token": "10.1.0"
+     }
+    },
+    "dynamic": "strict",
+    "properties": {
+     "accessControl": {
+      "dynamic": "false",
+      "properties": {
+       "owner": {
+        "type": "keyword"
+       }
+      }
+     },
+     "action": {
+      "dynamic": false,
+      "properties": {
+       "actionTypeId": {
+        "type": "keyword"
+       },
+       "name": {
+        "fields": {
+         "keyword": {
+          "type": "keyword"
+         }
+        },
+        "type": "text"
+       }
+      }
+     },
+     "action_task_params": {
+      "dynamic": false,
+      "properties": {
+       "apiKeyId": {
+        "type": "keyword"
+       }
+      }
+     },
+     "ad_hoc_run_params": {
+      "dynamic": false,
+      "properties": {
+       "apiKeyId": {
+        "type": "keyword"
+       },
+       "createdAt": {
+        "type": "date"
+       },
+       "end": {
+        "type": "date"
+       },
+       "initiator": {
+        "type": "keyword"
+       },
+       "initiatorId": {
+        "type": "keyword"
+       },
+       "rule": {
+        "properties": {
+         "alertTypeId": {
+          "type": "keyword"
+         },
+         "consumer": {
+          "type": "keyword"
+         }
+        }
+       },
+       "start": {
+        "type": "date"
+       }
+      }
+     },
+     "alert": {
+      "dynamic": false,
+      "properties": {
+       "actions": {
+        "dynamic": false,
+        "properties": {
+         "actionRef": {
+          "type": "keyword"
+         },
+         "actionTypeId": {
+          "type": "keyword"
+         },
+         "group": {
+          "type": "keyword"
+         },
+         "params": {
+          "ignore_above": 4096,
+          "type": "flattened"
+         }
+        },
+        "type": "nested"
+       },
+       "alertTypeId": {
+        "type": "keyword"
+       },
+       "artifacts": {
+        "properties": {
+         "investigation_guide": {
+          "properties": {
+           "blob": {
+            "type": "text"
+           }
+          }
+         }
+        }
+       },
+       "consumer": {
+        "type": "keyword"
+       },
+       "createdAt": {
+        "type": "date"
+       },
+       "createdBy": {
+        "type": "keyword"
+       },
+       "enabled": {
+        "type": "boolean"
+       },
+       "executionStatus": {
+        "properties": {
+         "error": {
+          "properties": {
+           "message": {
+            "type": "keyword"
+           },
+           "reason": {
+            "type": "keyword"
+           }
+          }
+         },
+         "lastDuration": {
+          "type": "long"
+         },
+         "lastExecutionDate": {
+          "type": "date"
+         },
+         "numberOfTriggeredActions": {
+          "type": "long"
+         },
+         "status": {
+          "type": "keyword"
+         },
+         "warning": {
+          "properties": {
+           "message": {
+            "type": "keyword"
+           },
+           "reason": {
+            "type": "keyword"
+           }
+          }
+         }
+        }
+       },
+       "lastRun": {
+        "properties": {
+         "alertsCount": {
+          "properties": {
+           "active": {
+            "type": "float"
+           },
+           "ignored": {
+            "type": "float"
+           },
+           "new": {
+            "type": "float"
+           },
+           "recovered": {
+            "type": "float"
+           }
+          }
+         },
+         "outcome": {
+          "type": "keyword"
+         },
+         "outcomeOrder": {
+          "type": "float"
+         }
+        }
+       },
+       "legacyId": {
+        "type": "keyword"
+       },
+       "mapped_params": {
+        "properties": {
+         "risk_score": {
+          "type": "float"
+         },
+         "severity": {
+          "type": "keyword"
+         }
+        }
+       },
+       "monitoring": {
+        "properties": {
+         "run": {
+          "properties": {
+           "calculated_metrics": {
+            "properties": {
+             "p50": {
+              "type": "long"
+             },
+             "p95": {
+              "type": "long"
+             },
+             "p99": {
+              "type": "long"
+             },
+             "success_ratio": {
+              "type": "float"
+             }
+            }
+           },
+           "last_run": {
+            "properties": {
+             "metrics": {
+              "properties": {
+               "duration": {
+                "type": "long"
+               },
+               "gap_duration_s": {
+                "type": "float"
+               },
+               "total_alerts_created": {
+                "type": "float"
+               },
+               "total_alerts_detected": {
+                "type": "float"
+               },
+               "total_indexing_duration_ms": {
+                "type": "long"
+               },
+               "total_search_duration_ms": {
+                "type": "long"
+               }
+              }
+             },
+             "timestamp": {
+              "type": "date"
+             }
+            }
+           }
+          }
+         }
+        }
+       },
+       "muteAll": {
+        "type": "boolean"
+       },
+       "mutedInstanceIds": {
+        "type": "keyword"
+       },
+       "name": {
+        "fields": {
+         "keyword": {
+          "normalizer": "lowercase",
+          "type": "keyword"
+         }
+        },
+        "type": "text"
+       },
+       "notifyWhen": {
+        "type": "keyword"
+       },
+       "params": {
+        "ignore_above": 4096,
+        "type": "flattened"
+       },
+       "revision": {
+        "type": "long"
+       },
+       "running": {
+        "type": "boolean"
+       },
+       "schedule": {
+        "properties": {
+         "interval": {
+          "type": "keyword"
+         }
+        }
+       },
+       "scheduledTaskId": {
+        "type": "keyword"
+       },
+       "snoozeSchedule": {
+        "properties": {
+         "duration": {
+          "type": "long"
+         },
+         "id": {
+          "type": "keyword"
+         },
+         "skipRecurrences": {
+          "format": "strict_date_time",
+          "type": "date"
+         }
+        },
+        "type": "nested"
+       },
+       "snoozedInstances": {
+        "properties": {
+         "instanceId": {
+          "type": "keyword"
+         },
+         "snoozeSnapshot": {
+          "dynamic": false,
+          "type": "object"
+         }
+        },
+        "type": "nested"
+       },
+       "tags": {
+        "type": "keyword"
+       },
+       "throttle": {
+        "type": "keyword"
+       },
+       "uiamApiKey": {
+        "type": "binary"
+       },
+       "updatedAt": {
+        "type": "date"
+       },
+       "updatedBy": {
+        "type": "keyword"
+       }
+      }
+     },
+     "alerting_action_policy": {
+      "dynamic": false,
+      "properties": {
+       "description": {
+        "type": "text"
+       },
+       "enabled": {
+        "type": "boolean"
+       },
+       "name": {
+        "fields": {
+         "keyword": {
+          "ignore_above": 256,
+          "type": "keyword"
+         }
+        },
+        "type": "text"
+       },
+       "tags": {
+        "ignore_above": 128,
+        "type": "keyword"
+       }
+      }
+     },
+     "alerting_api_key_pending_invalidation": {
+      "dynamic": false,
+      "properties": {
+       "createdAt": {
+        "type": "date"
+       }
+      }
+     },
+     "alerting_rule": {
+      "dynamic": false,
+      "properties": {
+       "enabled": {
+        "type": "boolean"
+       },
+       "kind": {
+        "ignore_above": 256,
+        "type": "keyword"
+       },
+       "metadata": {
+        "properties": {
+         "description": {
+          "type": "text"
+         },
+         "name": {
+          "fields": {
+           "keyword": {
+            "ignore_above": 256,
+            "type": "keyword"
+           }
+          },
+          "type": "text"
+         },
+         "tags": {
+          "ignore_above": 128,
+          "type": "keyword"
+         }
+        }
+       },
+       "schedule": {
+        "properties": {
+         "every": {
+          "ignore_above": 256,
+          "type": "keyword"
+         }
+        }
+       }
+      }
+     },
+     "alerting_rule_template": {
+      "dynamic": false,
+      "properties": {
+       "description": {
+        "type": "text"
+       },
+       "name": {
+        "fields": {
+         "keyword": {
+          "normalizer": "lowercase",
+          "type": "keyword"
+         }
+        },
+        "type": "text"
+       },
+       "ruleTypeId": {
+        "type": "keyword"
+       },
+       "tags": {
+        "type": "keyword"
+       }
+      }
+     },
+     "api_key_pending_invalidation": {
+      "properties": {
+       "apiKeyId": {
+        "type": "keyword"
+       },
+       "createdAt": {
+        "type": "date"
+       },
+       "uiamApiKey": {
+        "type": "binary"
+       }
+      }
+     },
+     "cases": {
+      "dynamic": false,
+      "properties": {
+       "assignees": {
+        "properties": {
+         "email": {
+          "ignore_above": 1024,
+          "type": "keyword"
+         },
+         "full_name": {
+          "ignore_above": 1024,
+          "type": "keyword"
+         },
+         "uid": {
+          "type": "keyword"
+         },
+         "username": {
+          "ignore_above": 1024,
+          "type": "keyword"
+         }
+        }
+       },
+       "category": {
+        "type": "keyword"
+       },
+       "closed_at": {
+        "type": "date"
+       },
+       "closed_by": {
+        "properties": {
+         "email": {
+          "type": "keyword"
+         },
+         "full_name": {
+          "type": "keyword"
+         },
+         "profile_uid": {
+          "type": "keyword"
+         },
+         "username": {
+          "type": "keyword"
+         }
+        }
+       },
+       "connector": {
+        "properties": {
+         "fields": {
+          "properties": {
+           "key": {
+            "type": "text"
+           },
+           "value": {
+            "type": "text"
+           }
+          }
+         },
+         "name": {
+          "type": "text"
+         },
+         "type": {
+          "type": "keyword"
+         }
+        }
+       },
+       "created_at": {
+        "type": "date"
+       },
+       "created_by": {
+        "properties": {
+         "email": {
+          "type": "keyword"
+         },
+         "full_name": {
+          "type": "keyword"
+         },
+         "profile_uid": {
+          "type": "keyword"
+         },
+         "username": {
+          "type": "keyword"
+         }
+        }
+       },
+       "customFields": {
+        "properties": {
+         "key": {
+          "type": "keyword"
+         },
+         "type": {
+          "type": "keyword"
+         },
+         "value": {
+          "fields": {
+           "boolean": {
+            "ignore_malformed": true,
+            "type": "boolean"
+           },
+           "date": {
+            "ignore_malformed": true,
+            "type": "date"
+           },
+           "ip": {
+            "ignore_malformed": true,
+            "type": "ip"
+           },
+           "number": {
+            "ignore_malformed": true,
+            "type": "long"
+           },
+           "string": {
+            "type": "text"
+           }
+          },
+          "type": "keyword"
+         }
+        },
+        "type": "nested"
+       },
+       "description": {
+        "type": "text"
+       },
+       "duration": {
+        "type": "unsigned_long"
+       },
+       "extended_fields": {
+        "type": "flattened"
+       },
+       "external_service": {
+        "properties": {
+         "connector_name": {
+          "type": "keyword"
+         },
+         "external_id": {
+          "type": "keyword"
+         },
+         "external_title": {
+          "type": "text"
+         },
+         "external_url": {
+          "type": "text"
+         },
+         "pushed_at": {
+          "type": "date"
+         },
+         "pushed_by": {
+          "properties": {
+           "email": {
+            "type": "keyword"
+           },
+           "full_name": {
+            "type": "keyword"
+           },
+           "profile_uid": {
+            "type": "keyword"
+           },
+           "username": {
+            "type": "keyword"
+           }
+          }
+         }
+        }
+       },
+       "incremental_id": {
+        "fields": {
+         "keyword": {
+          "type": "keyword"
+         },
+         "text": {
+          "type": "text"
+         }
+        },
+        "type": "unsigned_long"
+       },
+       "observables": {
+        "properties": {
+         "description": {
+          "type": "keyword"
+         },
+         "typeKey": {
+          "type": "keyword"
+         },
+         "value": {
+          "type": "keyword"
+         }
+        },
+        "type": "nested"
+       },
+       "owner": {
+        "type": "keyword"
+       },
+       "settings": {
+        "properties": {
+         "extractObservables": {
+          "type": "boolean"
+         },
+         "syncAlerts": {
+          "type": "boolean"
+         }
+        }
+       },
+       "severity": {
+        "type": "short"
+       },
+       "status": {
+        "type": "short"
+       },
+       "tags": {
+        "type": "keyword"
+       },
+       "template": {
+        "properties": {
+         "id": {
+          "type": "keyword"
+         },
+         "version": {
+          "type": "integer"
+         }
+        },
+        "type": "object"
+       },
+       "title": {
+        "fields": {
+         "keyword": {
+          "type": "keyword"
+         }
+        },
+        "type": "text"
+       },
+       "total_alerts": {
+        "type": "integer"
+       },
+       "total_comments": {
+        "type": "integer"
+       },
+       "total_events": {
+        "type": "integer"
+       },
+       "total_observables": {
+        "type": "integer"
+       },
+       "updated_at": {
+        "type": "date"
+       },
+       "updated_by": {
+        "properties": {
+         "email": {
+          "type": "keyword"
+         },
+         "full_name": {
+          "type": "keyword"
+         },
+         "profile_uid": {
+          "type": "keyword"
+         },
+         "username": {
+          "type": "keyword"
+         }
+        }
+       }
+      }
+     },
+     "cases-attachments": {
+      "dynamic": false,
+      "properties": {
+       "attachmentId": {
+        "ignore_above": 1024,
+        "type": "keyword"
+       },
+       "created_at": {
+        "type": "date"
+       },
+       "created_by": {
+        "properties": {
+         "username": {
+          "ignore_above": 1024,
+          "type": "keyword"
+         }
+        }
+       },
+       "data": {
+        "properties": {
+         "content": {
+          "type": "text"
+         }
+        }
+       },
+       "owner": {
+        "ignore_above": 1024,
+        "type": "keyword"
+       },
+       "pushed_at": {
+        "type": "date"
+       },
+       "type": {
+        "ignore_above": 1024,
+        "type": "keyword"
+       },
+       "updated_at": {
+        "type": "date"
+       }
+      }
+     },
+     "cases-comments": {
+      "dynamic": false,
+      "properties": {
+       "actions": {
+        "properties": {
+         "type": {
+          "type": "keyword"
+         }
+        }
+       },
+       "alertId": {
+        "type": "keyword"
+       },
+       "comment": {
+        "type": "text"
+       },
+       "created_at": {
+        "type": "date"
+       },
+       "created_by": {
+        "properties": {
+         "username": {
+          "type": "keyword"
+         }
+        }
+       },
+       "eventId": {
+        "type": "keyword"
+       },
+       "externalReferenceAttachmentTypeId": {
+        "type": "keyword"
+       },
+       "owner": {
+        "type": "keyword"
+       },
+       "persistableStateAttachmentTypeId": {
+        "type": "keyword"
+       },
+       "pushed_at": {
+        "type": "date"
+       },
+       "type": {
+        "type": "keyword"
+       },
+       "updated_at": {
+        "type": "date"
+       }
+      }
+     },
+     "cases-configure": {
+      "dynamic": false,
+      "properties": {
+       "closure_type": {
+        "type": "keyword"
+       },
+       "created_at": {
+        "type": "date"
+       },
+       "owner": {
+        "type": "keyword"
+       }
+      }
+     },
+     "cases-connector-mappings": {
+      "dynamic": false,
+      "properties": {
+       "owner": {
+        "type": "keyword"
+       }
+      }
+     },
+     "cases-field-definition": {
+      "dynamic": false,
+      "properties": {
+       "definition": {
+        "type": "text"
+       },
+       "description": {
+        "type": "text"
+       },
+       "fieldDefinitionId": {
+        "ignore_above": 1024,
+        "type": "keyword"
+       },
+       "isGlobal": {
+        "type": "boolean"
+       },
+       "name": {
+        "ignore_above": 1024,
+        "type": "keyword"
+       },
+       "owner": {
+        "ignore_above": 1024,
+        "type": "keyword"
+       }
+      }
+     },
+     "cases-incrementing-id": {
+      "dynamic": false,
+      "properties": {
+       "@timestamp": {
+        "type": "date"
+       },
+       "last_id": {
+        "type": "keyword"
+       },
+       "updated_at": {
+        "type": "date"
+       }
+      }
+     },
+     "cases-rules": {
+      "dynamic": false,
+      "properties": {
+       "counter": {
+        "type": "unsigned_long"
+       },
+       "createdAt": {
+        "type": "date"
+       },
+       "rules": {
+        "properties": {
+         "id": {
+          "type": "keyword"
+         }
+        }
+       },
+       "updatedAt": {
+        "type": "date"
+       }
+      }
+     },
+     "cases-telemetry": {
+      "dynamic": false,
+      "properties": {}
+     },
+     "cases-templates": {
+      "dynamic": false,
+      "properties": {
+       "author": {
+        "ignore_above": 1024,
+        "type": "keyword"
+       },
+       "definition": {
+        "type": "text"
+       },
+       "deletedAt": {
+        "type": "date"
+       },
+       "description": {
+        "type": "text"
+       },
+       "fieldCount": {
+        "type": "integer"
+       },
+       "fieldDefinitions": {
+        "properties": {
+         "control": {
+          "ignore_above": 1024,
+          "type": "keyword"
+         },
+         "label": {
+          "type": "text"
+         },
+         "name": {
+          "ignore_above": 1024,
+          "type": "keyword"
+         },
+         "type": {
+          "ignore_above": 1024,
+          "type": "keyword"
+         }
+        },
+        "type": "nested"
+       },
+       "fieldNames": {
+        "ignore_above": 1024,
+        "type": "keyword"
+       },
+       "isDefault": {
+        "type": "boolean"
+       },
+       "isEnabled": {
+        "type": "boolean"
+       },
+       "isLatest": {
+        "type": "boolean"
+       },
+       "lastUsedAt": {
+        "type": "date"
+       },
+       "legacyKey": {
+        "ignore_above": 1024,
+        "type": "keyword"
+       },
+       "name": {
+        "ignore_above": 1024,
+        "type": "keyword"
+       },
+       "owner": {
+        "ignore_above": 1024,
+        "type": "keyword"
+       },
+       "tags": {
+        "ignore_above": 1024,
+        "type": "keyword"
+       },
+       "templateId": {
+        "ignore_above": 1024,
+        "type": "keyword"
+       },
+       "templateVersion": {
+        "type": "integer"
+       },
+       "usageCount": {
+        "type": "integer"
+       }
+      }
+     },
+     "cases-user-actions": {
+      "dynamic": false,
+      "properties": {
+       "action": {
+        "type": "keyword"
+       },
+       "created_at": {
+        "type": "date"
+       },
+       "created_by": {
+        "properties": {
+         "username": {
+          "type": "keyword"
+         }
+        }
+       },
+       "owner": {
+        "type": "keyword"
+       },
+       "payload": {
+        "dynamic": false,
+        "properties": {
+         "assignees": {
+          "properties": {
+           "uid": {
+            "type": "keyword"
+           }
+          }
+         },
+         "comment": {
+          "properties": {
+           "externalReferenceAttachmentTypeId": {
+            "type": "keyword"
+           },
+           "persistableStateAttachmentTypeId": {
+            "type": "keyword"
+           },
+           "type": {
+            "type": "keyword"
+           }
+          }
+         },
+         "connector": {
+          "properties": {
+           "type": {
+            "type": "keyword"
+           }
+          }
+         }
+        }
+       },
+       "type": {
+        "type": "keyword"
+       }
+      }
+     },
+     "connector_token": {
+      "dynamic": false,
+      "properties": {
+       "connectorId": {
+        "type": "keyword"
+       },
+       "tokenType": {
+        "type": "keyword"
+       }
+      }
+     },
+     "coreMigrationVersion": {
+      "type": "keyword"
+     },
+     "created_at": {
+      "type": "date"
+     },
+     "created_by": {
+      "type": "keyword"
+     },
+     "gap_auto_fill_scheduler": {
+      "dynamic": false,
+      "properties": {
+       "createdAt": {
+        "type": "date"
+       },
+       "enabled": {
+        "type": "boolean"
+       },
+       "name": {
+        "type": "keyword"
+       },
+       "ruleTypeConsumerPairs": {
+        "type": "keyword"
+       },
+       "updatedAt": {
+        "type": "date"
+       }
+      }
+     },
+     "maintenance-window": {
+      "dynamic": false,
+      "properties": {
+       "createdBy": {
+        "type": "keyword"
+       },
+       "enabled": {
+        "type": "boolean"
+       },
+       "events": {
+        "format": "epoch_millis||strict_date_optional_time",
+        "type": "date_range"
+       },
+       "expirationDate": {
+        "type": "date"
+       },
+       "title": {
+        "fields": {
+         "keyword": {
+          "type": "keyword"
+         }
+        },
+        "type": "text"
+       },
+       "updatedAt": {
+        "type": "date"
+       }
+      }
+     },
+     "managed": {
+      "type": "boolean"
+     },
+     "namespace": {
+      "type": "keyword"
+     },
+     "namespaces": {
+      "type": "keyword"
+     },
+     "oauth_state": {
+      "dynamic": false,
+      "properties": {
+       "connectorId": {
+        "type": "keyword"
+       },
+       "expiresAt": {
+        "type": "date"
+       },
+       "state": {
+        "type": "keyword"
+       }
+      }
+     },
+     "originId": {
+      "type": "keyword"
+     },
+     "references": {
+      "properties": {
+       "id": {
+        "type": "keyword"
+       },
+       "name": {
+        "type": "keyword"
+       },
+       "type": {
+        "type": "keyword"
+       }
+      },
+      "type": "nested"
+     },
+     "rules-settings": {
+      "dynamic": false,
+      "properties": {
+       "flapping": {
+        "properties": {}
+       }
+      }
+     },
+     "scheduled_report": {
+      "dynamic": false,
+      "properties": {
+       "createdBy": {
+        "type": "keyword"
+       },
+       "title": {
+        "type": "text"
+       }
+      }
+     },
+     "type": {
+      "type": "keyword"
+     },
+     "typeMigrationVersion": {
+      "type": "version"
+     },
+     "uiam_api_keys_provisioning_status": {
+      "properties": {
+       "@timestamp": {
+        "type": "date"
+       },
+       "entityId": {
+        "type": "keyword"
+       },
+       "entityType": {
+        "type": "keyword"
+       },
+       "errorCode": {
+        "type": "keyword"
+       },
+       "message": {
+        "type": "text"
+       },
+       "status": {
+        "type": "keyword"
+       }
+      }
+     },
+     "updated_at": {
+      "type": "date"
+     },
+     "updated_by": {
+      "type": "keyword"
+     },
+     "user_connector_token": {
+      "dynamic": false,
+      "properties": {
+       "connectorId": {
+        "type": "keyword"
+       },
+       "credentialType": {
+        "type": "keyword"
+       },
+       "profileUid": {
+        "type": "keyword"
+       }
+      }
+     }
+    }
+   }
+  },
+  "respBody": {
+   "acknowledged": true,
+   "index": ".kibana_alerting_cases",
+   "shards_acknowledged": true
+  },
+  "status": 200
+ },
+ {
+  "method": "POST",
+  "path": "/.kibana_alerting_cases/_search",
+  "query": "",
+  "reqBody": {
+   "aggs": {
+    "avg_grouping_fields_count": {
+     "avg": {
+      "field": "rule_grouping_fields_count"
+     }
+    },
+    "avg_pending_count": {
+     "avg": {
+      "field": "rule_pending_count"
+     }
+    },
+    "avg_recovering_count": {
+     "avg": {
+      "field": "rule_recovering_count"
+     }
+    },
+    "count_agent_builder_assisted": {
+     "filter": {
+      "term": {
+       "alerting_rule.metadata.tags": "agent-builder-assisted"
+      }
+     }
+    },
+    "count_by_kind": {
+     "terms": {
+      "field": "alerting_rule.kind",
+      "size": 100
+     }
+    },
+    "count_by_lookback": {
+     "terms": {
+      "field": "rule_schedule_lookback",
+      "size": 100
+     }
+    },
+    "count_by_no_data_strategy": {
+     "terms": {
+      "field": "rule_no_data_strategy",
+      "size": 100
+     }
+    },
+    "count_by_pending_timeframe": {
+     "terms": {
+      "field": "rule_pending_timeframe",
+      "size": 100
+     }
+    },
+    "count_by_query_format": {
+     "terms": {
+      "field": "rule_query_format",
+      "size": 100
+     }
+    },
+    "count_by_recovering_timeframe": {
+     "terms": {
+      "field": "rule_recovering_timeframe",
+      "size": 100
+     }
+    },
+    "count_by_recovery_strategy": {
+     "terms": {
+      "field": "rule_recovery_strategy",
+      "size": 100
+     }
+    },
+    "count_by_schedule": {
+     "terms": {
+      "field": "rule_schedule_every",
+      "size": 100
+     }
+    },
+    "count_enabled": {
+     "filter": {
+      "term": {
+       "alerting_rule.enabled": true
+      }
+     }
+    },
+    "count_with_grouping": {
+     "filter": {
+      "exists": {
+       "field": "rule_grouping_fields_count"
+      }
+     }
+    },
+    "min_created_at": {
+     "min": {
+      "field": "rule_created_at",
+      "format": "strict_date_time"
+     }
+    }
+   },
+   "query": {
+    "bool": {
+     "filter": [
+      {
+       "term": {
+        "type": "alerting_rule"
+       }
+      }
+     ]
+    }
+   },
+   "runtime_mappings": {
+    "rule_created_at": {
+     "script": {
+      "source": "\n            def rule = params._source['alerting_rule'];\n            if (rule != null) {\n              def v = rule['createdAt'];\n              if (v != null) emit(Instant.parse(v).toEpochMilli());\n            }\n          "
+     },
+     "type": "date"
+    },
+    "rule_grouping_fields_count": {
+     "script": {
+      "source": "\n            def rule = params._source['alerting_rule'];\n            if (rule != null) {\n              def grouping = rule['grouping'];\n              if (grouping != null) {\n                def fields = grouping['fields'];\n                if (fields != null) emit((long) fields.size());\n              }\n            }\n          "
+     },
+     "type": "long"
+    },
+    "rule_no_data_strategy": {
+     "script": {
+      "source": "\n            def rule = params._source['alerting_rule'];\n            if (rule != null) {\n              def v = rule['no_data_strategy'];\n              if (v != null) emit(v);\n            }\n          "
+     },
+     "type": "keyword"
+    },
+    "rule_pending_count": {
+     "script": {
+      "source": "\n            def rule = params._source['alerting_rule'];\n            if (rule != null) {\n              def st = rule['state_transition'];\n              if (st != null) {\n                def v = st['pending_count'];\n                if (v != null) emit((long) v);\n              }\n            }\n          "
+     },
+     "type": "long"
+    },
+    "rule_pending_timeframe": {
+     "script": {
+      "source": "\n            def rule = params._source['alerting_rule'];\n            if (rule != null) {\n              def st = rule['state_transition'];\n              if (st != null) {\n                def v = st['pending_timeframe'];\n                if (v != null) emit(v);\n              }\n            }\n          "
+     },
+     "type": "keyword"
+    },
+    "rule_query_format": {
+     "script": {
+      "source": "\n            def rule = params._source['alerting_rule'];\n            if (rule != null) {\n              def query = rule['query'];\n              if (query != null) {\n                def v = query['format'];\n                if (v != null) emit(v);\n              }\n            }\n          "
+     },
+     "type": "keyword"
+    },
+    "rule_recovering_count": {
+     "script": {
+      "source": "\n            def rule = params._source['alerting_rule'];\n            if (rule != null) {\n              def st = rule['state_transition'];\n              if (st != null) {\n                def v = st['recovering_count'];\n                if (v != null) emit((long) v);\n              }\n            }\n          "
+     },
+     "type": "long"
+    },
+    "rule_recovering_timeframe": {
+     "script": {
+      "source": "\n            def rule = params._source['alerting_rule'];\n            if (rule != null) {\n              def st = rule['state_transition'];\n              if (st != null) {\n                def v = st['recovering_timeframe'];\n                if (v != null) emit(v);\n              }\n            }\n          "
+     },
+     "type": "keyword"
+    },
+    "rule_recovery_strategy": {
+     "script": {
+      "source": "\n            def rule = params._source['alerting_rule'];\n            if (rule != null) {\n              def v = rule['recovery_strategy'];\n              if (v != null) emit(v);\n            }\n          "
+     },
+     "type": "keyword"
+    },
+    "rule_schedule_every": {
+     "script": {
+      "source": "\n            def rule = params._source['alerting_rule'];\n            if (rule != null) {\n              def schedule = rule['schedule'];\n              if (schedule != null) {\n                def v = schedule['every'];\n                if (v != null) emit(v);\n              }\n            }\n          "
+     },
+     "type": "keyword"
+    },
+    "rule_schedule_lookback": {
+     "script": {
+      "source": "\n            def rule = params._source['alerting_rule'];\n            if (rule != null) {\n              def schedule = rule['schedule'];\n              if (schedule != null) {\n                def v = schedule['lookback'];\n                if (v != null) emit(v);\n              }\n            }\n          "
+     },
+     "type": "keyword"
+    },
+    "rule_updated_at": {
+     "script": {
+      "source": "\n            def rule = params._source['alerting_rule'];\n            if (rule != null) {\n              def v = rule['updatedAt'];\n              if (v != null) emit(Instant.parse(v).toEpochMilli());\n            }\n          "
+     },
+     "type": "date"
+    }
+   },
+   "size": 0,
+   "track_total_hits": true
+  },
+  "respBody": {
+   "_shards": {
+    "failed": 0,
+    "skipped": 0,
+    "successful": 1,
+    "total": 1
+   },
+   "aggregations": {
+    "avg_grouping_fields_count": {
+     "value": null
+    },
+    "avg_pending_count": {
+     "value": null
+    },
+    "avg_recovering_count": {
+     "value": null
+    },
+    "count_agent_builder_assisted": {
+     "doc_count": 0
+    },
+    "count_by_kind": {
+     "buckets": [],
+     "doc_count_error_upper_bound": 0,
+     "sum_other_doc_count": 0
+    },
+    "count_by_lookback": {
+     "buckets": [],
+     "doc_count_error_upper_bound": 0,
+     "sum_other_doc_count": 0
+    },
+    "count_by_no_data_strategy": {
+     "buckets": [],
+     "doc_count_error_upper_bound": 0,
+     "sum_other_doc_count": 0
+    },
+    "count_by_pending_timeframe": {
+     "buckets": [],
+     "doc_count_error_upper_bound": 0,
+     "sum_other_doc_count": 0
+    },
+    "count_by_query_format": {
+     "buckets": [],
+     "doc_count_error_upper_bound": 0,
+     "sum_other_doc_count": 0
+    },
+    "count_by_recovering_timeframe": {
+     "buckets": [],
+     "doc_count_error_upper_bound": 0,
+     "sum_other_doc_count": 0
+    },
+    "count_by_recovery_strategy": {
+     "buckets": [],
+     "doc_count_error_upper_bound": 0,
+     "sum_other_doc_count": 0
+    },
+    "count_by_schedule": {
+     "buckets": [],
+     "doc_count_error_upper_bound": 0,
+     "sum_other_doc_count": 0
+    },
+    "count_enabled": {
+     "doc_count": 0
+    },
+    "count_with_grouping": {
+     "doc_count": 0
+    },
+    "min_created_at": {
+     "value": null
+    }
+   },
+   "hits": {
+    "hits": [],
+    "max_score": null,
+    "total": {
+     "relation": "eq",
+     "value": 0
+    }
+   },
+   "timed_out": false,
+   "took": 57
+  },
+  "status": 200
+ },
+ {
+  "method": "POST",
+  "path": "/.kibana_alerting_cases/_search",
+  "query": "",
+  "reqBody": {
+   "aggs": {
+    "avg_group_by_fields_count": {
+     "avg": {
+      "field": "ap_group_by_count"
+     }
+    },
+    "count_agent_builder_assisted": {
+     "filter": {
+      "term": {
+       "alerting_action_policy.tags": "agent-builder-assisted"
+      }
+     }
+    },
+    "count_by_throttle_interval": {
+     "terms": {
+      "field": "ap_throttle_interval",
+      "size": 100
+     }
+    },
+    "count_with_group_by": {
+     "filter": {
+      "range": {
+       "ap_group_by_count": {
+        "gt": 0
+       }
+      }
+     }
+    },
+    "count_with_matcher": {
+     "filter": {
+      "term": {
+       "ap_has_matcher": true
+      }
+     }
+    },
+    "unique_workflow_count": {
+     "cardinality": {
+      "field": "ap_destination_id"
+     }
+    }
+   },
+   "query": {
+    "bool": {
+     "filter": [
+      {
+       "term": {
+        "type": "alerting_action_policy"
+       }
+      }
+     ]
+    }
+   },
+   "runtime_mappings": {
+    "ap_destination_id": {
+     "script": {
+      "source": "\n            def ap = params._source['alerting_action_policy'];\n            if (ap != null) {\n              def destinations = ap['destinations'];\n              if (destinations != null) {\n                for (dest in destinations) {\n                  if (dest != null && dest['id'] != null) {\n                    emit(dest['id']);\n                  }\n                }\n              }\n            }\n          "
+     },
+     "type": "keyword"
+    },
+    "ap_group_by_count": {
+     "script": {
+      "source": "\n            def ap = params._source['alerting_action_policy'];\n            if (ap != null) {\n              def groupBy = ap['groupBy'];\n              if (groupBy != null) emit((long) groupBy.size());\n            }\n          "
+     },
+     "type": "long"
+    },
+    "ap_has_matcher": {
+     "script": {
+      "source": "\n            def ap = params._source['alerting_action_policy'];\n            if (ap != null) {\n              emit(ap['matcher'] != null);\n            } else {\n              emit(false);\n            }\n          "
+     },
+     "type": "boolean"
+    },
+    "ap_throttle_interval": {
+     "script": {
+      "source": "\n            def ap = params._source['alerting_action_policy'];\n            if (ap != null) {\n              def throttle = ap['throttle'];\n              if (throttle != null) {\n                def interval = throttle['interval'];\n                if (interval != null) emit(interval);\n              }\n            }\n          "
+     },
+     "type": "keyword"
+    }
+   },
+   "size": 0,
+   "track_total_hits": true
+  },
+  "respBody": {
+   "_shards": {
+    "failed": 0,
+    "skipped": 0,
+    "successful": 1,
+    "total": 1
+   },
+   "aggregations": {
+    "avg_group_by_fields_count": {
+     "value": null
+    },
+    "count_agent_builder_assisted": {
+     "doc_count": 0
+    },
+    "count_by_throttle_interval": {
+     "buckets": [],
+     "doc_count_error_upper_bound": 0,
+     "sum_other_doc_count": 0
+    },
+    "count_with_group_by": {
+     "doc_count": 0
+    },
+    "count_with_matcher": {
+     "doc_count": 0
+    },
+    "unique_workflow_count": {
+     "value": 0
+    }
+   },
+   "hits": {
+    "hits": [],
+    "max_score": null,
+    "total": {
+     "relation": "eq",
+     "value": 0
+    }
+   },
+   "timed_out": false,
+   "took": 17
+  },
+  "status": 200
+ },
+ {
+  "method": "POST",
+  "path": "/.kibana_alerting_cases/_bulk",
+  "query": "refresh=true",
+  "reqBody": {
+   "ndjson": [
+    {
+     "index": {
+      "_id": "d0"
+     }
+    },
+    {
+     "alerting_rule": {
+      "createdAt": "2026-12-01T10:00:00.000Z",
+      "enabled": true,
+      "grouping": {
+       "fields": [
+        "host.name",
+        "service.name"
+       ]
+      },
+      "kind": "alert",
+      "metadata": {
+       "name": "r1",
+       "tags": [
+        "agent-builder-assisted"
+       ]
+      },
+      "no_data_strategy": "recover",
+      "query": {
+       "format": "esql"
+      },
+      "recovery_strategy": "auto",
+      "schedule": {
+       "every": "1m",
+       "lookback": "5m"
+      },
+      "state_transition": {
+       "pending_count": 3,
+       "pending_timeframe": "10m",
+       "recovering_count": 2,
+       "recovering_timeframe": "5m"
+      },
+      "updatedAt": "2026-12-02T10:00:00.000Z"
+     },
+     "type": "alerting_rule"
+    },
+    {
+     "index": {
+      "_id": "d1"
+     }
+    },
+    {
+     "alerting_rule": {
+      "createdAt": "2026-11-20T08:30:00.000Z",
+      "enabled": false,
+      "grouping": {
+       "fields": []
+      },
+      "kind": "signal",
+      "metadata": {
+       "name": "r2"
+      },
+      "query": {
+       "format": "kql"
+      },
+      "schedule": {
+       "every": "5m"
+      },
+      "state_transition": {
+       "pending_count": 1
+      }
+     },
+     "type": "alerting_rule"
+    },
+    {
+     "index": {
+      "_id": "d2"
+     }
+    },
+    {
+     "alerting_rule": {
+      "enabled": true,
+      "grouping": null,
+      "kind": "alert",
+      "metadata": {
+       "name": "r3"
+      },
+      "query": null,
+      "schedule": {
+       "every": "1m"
+      },
+      "state_transition": null
+     },
+     "type": "alerting_rule"
+    },
+    {
+     "index": {
+      "_id": "d3"
+     }
+    },
+    {
+     "alerting_rule": {
+      "enabled": true,
+      "kind": "alert",
+      "metadata": {
+       "name": "r4"
+      }
+     },
+     "type": "alerting_rule"
+    },
+    {
+     "index": {
+      "_id": "d4"
+     }
+    },
+    {
+     "alerting_action_policy": {
+      "destinations": [
+       {
+        "id": "w1"
+       },
+       {
+        "id": "w2"
+       }
+      ],
+      "enabled": true,
+      "groupBy": [
+       "a",
+       "b"
+      ],
+      "matcher": {
+       "x": 1
+      },
+      "name": "p1",
+      "tags": [
+       "agent-builder-assisted"
+      ],
+      "throttle": {
+       "interval": "1h"
+      }
+     },
+     "type": "alerting_action_policy"
+    },
+    {
+     "index": {
+      "_id": "d5"
+     }
+    },
+    {
+     "alerting_action_policy": {
+      "destinations": [
+       {
+        "id": "w2"
+       },
+       {
+        "id": null
+       }
+      ],
+      "groupBy": [],
+      "name": "p2",
+      "throttle": {
+       "interval": "1h"
+      }
+     },
+     "type": "alerting_action_policy"
+    },
+    {
+     "index": {
+      "_id": "d6"
+     }
+    },
+    {
+     "alerting_action_policy": {
+      "name": "p3",
+      "throttle": {
+       "interval": "5m"
+      }
+     },
+     "type": "alerting_action_policy"
+    },
+    {
+     "index": {
+      "_id": "d7"
+     }
+    },
+    {
+     "type": "alerting_action_policy"
+    }
+   ]
+  },
+  "respBody": {
+   "errors": false,
+   "items": [
+    {
+     "index": {
+      "_id": "d0",
+      "_index": ".kibana_alerting_cases",
+      "_primary_term": 1,
+      "_seq_no": 0,
+      "_shards": {
+       "failed": 0,
+       "successful": 1,
+       "total": 2
+      },
+      "_version": 1,
+      "forced_refresh": true,
+      "result": "created",
+      "status": 201
+     }
+    },
+    {
+     "index": {
+      "_id": "d1",
+      "_index": ".kibana_alerting_cases",
+      "_primary_term": 1,
+      "_seq_no": 1,
+      "_shards": {
+       "failed": 0,
+       "successful": 1,
+       "total": 2
+      },
+      "_version": 1,
+      "forced_refresh": true,
+      "result": "created",
+      "status": 201
+     }
+    },
+    {
+     "index": {
+      "_id": "d2",
+      "_index": ".kibana_alerting_cases",
+      "_primary_term": 1,
+      "_seq_no": 2,
+      "_shards": {
+       "failed": 0,
+       "successful": 1,
+       "total": 2
+      },
+      "_version": 1,
+      "forced_refresh": true,
+      "result": "created",
+      "status": 201
+     }
+    },
+    {
+     "index": {
+      "_id": "d3",
+      "_index": ".kibana_alerting_cases",
+      "_primary_term": 1,
+      "_seq_no": 3,
+      "_shards": {
+       "failed": 0,
+       "successful": 1,
+       "total": 2
+      },
+      "_version": 1,
+      "forced_refresh": true,
+      "result": "created",
+      "status": 201
+     }
+    },
+    {
+     "index": {
+      "_id": "d4",
+      "_index": ".kibana_alerting_cases",
+      "_primary_term": 1,
+      "_seq_no": 4,
+      "_shards": {
+       "failed": 0,
+       "successful": 1,
+       "total": 2
+      },
+      "_version": 1,
+      "forced_refresh": true,
+      "result": "created",
+      "status": 201
+     }
+    },
+    {
+     "index": {
+      "_id": "d5",
+      "_index": ".kibana_alerting_cases",
+      "_primary_term": 1,
+      "_seq_no": 5,
+      "_shards": {
+       "failed": 0,
+       "successful": 1,
+       "total": 2
+      },
+      "_version": 1,
+      "forced_refresh": true,
+      "result": "created",
+      "status": 201
+     }
+    },
+    {
+     "index": {
+      "_id": "d6",
+      "_index": ".kibana_alerting_cases",
+      "_primary_term": 1,
+      "_seq_no": 6,
+      "_shards": {
+       "failed": 0,
+       "successful": 1,
+       "total": 2
+      },
+      "_version": 1,
+      "forced_refresh": true,
+      "result": "created",
+      "status": 201
+     }
+    },
+    {
+     "index": {
+      "_id": "d7",
+      "_index": ".kibana_alerting_cases",
+      "_primary_term": 1,
+      "_seq_no": 7,
+      "_shards": {
+       "failed": 0,
+       "successful": 1,
+       "total": 2
+      },
+      "_version": 1,
+      "forced_refresh": true,
+      "result": "created",
+      "status": 201
+     }
+    }
+   ],
+   "took": 0
+  },
+  "status": 200
+ },
+ {
+  "method": "POST",
+  "path": "/.kibana_alerting_cases/_search",
+  "query": "",
+  "reqBody": {
+   "aggs": {
+    "avg_grouping_fields_count": {
+     "avg": {
+      "field": "rule_grouping_fields_count"
+     }
+    },
+    "avg_pending_count": {
+     "avg": {
+      "field": "rule_pending_count"
+     }
+    },
+    "avg_recovering_count": {
+     "avg": {
+      "field": "rule_recovering_count"
+     }
+    },
+    "count_agent_builder_assisted": {
+     "filter": {
+      "term": {
+       "alerting_rule.metadata.tags": "agent-builder-assisted"
+      }
+     }
+    },
+    "count_by_kind": {
+     "terms": {
+      "field": "alerting_rule.kind",
+      "size": 100
+     }
+    },
+    "count_by_lookback": {
+     "terms": {
+      "field": "rule_schedule_lookback",
+      "size": 100
+     }
+    },
+    "count_by_no_data_strategy": {
+     "terms": {
+      "field": "rule_no_data_strategy",
+      "size": 100
+     }
+    },
+    "count_by_pending_timeframe": {
+     "terms": {
+      "field": "rule_pending_timeframe",
+      "size": 100
+     }
+    },
+    "count_by_query_format": {
+     "terms": {
+      "field": "rule_query_format",
+      "size": 100
+     }
+    },
+    "count_by_recovering_timeframe": {
+     "terms": {
+      "field": "rule_recovering_timeframe",
+      "size": 100
+     }
+    },
+    "count_by_recovery_strategy": {
+     "terms": {
+      "field": "rule_recovery_strategy",
+      "size": 100
+     }
+    },
+    "count_by_schedule": {
+     "terms": {
+      "field": "rule_schedule_every",
+      "size": 100
+     }
+    },
+    "count_enabled": {
+     "filter": {
+      "term": {
+       "alerting_rule.enabled": true
+      }
+     }
+    },
+    "count_with_grouping": {
+     "filter": {
+      "exists": {
+       "field": "rule_grouping_fields_count"
+      }
+     }
+    },
+    "min_created_at": {
+     "min": {
+      "field": "rule_created_at",
+      "format": "strict_date_time"
+     }
+    }
+   },
+   "query": {
+    "bool": {
+     "filter": [
+      {
+       "term": {
+        "type": "alerting_rule"
+       }
+      }
+     ]
+    }
+   },
+   "runtime_mappings": {
+    "rule_created_at": {
+     "script": {
+      "source": "\n            def rule = params._source['alerting_rule'];\n            if (rule != null) {\n              def v = rule['createdAt'];\n              if (v != null) emit(Instant.parse(v).toEpochMilli());\n            }\n          "
+     },
+     "type": "date"
+    },
+    "rule_grouping_fields_count": {
+     "script": {
+      "source": "\n            def rule = params._source['alerting_rule'];\n            if (rule != null) {\n              def grouping = rule['grouping'];\n              if (grouping != null) {\n                def fields = grouping['fields'];\n                if (fields != null) emit((long) fields.size());\n              }\n            }\n          "
+     },
+     "type": "long"
+    },
+    "rule_no_data_strategy": {
+     "script": {
+      "source": "\n            def rule = params._source['alerting_rule'];\n            if (rule != null) {\n              def v = rule['no_data_strategy'];\n              if (v != null) emit(v);\n            }\n          "
+     },
+     "type": "keyword"
+    },
+    "rule_pending_count": {
+     "script": {
+      "source": "\n            def rule = params._source['alerting_rule'];\n            if (rule != null) {\n              def st = rule['state_transition'];\n              if (st != null) {\n                def v = st['pending_count'];\n                if (v != null) emit((long) v);\n              }\n            }\n          "
+     },
+     "type": "long"
+    },
+    "rule_pending_timeframe": {
+     "script": {
+      "source": "\n            def rule = params._source['alerting_rule'];\n            if (rule != null) {\n              def st = rule['state_transition'];\n              if (st != null) {\n                def v = st['pending_timeframe'];\n                if (v != null) emit(v);\n              }\n            }\n          "
+     },
+     "type": "keyword"
+    },
+    "rule_query_format": {
+     "script": {
+      "source": "\n            def rule = params._source['alerting_rule'];\n            if (rule != null) {\n              def query = rule['query'];\n              if (query != null) {\n                def v = query['format'];\n                if (v != null) emit(v);\n              }\n            }\n          "
+     },
+     "type": "keyword"
+    },
+    "rule_recovering_count": {
+     "script": {
+      "source": "\n            def rule = params._source['alerting_rule'];\n            if (rule != null) {\n              def st = rule['state_transition'];\n              if (st != null) {\n                def v = st['recovering_count'];\n                if (v != null) emit((long) v);\n              }\n            }\n          "
+     },
+     "type": "long"
+    },
+    "rule_recovering_timeframe": {
+     "script": {
+      "source": "\n            def rule = params._source['alerting_rule'];\n            if (rule != null) {\n              def st = rule['state_transition'];\n              if (st != null) {\n                def v = st['recovering_timeframe'];\n                if (v != null) emit(v);\n              }\n            }\n          "
+     },
+     "type": "keyword"
+    },
+    "rule_recovery_strategy": {
+     "script": {
+      "source": "\n            def rule = params._source['alerting_rule'];\n            if (rule != null) {\n              def v = rule['recovery_strategy'];\n              if (v != null) emit(v);\n            }\n          "
+     },
+     "type": "keyword"
+    },
+    "rule_schedule_every": {
+     "script": {
+      "source": "\n            def rule = params._source['alerting_rule'];\n            if (rule != null) {\n              def schedule = rule['schedule'];\n              if (schedule != null) {\n                def v = schedule['every'];\n                if (v != null) emit(v);\n              }\n            }\n          "
+     },
+     "type": "keyword"
+    },
+    "rule_schedule_lookback": {
+     "script": {
+      "source": "\n            def rule = params._source['alerting_rule'];\n            if (rule != null) {\n              def schedule = rule['schedule'];\n              if (schedule != null) {\n                def v = schedule['lookback'];\n                if (v != null) emit(v);\n              }\n            }\n          "
+     },
+     "type": "keyword"
+    },
+    "rule_updated_at": {
+     "script": {
+      "source": "\n            def rule = params._source['alerting_rule'];\n            if (rule != null) {\n              def v = rule['updatedAt'];\n              if (v != null) emit(Instant.parse(v).toEpochMilli());\n            }\n          "
+     },
+     "type": "date"
+    }
+   },
+   "size": 0,
+   "track_total_hits": true
+  },
+  "respBody": {
+   "_shards": {
+    "failed": 0,
+    "skipped": 0,
+    "successful": 1,
+    "total": 1
+   },
+   "aggregations": {
+    "avg_grouping_fields_count": {
+     "value": 1.0
+    },
+    "avg_pending_count": {
+     "value": 2.0
+    },
+    "avg_recovering_count": {
+     "value": 2.0
+    },
+    "count_agent_builder_assisted": {
+     "doc_count": 1
+    },
+    "count_by_kind": {
+     "buckets": [
+      {
+       "doc_count": 3,
+       "key": "alert"
+      },
+      {
+       "doc_count": 1,
+       "key": "signal"
+      }
+     ],
+     "doc_count_error_upper_bound": 0,
+     "sum_other_doc_count": 0
+    },
+    "count_by_lookback": {
+     "buckets": [
+      {
+       "doc_count": 1,
+       "key": "5m"
+      }
+     ],
+     "doc_count_error_upper_bound": 0,
+     "sum_other_doc_count": 0
+    },
+    "count_by_no_data_strategy": {
+     "buckets": [
+      {
+       "doc_count": 1,
+       "key": "recover"
+      }
+     ],
+     "doc_count_error_upper_bound": 0,
+     "sum_other_doc_count": 0
+    },
+    "count_by_pending_timeframe": {
+     "buckets": [
+      {
+       "doc_count": 1,
+       "key": "10m"
+      }
+     ],
+     "doc_count_error_upper_bound": 0,
+     "sum_other_doc_count": 0
+    },
+    "count_by_query_format": {
+     "buckets": [
+      {
+       "doc_count": 1,
+       "key": "esql"
+      },
+      {
+       "doc_count": 1,
+       "key": "kql"
+      }
+     ],
+     "doc_count_error_upper_bound": 0,
+     "sum_other_doc_count": 0
+    },
+    "count_by_recovering_timeframe": {
+     "buckets": [
+      {
+       "doc_count": 1,
+       "key": "5m"
+      }
+     ],
+     "doc_count_error_upper_bound": 0,
+     "sum_other_doc_count": 0
+    },
+    "count_by_recovery_strategy": {
+     "buckets": [
+      {
+       "doc_count": 1,
+       "key": "auto"
+      }
+     ],
+     "doc_count_error_upper_bound": 0,
+     "sum_other_doc_count": 0
+    },
+    "count_by_schedule": {
+     "buckets": [
+      {
+       "doc_count": 2,
+       "key": "1m"
+      },
+      {
+       "doc_count": 1,
+       "key": "5m"
+      }
+     ],
+     "doc_count_error_upper_bound": 0,
+     "sum_other_doc_count": 0
+    },
+    "count_enabled": {
+     "doc_count": 3
+    },
+    "count_with_grouping": {
+     "doc_count": 2
+    },
+    "min_created_at": {
+     "value": 1795163400000.0,
+     "value_as_string": "2026-11-20T08:30:00.000Z"
+    }
+   },
+   "hits": {
+    "hits": [],
+    "max_score": null,
+    "total": {
+     "relation": "eq",
+     "value": 4
+    }
+   },
+   "timed_out": false,
+   "took": 22
+  },
+  "status": 200
+ },
+ {
+  "method": "POST",
+  "path": "/.kibana_alerting_cases/_search",
+  "query": "",
+  "reqBody": {
+   "aggs": {
+    "avg_group_by_fields_count": {
+     "avg": {
+      "field": "ap_group_by_count"
+     }
+    },
+    "count_agent_builder_assisted": {
+     "filter": {
+      "term": {
+       "alerting_action_policy.tags": "agent-builder-assisted"
+      }
+     }
+    },
+    "count_by_throttle_interval": {
+     "terms": {
+      "field": "ap_throttle_interval",
+      "size": 100
+     }
+    },
+    "count_with_group_by": {
+     "filter": {
+      "range": {
+       "ap_group_by_count": {
+        "gt": 0
+       }
+      }
+     }
+    },
+    "count_with_matcher": {
+     "filter": {
+      "term": {
+       "ap_has_matcher": true
+      }
+     }
+    },
+    "unique_workflow_count": {
+     "cardinality": {
+      "field": "ap_destination_id"
+     }
+    }
+   },
+   "query": {
+    "bool": {
+     "filter": [
+      {
+       "term": {
+        "type": "alerting_action_policy"
+       }
+      }
+     ]
+    }
+   },
+   "runtime_mappings": {
+    "ap_destination_id": {
+     "script": {
+      "source": "\n            def ap = params._source['alerting_action_policy'];\n            if (ap != null) {\n              def destinations = ap['destinations'];\n              if (destinations != null) {\n                for (dest in destinations) {\n                  if (dest != null && dest['id'] != null) {\n                    emit(dest['id']);\n                  }\n                }\n              }\n            }\n          "
+     },
+     "type": "keyword"
+    },
+    "ap_group_by_count": {
+     "script": {
+      "source": "\n            def ap = params._source['alerting_action_policy'];\n            if (ap != null) {\n              def groupBy = ap['groupBy'];\n              if (groupBy != null) emit((long) groupBy.size());\n            }\n          "
+     },
+     "type": "long"
+    },
+    "ap_has_matcher": {
+     "script": {
+      "source": "\n            def ap = params._source['alerting_action_policy'];\n            if (ap != null) {\n              emit(ap['matcher'] != null);\n            } else {\n              emit(false);\n            }\n          "
+     },
+     "type": "boolean"
+    },
+    "ap_throttle_interval": {
+     "script": {
+      "source": "\n            def ap = params._source['alerting_action_policy'];\n            if (ap != null) {\n              def throttle = ap['throttle'];\n              if (throttle != null) {\n                def interval = throttle['interval'];\n                if (interval != null) emit(interval);\n              }\n            }\n          "
+     },
+     "type": "keyword"
+    }
+   },
+   "size": 0,
+   "track_total_hits": true
+  },
+  "respBody": {
+   "_shards": {
+    "failed": 0,
+    "skipped": 0,
+    "successful": 1,
+    "total": 1
+   },
+   "aggregations": {
+    "avg_group_by_fields_count": {
+     "value": 1.0
+    },
+    "count_agent_builder_assisted": {
+     "doc_count": 1
+    },
+    "count_by_throttle_interval": {
+     "buckets": [
+      {
+       "doc_count": 2,
+       "key": "1h"
+      },
+      {
+       "doc_count": 1,
+       "key": "5m"
+      }
+     ],
+     "doc_count_error_upper_bound": 0,
+     "sum_other_doc_count": 0
+    },
+    "count_with_group_by": {
+     "doc_count": 1
+    },
+    "count_with_matcher": {
+     "doc_count": 1
+    },
+    "unique_workflow_count": {
+     "value": 2
+    }
+   },
+   "hits": {
+    "hits": [],
+    "max_score": null,
+    "total": {
+     "relation": "eq",
+     "value": 4
+    }
+   },
+   "timed_out": false,
+   "took": 6
+  },
+  "status": 200
+ }
+]

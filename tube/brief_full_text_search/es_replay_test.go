@@ -33,7 +33,11 @@ func TestES_KibanaReplay(t *testing.T) {
 					p += "?" + s.Query
 				}
 				body := ""
-				if s.ReqBody != nil {
+				if m, ok := s.ReqBody.(map[string]any); ok && len(m) == 1 && m["ndjson"] != nil {
+					for _, line := range m["ndjson"].([]any) {
+						body += js(line) + "\n"
+					}
+				} else if s.ReqBody != nil {
 					body = js(s.ReqBody)
 				}
 				r := e.do(s.Method, p, body)
