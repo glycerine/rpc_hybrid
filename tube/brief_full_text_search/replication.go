@@ -27,9 +27,10 @@ const (
 	KindCopyBegin
 	KindCopyDocs
 	KindCopyEnd
-	KindFileBegin // taker: stage a directory and admit the giver's push
-	KindFileEnd   // taker: install the pushed image
-	KindFileAbort // taker: drop the staging directory
+	KindFileBegin  // taker: stage a directory and admit the giver's push
+	KindFileEnd    // taker: install the pushed image
+	KindFileAbort  // taker: drop the staging directory
+	KindFileStatus // taker: is the push still arriving? (ReplicateResp.Activity)
 )
 
 var debugRepl = os.Getenv("BRIEF_DEBUG_REPL") != ""
@@ -48,12 +49,17 @@ type Timing struct {
 	MaxFrameBytes  int
 	MaxRetainOps   uint64 // op-log retention for lagging peers before they need a full copy
 	CopyPageBytes  int
+	// CopyStallTimeout: a file-copy push whose taker sees nothing arrive
+	// for this long is cancelled and the copy starts over. Generous: a big
+	// file can be hashed for a while before its first bytes arrive.
+	CopyStallTimeout time.Duration
 }
 
 // DefaultTiming is the production default.
 func DefaultTiming() Timing {
 	return Timing{ReplicaTimeout: 5 * time.Second, Heartbeat: 250 * time.Millisecond, Retry: 50 * time.Millisecond,
-		MaxBatchOps: 2000, MaxFrameOps: 2000, MaxFrameBytes: 8 << 20, MaxRetainOps: 1 << 20, CopyPageBytes: 2 << 20}
+		MaxBatchOps: 2000, MaxFrameOps: 2000, MaxFrameBytes: 8 << 20, MaxRetainOps: 1 << 20, CopyPageBytes: 2 << 20,
+		CopyStallTimeout: 2 * time.Minute}
 }
 
 func (t *Timing) fill() {
@@ -81,6 +87,9 @@ func (t *Timing) fill() {
 	}
 	if t.CopyPageBytes <= 0 {
 		t.CopyPageBytes = d.CopyPageBytes
+	}
+	if t.CopyStallTimeout <= 0 {
+		t.CopyStallTimeout = d.CopyStallTimeout
 	}
 }
 
@@ -159,6 +168,7 @@ type Replica struct {
 	copyLCP uint64
 
 	fileStaging string // incoming file copy: staging directory
+	fileGiver   string // the giver it admits (KindFileStatus)
 	fileTerm    int64
 	fileRelease func()
 
@@ -968,8 +978,15 @@ func (r *Replica) fileCopy(p *pump, term int64) error {
 	if debugRepl {
 		fmt.Fprintf(os.Stderr, "brief repl %s %v -> %s: file push of image at %d begins\n", r.rc.Self, r.rc.Key, p.peer, img.LCP)
 	}
+	stalled := make(chan string, 1)
+	go r.watchPush(ctx, cancel, p.peer, term, giver, stalled)
 	n, err := r.rc.Files.Push(ctx, info, giver, img.View, resp.Path)
 	cancel()
+	select {
+	case why := <-stalled:
+		err = fmt.Errorf("brief: file copy push to %s abandoned: %s (pushed err: %v)", p.peer, why, err)
+	default:
+	}
 	if debugRepl {
 		fmt.Fprintf(os.Stderr, "brief repl %s %v -> %s: file push sent %d bytes: %v\n", r.rc.Self, r.rc.Key, p.peer, n, err)
 	}
@@ -987,12 +1004,47 @@ func (r *Replica) fileCopy(p *pump, term int64) error {
 	return nil
 }
 
+// watchPush cancels a file-copy push that stops arriving. jsync can lose
+// its circuit to the taker and only log it ("no circuit avail"), leaving
+// the push to wait out storesync.Timeout (hours). The taker reports what
+// it sees in its staging directory (KindFileStatus): if it no longer
+// expects this giver, or nothing changed there for CopyStallTimeout
+// (calls that fail count as no change), the push is cancelled and the
+// copy starts over. It returns when ctx ends.
+func (r *Replica) watchPush(ctx context.Context, cancel func(), peer NodeID, term int64, giver string, stalled chan<- string) {
+	every := max(r.t.CopyStallTimeout/10, 50*time.Millisecond)
+	tick := time.NewTicker(every)
+	defer tick.Stop()
+	last, since := int64(-2), time.Now()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-tick.C:
+		}
+		resp, err := r.callT(peer, &ReplicateReq{Term: term, Kind: KindFileStatus, File: giver}, every)
+		switch {
+		case err == nil && resp.Activity == -1:
+			stalled <- "the taker no longer expects it"
+			cancel()
+			return
+		case err == nil && resp.Activity != last:
+			last, since = resp.Activity, time.Now()
+		case time.Since(since) >= r.t.CopyStallTimeout:
+			stalled <- fmt.Sprintf("nothing arrived for %v", r.t.CopyStallTimeout)
+			cancel()
+			return
+		}
+	}
+}
+
 // dropFileCopyLocked abandons an incoming file copy. Caller holds hmu.
 func (r *Replica) dropFileCopyLocked() {
 	if r.fileStaging != "" {
 		DiscardStaging(r.fileStaging)
 		r.fileStaging = ""
 	}
+	r.fileGiver = ""
 	if r.fileRelease != nil {
 		r.fileRelease()
 		r.fileRelease = nil
@@ -1063,8 +1115,13 @@ func (r *Replica) HandleReplicate(ctx context.Context, req *ReplicateReq) (*Repl
 			release()
 			return nil, err
 		}
-		r.fileStaging, r.fileTerm, r.fileRelease = staging, req.Term, release
+		r.fileStaging, r.fileTerm, r.fileRelease, r.fileGiver = staging, req.Term, release, req.File
 		return &ReplicateResp{LCP: m.LCP, Path: staging}, nil
+	case KindFileStatus:
+		if r.fileStaging == "" || r.fileGiver != req.File || r.fileTerm != req.Term {
+			return &ReplicateResp{LCP: m.LCP, Activity: -1}, nil
+		}
+		return &ReplicateResp{LCP: m.LCP, Activity: stagingActivity(r.fileStaging)}, nil
 	case KindFileEnd:
 		if r.fileStaging == "" || r.fileTerm != req.Term {
 			return nil, errors.New("brief: file copy end without a matching begin")

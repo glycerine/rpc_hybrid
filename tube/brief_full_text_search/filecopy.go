@@ -15,6 +15,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -107,6 +108,32 @@ func (s *Shard) SnapshotDocs(view string) (*DocImage, error) {
 // StageDocStore makes a staging directory beside the store, holding a copy
 // of the store's files as the basis jsync compares against. A copy, not
 // links: the store stays open and may write its files in place.
+// stagingActivity is a value that changes whenever a push writes into the
+// staging directory: jsync writes each file as a temporary beside its
+// final name and renames it, so sizes, names and modification times move.
+func stagingActivity(dir string) int64 {
+	var h int64 = 1
+	filepath.WalkDir(dir, func(path string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() {
+			return nil
+		}
+		info, err := d.Info()
+		if err != nil {
+			return nil
+		}
+		h = h*31 + info.Size()
+		h = h*31 + info.ModTime().UnixNano()
+		for _, c := range []byte(d.Name()) {
+			h = h*31 + int64(c)
+		}
+		return nil
+	})
+	if h == -1 {
+		h = -2
+	}
+	return h
+}
+
 func (s *Shard) StageDocStore() (string, error) {
 	if s.cfg.Dir == "" {
 		return "", ErrNoFileCopy

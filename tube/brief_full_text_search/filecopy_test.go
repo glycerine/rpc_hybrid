@@ -7,6 +7,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -302,6 +303,7 @@ func filecopyTiming() Timing {
 	t.ReplicaTimeout = 2 * time.Second
 	t.MaxFrameOps = 200
 	t.MaxRetainOps = 1000 // a member that misses more needs a full copy
+	t.CopyStallTimeout = 3 * time.Second
 	return t
 }
 
@@ -506,6 +508,17 @@ func TestFileCopy_HungPushIsAbandonedAndRetried(t *testing.T) {
 	c.bulk(c.node("a"), "fc", 0, 300, "x")
 	c.stop("c")
 	c.bulk(c.node("a"), "fc", 300, 1500, "y")
+	// c must need a full copy: out of the in-sync set, and the primary's
+	// op log truncated past c's LCP (300), which happens on a timer
+	c.waitFor(30*time.Second, "c dropped and the log truncated past it", func() bool {
+		for _, id := range []string{"a", "b"} {
+			st, ok := primaryStatus(c.node(id))
+			if ok {
+				return !slices.Contains(st.InSync, "c") && st.OplogLow > 301
+			}
+		}
+		return false
+	})
 	for _, fs := range c.syncs {
 		fs.HangNextPushes(1)
 	}

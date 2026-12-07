@@ -86,6 +86,9 @@ type ReplicateResp struct {
 	LCP      uint64 `json:"lcp" zid:"0"`
 	NeedFrom uint64 `json:"need_from,omitempty" zid:"1"`
 	Path     string `json:"path,omitempty" zid:"2"` // KindFileBegin: the taker's staging directory
+	// KindFileStatus: a value that changes while the push writes into the
+	// staging directory; -1 if the taker no longer expects this giver.
+	Activity int64 `json:"activity,omitempty" zid:"3"`
 }
 
 // WireErr carries an error across the wire, keeping the typed errors the
