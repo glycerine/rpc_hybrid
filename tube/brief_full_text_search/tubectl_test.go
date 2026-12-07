@@ -24,6 +24,78 @@ func controlPlaneConformance(t *testing.T, cp ControlPlane) {
 			t.Fatalf("missing table: want not found, got %v", err)
 		}
 	})
+	// Test drive: concurrent writers. Exactly one concurrent create wins;
+	// concurrent read-modify-write through UpdateRecord loses no update;
+	// every successful CAS yields a distinct, larger version.
+	t.Run("ConcurrentCreatorsOneWinner", func(t *testing.T) {
+		const W = 6
+		var wg sync.WaitGroup
+		wins := make(chan int, W)
+		for w := 0; w < W; w++ {
+			wg.Add(1)
+			go func(w int) {
+				defer wg.Done()
+				if _, err := cp.CAS(ctx, "race", "k", 0, []byte(fmt.Sprint(w))); err == nil {
+					wins <- w
+				} else if !errors.Is(err, ErrCASConflict) {
+					t.Errorf("create: %v", err)
+				}
+			}(w)
+		}
+		wg.Wait()
+		close(wins)
+		var won []int
+		for w := range wins {
+			won = append(won, w)
+		}
+		if len(won) != 1 {
+			t.Fatalf("%d concurrent creates won: %v", len(won), won)
+		}
+		got, err := cp.Get(ctx, "race", "k")
+		if err != nil || string(got.Val) != fmt.Sprint(won[0]) {
+			t.Fatalf("stored %q, winner %d: %v", got.Val, won[0], err)
+		}
+	})
+	t.Run("ConcurrentUpdatesNoneLost", func(t *testing.T) {
+		const W, K = 4, 8
+		var wg sync.WaitGroup
+		var mu sync.Mutex
+		seen := map[int64]bool{}
+		for w := 0; w < W; w++ {
+			wg.Add(1)
+			go func() {
+				defer wg.Done()
+				for i := 0; i < K; i++ {
+					v, err := UpdateRecord(ctx, cp, "race", "counter", func(old *LeaseRec) (*LeaseRec, error) {
+						n := LeaseRec{Holder: "counter"}
+						if old != nil {
+							n.Epoch = old.Epoch
+						}
+						n.Epoch++
+						return &n, nil
+					})
+					if err != nil {
+						t.Errorf("update: %v", err)
+						return
+					}
+					mu.Lock()
+					if seen[v.Epoch] {
+						t.Errorf("two updates both wrote %d: one was lost", v.Epoch)
+					}
+					seen[v.Epoch] = true
+					mu.Unlock()
+				}
+			}()
+		}
+		wg.Wait()
+		var final LeaseRec
+		if _, err := GetRecord(ctx, cp, "race", "counter", &final); err != nil {
+			t.Fatal(err)
+		}
+		if final.Epoch != W*K {
+			t.Fatalf("counter %d after %d increments: updates lost", final.Epoch, W*K)
+		}
+	})
 	t.Run("CreateOnlyIfAbsent", func(t *testing.T) {
 		v1, err := cp.CAS(ctx, "t1", "k", 0, []byte("one"))
 		if err != nil || v1 <= 0 {
