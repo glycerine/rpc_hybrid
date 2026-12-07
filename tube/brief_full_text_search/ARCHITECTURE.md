@@ -722,8 +722,10 @@ from/size, sort, facets), `if_seq_no`/`if_primary_term`,
 `/_cluster/health`, `/_cat/copysets`, `/_cat/shards`. Built in the
 OpenSearch-compatible API: `_split`, `_snapshot`/restore,
 `search_after` and point in time, and the full aggregation set
-(DETAILED_DESIGN §20, §21). TODO: `_cat/recovery`, `min_seqno`, the
-`durability` setting, and tests for highlighting (wired).
+(DETAILED_DESIGN §20, §21). Also built: `_cat/recovery`, per-shard
+`min_seqno`, the `durability` setting (request or async), and
+highlighting (`<mark>` fragments cut from `_source` with bleve's term
+locations, since bleve stores no fields).
 The OpenSearch-compatible API (`OPENSEARCH_DASH_SPEC.md`, served at
 `/`, with this native API under `/_brief/`) supersedes this sketch where
 they overlap.

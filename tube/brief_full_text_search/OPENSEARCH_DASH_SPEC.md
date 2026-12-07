@@ -527,7 +527,13 @@ The body comes from SearchSource [osd: `common/search/search_source/search_sourc
 
   `search_after` takes the sort values. `max_score` and `_score` are `null` when sorting by a field without `track_scores`.
 - `_source` takes `true`, `false`, patterns, or `{includes,excludes}`. Under `fields` (with an optional `format` per field) and `docvalue_fields`, values are always arrays, formatted by mapping type. `seq_no_primary_term` and `version` add those values to each hit.
-- `highlight` returns `hit.highlight: {field: [fragments]}` with OSD's tags passed through verbatim.
+- `highlight` returns `hit.highlight: {field: [fragments]}` with OSD's tags passed through verbatim. Brief answers as OpenSearch's default unified highlighter does [os: `UnifiedHighlighter.java`, `BoundedBreakIteratorScanner.java`, `CustomPassageFormatter.java`; lucene: `FieldHighlighter.java`, `PassageScorer.java`]:
+  - it highlights the terms, prefixes, patterns and phrases of every clause but `must_not`, in text and keyword fields; keyword values are highlighted whole;
+  - it cuts passages as sentences merged up to `fragment_size` (100), cut at word boundaries when a sentence is longer;
+  - it keeps the `number_of_fragments` (5) best by Lucene's passage score, in text order unless `order: score`; with `0`, each matching value is one fragment;
+  - it supports per-field options, field patterns, `require_field_match`, `highlight_query`, `no_match_size`, the `html` encoder and `tags_schema: styled`;
+  - an unknown key is a 400 `x_content_parse_exception` "[line:col] [highlight] unknown field [k]";
+  - `test_vectors/os_highlight` has 27 cases recorded from OpenSearch 3.10.1 (`TestOS_HighlightDifferential`).
 - `timeout` is a soft per-shard timeout (`timed_out`). `terminate_after` caps documents per shard (`terminated_early`).
 - `_shards.failures[]` entries are `{shard,index,node,reason}`.
   - When every shard fails, the whole request fails with `search_phase_execution_exception`.
