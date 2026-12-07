@@ -367,6 +367,17 @@ func TestFileCopy_ReplacementFilledByFileCopy(t *testing.T) {
 		t.Fatal(err)
 	}
 	c.bulk(c.node("a"), "fc", 0, 400, "alpha")
+	// d starts empty: it needs a full copy only once the primary's op log
+	// no longer starts at 1 (truncation runs on a timer; with fast commits
+	// d could otherwise join by replaying the whole log)
+	c.waitFor(30*time.Second, "the primary's op log truncated", func() bool {
+		for _, id := range []string{"a", "b", "c"} {
+			if st, ok := primaryStatus(c.node(id)); ok {
+				return st.OplogLow > 1
+			}
+		}
+		return false
+	})
 	c.start("d", "r2")
 	c.stop("c")
 	c.waitFor(60*time.Second, "d replaces c and is in sync", func() bool {

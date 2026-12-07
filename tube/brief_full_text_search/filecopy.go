@@ -76,6 +76,7 @@ func (im *DocImage) End() error {
 			os.Remove(filepath.Dir(logs[0]))
 		}
 		im.err = err
+		<-im.s.images // only now: EndSnapshot has finished ending it
 	})
 	return im.err
 }
@@ -83,22 +84,36 @@ func (im *DocImage) End() error {
 // SnapshotDocs freezes the document store at its current LCP and links
 // the frozen files into view (created; it must be on the same filesystem).
 // Writes continue meanwhile; they are not in the image.
+//
+// A shard has one image at a time (yogadb has one snapshot). A second
+// caller waits until the image before it has ended, rather than failing:
+// two members needing a copy close together (each has its own pump)
+// otherwise saw yogadb's "snapshot active" or "snapshot is ending", and
+// the copy fell back to pages.
 func (s *Shard) SnapshotDocs(view string) (*DocImage, error) {
 	if s.cfg.Dir == "" {
 		return nil, ErrNoFileCopy
 	}
+	select {
+	case s.images <- struct{}{}:
+	case <-s.closed:
+		return nil, ErrClosed
+	}
 	s.mu.Lock() // no write commits between the freeze and reading LCP
 	if s.isClosed() {
 		s.mu.Unlock()
+		<-s.images
 		return nil, ErrClosed
 	}
 	snap, err := s.db.BeginSnapshot()
 	lcp := s.meta.LCP
 	s.mu.Unlock()
 	if errors.Is(err, yogadb.ErrSnapshotActive) || errors.Is(err, yogadb.ErrSnapshotEnding) {
+		<-s.images
 		return nil, fmt.Errorf("%w: %v", ErrNoFileCopy, err)
 	}
 	if err != nil {
+		<-s.images
 		return nil, err
 	}
 	im := &DocImage{LCP: lcp, View: view, s: s}

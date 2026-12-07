@@ -90,10 +90,14 @@ type ShardConfig struct {
 
 // Shard is one replica: yogadb (documents, op log, meta) plus bleve.
 type Shard struct {
-	cfg  ShardConfig
-	mu   sync.Mutex // serializes mutations of db and meta
-	meta ShardMeta
-	db   *yogadb.FlexDB
+	cfg ShardConfig
+	mu  sync.Mutex // serializes mutations of db and meta
+
+	// images holds a token while a file-copy image exists, from
+	// SnapshotDocs until its End has finished (yogadb has one snapshot).
+	images chan struct{}
+	meta   ShardMeta
+	db     *yogadb.FlexDB
 	// dbmu guards the db handle itself: readers outside mu hold it shared;
 	// InstallDocStore holds it exclusively while it swaps the store.
 	// Lock order: imu, mu, dbmu.
@@ -180,7 +184,8 @@ func OpenShard(cfg ShardConfig) (*Shard, error) {
 	if err != nil {
 		return nil, err
 	}
-	s := &Shard{cfg: cfg, im: im, wake: make(chan struct{}, 1), closed: make(chan struct{}), progress: make(chan struct{})}
+	s := &Shard{cfg: cfg, im: im, wake: make(chan struct{}, 1), closed: make(chan struct{}), progress: make(chan struct{}),
+		images: make(chan struct{}, 1)}
 	ycfg := yogaConfig()
 	ypath := filepath.Join(cfg.Dir, "docs.yoga")
 	if cfg.Dir == "" {
