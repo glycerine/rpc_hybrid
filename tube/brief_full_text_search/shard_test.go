@@ -1,6 +1,7 @@
 package brief
 
 import (
+	"sort"
 	"context"
 	"encoding/json"
 	"errors"
@@ -444,7 +445,7 @@ func TestShard_FullCopyPagesAndInstall(t *testing.T) {
 	}
 	// writes during the copy are replayed afterwards and converge
 	tail, _ := mustApply(t, donor, 1, idx("d00", "body", "rewritten"), del("d01"))
-	if err := taker.FinishCopy(S, S, 1); err != nil {
+	if err := taker.FinishCopy(S, S, 1, nil); err != nil {
 		t.Fatal(err)
 	}
 	if err := taker.ApplyReplica(1, tail, S); err != nil {
@@ -523,4 +524,72 @@ func TestShard_CustomMapping(t *testing.T) {
 	if _, err := OpenShard(ShardConfig{Key: ShardKey{"idx", 0}, UUID: "u", Mapping: json.RawMessage(`{bad`)}); err == nil {
 		t.Fatal("expected mapping error")
 	}
+}
+
+// Found by TLC (BriefReplication_PageFloorBug.cfg, FloorIsCommitted): a
+// page copy set the op-log floor at the copy's LCP, above its GCP. Resync
+// keeps everything below the floor as "committed and identical
+// everywhere", so after a failover to a member that never had the
+// uncommitted copied ops, the copy kept them: phantom writes and a
+// diverged replica. Now the floor is the copy's GCP and the op records
+// above it come with the copy, so they can be rolled back.
+func TestShard_PageCopyKeepsUncommittedOpsRollbackable(t *testing.T) {
+	old := memShard(t) // primary of term 1
+	ops, _ := mustApply(t, old, 1, idx("x1", "t", "one"), idx("x2", "t", "two"), idx("x3", "t", "three"))
+	// only op 1 is committed (GCP 1). The next primary has just op 1.
+	next := memShard(t)
+	if err := next.ApplyReplica(1, ops[:1], 1); err != nil {
+		t.Fatal(err)
+	}
+	// page copy of the old primary's store at LCP 3, GCP 1, onto a taker
+	taker := memShard(t)
+	if err := taker.ResetForCopy(); err != nil {
+		t.Fatal(err)
+	}
+	docs, _, err := old.DocPage("", 1<<20)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := taker.InstallDocs(docs); err != nil {
+		t.Fatal(err)
+	}
+	above, err := old.OpsFrom(2, 100, 1<<20) // ops above the GCP
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := taker.FinishCopy(3, 1, 1, above); err != nil {
+		t.Fatal(err)
+	}
+	if m := taker.Meta(); m.OplogLow-1 > m.GCP {
+		t.Fatalf("op-log floor %d above GCP %d", m.OplogLow-1, m.GCP)
+	}
+	// failover: the next primary (term 2) writes a different op 2
+	mustApply(t, next, 2, idx("y2", "t", "new"))
+	// the taker resyncs to the new primary
+	k := taker.ResyncPoint(next.Meta().GCP)
+	suffix, err := next.OpsFrom(k+1, 100, 1<<20)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := taker.Resync(2, k+1, suffix, next.Meta().GCP); err != nil {
+		t.Fatal(err)
+	}
+	want, got := docRecs(t, next), docRecs(t, taker)
+	if len(got) != len(want) {
+		t.Fatalf("taker %v, new primary %v", keysOf(got), keysOf(want))
+	}
+	for id, w := range want {
+		if g, ok := got[id]; !ok || g.Seq != w.Seq || string(g.Source) != string(w.Source) {
+			t.Fatalf("taker diverges on %s: %v vs %v", id, keysOf(got), keysOf(want))
+		}
+	}
+}
+
+func keysOf(m map[string]DocRec) []string {
+	var r []string
+	for k := range m {
+		r = append(r, k)
+	}
+	sort.Strings(r)
+	return r
 }

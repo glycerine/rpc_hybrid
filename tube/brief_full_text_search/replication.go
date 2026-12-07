@@ -812,7 +812,9 @@ func (r *Replica) fullCopy(p *pump, term int64) error {
 	m := r.rc.Shard.Meta()
 	S, gcp := m.LCP, m.GCP
 	r.mu.Lock()
-	p.copying, p.retain = true, S
+	// Pinned at the GCP, not S: a page copy ships the ops above the GCP
+	// (FinishCopy), so they must still be in our op log at copy end.
+	p.copying, p.retain = true, gcp
 	r.mu.Unlock()
 	defer func() {
 		r.mu.Lock()
@@ -846,7 +848,14 @@ func (r *Replica) fullCopy(p *pump, term int64) error {
 			break
 		}
 	}
-	resp, err := r.call(p.peer, &ReplicateReq{Term: term, GCP: gcp, Kind: KindCopyEnd, CopyLCP: S})
+	above, err := r.rc.Shard.OpsFrom(gcp+1, int(S-gcp), 1<<62)
+	if err != nil && !(S == gcp && errors.Is(err, ErrOpsTruncated)) {
+		return err
+	}
+	if S == gcp {
+		above = nil
+	}
+	resp, err := r.callT(p.peer, &ReplicateReq{Term: term, GCP: gcp, Kind: KindCopyEnd, CopyLCP: S, Ops: above}, copyFrameTimeout)
 	if err != nil {
 		return err
 	}
@@ -1017,7 +1026,7 @@ func (r *Replica) HandleReplicate(ctx context.Context, req *ReplicateReq) (*Repl
 		if r.copyTo != req.Term || r.copyLCP != req.CopyLCP {
 			return nil, errors.New("brief: copy end without a matching copy")
 		}
-		err = sh.FinishCopy(req.CopyLCP, req.GCP, req.Term)
+		err = sh.FinishCopy(req.CopyLCP, req.GCP, req.Term, req.Ops)
 		r.copyTo = 0
 	default:
 		return nil, errors.New("brief: unknown replication frame")

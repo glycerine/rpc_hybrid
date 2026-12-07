@@ -214,7 +214,12 @@ func (s *Shard) InstallDocStore(staging string, term int64, gcp uint64) (uint64,
 	}
 	os.RemoveAll(prev)
 	nm := img
-	nm.GCP = min(gcp, nm.LCP)
+	nm.GCP = min(max(gcp, nm.GCP), nm.LCP)
+	if nm.OplogLow > nm.GCP+1 {
+		// resync keeps ops below the floor as committed (TLC FloorIsCommitted)
+		unlock()
+		return 0, fmt.Errorf("brief: file copy image has op-log floor %d above GCP %d", nm.OplogLow-1, nm.GCP)
+	}
 	nm.KnownTerm = max(s.meta.KnownTerm, term, nm.KnownTerm)
 	nm.SyncedTerm = term
 	err = s.commitMeta(&nm, nil)

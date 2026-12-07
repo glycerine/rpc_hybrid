@@ -814,12 +814,35 @@ func (s *Shard) InstallDocs(docs []DocRec) error {
 
 // FinishCopy sets the state the copy represents (all ops <= lcp) and
 // rebuilds the index from the documents.
-func (s *Shard) FinishCopy(lcp, gcp uint64, term int64) error {
+//
+// The op-log floor is the GCP, not the LCP: resync keeps every op below
+// the floor as committed and identical everywhere, which ops above the
+// GCP are not (TLC: FloorIsCommitted, DETAILED_DESIGN §16). So the copy
+// carries the op records (gcp, lcp], with their before-images, and they
+// stay rollbackable. Without them (a giver that no longer has them) the
+// floor would have to sit above the GCP: refused.
+func (s *Shard) FinishCopy(lcp, gcp uint64, term int64, above []OpRec) error {
+	gcp = min(gcp, lcp)
+	if uint64(len(above)) != lcp-gcp {
+		return fmt.Errorf("brief: copy end needs the %d ops above GCP %d, got %d", lcp-gcp, gcp, len(above))
+	}
+	for i, op := range above {
+		if op.Seq != gcp+1+uint64(i) {
+			return fmt.Errorf("brief: copy end op %d out of order", op.Seq)
+		}
+	}
 	s.mu.Lock()
 	nm := s.meta
-	nm.LCP, nm.GCP, nm.OplogLow = lcp, min(gcp, lcp), lcp+1
+	nm.LCP, nm.GCP, nm.OplogLow = lcp, gcp, gcp+1
 	nm.KnownTerm, nm.SyncedTerm = max(nm.KnownTerm, term), term
-	err := s.commitMeta(&nm, nil)
+	err := s.commitMeta(&nm, func(tx *yogadb.WriteTx) error {
+		for i := range above {
+			if err := putMsg(tx, opKey(above[i].Seq), &above[i]); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
 	s.mu.Unlock()
 	if err != nil {
 		return err
