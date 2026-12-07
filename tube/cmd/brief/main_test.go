@@ -302,9 +302,9 @@ func TestIndex_FilesAndDirs(t *testing.T) {
 	os.WriteFile(filepath.Join(d1, "a.md"), []byte("alpha zebra"), 0o644)
 	os.MkdirAll(filepath.Join(d1, "sub"), 0o755)
 	os.WriteFile(filepath.Join(d1, "sub", "b.txt"), []byte("beta zebra"), 0o644)
-	os.WriteFile(filepath.Join(d1, "skip.bin"), []byte("zebra"), 0o644) // not a text type: skipped in a directory
+	os.WriteFile(filepath.Join(d1, "skip.bin"), []byte("zebra"), 0o644)   // not a text type: skipped in a directory
 	os.WriteFile(filepath.Join(d2, "a.md"), []byte("gamma zebra"), 0o644) // same name as d1's: a different document
-	named := filepath.Join(d3, "notes.log")                              // named explicitly: indexed whatever its type
+	named := filepath.Join(d3, "notes.log")                               // named explicitly: indexed whatever its type
 	os.WriteFile(named, []byte("delta zebra"), 0o644)
 
 	code, out, errs := index("doc", d1, d2, named)

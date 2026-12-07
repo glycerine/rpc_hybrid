@@ -277,6 +277,16 @@ func (a *adminClient) load(ctx context.Context, index, dir string, shards int, e
 	if err != nil {
 		return err
 	}
+	if err := a.loadDocs(ctx, index, shards, docs); err != nil {
+		return err
+	}
+	fmt.Fprintf(a.stdout, "loaded %d files from %s into %s\n", len(docs), dir, index)
+	return nil
+}
+
+// loadDocs creates index if it does not exist (with shards shards, 0 for
+// the default) and bulk-indexes docs into it.
+func (a *adminClient) loadDocs(ctx context.Context, index string, shards int, docs []brief.WriteReq) error {
 	body, _ := json.Marshal(map[string]any{"settings": map[string]any{"shards": shards}})
 	if _, err := a.do(ctx, "PUT", "/"+url.PathEscape(index), body, "application/json"); err != nil && !strings.Contains(err.Error(), "already_exists") {
 		return err
@@ -298,6 +308,5 @@ func (a *adminClient) load(ctx context.Context, index, dir string, shards int, e
 			return err
 		}
 	}
-	fmt.Fprintf(saved, "loaded %d files from %s into %s\n", len(docs), dir, index)
 	return nil
 }
