@@ -1,5 +1,10 @@
 package brief
 
+// File naming: es_*.go files hold the REST core that the OpenSearch and
+// Elasticsearch dialects share (named for the API both inherited, not
+// for Elasticsearch alone); os_*.go files hold what only OpenSearch has.
+// See the header of es_http.go.
+
 import (
 	"bufio"
 	"encoding/json"
