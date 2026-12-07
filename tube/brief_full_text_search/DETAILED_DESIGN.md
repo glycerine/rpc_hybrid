@@ -1376,10 +1376,11 @@ Steps:
 
 1. **Shard phase:** an RPC per shard, sent to the primary, or to the
    node pinned by a PIT.
-   1. Scan the shard's documents (`DocPage`, under a PIT view if given).
+   1. Take the shard's documents: the replica's corpus cache
+      (`es_corpus.go`, below), or under a PIT the `DocPage` scan with
+      the PIT's ops undone.
    2. Evaluate the query. BM25 for `match`-family clauses uses
-      shard-local statistics gathered in the same scan (the default
-      `query_then_fetch`).
+      shard-local statistics (the default `query_then_fetch`).
    3. Return the count. With no aggregations, also return the shard's
       top `from+size` by the sort, after `search_after`. With
       aggregations, return every matching doc's `_source`.
@@ -1393,11 +1394,23 @@ commit. Every acknowledged write is therefore searchable at once.
 `refresh` (including `wait_for`) and `_refresh` are trivially
 satisfied.
 
-Cost: a search reads every document of the shards it targets. That is
-right for OSD's system indices (`.kibana`, the plugins' indices) and
-for moderate data. **TODO (performance):** derive bleve fields from the
-mappings and use bleve
-for candidate pruning, keeping the evaluator as the semantics.
+Cost. Each replica keeps a **corpus cache** (`es_corpus.go`): its
+documents decoded, in id order, brought up to date before each search
+from the op log (the ops above the cached seq name the docs to re-read).
+A history rewrite (resync, a copy: the shard's `Gen` or doc epoch moves)
+or a truncated op log reloads it. Per (mapping, field), built on first
+use and dropped when any document changes, it keeps each document's
+tokens (or keyword values) and the field's postings. From these come
+`docFreq`, the field statistics and phrase-prefix expansion, without a
+pass over the documents, and a candidate superset for `term`, `terms`,
+`match`, `match_phrase`, `match_phrase_prefix` and `bool`/`constant_score`
+over them: only candidates are evaluated. The evaluator stays the
+semantics; `TestES_CorpusPruningEqualsFullScan` checks hits and scores
+equal a full scan. A DFS gather pass evaluates every document (it must
+see every term the query names). `BenchmarkES_ShardSearch`: 3.2 ms vs
+43 ms for the full scan, 5000 docs. Brief's own postings were chosen
+over bleve's so that tokens and statistics come from the evaluator's own
+analyzer: bleve's index stays the native API's.
 
 Point in time (shared with status-board row 17):
 
@@ -1780,8 +1793,13 @@ indices[], failures[], shards{total,failed,successful}` and, per index:
 settings), aliases {alias: props}, shard[]: {shard, seq, docs, bytes,
 blobs[], node, failure}}`.
 
-Global state (`include_global_state`) is recorded as a flag only;
-templates and cluster settings are not captured (DEFERRED).
+Global state: with `include_global_state` (create's default) the
+snapshot stores, under `global`, the persistent cluster settings and
+each global control-plane kind: legacy templates (`template/`),
+composable and component templates, ingest pipelines, search pipelines
+and ILM policies (ES only). They are read when the snapshot is
+finalized, as OpenSearch writes the global Metadata of the cluster state
+it finalizes in.
 
 ### 21.6 Running one snapshot
 
@@ -1829,6 +1847,18 @@ index_settings, ignore_index_settings}`:
    `ignore_index_settings`, write blocks held back), then load every doc
    of every successful shard through the normal bulk path, then apply any
    held-back block settings and the aliases.
+
+With `include_global_state: true` (restore's default is false), before
+any index is created, the persistent settings are replaced (transient
+ones stay), legacy templates are put by name and every other kind is
+replaced whole (names the snapshot lacks are deleted), as OpenSearch's
+`RestoreService` does with Metadata customs. A kind a snapshot lacks,
+and the whole global state of a snapshot written before global capture,
+is left alone. It is a series of single-key CAS writes, not one atomic
+step; re-running the restore repairs a crash partway. In the TLA+ model
+the global section is a control-plane value read once at finalize,
+outside the shard-level protocol, so it needs no new variables
+(`TestOS_SnapshotGlobalState`, 63 steps recorded from OpenSearch 3.10.1).
 
 Restore makes a **fresh** index; it never merges into existing docs.
 That is the "no resurrection" property: a doc deleted before S is absent

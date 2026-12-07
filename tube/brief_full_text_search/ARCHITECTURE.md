@@ -646,6 +646,9 @@ or an object store):
   new copyset, which recovers from the snapshot instead of from a donor.
   Writes acked after the snapshot are lost; the gap is bounded by snapshot
   frequency, and is reported.
+- A snapshot can also carry the cluster's global state (persistent
+  settings, templates, ingest and search pipelines), restored on request
+  (DETAILED_DESIGN §21.5, §21.7).
 
 ---
 
