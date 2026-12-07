@@ -637,6 +637,9 @@ func (s *Shard) Resync(term int64, from uint64, ops []OpRec, gcp uint64) error {
 	if err != nil {
 		return err
 	}
+	// ops above the resync point may be gone or replaced: readers holding a
+	// point in the log must start over (Gen)
+	s.gen.Add(1)
 	// Lock order is imu before mu; mu is released here.
 	s.reindexAfterRewrite(affected, r)
 	return nil
@@ -1140,5 +1143,7 @@ func (s *Shard) UnpinOps(id string) {
 }
 
 // Gen is the doc-store generation: it changes when the store is replaced
-// by a full copy, which invalidates points in time.
+// by a full copy and when a resync rewrites the log above its resync
+// point, either of which invalidates points in time (PITs, snapshot
+// sessions, a split seeder's read).
 func (s *Shard) Gen() uint64 { return s.gen.Load() }
