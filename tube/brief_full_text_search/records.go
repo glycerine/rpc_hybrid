@@ -19,6 +19,7 @@ const (
 	TableShardMap = "brief-shardmap"
 	TableCopysets = "brief-copysets"
 	TableCtl      = "brief-ctl"
+	TableDrain    = "brief-drain" // node id -> DrainRec: replace this live node
 
 	KeyLeader  = "leader"
 	KeyVersion = "version"
@@ -32,6 +33,9 @@ var (
 	ErrCASConflict = errors.New("brief: compare-and-swap conflict")
 	ErrNoChange    = errors.New("brief: no change")
 	ErrUnavailable = errors.New("brief: unavailable")
+	// ErrShardFrozen: the config has flipped in a shard move and only the
+	// controller's finish step may change it (DETAILED_DESIGN §19.2).
+	ErrShardFrozen = errors.New("brief: shard config is frozen by a move")
 )
 
 // CopysetState is the lifecycle state of a copyset.
@@ -42,6 +46,7 @@ const (
 	CopysetDegraded   CopysetState = "degraded"   // a member is down
 	CopysetRecovering CopysetState = "recovering" // a replacement is copying
 	CopysetRetired    CopysetState = "retired"
+	CopysetDraining   CopysetState = "draining" // no_spare shrink: shards move away, then retired
 )
 
 // ShardCfg is the replication configuration of one shard: the TLA+ model's
@@ -56,6 +61,21 @@ type ShardCfg struct {
 	// BriefPlacement). Empty only in hand-built test records, where it
 	// matches any incarnation.
 	UUID string `json:"uuid,omitempty" zid:"3"`
+	// Moving is set while the shard moves to another copyset (§19).
+	Moving *ShardMove `json:"moving,omitempty" zid:"4"`
+}
+
+// ShardMove describes a shard move in progress (DETAILED_DESIGN §19.1).
+type ShardMove struct {
+	To      string   `json:"to" zid:"0"`      // destination copyset
+	Members []string `json:"members" zid:"1"` // its members when the move started
+	Flipped bool     `json:"flipped" zid:"2"` // primary and in-sync set are now on To; frozen
+}
+
+// DrainRec asks the controller to replace a live node (table brief-drain).
+type DrainRec struct {
+	Node  string    `json:"node" zid:"0"`
+	Since time.Time `json:"since" zid:"1"`
 }
 
 // cfgOfIncarnation reports whether c belongs to index incarnation uuid.
@@ -66,6 +86,11 @@ func cfgOfIncarnation(c *ShardCfg, uuid string) bool {
 func (c *ShardCfg) clone() *ShardCfg {
 	r := *c
 	r.InSync = slices.Clone(c.InSync)
+	if c.Moving != nil {
+		m := *c.Moving
+		m.Members = slices.Clone(c.Moving.Members)
+		r.Moving = &m
+	}
 	return &r
 }
 

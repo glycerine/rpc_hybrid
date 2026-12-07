@@ -16,6 +16,7 @@ type PlannerConfig struct {
 	R                  int           // copyset size (replication factor)
 	MinSpares          int           // spares kept out of copysets
 	DelayedReplacement time.Duration // how long a member may be down before it is replaced
+	NoSpare            string        // "" or "wait": stay degraded; "shrink": retire the copyset (§19.4)
 }
 
 // PlanInput is everything the controller knows; Plan is a pure function of it.
@@ -34,16 +35,23 @@ type PlanInput struct {
 type ActionKind string
 
 const (
-	ActFailover ActionKind = "failover"
-	ActDrop     ActionKind = "drop"
-	ActReplace  ActionKind = "replace"
-	ActForm     ActionKind = "form"
-	ActAssign   ActionKind = "assign"
-	ActDelete   ActionKind = "delete"
-	ActState    ActionKind = "state"
-	ActPrune    ActionKind = "prune"     // drop a shard config no live incarnation serves
-	ActPruneMap ActionKind = "prune-map" // drop a dead incarnation's shard map
+	ActFailover   ActionKind = "failover"
+	ActDrop       ActionKind = "drop"
+	ActReplace    ActionKind = "replace"
+	ActForm       ActionKind = "form"
+	ActAssign     ActionKind = "assign"
+	ActDelete     ActionKind = "delete"
+	ActState      ActionKind = "state"
+	ActPrune      ActionKind = "prune"       // drop a shard config no live incarnation serves
+	ActPruneMap   ActionKind = "prune-map"   // drop a dead incarnation's shard map
+	ActMoveStart  ActionKind = "move-start"  // §19.1 step 1
+	ActMoveFlip   ActionKind = "move-flip"   // step 2
+	ActMoveFinish ActionKind = "move-finish" // step 3
+	ActMoveAbort  ActionKind = "move-abort"
 )
+
+// NoSpareShrink is the no_spare policy that retires a degraded copyset.
+const NoSpareShrink = "shrink"
 
 // Action is one planned change. Term and Old carry the plan's view so the
 // applier can refuse to act on a record that has moved on.
@@ -59,6 +67,7 @@ type Action struct {
 	Primaries []NodeID
 	State     CopysetState
 	UUID      string // delete, prune, prune-map: the incarnation acted on
+	To        string // move: destination copyset
 }
 
 func (a Action) String() string {
