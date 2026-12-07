@@ -451,6 +451,7 @@ func TestFileCopy_RestartedMemberGetsDeltaAndKeepsConcurrentWrites(t *testing.T)
 		return len(st) == 1 && st[0].LCP >= 3000
 	})
 	next := 3000
+	const maxConcurrent = 1000 // docs written while c restarts and is copied
 	outage := func(missed int) (sent int64, last int) {
 		c.stop("c")
 		c.bulk(c.node("a"), "fc", next, next+missed, "fresh") // > MaxRetainOps: c needs a full copy
@@ -477,6 +478,15 @@ func TestFileCopy_RestartedMemberGetsDeltaAndKeepsConcurrentWrites(t *testing.T)
 					ingestDone <- ingestResult{i, nil}
 					return
 				default:
+				}
+				if i >= next+maxConcurrent {
+					// enough writes overlap the copy; an unthrottled writer
+					// on a loaded machine outruns the copy (tens of
+					// thousands of docs), and the churn, not the copy,
+					// then decides how much the next copy must send
+					<-stopIngest
+					ingestDone <- ingestResult{i, nil}
+					return
 				}
 				if err = c.tryBulk(c.node("a"), "fc", i, i+10, "during"); err == nil {
 					i += 10
@@ -528,11 +538,15 @@ func TestFileCopy_RestartedMemberGetsDeltaAndKeepsConcurrentWrites(t *testing.T)
 		})
 		return
 	}
-	first, _ := outage(1500)
+	n0 := next
+	first, last1 := outage(1500)
 	size1 := storeSize()
-	second, _ := outage(1100)
+	n1 := next
+	second, last2 := outage(1100)
+	t.Logf("concurrent docs: first %d, second %d", last1-n0-1500, last2-n1-1100)
 	size2 := storeSize()
-	t.Logf("first file copy sent %d bytes (store %d); second sent %d (store %d)", first, size1, second, size2)
+	t.Logf("first file copy sent %d bytes (store %d); second sent %d (store %d); pushes a=%d b=%d, aborted a=%d b=%d",
+		first, size1, second, size2, c.syncs["a"].Pushes(), c.syncs["b"].Pushes(), c.syncs["a"].Aborts(), c.syncs["b"].Aborts())
 	if first == 0 || second == 0 {
 		t.Fatal("no file copy happened")
 	}
@@ -559,7 +573,10 @@ func TestFileCopy_FailedPushIsRetried(t *testing.T) {
 		fs.FailNextPushes(1)
 	}
 	c.start("c", "r2")
-	eventually(t, "c back in sync after a failed push", func() bool {
+	// two full copies (the failed push and its retry): on a loaded
+	// machine that takes longer than eventually's 5s, as for the other
+	// file copies of this file
+	c.waitFor(60*time.Second, "c back in sync after a failed push", func() bool {
 		cfg := c.node("a").Status(bg).Copysets[0].Shards["fc/0"]
 		return cfg != nil && cfg.IsInSync("c")
 	})

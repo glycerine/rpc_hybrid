@@ -362,6 +362,7 @@ type RPCFileSync struct {
 	fails atomic.Int64
 	abort atomic.Int64
 	hangs atomic.Int64 // tests: pushes that hang until cancelled
+	push  atomic.Int64 // pushes started
 }
 
 func syncServiceOf(id NodeID) string { return "brief-sync-" + id }
@@ -392,6 +393,7 @@ func (f *RPCFileSync) Expect(giver string) (func(), error) {
 }
 
 func (f *RPCFileSync) Push(ctx context.Context, peer NodeInfo, giver, from, to string) (int64, error) {
+	f.push.Add(1)
 	if f.fails.Load() > 0 && f.fails.Add(-1) >= 0 {
 		f.abort.Add(1)
 		return 0, errors.New("brief: injected push failure")
@@ -412,6 +414,9 @@ func (f *RPCFileSync) Push(ctx context.Context, peer NodeInfo, giver, from, to s
 
 // BytesSent is the total that this node's pushes put on the network.
 func (f *RPCFileSync) BytesSent() int64 { return f.sent.Load() }
+
+// Pushes counts the pushes this node started.
+func (f *RPCFileSync) Pushes() int64 { return f.push.Load() }
 
 // Aborts counts pushes that failed.
 func (f *RPCFileSync) Aborts() int64 { return f.abort.Load() }
