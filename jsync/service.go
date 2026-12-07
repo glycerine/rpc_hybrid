@@ -108,6 +108,10 @@ var Default_CDC_Config = &jcdc.CDC_Config{
 type SyncService struct {
 	Halt *idem.Halter
 
+	// work counts the transfer goroutines Start launched (givers,
+	// takers, ownership): they outlive Start, and Wait joins them.
+	work sync.WaitGroup
+
 	SyncPathRequestCh chan *RequestToSyncPath
 
 	U rpc.UniversalCliSrv
@@ -694,26 +698,26 @@ func (s *SyncService) Start(
 			switch rckt.Name {
 
 			case ownershipCircuitName:
-				go s.serveOwnership(ctx0, rckt)
+				track2(s, s.serveOwnership, ctx0, rckt)
 
 			case rsyncRemoteTakesString:
 				// we, the remote, take a file
-				go s.Taker(ctx0, rckt, myPeer, nil)
+				track4(s, s.Taker, ctx0, rckt, myPeer, nil)
 			case rsyncRemoteGivesString:
 				// we, the remote, give a file
-				go s.Giver(ctx0, rckt, myPeer, nil)
+				track4(s, s.Giver, ctx0, rckt, myPeer, nil)
 			case rsyncRemoteTakesDirString:
 				// we, the remote, take a directory
-				go s.DirTaker(ctx0, rckt, myPeer, nil)
+				track4(s, s.DirTaker, ctx0, rckt, myPeer, nil)
 			case rsyncRemoteGivesDirString:
 				// we, the remote, give a directory
-				go s.DirGiver(ctx0, rckt, myPeer, nil)
+				track4(s, s.DirGiver, ctx0, rckt, myPeer, nil)
 			default:
 				panic(fmt.Sprintf("sync service does not recognize circuit name '%v'", rckt.Name))
 			}
 
 		case syncReq := <-s.SyncPathRequestCh:
-			go s.prepareOwnership(ctx0, myPeer, syncReq)
+			track3(s, s.prepareOwnership, ctx0, myPeer, syncReq)
 
 		case syncReq := <-s.ownershipReady:
 			// we are the "local" getting this request from the cli client.go.
@@ -804,7 +808,7 @@ func (s *SyncService) Start(
 				panicOn(err)
 
 				// local takes from remote. the remote gives us the update.
-				go s.DirTaker(ctx0, ckt, myPeer, reqDir)
+				track4(s, s.DirTaker, ctx0, ckt, myPeer, reqDir)
 
 				continue
 			}
@@ -882,7 +886,7 @@ func (s *SyncService) Start(
 				// local pushes to remote.
 				// Since we are "local", we start the Giver.
 				// The remote takes from us.
-				go s.DirGiver(ctx0, ckt, myPeer, reqDir)
+				track4(s, s.DirGiver, ctx0, ckt, myPeer, reqDir)
 				continue
 			} // end if GiverIsDir
 
@@ -1029,10 +1033,10 @@ func (s *SyncService) Start(
 			if syncReq.RemoteTakes {
 				// local pushes to remote. (first implemented)
 				// Since we are "local", we start the Giver. The remote takes from us.
-				go s.Giver(ctx0, ckt, myPeer, syncReq)
+				track4(s, s.Giver, ctx0, ckt, myPeer, syncReq)
 			} else {
 				// local pulls from remote. the remote gives us the update.
-				go s.Taker(ctx0, ckt, myPeer, syncReq)
+				track4(s, s.Taker, ctx0, ckt, myPeer, syncReq)
 			}
 			if extraComing {
 
@@ -1102,4 +1106,48 @@ func (s *SyncService) sendFIN(ckt *rpc.Circuit, frag *rpc.Fragment, op int) {
 	// circuit's context, and the other side's on our CallPeerEndCircuit.
 	alwaysPrintf("jsync: FIN %v send failed on ckt '%v', closing it: %v", rpc.FragOpDecode(op), ckt.Name, err)
 	ckt.Close(fmt.Errorf("jsync: FIN %v send failed: %w", rpc.FragOpDecode(op), err))
+}
+
+// Wait waits up to d for every transfer goroutine Start launched to
+// return, and reports whether they all did. Close the service's peer
+// first (that cancels them): a caller that is about to remove the files
+// a giver reads must not do so while the giver still reads them.
+func (s *SyncService) Wait(d time.Duration) bool {
+	done := make(chan struct{})
+	go func() {
+		s.work.Wait()
+		close(done)
+	}()
+	select {
+	case <-done:
+		return true
+	case <-time.After(d):
+		return false
+	}
+}
+
+// track2, track3 and track4 run f on its own goroutine, counted in
+// s.work; the arguments are evaluated at the call, as for a go statement.
+func track2[A, B any](s *SyncService, f func(A, B), a A, b B) {
+	s.work.Add(1)
+	go func() {
+		defer s.work.Done()
+		f(a, b)
+	}()
+}
+
+func track3[A, B, C any](s *SyncService, f func(A, B, C), a A, b B, c C) {
+	s.work.Add(1)
+	go func() {
+		defer s.work.Done()
+		f(a, b, c)
+	}()
+}
+
+func track4[A, B, C, D any](s *SyncService, f func(A, B, C, D) error, a A, b B, c C, d D) {
+	s.work.Add(1)
+	go func() {
+		defer s.work.Done()
+		f(a, b, c, d)
+	}()
 }

@@ -17,6 +17,7 @@ package storesync
 import (
 	"context"
 	"errors"
+	"log"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -99,6 +100,10 @@ func Listen(srv *rpc.Server, service string, gate *Gate) error {
 	})
 }
 
+// pushJoinTimeout bounds how long a push waits, as it returns, for
+// jsync's transfer goroutines to stop.
+var pushJoinTimeout = time.Minute
+
 // Push sends the directory from to the directory to on the node whose server
 // is at addr and whose taking side listens as remoteService. It dials a
 // client of its own, configured like srv, and presents itself as
@@ -137,6 +142,16 @@ func push(ctx context.Context, srv *rpc.Server, baseServerName, localService, re
 	svc := jsync.NewSyncService(reqs)
 	svc.U = cli
 	svc.ServiceName = localService
+	// Runs after local.Close (deferred below, so it runs first) has
+	// cancelled the transfer: the push does not return while jsync's
+	// giver still reads from, because the caller removes from next (a
+	// cancelled push's copy view was removed under a giver still
+	// chunking it, which panicked the process).
+	defer func() {
+		if !svc.Wait(pushJoinTimeout) {
+			log.Printf("storesync: push of %s: jsync transfers still running after %v", from, pushJoinTimeout)
+		}
+	}()
 	if err = cli.RegisterPeerServiceFunc(localService, svc.Start); err != nil {
 		return 0, err
 	}
