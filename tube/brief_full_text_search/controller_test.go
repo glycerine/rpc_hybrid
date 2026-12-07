@@ -32,6 +32,7 @@ func controllers(c *testCluster) []NodeID {
 // epoch never change, at most one node believes it leads at any instant,
 // and renewal writes about twice per lease period, not every tick.
 func TestControllerLease_SingleHolder(t *testing.T) {
+	t.Parallel()
 	c := newTestCluster(t, "a", "b", "c", "d", "e")
 	eventually(t, "a controller", func() bool { return len(controllers(c)) == 1 })
 	first, _ := readLease(t, c.cp)
@@ -62,6 +63,7 @@ func TestControllerLease_SingleHolder(t *testing.T) {
 // leading at once and is replaced without waiting for its lease to
 // expire; the epoch advances.
 func TestControllerLease_TakeoverWhenHolderNotLive(t *testing.T) {
+	t.Parallel()
 	c := newTestCluster(t, "a", "b", "c")
 	eventually(t, "a controller", func() bool { return len(controllers(c)) == 1 })
 	old, _ := readLease(t, c.cp)
@@ -86,6 +88,7 @@ func TestControllerLease_TakeoverWhenHolderNotLive(t *testing.T) {
 // A holder that stops (frozen or crashed) but is still listed live is
 // replaced only after its lease expires plus the clock-drift bound.
 func TestControllerLease_TakeoverAfterExpiry(t *testing.T) {
+	t.Parallel()
 	c := newTestCluster(t, "a", "b", "c")
 	eventually(t, "a controller", func() bool { return len(controllers(c)) == 1 })
 	old, _ := readLease(t, c.cp)
@@ -120,6 +123,7 @@ func TestControllerLease_TakeoverAfterExpiry(t *testing.T) {
 // Without a valid membership lease a node never writes the controller
 // lease.
 func TestControllerLease_NotTakenWithoutMembershipLease(t *testing.T) {
+	t.Parallel()
 	c := newTestCluster(t)
 	c.mem.SetLive("a", false)
 	n, err := StartNode(context.Background(), clusterNodeConfig(NodeInfo{ID: "a"}, c))

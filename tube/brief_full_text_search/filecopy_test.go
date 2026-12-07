@@ -77,6 +77,7 @@ func docRecs(t *testing.T, sh *Shard) map[string]DocRec {
 // of the image LCP, even while the giver keeps writing; the taker's index
 // is rebuilt and its meta says it is synced to the copy's term.
 func TestFileCopy_ShardImageInstallsExactly(t *testing.T) {
+	t.Parallel()
 	root := t.TempDir()
 	g := diskShard(t, filepath.Join(root, "giver"), "u1")
 	defer g.Close()
@@ -307,6 +308,7 @@ func filecopyTiming() Timing {
 // A spare that replaces a dead member is filled by a file copy, and ends
 // up with exactly the primary's documents and a working index.
 func TestFileCopy_ReplacementFilledByFileCopy(t *testing.T) {
+	t.Parallel()
 	c := newTCPCluster(t, filecopyTiming(), PlannerConfig{R: 3, DelayedReplacement: 200 * time.Millisecond}, "a", "b", "c")
 	ctx, cancel := context.WithTimeout(bg, 60*time.Second)
 	defer cancel()
@@ -447,6 +449,7 @@ func TestFileCopy_RestartedMemberGetsDeltaAndKeepsConcurrentWrites(t *testing.T)
 // A push that fails midway is discarded by the taker and retried; the
 // taker's store is never a mixture.
 func TestFileCopy_FailedPushIsRetried(t *testing.T) {
+	t.Parallel()
 	c := newTCPCluster(t, filecopyTiming(), PlannerConfig{R: 3, DelayedReplacement: time.Hour}, "a", "b", "c")
 	ctx, cancel := context.WithTimeout(bg, 60*time.Second)
 	defer cancel()
