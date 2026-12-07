@@ -716,12 +716,14 @@ GET    /_cluster/health | /_cat/copysets | /_cat/shards | /_cat/recovery
 POST   /_snapshot/<repo>/<name>
 ```
 
-Built: index create/delete, `_doc`, `_create`, `_update`, `_bulk`,
-`_search` (query string and bleve DSL, from/size, sort, facets),
-`if_seq_no`/`if_primary_term`, `/_cluster/health`, `/_cat/copysets`,
-`/_cat/shards`. TODO: `_split`, `_snapshot`, `_cat/recovery`,
-`search_after`/PIT, `min_seqno`, the `durability` setting, and
-aggregations beyond bleve facets. Highlighting is wired but untested.
+Built (native API, under `/_brief/`): index create/delete, `_doc`,
+`_create`, `_update`, `_bulk`, `_search` (query string and bleve DSL,
+from/size, sort, facets), `if_seq_no`/`if_primary_term`,
+`/_cluster/health`, `/_cat/copysets`, `/_cat/shards`. Built in the
+OpenSearch-compatible API: `_split`, `_snapshot`/restore,
+`search_after` and point in time, and the full aggregation set
+(DETAILED_DESIGN §20, §21). TODO: `_cat/recovery`, `min_seqno`, the
+`durability` setting, and tests for highlighting (wired).
 The OpenSearch-compatible API (`OPENSEARCH_DASH_SPEC.md`, served at
 `/`, with this native API under `/_brief/`) supersedes this sketch where
 they overlap.
@@ -749,11 +751,16 @@ tube/brief_full_text_search/
   transport.go         data-plane transport interface, in-memory network
   rpctransport.go      data-plane transport over rpc_hybrid
   wire.go, codec.go    greenpack wire messages
-  planner.go           pure controller planner
+  planner.go           pure controller planner (placement, replacement, moves/rebalance)
   controller.go        controller lease, CAS appliers
   node.go              node: placement view, replica lifecycle, RPC handlers
   coordinator.go       routing, bulk, get, scatter-gather search
-  httpapi.go           JSON HTTP API
+  httpapi.go           native JSON HTTP API (under /_brief/)
+  es_*.go, os_*.go     OpenSearch wire-compatible API (served at /): indices,
+                       mappings, query DSL evaluator, aggregations (os_aggs*),
+                       ISM, point in time, cat/cluster endpoints
+  split.go             _split: a shard count doubling
+  snapshot*.go         snapshot repositories, snapshot and restore
   webdemo.go           search demo page
   local.go, sample.go  local clusters and sample data for the CLI
   tla/                 BriefReplication.tla, BriefPlacement.tla (TLC configs)
@@ -761,8 +768,10 @@ tube/brief_full_text_search/
 tube/cmd/brief/        brief serve | admin | webdemo
 ```
 
-TODO (phases 5-6, Kibana): snapshot.go, rebalance/split in the planner,
-and the Elasticsearch-compatible API.
+Phases 5-6 are built: snapshots (snapshot*.go), shard moves and
+rebalancing in the planner (moves off draining copysets, then from the
+most to the least loaded copyset), `_split`, and the OpenSearch-compatible
+API that OpenSearch-Dashboards runs on (OPENSEARCH_DASH_SPEC.md).
 
 ---
 
