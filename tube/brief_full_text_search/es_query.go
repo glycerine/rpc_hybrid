@@ -739,7 +739,23 @@ func compileNamed(name string, body any) (esQuery, error) {
 		// script queries filter with a Painless predicate: the known ones
 		// are in the script registry; others match everything (logged).
 		return scriptQuery(bm)
-	case "knn", "semantic", "sparse_vector", "text_expansion", "geo_bounding_box", "geo_distance", "geo_shape", "geo_polygon", "shape":
+	case "geo_bounding_box":
+		// the matcher is the filter aggregation's (os_aggs_geo.go); a
+		// constant score of the boost, as OpenSearch scores it. An unmapped
+		// field matches nothing (OpenSearch: 400 query_shard_exception
+		// unless ignore_unmapped; Brief compiles queries without the mapping)
+		in, err := geoBoundingBox(bm)
+		if err != nil {
+			return nil, err
+		}
+		boost := boostOf(bm)
+		return qFunc(func(e *esEnv, d *esDoc) (bool, float64) {
+			if in(aggDoc{d: d, env: e}) {
+				return true, boost
+			}
+			return false, 0
+		}), nil
+	case "knn", "semantic", "sparse_vector", "text_expansion", "geo_distance", "geo_shape", "geo_polygon", "shape":
 		return nil, esErr(400, "illegal_argument_exception", "Brief does not support [%s] queries", name)
 	case "more_like_this", "percolate", "pinned", "rule", "wrapper", "intervals", "span_term", "span_near", "span_or", "span_first", "has_child", "has_parent", "parent_id", "distance_feature", "rank_feature":
 		return nil, esErr(400, "illegal_argument_exception", "Brief does not support [%s] queries", name)
