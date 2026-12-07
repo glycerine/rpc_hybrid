@@ -200,8 +200,22 @@ func docResult(index string, res WriteResult) map[string]any {
 	return m
 }
 
+// catalogBlocked: the index's catalog definition carries a write block.
+// A block set through the ES API is also in the shard configs, where the
+// primary enforces it for every writer; a split target is blocked only
+// here while the seeders copy into it (DETAILED_DESIGN §22), and Brief's
+// own API must honour that too.
+func (h *httpAPI) catalogBlocked(index string) bool {
+	m := h.n.curView().catalog[index]
+	return m != nil && len(m.ES) > 0 && esDef(m).blocked()
+}
+
 // writeOne runs a single-document write and replies with its result.
 func (h *httpAPI) writeOne(w http.ResponseWriter, r *http.Request, index string, req WriteReq) {
+	if h.catalogBlocked(index) {
+		writeErr(w, 403, "cluster_block_exception", fmt.Sprintf("index [%s] blocked by: [FORBIDDEN/8/index write (api)];", index))
+		return
+	}
 	ctx, cancel := reqCtx(r)
 	defer cancel()
 	res, err := h.n.Bulk(ctx, index, []WriteReq{req})
@@ -404,6 +418,12 @@ func (h *httpAPI) bulk(w http.ResponseWriter, r *http.Request) {
 		reqs := make([]WriteReq, len(group))
 		for i, it := range group {
 			reqs[i] = it.req
+		}
+		if h.catalogBlocked(index) {
+			for _, it := range group {
+				it.res = WriteResult{ID: it.req.ID, Result: ResultError, Status: 403, Error: ErrIndexBlocked.Error()}
+			}
+			continue
 		}
 		res, err := h.n.Bulk(ctx, index, reqs)
 		for i, it := range group {
