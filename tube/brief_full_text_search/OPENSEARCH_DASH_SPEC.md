@@ -539,7 +539,7 @@ The boot traffic of the full image is in `testdata/capture/os3.10.1/osd_full_boo
 - its routes return OpenSearch's real no-handler 400;
 - the OSD plugin shows its own "plugin not installed" state.
 
-That is the same thing a user sees running these dashboards against an OpenSearch without the server plugin. **Booting to green does not depend on any `/_plugins/*` route:** OSD plugins report their status from OSD-side checks, not from OpenSearch calls (§6.1).
+That is the same thing a user sees running these dashboards against an OpenSearch without the server plugin. **Booting to green does not depend on any `/_plugins/*` route** (§6.1).
 
 The ranked candidates, by how much of OSD they unlock and how well they fit Brief:
 1. **index-management (ISM)**: `/_plugins/_ism/*`, the Index Management app. It is the policy engine ILM was in KIBANA_SPEC. Brief has the index operations it needs (rollover, delete, read-only, replica count).
@@ -551,7 +551,18 @@ The ranked candidates, by how much of OSD they unlock and how well they fit Brie
 
 ### 6.1 Captured full-image boot
 
-FULL_BOOT_TABLE
+The full image on a fresh OpenSearch 3.10.1 reached green with **136 requests**, all of them core calls [cap: `osd_full_boot.jsonl`]:
+- the nine calls of the core boot (§3.1), with the `_nodes` poll repeated 125 times over the run;
+- **four saved-object `find` searches** of `.kibana`:
+  - `POST /.kibana/_search?size=1000|10000&from=0&rest_total_hits_as_int=true` with `seq_no_primary_term:true`;
+  - three come from application-usage rollups (`application_usage_transactional`, `application_usage_totals`, and `application_usage_daily` with a `range` on `application_usage_daily.timestamp` `lt: now-90d`);
+  - one comes from the alerting plugin's `slo-rule-ref` type: a `match` of the number `0` on `slo-rule-ref.refcount`, a field that is not mapped in the index (a match on an unmapped field matches nothing).
+
+So **no bundled plugin calls `/_plugins/*` while booting**. They call their server plugins only when the user opens their app. Booting the full image on Brief needs only T1 plus a `find` that handles:
+- a `range` with date math on an unmapped field;
+- a `match` on an unmapped field.
+
+Both must return zero hits and not an error.
 
 ---
 
