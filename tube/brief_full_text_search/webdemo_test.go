@@ -126,7 +126,7 @@ func TestWebDemo_EndToEnd(t *testing.T) {
 }
 
 func TestWebDemo_DocQueryTermsUseAnalyzer(t *testing.T) {
-	got := docQueryTerms(`title:Quick +the -lazy "O'Neil stop" fox* OR x~2 NOT`)
+	got := docQueryTerms(`title:Quick +the -lazy "O'Neil stop" fox* OR x~2 NOT`, demoAnalyzer())
 	var s []string
 	for _, m := range got {
 		s = append(s, m.term+map[bool]string{true: "*"}[m.prefix])
@@ -139,7 +139,7 @@ func TestWebDemo_DocQueryTermsUseAnalyzer(t *testing.T) {
 
 func TestWebDemo_RenderLines(t *testing.T) {
 	text := "alpha <b>\r\nfoxes & Fox\n"
-	h, n := renderLines(text, matchSpans(text, docQueryTerms("fox*")))
+	h, n := renderLines(text, matchSpans(text, docQueryTerms("fox*", demoAnalyzer()), demoAnalyzer()))
 	if n != 2 {
 		t.Fatalf("lines %d: %s", n, h)
 	}

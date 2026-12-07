@@ -26,17 +26,21 @@ import (
 // Where the matches come from: the native search reply carries only
 // highlight fragments (marked-up text), no term positions or offsets, so
 // the doc view finds the matches itself. It does this server side with the
-// very analyzer Brief indexes with: an index created without a mapping
-// uses bleve's default mapping, whose "standard" analyzer is the Unicode
-// word segmenter (UAX #29), lower-casing and English stop words. Running
-// both the document text and the query words through it gives exactly the
-// terms the index matched on (stop words are not highlighted, as they did
-// not match), and bleve's tokens carry byte offsets, so the marks land on
-// the original text unchanged. Indexes with a custom analyzer may differ.
+// very analyzer the index uses: the default analyzer of the index's bleve
+// mapping, read from GET /_brief/{index} and built by buildMapping as the
+// shards build it. A new native index has the en analyzer (UAX #29 words,
+// possessives, lower-casing, English stop words, Porter stemming), so
+// "fox" marks "foxes"; an index stored without a mapping keeps bleve's
+// standard analyzer. Running both the document text and the query words
+// through it gives exactly the terms the index matched on (stop words are
+// not highlighted, as they did not match), and bleve's tokens carry byte
+// offsets, so the marks land on the original text unchanged. Per-field
+// analyzers other than the default are not consulted.
 
 var (
-	docAnalyzerOnce sync.Once
-	docAnalyzer     analysis.Analyzer
+	docAnalyzerOnce  sync.Once
+	docAnalyzer      analysis.Analyzer
+	mappingAnalyzers sync.Map // string(mapping JSON) -> analysis.Analyzer
 )
 
 // demoAnalyzer is the analyzer of bleve's default index mapping.
@@ -46,6 +50,24 @@ func demoAnalyzer() analysis.Analyzer {
 		docAnalyzer = im.AnalyzerNamed(im.DefaultAnalyzer)
 	})
 	return docAnalyzer
+}
+
+// mappingAnalyzer is the default analyzer of a stored bleve mapping (empty:
+// bleve's default mapping), or the standard one if it does not build.
+func mappingAnalyzer(mapping []byte) analysis.Analyzer {
+	if a, ok := mappingAnalyzers.Load(string(mapping)); ok {
+		return a.(analysis.Analyzer)
+	}
+	im, err := buildMapping(mapping)
+	if err != nil {
+		return demoAnalyzer()
+	}
+	a := im.AnalyzerNamed(im.DefaultAnalyzer)
+	if a == nil {
+		return demoAnalyzer()
+	}
+	mappingAnalyzers.Store(string(mapping), a)
+	return a
 }
 
 // termMatcher matches one analyzed query term; prefix is set for a
@@ -65,10 +87,9 @@ func (m termMatcher) match(tok string) bool {
 // docQueryTerms turns a bleve query string into the analyzed terms to
 // highlight. Operators, excluded (-) clauses and field prefixes are dropped
 // as in queryTerms; fuzziness (~N) and boosts (^N) are ignored.
-func docQueryTerms(q string) []termMatcher {
+func docQueryTerms(q string, a analysis.Analyzer) []termMatcher {
 	var out []termMatcher
 	seen := map[termMatcher]bool{}
-	a := demoAnalyzer()
 	for _, tok := range strings.Fields(q) {
 		if tok == "AND" || tok == "OR" || tok == "NOT" || strings.HasPrefix(tok, "-") {
 			continue
@@ -103,12 +124,12 @@ type span struct{ start, end int }
 
 // matchSpans analyzes text and returns the byte ranges of tokens matching
 // any of terms, in text order.
-func matchSpans(text string, terms []termMatcher) []span {
+func matchSpans(text string, terms []termMatcher, a analysis.Analyzer) []span {
 	if len(terms) == 0 {
 		return nil
 	}
 	var out []span
-	for _, t := range demoAnalyzer().Analyze([]byte(text)) {
+	for _, t := range a.Analyze([]byte(text)) {
 		for _, m := range terms {
 			if m.match(string(t.Term)) {
 				if n := len(out); n == 0 || t.Start >= out[n-1].end {
@@ -262,7 +283,8 @@ func (d *webDemo) doc(w http.ResponseWriter, r *http.Request) {
 	p.Path = strField(src, "path")
 	p.URL = strField(src, "url", "link", "href")
 	text := docBodyText(src)
-	spans := matchSpans(text, docQueryTerms(q))
+	a := d.indexAnalyzer(index)
+	spans := matchSpans(text, docQueryTerms(q, a), a)
 	var lines string
 	lines, p.Lines = renderLines(text, spans)
 	p.Body, p.Matches = template.HTML(lines), len(spans)
@@ -352,3 +374,19 @@ var docTmpl = template.Must(template.New("doc").Funcs(template.FuncMap{
 </body>
 </html>
 `))
+
+// indexAnalyzer is the analyzer the index was built with (see the comment
+// above docAnalyzerOnce), from its metadata on the backend; the standard
+// analyzer if that cannot be read.
+func (d *webDemo) indexAnalyzer(index string) analysis.Analyzer {
+	resp, err := d.client.Get(fmt.Sprintf("%s%s/%s", d.backend, NativePrefix, url.PathEscape(index)))
+	if err != nil {
+		return demoAnalyzer()
+	}
+	defer resp.Body.Close()
+	var m IndexMeta
+	if resp.StatusCode != 200 || json.NewDecoder(io.LimitReader(resp.Body, 16<<20)).Decode(&m) != nil {
+		return demoAnalyzer()
+	}
+	return mappingAnalyzer(m.Mapping)
+}
