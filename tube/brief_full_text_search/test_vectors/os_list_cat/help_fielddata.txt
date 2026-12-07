@@ -1,0 +1,6 @@
+id    |   | node id         
+host  | h | host name       
+ip    |   | ip address      
+node  | n | node name       
+field | f | field name      
+size  | s | field data usage

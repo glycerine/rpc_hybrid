@@ -1,0 +1,15 @@
+id              |               | id of the task with the node
+action          | ac            | task action                 
+task_id         | ti            | unique task id              
+parent_task_id  | pti           | parent task id              
+type            | ty            | task type                   
+start_time      | start         | start time in ms            
+timestamp       | ts,hms,hhmmss | start time in HH:MM:SS      
+running_time_ns | time          | running time ns             
+running_time    | time          | running time                
+node_id         | ni            | unique node id              
+ip              | i             | ip address                  
+port            | po            | bound transport port        
+node            | n             | node name                   
+version         | v             | es version                  
+x_opaque_id     | x             | X-Opaque-ID header          

@@ -1,0 +1,22 @@
+node_name         | nn  | node name                                          
+node_id           | id  | persistent node id                                 
+ephemeral_node_id | eid | ephemeral node id                                  
+pid               | p   | process id                                         
+host              | h   | host name                                          
+ip                | i   | ip address                                         
+port              | po  | bound transport port                               
+name              | n   | thread pool name                                   
+type              | t   | thread pool type                                   
+active            | a   | number of active threads                           
+pool_size         | psz | number of threads                                  
+queue             | q   | number of tasks currently in queue                 
+queue_size        | qs  | maximum number of tasks permitted in queue         
+rejected          | r   | number of rejected tasks                           
+largest           | l   | highest number of seen active threads              
+completed         | c   | number of completed tasks                          
+total_wait_time   | twt | total time tasks spent waiting in thread_pool queue
+core              | cr  | core number of threads in a scaling thread pool    
+max               | mx  | maximum number of threads in a scaling thread pool 
+size              | sz  | number of threads in a fixed thread pool           
+keep_alive        | ka  | thread keep alive time                             
+parallelism       | pl  | number of worker threads in a fork_join thread pool

@@ -1,0 +1,8 @@
+node  | name       | node name            
+id    | id,nodeId  | unique node id       
+pid   | p          | process id           
+host  | h          | host name            
+ip    | i          | ip address           
+port  | po         | bound transport port 
+attr  | attr.name  | attribute description
+value | attr.value | attribute value      

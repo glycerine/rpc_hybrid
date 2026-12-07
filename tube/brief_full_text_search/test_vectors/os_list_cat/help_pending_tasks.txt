@@ -1,0 +1,4 @@
+insertOrder | o | task insertion order           
+timeInQueue | t | how long task has been in queue
+priority    | p | task priority                  
+source      | s | task source                    

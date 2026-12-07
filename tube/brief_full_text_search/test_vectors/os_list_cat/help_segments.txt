@@ -1,0 +1,15 @@
+index        | i,idx                 | index name                       
+shard        | s,sh                  | shard name                       
+prirep       | p,pr,primaryOrReplica | primary or replica               
+ip           |                       | ip of node where it lives        
+id           |                       | unique id of node where it lives 
+segment      | seg                   | segment name                     
+generation   | g,gen                 | segment generation               
+docs.count   | dc,docsCount          | number of docs in segment        
+docs.deleted | dd,docsDeleted        | number of deleted docs in segment
+size         | si                    | segment size in bytes            
+size.memory  | sm,sizeMemory         | segment memory in bytes          
+committed    | ic,isCommitted        | is segment committed             
+searchable   | is,isSearchable       | is segment searched              
+version      | v,ver                 | version                          
+compound     | ico,isCompound        | is segment compound              
