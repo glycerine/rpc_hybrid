@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"net/url"
@@ -330,5 +331,85 @@ func TestIndex_FilesAndDirs(t *testing.T) {
 	}
 	if code, _, errs := index("doc", filepath.Join(d3, "missing")); code != 1 || !strings.Contains(errs, "missing") {
 		t.Fatalf("missing path: exit %d, stderr %q", code, errs)
+	}
+}
+
+// "brief deindex <index> <path>..." removes the documents "brief index"
+// made for the named files and for everything under the named
+// directories, whether or not those still exist on disk.
+func TestDeindex_FilesAndDirs(t *testing.T) {
+	lc := localCluster(t)
+	base := lc.URLs[0]
+	cmd := func(args ...string) (int, string, string) {
+		t.Helper()
+		var out, errb bytes.Buffer
+		code := run(context.Background(), append(args[:1:1], append([]string{"-url", base}, args[1:]...)...), strings.NewReader(""), &out, &errb)
+		return code, out.String(), errb.String()
+	}
+	total := func() string {
+		t.Helper()
+		out := mustAdmin(t, base, "search", "doc", "zebra")
+		var sr struct {
+			Hits struct {
+				Total json.RawMessage `json:"total"`
+			} `json:"hits"`
+		}
+		if err := json.Unmarshal([]byte(out), &sr); err != nil {
+			t.Fatalf("%v: %s", err, out)
+		}
+		var obj struct{ Value int }
+		if json.Unmarshal(sr.Hits.Total, &obj) == nil {
+			return fmt.Sprint(obj.Value)
+		}
+		return string(sr.Hits.Total)
+	}
+	root := t.TempDir()
+	p, px := filepath.Join(root, "p"), filepath.Join(root, "px") // px starts with p's name
+	write := func(path, s string) {
+		os.MkdirAll(filepath.Dir(path), 0o755)
+		os.WriteFile(path, []byte(s), 0o644)
+	}
+	write(filepath.Join(p, "a.md"), "alpha zebra")
+	write(filepath.Join(p, "sub", "b.txt"), "beta zebra")
+	write(filepath.Join(p, "sub", "c.txt"), "gamma zebra")
+	write(filepath.Join(px, "d.md"), "delta zebra")
+	named := filepath.Join(root, "notes.log")
+	write(named, "epsilon zebra")
+	if code, out, errs := cmd("index", "doc", p, px, named); code != 0 || !strings.Contains(out, "indexed 5 files") {
+		t.Fatalf("index: exit %d\n%s\n%s", code, out, errs)
+	}
+	if got := total(); got != "5" {
+		t.Fatalf("after index: total %s, want 5", got)
+	}
+
+	// a directory and a file
+	code, out, errs := cmd("deindex", "doc", filepath.Join(p, "sub"), named)
+	if code != 0 || !strings.Contains(out, "removed 3 documents") {
+		t.Fatalf("deindex: exit %d\n%s\n%s", code, out, errs)
+	}
+	if got := total(); got != "2" {
+		t.Fatalf("after deindex: total %s, want 2 (p/a.md and px/d.md)", got)
+	}
+	// a file already removed from disk; p must not take px's documents
+	os.Remove(filepath.Join(p, "a.md"))
+	if code, out, errs := cmd("deindex", "doc", p); code != 0 || !strings.Contains(out, "removed 1 documents") {
+		t.Fatalf("deindex of a removed file's directory: exit %d\n%s\n%s", code, out, errs)
+	}
+	if got := total(); got != "1" {
+		t.Fatalf("deindex of p touched px: total %s, want 1", got)
+	}
+	// nothing indexed under a path: said so, and not an error
+	if code, out, errs := cmd("deindex", "doc", filepath.Join(root, "never")); code != 0 || !strings.Contains(out, "removed 0 documents") || !strings.Contains(errs, "never") {
+		t.Fatalf("deindex of nothing: exit %d\n%s\n%s", code, out, errs)
+	}
+	// usage errors, and an index that does not exist
+	if code, _, _ := cmd("deindex"); code != 2 {
+		t.Fatalf("no arguments: exit %d, want 2", code)
+	}
+	if code, _, _ := cmd("deindex", "doc"); code != 2 {
+		t.Fatalf("no paths: exit %d, want 2", code)
+	}
+	if code, _, _ := cmd("deindex", "nosuchindex", px); code != 1 {
+		t.Fatalf("missing index: exit %d, want 1", code)
 	}
 }
