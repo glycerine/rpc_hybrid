@@ -77,7 +77,7 @@ func (d *webDemo) search(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, 400, out)
 		return
 	}
-	u := fmt.Sprintf("%s/%s/_search?q=%s&size=%d&from=%d", d.backend, index, url.QueryEscape(q), DemoPageSize, (page-1)*DemoPageSize)
+	u := fmt.Sprintf("%s%s/%s/_search?q=%s&size=%d&from=%d", d.backend, NativePrefix, index, url.QueryEscape(q), DemoPageSize, (page-1)*DemoPageSize)
 	resp, err := d.client.Get(u)
 	if err != nil {
 		out.Error = "search backend unreachable: " + err.Error()

@@ -391,6 +391,15 @@ func (a *esAPI) runSearch(ctx context.Context, expr string, o resolveOpts, r *es
 			return c
 		}
 		mb, _ := json.Marshal(st.defs[index].Mappings)
+		if noMappings(mb) {
+			var recs []DocRec
+			for i := range hits {
+				if hits[i].index == index {
+					recs = append(recs, hits[i].hit.Doc)
+				}
+			}
+			mb = inferMappings(recs)
+		}
 		var rb []byte
 		if r.runtime != nil {
 			rb, _ = json.Marshal(r.runtime)

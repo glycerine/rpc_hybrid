@@ -18,7 +18,7 @@ type apiClient struct {
 }
 
 func newAPI(t *testing.T, c *testCluster) *apiClient {
-	srv := httptest.NewServer(NewHTTPHandler(c.any()))
+	srv := httptest.NewServer(NewNativeHandler(c.any()))
 	t.Cleanup(srv.Close)
 	return &apiClient{t: t, base: srv.URL}
 }

@@ -192,6 +192,9 @@ func docPath(index, id string) string {
 
 // do sends a request; a non-2xx status is an error carrying the reply.
 func (a *adminClient) do(ctx context.Context, method, path string, body []byte, ctype string) ([]byte, error) {
+	if !strings.HasPrefix(path, brief.NativePrefix+"/") {
+		path = brief.NativePrefix + path // the admin commands use Brief's own API
+	}
 	req, err := http.NewRequestWithContext(ctx, method, a.base+path, bytes.NewReader(body))
 	if err != nil {
 		return nil, err

@@ -39,7 +39,7 @@ func serve(ctx context.Context, args []string, stderr io.Writer, ready func([]st
 	var o serveOpts
 	fs.IntVar(&o.local, "local", 0, "run an in-process cluster of N nodes (no Tube needed)")
 	fs.StringVar(&o.data, "data", "", "data directory (shards, and the control plane in -local mode); empty = memory only")
-	fs.StringVar(&o.http, "http", "127.0.0.1:9200", "HTTP API listen address (in -local mode node i uses port+i)")
+	fs.StringVar(&o.http, "http", "127.0.0.1:9200", "HTTP listen address: the Elasticsearch API at /, Brief's own API under /_brief/ (in -local mode node i uses port+i)")
 	fs.StringVar(&o.config, "config", "brief", "Tube client config name (tube mode)")
 	fs.StringVar(&o.name, "name", "", "this node's Tube member name, which is its Brief node id (tube mode; default from config)")
 	fs.StringVar(&o.rpc, "rpc", "", "data-plane rpc_hybrid listen address (tube mode; default: the Tube host, any port)")
@@ -197,7 +197,7 @@ func serveTube(ctx context.Context, o serveOpts, stderr io.Writer, ready func([]
 		srv.Shutdown(sctx)
 		cancel()
 	}()
-	fmt.Fprintf(stderr, "brief: node %s serving %s (data plane %s, Tube member of %q)\n", cfg.MyName, httpURL, adv, member.TableSpace)
+	fmt.Fprintf(stderr, "brief: node %s serving the Elasticsearch API at %s (Brief API under /_brief/; data plane %s, Tube member of %q)\n", cfg.MyName, httpURL, adv, member.TableSpace)
 	if ready != nil {
 		ready([]string{httpURL})
 	}

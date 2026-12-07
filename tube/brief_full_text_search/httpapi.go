@@ -19,9 +19,38 @@ import (
 // MaxHTTPBody bounds request bodies (bulk included).
 const MaxHTTPBody = 64 << 20
 
-// NewHTTPHandler serves Brief's Elasticsearch-flavored HTTP/JSON API
-// (DETAILED_DESIGN §12) from node n, which coordinates every request.
+// NativePrefix is where Brief's own HTTP API lives on the shared listener.
+const NativePrefix = "/_brief"
+
+// NewHTTPHandler is a node's HTTP API: the Elasticsearch-compatible API
+// (DETAILED_DESIGN §20) at the root, always on, and Brief's own API
+// (§12: bleve mappings and queries, admin) under /_brief/.
 func NewHTTPHandler(n *Node) http.Handler {
+	es := NewESHandler(n, ESConfig{})
+	native := NewNativeHandler(n)
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		p := r.URL.Path
+		if p == NativePrefix || strings.HasPrefix(p, NativePrefix+"/") {
+			if !strings.HasPrefix(p, NativePrefix+"/drain/") {
+				r2 := r.Clone(r.Context())
+				r2.URL.Path = strings.TrimPrefix(p, NativePrefix)
+				r2.URL.RawPath = ""
+				if r2.URL.Path == "" {
+					r2.URL.Path = "/"
+				}
+				r = r2
+			}
+			native.ServeHTTP(w, r)
+			return
+		}
+		es.ServeHTTP(w, r)
+	})
+}
+
+// NewNativeHandler serves Brief's own Elasticsearch-flavored HTTP/JSON API
+// (DETAILED_DESIGN §12) from node n, which coordinates every request.
+// NewHTTPHandler mounts it under /_brief/.
+func NewNativeHandler(n *Node) http.Handler {
 	h := &httpAPI{n: n}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /{$}", h.root)

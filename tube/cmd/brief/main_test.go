@@ -168,8 +168,20 @@ func TestServeLocal(t *testing.T) {
 	var sr map[string]any
 	json.NewDecoder(resp.Body).Decode(&sr)
 	resp.Body.Close()
-	if total := sr["hits"].(map[string]any)["total"].(float64); total == 0 {
-		t.Fatal("sample corpus not searchable")
+	// the root is the Elasticsearch API
+	if total := sr["hits"].(map[string]any)["total"].(map[string]any)["value"].(float64); total == 0 {
+		t.Fatal("sample corpus not searchable through the ES API")
+	}
+	// Brief's own API is under /_brief
+	resp, err = http.Get(urls[1] + "/_brief/docs/_search?q=" + url.QueryEscape("replication"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	sr = nil
+	json.NewDecoder(resp.Body).Decode(&sr)
+	resp.Body.Close()
+	if total, _ := sr["hits"].(map[string]any)["total"].(float64); total == 0 {
+		t.Fatalf("sample corpus not searchable through /_brief: %v", sr)
 	}
 	cancel()
 	select {

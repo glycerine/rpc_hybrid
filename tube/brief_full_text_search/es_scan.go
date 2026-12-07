@@ -157,6 +157,33 @@ func pitDocs(n *Node, lr *localReplica, id string) ([]DocRec, error) {
 	return out, nil
 }
 
+// noMappings reports an index without ES mappings (one created through
+// Brief's own API).
+func noMappings(m []byte) bool {
+	var mm map[string]any
+	if len(m) == 0 || decodeJSONNumber(m, &mm) != nil {
+		return true
+	}
+	props, _ := mm["properties"].(map[string]any)
+	return len(props) == 0 && mm["dynamic"] == nil
+}
+
+// inferMappings is what ES dynamic mapping would have made of recs.
+func inferMappings(recs []DocRec) []byte {
+	m := map[string]any{}
+	for i := range recs {
+		var src map[string]any
+		if decodeJSONNumber(recs[i].Source, &src) != nil {
+			continue
+		}
+		if nm, _, err := applyDynamic(m, src); err == nil {
+			m = nm
+		}
+	}
+	b, _ := json.Marshal(m)
+	return b
+}
+
 // esCompiled is a request compiled against one index's mapping.
 type esCompiled struct {
 	env   *esEnv
@@ -265,7 +292,11 @@ func esScanShard(ctx context.Context, n *Node, lr *localReplica, q *ESScanRPC) (
 	if err != nil {
 		return nil, err
 	}
-	c, err := compileFor(q.Mapping, q.Query, q.Sort, q.Runtime, q.Now)
+	mapping := q.Mapping
+	if noMappings(mapping) {
+		mapping = inferMappings(recs)
+	}
+	c, err := compileFor(mapping, q.Query, q.Sort, q.Runtime, q.Now)
 	if err != nil {
 		return nil, err
 	}
