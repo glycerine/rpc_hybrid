@@ -286,6 +286,25 @@ func (c *tcpCluster) waitNeedsFullCopy(id NodeID, lcp uint64) {
 	})
 }
 
+// logStatus logs every running node's replica statuses.
+func (c *tcpCluster) logStatus() {
+	c.t.Helper()
+	c.mu.Lock()
+	var ids []NodeID
+	for id := range c.nodes {
+		ids = append(ids, id)
+	}
+	c.mu.Unlock()
+	slices.Sort(ids)
+	for _, id := range ids {
+		if n := c.node(id); n != nil {
+			for _, st := range n.LocalStatus() {
+				c.t.Logf("node %s: %+v", id, st)
+			}
+		}
+	}
+}
+
 func (c *tcpCluster) node(id NodeID) *Node { c.mu.Lock(); defer c.mu.Unlock(); return c.nodes[id] }
 
 func (c *tcpCluster) bulk(n *Node, index string, from, to int, body string) {
@@ -535,7 +554,8 @@ func TestFileCopy_FailedPushIsRetried(t *testing.T) {
 	})
 	aborted := c.syncs["a"].Aborts() + c.syncs["b"].Aborts()
 	if aborted == 0 {
-		t.Fatal("the injected failure did not happen")
+		c.logStatus()
+		t.Fatal("the injected failure did not happen (see each node's FileCopies, PageCopies, CopyFallback above)")
 	}
 	lr := c.node("c").local(ShardKey{"fc", 0})
 	if n := len(docRecs(t, lr.sh)); n != 1500 {
@@ -572,7 +592,8 @@ func TestFileCopy_HungPushIsAbandonedAndRetried(t *testing.T) {
 		return cfg != nil && cfg.IsInSync("c")
 	})
 	if c.syncs["a"].Aborts()+c.syncs["b"].Aborts() == 0 {
-		t.Fatal("the injected hang did not happen")
+		c.logStatus()
+		t.Fatal("the injected hang did not happen (see each node's FileCopies, PageCopies, CopyFallback above)")
 	}
 	lr := c.node("c").local(ShardKey{"fc", 0})
 	if n := len(docRecs(t, lr.sh)); n != 1500 {

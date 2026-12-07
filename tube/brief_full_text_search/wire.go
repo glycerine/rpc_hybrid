@@ -225,6 +225,9 @@ type ReplicaStatus struct {
 	// FileCopies and PageCopies count full copies this replica gave as primary.
 	FileCopies uint64 `json:"file_copies,omitempty" zid:"12"`
 	PageCopies uint64 `json:"page_copies,omitempty" zid:"13"`
+	// CopyFallback: why the last full copy this replica gave was a page
+	// copy rather than a file copy (ErrNoFileCopy's reason), if it was.
+	CopyFallback string `json:"copy_fallback,omitempty" zid:"14"`
 }
 
 // RPCFrame is the request framing of RPCTransport inside an rpc_hybrid

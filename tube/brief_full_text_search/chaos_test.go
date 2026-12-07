@@ -186,7 +186,9 @@ func TestChaos_NoAckedWriteLost(t *testing.T) {
 	rng := rand.New(rand.NewSource(seed))
 	deadline := time.Now().Add(chaosSecs())
 	var log []string
-	note := func(f string, a ...any) { log = append(log, fmt.Sprintf("%6dms "+f, append([]any{time.Until(deadline).Milliseconds()}, a...)...)) }
+	note := func(f string, a ...any) {
+		log = append(log, fmt.Sprintf("%6dms "+f, append([]any{time.Until(deadline).Milliseconds()}, a...)...))
+	}
 	for time.Now().Before(deadline) {
 		time.Sleep(time.Duration(80+rng.Intn(150)) * time.Millisecond)
 		c.mu.Lock()
@@ -299,7 +301,17 @@ func TestChaos_NoAckedWriteLost(t *testing.T) {
 			var sk ShardKey
 			fmt.Sscanf(key, "chaos/%d", &sk.Shard)
 			sk.Index = "chaos"
-			eventuallyFor(t, 10*time.Second, "replicas of "+key+" converge", func() bool {
+			// the config is re-read on every check: while replicas
+			// converge, a lagging member can be dropped and copied back,
+			// or the primary move, and the snapshot taken above would
+			// then name members that can never agree
+			converged := func() bool {
+				cur := coord.Status(ctx)
+				for _, cs2 := range cur.Copysets {
+					if c2 := cs2.Shards[key]; c2 != nil {
+						cfg = c2
+					}
+				}
 				lcp := uint64(0)
 				for i, m := range cfg.InSync {
 					n := c.node(m)
@@ -313,7 +325,24 @@ func TestChaos_NoAckedWriteLost(t *testing.T) {
 					lcp = l
 				}
 				return true
-			})
+			}
+			deadline := time.Now().Add(30 * time.Second)
+			for !converged() {
+				if time.Now().After(deadline) {
+					t.Logf("%s config: primary %s term %d in-sync %v", key, cfg.Primary, cfg.Term, cfg.InSync)
+					for _, id := range ids {
+						if n := c.node(id); n != nil {
+							for _, rs := range n.LocalStatus() {
+								if rs.Shard == key {
+									t.Logf("  %s: %+v", id, rs)
+								}
+							}
+						}
+					}
+					t.Fatalf("timed out after 30s waiting for: replicas of %s converge", key)
+				}
+				time.Sleep(20 * time.Millisecond)
+			}
 			want := docRecs(t, c.node(cfg.Primary).local(sk).sh)
 			for _, m := range cfg.InSync {
 				if m == cfg.Primary {

@@ -185,6 +185,7 @@ func OpenShard(cfg ShardConfig) (*Shard, error) {
 	ypath := filepath.Join(cfg.Dir, "docs.yoga")
 	if cfg.Dir == "" {
 		ycfg.NoDisk, ycfg.DisableBackgroundFlush = true, true
+		ycfg.FS = nil // an explicit FS would override NoDisk
 		ypath = "mem-" + randomHex(8)
 	} else if err := os.MkdirAll(cfg.Dir, 0o700); err != nil {
 		return nil, err

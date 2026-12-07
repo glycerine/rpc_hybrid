@@ -41,8 +41,16 @@ const docsDirName = "docs.yoga"
 // commit, which on macOS (F_FULLFSYNC, ~4 ms each) made a commit take
 // ~80 ms and replication miss its deadlines.
 func yogaConfig() *yogadb.Config {
-	return &yogadb.Config{AutoVacuumPct: 0.2, OmitMemWalFsync: true}
+	c := &yogadb.Config{AutoVacuumPct: 0.2, OmitMemWalFsync: true}
+	if yogaConfigHook != nil {
+		yogaConfigHook(c)
+	}
+	return c
 }
+
+// yogaConfigHook lets tests adjust every store's configuration (for
+// example a file system whose syncs are slow, as on macOS).
+var yogaConfigHook func(*yogadb.Config)
 
 func (s *Shard) docsDir() string { return filepath.Join(s.cfg.Dir, docsDirName) }
 

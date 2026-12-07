@@ -173,6 +173,7 @@ type Replica struct {
 	fileRelease func()
 
 	fileCopies, pageCopies atomic.Uint64
+	copyFallback           atomic.Value // string: why the last full copy was by pages
 
 	closed chan struct{}
 	once   sync.Once
@@ -907,6 +908,10 @@ func (r *Replica) fullCopy(p *pump, term int64) error {
 			return err
 		}
 		// the peer cannot take files: copy pages instead
+		r.copyFallback.Store(err.Error())
+		if debugRepl {
+			fmt.Fprintf(os.Stderr, "brief repl %s %v -> %s: page copy instead of files: %v\n", r.rc.Self, r.rc.Key, p.peer, err)
+		}
 	}
 	r.pageCopies.Add(1)
 	if _, err := r.call(p.peer, &ReplicateReq{Term: term, GCP: gcp, Kind: KindCopyBegin, CopyLCP: S}); err != nil {
@@ -1171,6 +1176,7 @@ func (r *Replica) Status() ReplicaStatus {
 	defer r.mu.Unlock()
 	st := ReplicaStatus{Node: r.rc.Self, Shard: r.rc.Key.String(), Role: "backup", LCP: m.LCP, GCP: m.GCP, Indexed: r.rc.Shard.Indexed(),
 		OplogLow: m.OplogLow, Term: m.KnownTerm, Docs: n, FileCopies: r.fileCopies.Load(), PageCopies: r.pageCopies.Load()}
+	st.CopyFallback, _ = r.copyFallback.Load().(string)
 	if r.cfg != nil {
 		st.Primary, st.InSync = r.cfg.Primary, slices.Clone(r.cfg.InSync)
 		sort.Strings(st.InSync)

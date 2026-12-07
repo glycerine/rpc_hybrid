@@ -7289,7 +7289,7 @@ func (z *ReplicaStatus) DecodeMsg(dc *msgp.Reader) (err error) {
 
 	var field []byte
 	_ = field
-	const maxFields135zgensym_b622c988693923f0_136 = 14
+	const maxFields135zgensym_b622c988693923f0_136 = 15
 
 	// -- templateDecodeMsg starts here--
 	var totalEncodedFields135zgensym_b622c988693923f0_136 uint32
@@ -7456,6 +7456,12 @@ doneWithStruct135zgensym_b622c988693923f0_136:
 			if err != nil {
 				return
 			}
+		case "CopyFallback_zid14_str":
+			found135zgensym_b622c988693923f0_136[14] = true
+			z.CopyFallback, err = dc.ReadString()
+			if err != nil {
+				return
+			}
 		default:
 			err = dc.Skip()
 			if err != nil {
@@ -7479,16 +7485,16 @@ doneWithStruct135zgensym_b622c988693923f0_136:
 }
 
 // fields of ReplicaStatus
-var decodeMsgFieldOrder135zgensym_b622c988693923f0_136 = []string{"Node_zid00_str", "Shard_zid01_str", "Role_zid02_str", "Term_zid03_i64", "Primary_zid04_str", "InSync_zid05_slc", "LCP_zid06_u64", "GCP_zid07_u64", "Indexed_zid08_u64", "OplogLow_zid09_u64", "Matches_zid10_map", "Docs_zid11_u64", "FileCopies_zid12_u64", "PageCopies_zid13_u64"}
+var decodeMsgFieldOrder135zgensym_b622c988693923f0_136 = []string{"Node_zid00_str", "Shard_zid01_str", "Role_zid02_str", "Term_zid03_i64", "Primary_zid04_str", "InSync_zid05_slc", "LCP_zid06_u64", "GCP_zid07_u64", "Indexed_zid08_u64", "OplogLow_zid09_u64", "Matches_zid10_map", "Docs_zid11_u64", "FileCopies_zid12_u64", "PageCopies_zid13_u64", "CopyFallback_zid14_str"}
 
-var decodeMsgFieldSkip135zgensym_b622c988693923f0_136 = []bool{false, false, false, false, false, false, false, false, false, false, false, false, false, false}
+var decodeMsgFieldSkip135zgensym_b622c988693923f0_136 = []bool{false, false, false, false, false, false, false, false, false, false, false, false, false, false, false}
 
 // fieldsNotEmpty supports omitempty tags
 func (z *ReplicaStatus) fieldsNotEmpty(isempty []bool) uint32 {
 	if len(isempty) == 0 {
-		return 14
+		return 15
 	}
-	var fieldsInUse uint32 = 14
+	var fieldsInUse uint32 = 15
 	isempty[0] = (len(z.Node) == 0) // string, omitempty
 	if isempty[0] {
 		fieldsInUse--
@@ -7545,6 +7551,10 @@ func (z *ReplicaStatus) fieldsNotEmpty(isempty []bool) uint32 {
 	if isempty[13] {
 		fieldsInUse--
 	}
+	isempty[14] = (len(z.CopyFallback) == 0) // string, omitempty
+	if isempty[14] {
+		fieldsInUse--
+	}
 
 	return fieldsInUse
 }
@@ -7556,7 +7566,7 @@ func (z *ReplicaStatus) EncodeMsg(en *msgp.Writer) (err error) {
 	}
 
 	// honor the omitempty tags
-	var empty_zgensym_b622c988693923f0_139 [14]bool
+	var empty_zgensym_b622c988693923f0_139 [15]bool
 	fieldsInUse_zgensym_b622c988693923f0_140 := z.fieldsNotEmpty(empty_zgensym_b622c988693923f0_139[:])
 
 	// map header
@@ -7759,6 +7769,18 @@ func (z *ReplicaStatus) EncodeMsg(en *msgp.Writer) (err error) {
 		}
 	}
 
+	if !empty_zgensym_b622c988693923f0_139[14] {
+		// write "CopyFallback_zid14_str"
+		err = en.Append(0xb6, 0x43, 0x6f, 0x70, 0x79, 0x46, 0x61, 0x6c, 0x6c, 0x62, 0x61, 0x63, 0x6b, 0x5f, 0x7a, 0x69, 0x64, 0x31, 0x34, 0x5f, 0x73, 0x74, 0x72)
+		if err != nil {
+			return err
+		}
+		err = en.WriteString(z.CopyFallback)
+		if err != nil {
+			return
+		}
+	}
+
 	return
 }
 
@@ -7771,7 +7793,7 @@ func (z *ReplicaStatus) MarshalMsg(b []byte) (o []byte, err error) {
 	o = msgp.Require(b, z.Msgsize())
 
 	// honor the omitempty tags
-	var empty [14]bool
+	var empty [15]bool
 	fieldsInUse := z.fieldsNotEmpty(empty[:])
 	o = msgp.AppendMapHeader(o, fieldsInUse)
 
@@ -7866,6 +7888,12 @@ func (z *ReplicaStatus) MarshalMsg(b []byte) (o []byte, err error) {
 		o = msgp.AppendUint64(o, z.PageCopies)
 	}
 
+	if !empty[14] {
+		// string "CopyFallback_zid14_str"
+		o = append(o, 0xb6, 0x43, 0x6f, 0x70, 0x79, 0x46, 0x61, 0x6c, 0x6c, 0x62, 0x61, 0x63, 0x6b, 0x5f, 0x7a, 0x69, 0x64, 0x31, 0x34, 0x5f, 0x73, 0x74, 0x72)
+		o = msgp.AppendString(o, z.CopyFallback)
+	}
+
 	return
 }
 
@@ -7884,7 +7912,7 @@ func (z *ReplicaStatus) UnmarshalMsgWithCfg(bts []byte, cfg *msgp.RuntimeConfig)
 
 	var field []byte
 	_ = field
-	const maxFields141zgensym_b622c988693923f0_142 = 14
+	const maxFields141zgensym_b622c988693923f0_142 = 15
 
 	// -- templateUnmarshalMsg starts here--
 	var totalEncodedFields141zgensym_b622c988693923f0_142 uint32
@@ -8081,6 +8109,13 @@ doneWithStruct141zgensym_b622c988693923f0_142:
 			if err != nil {
 				return
 			}
+		case "CopyFallback_zid14_str":
+			found141zgensym_b622c988693923f0_142[14] = true
+			z.CopyFallback, bts, err = nbs.ReadStringBytes(bts)
+
+			if err != nil {
+				return
+			}
 		default:
 			bts, err = msgp.Skip(bts)
 			if err != nil {
@@ -8104,9 +8139,9 @@ doneWithStruct141zgensym_b622c988693923f0_142:
 }
 
 // fields of ReplicaStatus
-var unmarshalMsgFieldOrder141zgensym_b622c988693923f0_142 = []string{"Node_zid00_str", "Shard_zid01_str", "Role_zid02_str", "Term_zid03_i64", "Primary_zid04_str", "InSync_zid05_slc", "LCP_zid06_u64", "GCP_zid07_u64", "Indexed_zid08_u64", "OplogLow_zid09_u64", "Matches_zid10_map", "Docs_zid11_u64", "FileCopies_zid12_u64", "PageCopies_zid13_u64"}
+var unmarshalMsgFieldOrder141zgensym_b622c988693923f0_142 = []string{"Node_zid00_str", "Shard_zid01_str", "Role_zid02_str", "Term_zid03_i64", "Primary_zid04_str", "InSync_zid05_slc", "LCP_zid06_u64", "GCP_zid07_u64", "Indexed_zid08_u64", "OplogLow_zid09_u64", "Matches_zid10_map", "Docs_zid11_u64", "FileCopies_zid12_u64", "PageCopies_zid13_u64", "CopyFallback_zid14_str"}
 
-var unmarshalMsgFieldSkip141zgensym_b622c988693923f0_142 = []bool{false, false, false, false, false, false, false, false, false, false, false, false, false, false}
+var unmarshalMsgFieldSkip141zgensym_b622c988693923f0_142 = []bool{false, false, false, false, false, false, false, false, false, false, false, false, false, false, false}
 
 // Msgsize returns an upper bound estimate of the number of bytes occupied by the serialized message
 func (z *ReplicaStatus) Msgsize() (s int) {
@@ -8122,25 +8157,26 @@ func (z *ReplicaStatus) Msgsize() (s int) {
 			s += msgp.StringPrefixSize + len(zgensym_b622c988693923f0_133) + msgp.Uint64Size
 		}
 	}
-	s += 15 + msgp.Uint64Size + 21 + msgp.Uint64Size + 21 + msgp.Uint64Size
+	s += 15 + msgp.Uint64Size + 21 + msgp.Uint64Size + 21 + msgp.Uint64Size + 23 + msgp.StringPrefixSize + len(z.CopyFallback)
 	return
 }
 func (z *ReplicaStatus) Gstring() (r string) {
 	r = "&ReplicaStatus{\n"
-	r += fmt.Sprintf("      Node: \"%v\",\n", z.Node)
-	r += fmt.Sprintf("     Shard: \"%v\",\n", z.Shard)
-	r += fmt.Sprintf("      Role: \"%v\",\n", z.Role)
-	r += fmt.Sprintf("      Term: %v,\n", z.Term)
-	r += fmt.Sprintf("   Primary: \"%v\",\n", z.Primary)
-	r += fmt.Sprintf("    InSync: %v,\n", z.InSync)
-	r += fmt.Sprintf("       LCP: %v,\n", z.LCP)
-	r += fmt.Sprintf("       GCP: %v,\n", z.GCP)
-	r += fmt.Sprintf("   Indexed: %v,\n", z.Indexed)
-	r += fmt.Sprintf("  OplogLow: %v,\n", z.OplogLow)
-	r += fmt.Sprintf("   Matches: %v,\n", z.Matches)
-	r += fmt.Sprintf("      Docs: %v,\n", z.Docs)
-	r += fmt.Sprintf("FileCopies: %v,\n", z.FileCopies)
-	r += fmt.Sprintf("PageCopies: %v,\n", z.PageCopies)
+	r += fmt.Sprintf("        Node: \"%v\",\n", z.Node)
+	r += fmt.Sprintf("       Shard: \"%v\",\n", z.Shard)
+	r += fmt.Sprintf("        Role: \"%v\",\n", z.Role)
+	r += fmt.Sprintf("        Term: %v,\n", z.Term)
+	r += fmt.Sprintf("     Primary: \"%v\",\n", z.Primary)
+	r += fmt.Sprintf("      InSync: %v,\n", z.InSync)
+	r += fmt.Sprintf("         LCP: %v,\n", z.LCP)
+	r += fmt.Sprintf("         GCP: %v,\n", z.GCP)
+	r += fmt.Sprintf("     Indexed: %v,\n", z.Indexed)
+	r += fmt.Sprintf("    OplogLow: %v,\n", z.OplogLow)
+	r += fmt.Sprintf("     Matches: %v,\n", z.Matches)
+	r += fmt.Sprintf("        Docs: %v,\n", z.Docs)
+	r += fmt.Sprintf("  FileCopies: %v,\n", z.FileCopies)
+	r += fmt.Sprintf("  PageCopies: %v,\n", z.PageCopies)
+	r += fmt.Sprintf("CopyFallback: \"%v\",\n", z.CopyFallback)
 	r += "}\n"
 	return
 }
