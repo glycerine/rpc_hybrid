@@ -72,6 +72,75 @@ type ShardMove struct {
 	Flipped bool     `json:"flipped" zid:"2"` // primary and in-sync set are now on To; frozen
 }
 
+// Frozen reports whether the config has flipped in a move: until the
+// controller finishes the move, nothing may change it (§19.2).
+func (c *ShardCfg) Frozen() bool { return c.Moving != nil && c.Moving.Flipped }
+
+// EffectiveMembers are the nodes that host the shard and that its primary
+// streams to, copies to and joins (§19.1): the copyset's members, plus the
+// destination's while moving, and only the destination's once flipped.
+func EffectiveMembers(cs *CopysetRec, c *ShardCfg) []NodeID {
+	switch {
+	case c == nil || c.Moving == nil:
+		return slices.Clone(cs.Members)
+	case c.Moving.Flipped:
+		return slices.Clone(c.Moving.Members)
+	}
+	r := slices.Clone(cs.Members)
+	for _, m := range c.Moving.Members {
+		if !slices.Contains(r, m) {
+			r = append(r, m)
+		}
+	}
+	sort.Strings(r)
+	return r
+}
+
+// WithMoveStarted starts moving the shard to copyset to (§19.1 step 1).
+// The term is unchanged: no in-sync set changes.
+func (c *ShardCfg) WithMoveStarted(to string, members []NodeID) (*ShardCfg, bool) {
+	if c.Moving != nil {
+		return c, false
+	}
+	r := c.clone()
+	r.Moving = &ShardMove{To: to, Members: slices.Clone(members)}
+	return r, true
+}
+
+// WithMoveFlipped is step 2 (TLA+ MoveFlip): term+1, primary q, in sync
+// exactly the destination members; frozen. Every destination member must
+// already be in sync.
+func (c *ShardCfg) WithMoveFlipped(q NodeID) (*ShardCfg, bool) {
+	if c.Moving == nil || c.Moving.Flipped || !slices.Contains(c.Moving.Members, q) {
+		return c, false
+	}
+	for _, m := range c.Moving.Members {
+		if !c.IsInSync(m) {
+			return c, false
+		}
+	}
+	r := c.clone()
+	r.Term++
+	r.Primary = q
+	r.InSync = slices.Clone(c.Moving.Members)
+	sort.Strings(r.InSync)
+	r.Moving.Flipped = true
+	return r, true
+}
+
+// WithMoveAborted ends an unflipped move (TLA+ MoveAbort): term+1, the
+// in-sync set back to the source members. The primary must be one.
+func (c *ShardCfg) WithMoveAborted(src []NodeID) (*ShardCfg, bool) {
+	if c.Moving == nil || c.Moving.Flipped || !slices.Contains(src, c.Primary) {
+		return c, false
+	}
+	r := c.clone()
+	r.Term++
+	r.Moving = nil
+	r.InSync = slices.DeleteFunc(r.InSync, func(x NodeID) bool { return !slices.Contains(src, x) })
+	return r, true
+}
+
 // DrainRec asks the controller to replace a live node (table brief-drain).
 type DrainRec struct {
 	Node  string    `json:"node" zid:"0"`

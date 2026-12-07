@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"log"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strconv"
 	"sync"
@@ -69,10 +70,11 @@ type view struct {
 	catalog  map[string]*IndexMeta
 	maps     map[string]*ShardMap
 	copysets map[string]*CopysetRec
+	drain    map[NodeID]bool
 }
 
 func emptyView() *view {
-	return &view{nodes: map[NodeID]NodeInfo{}, catalog: map[string]*IndexMeta{}, maps: map[string]*ShardMap{}, copysets: map[string]*CopysetRec{}}
+	return &view{nodes: map[NodeID]NodeInfo{}, catalog: map[string]*IndexMeta{}, maps: map[string]*ShardMap{}, copysets: map[string]*CopysetRec{}, drain: map[NodeID]bool{}}
 }
 
 // shardCfg returns the copyset id and config of a shard, if placed.
@@ -134,6 +136,14 @@ func loadView(ctx context.Context, cp ControlPlane) (*view, error) {
 	}
 	if v.copysets, err = loadTable[CopysetRec](ctx, cp, TableCopysets); err != nil {
 		return nil, err
+	}
+	drains, err := loadTable[DrainRec](ctx, cp, TableDrain)
+	if err != nil {
+		return nil, err
+	}
+	v.drain = map[NodeID]bool{}
+	for id := range drains {
+		v.drain[id] = true
 	}
 	return v, nil
 }
@@ -279,7 +289,7 @@ func (n *Node) reconcile(v *view) {
 	self := n.ID()
 	want := map[ShardKey]wantReplica{}
 	for _, cs := range v.copysets {
-		if cs.State == CopysetRetired || !cs.HasMember(self) {
+		if cs.State == CopysetRetired {
 			continue
 		}
 		for sk, cfg := range cs.Shards {
@@ -292,7 +302,11 @@ func (n *Node) reconcile(v *view) {
 				k.Shard >= len(sm.Copysets) || sm.Copysets[k.Shard] != cs.ID {
 				continue // a dead incarnation's or misplaced config: pruned by the planner
 			}
-			want[k] = wantReplica{cfg: cfg, members: cs.Members, meta: meta}
+			members := EffectiveMembers(cs, cfg)
+			if !slices.Contains(members, self) {
+				continue
+			}
+			want[k] = wantReplica{cfg: cfg, members: members, meta: meta}
 		}
 	}
 	var drop []*localReplica
@@ -528,6 +542,9 @@ func (e *nodeEnv) UpdateShardCfg(ctx context.Context, key ShardKey, mutate func(
 	_, err := UpdateRecord(ctx, e.n.cfg.CP, TableCopysets, cs.ID, func(old *CopysetRec) (*CopysetRec, error) {
 		if old == nil || old.Shards[sk] == nil {
 			return nil, ErrNotFound
+		}
+		if old.Shards[sk].Frozen() {
+			return nil, ErrShardFrozen
 		}
 		nc, err := mutate(old.Shards[sk].clone())
 		if err != nil {

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -150,7 +151,7 @@ func (c *controller) step(ctx context.Context) error {
 		}
 	}
 	in := &PlanInput{Now: now, Live: live, Nodes: v.nodes, Catalog: v.catalog, ShardMaps: v.maps,
-		Copysets: v.copysets, DownSince: c.downSince, Cfg: n.cfg.Planner}
+		Copysets: v.copysets, DownSince: c.downSince, Draining: v.drain, Cfg: n.cfg.Planner}
 	acts := Plan(in)
 	changed := false
 	var firstErr error
@@ -239,7 +240,7 @@ func (c *controller) apply(ctx context.Context, v *view, a Action) (bool, error)
 		})
 	case ActState:
 		return c.updateCopyset(ctx, a.Copyset, func(cs *CopysetRec) error {
-			if cs.State == a.State {
+			if cs.State == a.State || (a.State == CopysetRetired && len(cs.Shards) > 0) {
 				return ErrNoChange
 			}
 			cs.State = a.State
@@ -372,12 +373,61 @@ func (c *controller) apply(ctx context.Context, v *view, a Action) (bool, error)
 		return wrote, nil
 	case ActPrune:
 		return c.updateCopyset(ctx, a.Copyset, func(cs *CopysetRec) error {
-			if cfg := cs.Shards[a.Shard]; cfg == nil || cfg.UUID != a.UUID {
+			// the term guards a moved-back config of the same incarnation (§19.3)
+			if cfg := cs.Shards[a.Shard]; cfg == nil || cfg.UUID != a.UUID || (a.Term != 0 && cfg.Term != a.Term) {
 				return ErrNoChange
 			}
 			delete(cs.Shards, a.Shard)
 			return nil
 		})
+	case ActMoveStart:
+		var dst CopysetRec
+		if _, err := GetRecord(ctx, cp, TableCopysets, a.To, &dst); err != nil {
+			return skipNoChange(err)
+		}
+		if dst.State != CopysetHealthy {
+			return false, nil
+		}
+		return c.updateCopyset(ctx, a.Copyset, func(cs *CopysetRec) error {
+			cfg := cs.Shards[a.Shard]
+			if cfg == nil || cfg.Term != a.Term || cfg.UUID != a.UUID {
+				return ErrNoChange
+			}
+			nc, ok := cfg.WithMoveStarted(a.To, dst.Members)
+			if !ok {
+				return ErrNoChange
+			}
+			cs.Shards[a.Shard] = nc
+			return nil
+		})
+	case ActMoveFlip:
+		return c.updateCopyset(ctx, a.Copyset, func(cs *CopysetRec) error {
+			cfg := cs.Shards[a.Shard]
+			if cfg == nil || cfg.Term != a.Term || cfg.Moving == nil || cfg.Moving.To != a.To {
+				return ErrNoChange
+			}
+			nc, ok := cfg.WithMoveFlipped(a.New)
+			if !ok {
+				return ErrNoChange
+			}
+			cs.Shards[a.Shard] = nc
+			return nil
+		})
+	case ActMoveAbort:
+		return c.updateCopyset(ctx, a.Copyset, func(cs *CopysetRec) error {
+			cfg := cs.Shards[a.Shard]
+			if cfg == nil || cfg.Term != a.Term {
+				return ErrNoChange
+			}
+			nc, ok := cfg.WithMoveAborted(cs.Members)
+			if !ok {
+				return ErrNoChange
+			}
+			cs.Shards[a.Shard] = nc
+			return nil
+		})
+	case ActMoveFinish:
+		return c.finishMove(ctx, a)
 	case ActPruneMap:
 		cur, err := cp.Get(ctx, TableShardMap, a.Index)
 		if err != nil {
@@ -390,4 +440,62 @@ func (c *controller) apply(ctx context.Context, v *view, a Action) (bool, error)
 		return skipNoChange(cp.Delete(ctx, TableShardMap, a.Index, cur.Version))
 	}
 	return false, nil
+}
+
+// finishMove is §19.1 step 3: copy the frozen config to the destination,
+// then point the map's slot at it. Both re-read fresh records; a config
+// that is not frozen toward a.To, or a slot that no longer names the
+// source, means another controller got here first.
+func (c *controller) finishMove(ctx context.Context, a Action) (bool, error) {
+	cp := c.n.cfg.CP
+	k, err := ParseShardKey(a.Shard)
+	if err != nil {
+		return false, nil
+	}
+	var src CopysetRec
+	if _, err := GetRecord(ctx, cp, TableCopysets, a.Copyset, &src); err != nil {
+		return skipNoChange(err)
+	}
+	cfg := src.Shards[a.Shard]
+	if cfg == nil || !cfg.Frozen() || cfg.Moving.To != a.To || cfg.UUID != a.UUID {
+		return false, nil
+	}
+	copied := cfg.clone()
+	copied.Moving = nil
+	wrote, err := c.updateCopyset(ctx, a.To, func(cs *CopysetRec) error {
+		if cs.State == CopysetRetired {
+			return fmt.Errorf("brief: move target %s retired", a.To)
+		}
+		if cur := cs.Shards[a.Shard]; cur != nil {
+			if cur.UUID != copied.UUID {
+				return ErrNoChange // another incarnation's: pruned first
+			}
+			if cur.Term >= copied.Term {
+				return ErrNoChange // already copied
+			}
+		}
+		cs.Shards[a.Shard] = copied
+		return nil
+	})
+	if err != nil {
+		return false, err
+	}
+	var dst CopysetRec
+	if _, err := GetRecord(ctx, cp, TableCopysets, a.To, &dst); err != nil {
+		return skipNoChange(err)
+	}
+	if cur := dst.Shards[a.Shard]; cur == nil || cur.UUID != copied.UUID || cur.Term != copied.Term {
+		return wrote, nil
+	}
+	_, err = UpdateRecord(ctx, cp, TableShardMap, k.Index, func(old *ShardMap) (*ShardMap, error) {
+		if old == nil || old.UUID != a.UUID || k.Shard >= len(old.Copysets) || old.Copysets[k.Shard] != a.Copyset {
+			return nil, ErrNoChange
+		}
+		m := *old
+		m.Copysets = slices.Clone(old.Copysets)
+		m.Copysets[k.Shard] = a.To
+		return &m, nil
+	})
+	w, err := skipNoChange(err)
+	return wrote || w, err
 }

@@ -68,7 +68,7 @@ func (f *placementFix) view() *view {
 
 func (f *placementFix) input(v *view) *PlanInput {
 	return &PlanInput{Live: f.mem.ForNode("a").Live(), Nodes: v.nodes, Catalog: v.catalog, ShardMaps: v.maps,
-		Copysets: v.copysets, DownSince: map[NodeID]time.Time{}, Cfg: PlannerConfig{R: 3}}
+		Copysets: v.copysets, DownSince: map[NodeID]time.Time{}, Draining: v.drain, Cfg: f.ctl.n.cfg.Planner}
 }
 
 // plan returns the actions of one kind a controller planning now would take.

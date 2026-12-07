@@ -285,6 +285,9 @@ func TestMove_DrainWaitsForASpare(t *testing.T) {
 func TestMove_ShrinkRetiresADegradedCopyset(t *testing.T) {
 	f := moveFix(t, 2)
 	f.ctl.n.cfg.Planner.NoSpare = NoSpareShrink
+	for _, id := range []NodeID{"a", "b", "c", "d", "e", "f"} {
+		f.put(TableNodes, id, &NodeRec{Info: NodeInfo{ID: id}}) // the controller tracks DownSince of known nodes
+	}
 	f.mem.SetLive("c", false)
 	// c is down past DelayedReplacement (0 here) and there is no spare
 	for i := 0; i < 12; i++ {
