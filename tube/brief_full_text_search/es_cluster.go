@@ -786,7 +786,7 @@ func (a *esAPI) putIndex(q *esReq) error {
 
 // indexSettingsOut renders an index's settings as GET returns them:
 // strings, nested unless flat_settings.
-func indexSettingsOut(m *IndexMeta, d *esIndexDef, flat bool) any {
+func indexSettingsOut(m *IndexMeta, d *esIndexDef, flat, os bool) any {
 	s := map[string]string{}
 	for k, v := range d.Settings {
 		s[k] = v
@@ -799,6 +799,9 @@ func indexSettingsOut(m *IndexMeta, d *esIndexDef, flat bool) any {
 	s["index.provided_name"] = m.Name
 	s["index.creation_date"] = strconv.FormatInt(m.Created.UnixMilli(), 10)
 	s["index.version.created"] = "9009000"
+	if os {
+		osIndexSettings(s)
+	}
 	if flat {
 		return s
 	}
@@ -842,9 +845,9 @@ func (a *esAPI) getIndex(q *esReq) error {
 			e["mappings"] = canonicalMappings(d.Mappings)
 		}
 		if features["settings"] {
-			e["settings"] = map[string]any{"index": indexSettingsOut(m, d, false).(map[string]any)["index"]}
+			e["settings"] = map[string]any{"index": indexSettingsOut(m, d, false, q.os).(map[string]any)["index"]}
 			if q.boolParam("flat_settings", false) {
-				e["settings"] = indexSettingsOut(m, d, true)
+				e["settings"] = indexSettingsOut(m, d, true, q.os)
 			}
 		}
 		if d.DataStream != "" {
@@ -988,7 +991,7 @@ func (a *esAPI) getSettings(q *esReq) error {
 	flat := q.boolParam("flat_settings", false)
 	out := map[string]any{}
 	for _, n := range names {
-		s := indexSettingsOut(st.indices[n], st.defs[n], true).(map[string]string)
+		s := indexSettingsOut(st.indices[n], st.defs[n], true, q.os).(map[string]string)
 		if pat := q.vars["name"]; pat != "" {
 			for k := range s {
 				keep := false
@@ -1621,9 +1624,13 @@ func (a *esAPI) dataStreamRoutes() {
 				}
 				idx = append(idx, map[string]any{"index_name": n, "index_uuid": uuid})
 			}
-			out = append(out, map[string]any{"name": name, "timestamp_field": map[string]any{"name": "@timestamp"},
+			entry := map[string]any{"name": name, "timestamp_field": map[string]any{"name": "@timestamp"},
 				"indices": idx, "generation": ds.Generation, "status": "GREEN", "template": ds.Template,
-				"hidden": ds.Hidden, "system": false, "allow_custom_routing": false, "replicated": false})
+				"hidden": ds.Hidden, "system": false, "allow_custom_routing": false, "replicated": false}
+			if q.os {
+				entry = osDataStream(entry)
+			}
+			out = append(out, entry)
 		}
 		if len(out) == 0 && !strings.Contains(pat, "*") {
 			return indexNotFound(pat)
@@ -1639,7 +1646,7 @@ func (a *esAPI) dataStreamRoutes() {
 		if e := validESIndexName(q.vars["name"]); e != nil {
 			return e
 		}
-		if err := a.createDataStream(q.ctx, q.vars["name"]); err != nil {
+		if err := a.createDataStreamAs(q.ctx, q.vars["name"], q.os); err != nil {
 			return err
 		}
 		return q.ack()
@@ -1685,7 +1692,7 @@ func (a *esAPI) rollover(q *esReq) error {
 	}
 	old := ds.Indices[len(ds.Indices)-1]
 	gen := ds.Generation + 1
-	next := fmt.Sprintf(".ds-%s-%s-%06d", name, time.Now().UTC().Format("2006.01.02"), gen)
+	next := dsBackingIndex(name, gen, q.os)
 	def := st.defs[old]
 	nd := &esIndexDef{Mappings: def.Mappings, Settings: map[string]string{"index.hidden": "true"}, DataStream: name}
 	if err := a.createIndex(q.ctx, next, nd, nil); err != nil {

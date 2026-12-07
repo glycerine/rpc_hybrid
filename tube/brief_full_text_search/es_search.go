@@ -1263,6 +1263,9 @@ func aggregatable(t string) bool {
 func searchable(t string) bool { return t != "object" && t != "nested" }
 
 func (a *esAPI) fieldCaps(q *esReq) error {
+	if err := osFieldCapsParams(q); err != nil {
+		return err
+	}
 	body, err := q.bodyMap()
 	if err != nil {
 		return err
@@ -1351,6 +1354,9 @@ func (a *esAPI) fieldCaps(q *esReq) error {
 			fm[t] = c
 		}
 		fields[f] = fm
+	}
+	if q.os {
+		osFieldCaps(fields)
 	}
 	if names == nil {
 		names = []string{}
