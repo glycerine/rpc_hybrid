@@ -3,10 +3,16 @@ package brief
 import (
 	"context"
 	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
 	"slices"
 	"sort"
 	"sync"
+	"sync/atomic"
 	"time"
+
+	"github.com/glycerine/rpc_hybrid/tube/storesync"
 )
 
 // ErrNeedSync: the backup has not resynchronized to the sender's term yet;
@@ -21,7 +27,16 @@ const (
 	KindCopyBegin
 	KindCopyDocs
 	KindCopyEnd
+	KindFileBegin // taker: stage a directory and admit the giver's push
+	KindFileEnd   // taker: install the pushed image
+	KindFileAbort // taker: drop the staging directory
 )
+
+var debugRepl = os.Getenv("BRIEF_DEBUG_REPL") != ""
+
+// copyFrameTimeout bounds the file-copy frames that do local disk work on
+// the taker (staging, install and index rebuild).
+const copyFrameTimeout = 2 * time.Minute
 
 // Timing tunes replication.
 type Timing struct {
@@ -89,6 +104,9 @@ type ReplicaConfig struct {
 	Transport Transport
 	Env       ReplEnv
 	Timing    Timing
+	// Files, if set, lets full copies move the document store as files
+	// (filecopy.go); otherwise, and as a fallback, pages of documents.
+	Files FileCopier
 }
 
 type writeJob struct {
@@ -104,6 +122,11 @@ type pump struct {
 	syncedTerm int64
 	retain     uint64 // retention floor while copying
 	copying    bool
+	// catchingUp: the peer finished a full copy and is replaying the ops
+	// after its image. Like copying, it pins the op log against the
+	// MaxRetainOps cap, or a copy that takes longer than the cap's worth
+	// of ingest would never end (DETAILED_DESIGN §15, FIXED).
+	catchingUp bool
 	wake       chan struct{}
 	lastErr    error
 	lastOK     time.Time
@@ -132,6 +155,12 @@ type Replica struct {
 	hmu     sync.Mutex // serializes HandleReplicate
 	copyTo  int64      // term of an in-progress incoming full copy
 	copyLCP uint64
+
+	fileStaging string // incoming file copy: staging directory
+	fileTerm    int64
+	fileRelease func()
+
+	fileCopies, pageCopies atomic.Uint64
 
 	closed chan struct{}
 	once   sync.Once
@@ -540,19 +569,22 @@ func (r *Replica) advanceGCP() {
 func (r *Replica) truncate() {
 	m := r.rc.Shard.Meta()
 	r.mu.Lock()
-	floor := m.LCP
+	floor, pinned := m.LCP, m.LCP
 	for _, p := range r.pumps {
-		f := p.match
-		if p.copying {
-			f = p.retain
+		switch {
+		case p.copying:
+			pinned = min(pinned, p.retain)
+		case p.catchingUp:
+			pinned = min(pinned, p.match)
+		default:
+			floor = min(floor, p.match)
 		}
-		floor = min(floor, f)
 	}
 	r.mu.Unlock()
 	if m.LCP > r.t.MaxRetainOps {
 		floor = max(floor, m.LCP-r.t.MaxRetainOps)
 	}
-	r.rc.Shard.Truncate(floor)
+	r.rc.Shard.Truncate(min(floor, pinned))
 }
 
 // pumpLoop streams the op log to one peer for as long as this node is
@@ -588,7 +620,11 @@ func (r *Replica) pumpLoop(p *pump, stop chan struct{}) {
 		if err != nil {
 			r.mu.Lock()
 			p.lastErr = err
+			p.catchingUp = false // a failing peer must not pin the log
 			r.mu.Unlock()
+			if debugRepl {
+				fmt.Fprintf(os.Stderr, "brief repl %s %v -> %s: %v\n", r.rc.Self, r.rc.Key, p.peer, err)
+			}
 			var st ErrStaleTerm
 			if errors.As(err, &st) {
 				r.rc.Env.RequestRefresh()
@@ -645,12 +681,16 @@ func (r *Replica) maybeJoin(p *pump) {
 }
 
 func (r *Replica) call(peer NodeID, req *ReplicateReq) (*ReplicateResp, error) {
+	return r.callT(peer, req, r.t.ReplicaTimeout)
+}
+
+func (r *Replica) callT(peer NodeID, req *ReplicateReq, d time.Duration) (*ReplicateResp, error) {
 	info, ok := r.rc.Env.Node(peer)
 	if !ok {
 		return nil, ErrUnreachable
 	}
 	req.Shard, req.Primary, req.UUID = r.rc.Key, r.rc.Self, r.rc.Shard.Meta().UUID
-	ctx, cancel := context.WithTimeout(context.Background(), r.t.ReplicaTimeout)
+	ctx, cancel := context.WithTimeout(context.Background(), d)
 	defer cancel()
 	var resp ReplicateResp
 	if err := r.rc.Transport.Call(ctx, info, "replicate", req, &resp); err != nil {
@@ -667,9 +707,21 @@ func (r *Replica) setMatch(p *pump, term int64, lcp uint64, synced bool) {
 			p.syncedTerm = term
 		}
 		p.lastErr, p.lastOK = nil, time.Now()
+		if p.catchingUp && lcp+r.t.MaxRetainOps >= r.rc.Shard.Meta().LCP {
+			p.catchingUp = false // within the cap again
+		}
 	}
 	r.broadcastLocked()
 	r.mu.Unlock()
+}
+
+// copied records a finished full copy: the peer is synced at the image's
+// LCP and pins the op log until it has replayed to within the cap.
+func (r *Replica) copied(p *pump, term int64, lcp uint64) {
+	r.mu.Lock()
+	p.catchingUp = true
+	r.mu.Unlock()
+	r.setMatch(p, term, lcp, true)
 }
 
 // syncPeer brings a peer into the current term: Hello yields its rollback
@@ -767,6 +819,14 @@ func (r *Replica) fullCopy(p *pump, term int64) error {
 		p.copying = false
 		r.mu.Unlock()
 	}()
+	if r.rc.Files != nil && r.rc.Shard.cfg.Dir != "" {
+		err := r.fileCopy(p, term)
+		if err == nil || !errors.Is(err, ErrNoFileCopy) {
+			return err
+		}
+		// the peer cannot take files: copy pages instead
+	}
+	r.pageCopies.Add(1)
 	if _, err := r.call(p.peer, &ReplicateReq{Term: term, GCP: gcp, Kind: KindCopyBegin, CopyLCP: S}); err != nil {
 		return err
 	}
@@ -790,8 +850,74 @@ func (r *Replica) fullCopy(p *pump, term int64) error {
 	if err != nil {
 		return err
 	}
-	r.setMatch(p, term, resp.LCP, true)
+	r.copied(p, term, resp.LCP)
 	return nil
+}
+
+// fileCopy gives the peer a frozen image of the document store as files
+// (filecopy.go). The op-log retention floor (p.retain, set by fullCopy)
+// is at most the image's LCP, so the peer can catch up from the image.
+func (r *Replica) fileCopy(p *pump, term int64) error {
+	sh := r.rc.Shard
+	giver := "brief-give-" + r.rc.Self + "-" + randomHex(6)
+	resp, err := r.callT(p.peer, &ReplicateReq{Term: term, Kind: KindFileBegin, File: giver}, copyFrameTimeout)
+	if err != nil {
+		return err
+	}
+	abort := func() {
+		r.call(p.peer, &ReplicateReq{Term: term, Kind: KindFileAbort})
+	}
+	img, err := sh.SnapshotDocs(filepath.Join(sh.cfg.Dir, "copy-view-"+randomHex(6)))
+	if err != nil {
+		abort()
+		return err
+	}
+	info, ok := r.rc.Env.Node(p.peer)
+	if !ok {
+		img.End()
+		abort()
+		return ErrUnreachable
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), storesync.Timeout)
+	go func() {
+		select {
+		case <-r.closed:
+			cancel()
+		case <-ctx.Done():
+		}
+	}()
+	if debugRepl {
+		fmt.Fprintf(os.Stderr, "brief repl %s %v -> %s: file push of image at %d begins\n", r.rc.Self, r.rc.Key, p.peer, img.LCP)
+	}
+	n, err := r.rc.Files.Push(ctx, info, giver, img.View, resp.Path)
+	cancel()
+	if debugRepl {
+		fmt.Fprintf(os.Stderr, "brief repl %s %v -> %s: file push sent %d bytes: %v\n", r.rc.Self, r.rc.Key, p.peer, n, err)
+	}
+	img.End()
+	if err != nil {
+		abort()
+		return fmt.Errorf("brief: file copy push to %s: %w", p.peer, err)
+	}
+	resp, err = r.callT(p.peer, &ReplicateReq{Term: term, GCP: sh.Meta().GCP, Kind: KindFileEnd, CopyLCP: img.LCP}, copyFrameTimeout)
+	if err != nil {
+		return err
+	}
+	r.fileCopies.Add(1)
+	r.copied(p, term, resp.LCP)
+	return nil
+}
+
+// dropFileCopyLocked abandons an incoming file copy. Caller holds hmu.
+func (r *Replica) dropFileCopyLocked() {
+	if r.fileStaging != "" {
+		DiscardStaging(r.fileStaging)
+		r.fileStaging = ""
+	}
+	if r.fileRelease != nil {
+		r.fileRelease()
+		r.fileRelease = nil
+	}
 }
 
 // HandleReplicate is the backup side of the protocol (DETAILED_DESIGN §7.2).
@@ -844,6 +970,40 @@ func (r *Replica) HandleReplicate(ctx context.Context, req *ReplicateReq) (*Repl
 				sh.Truncate(m.GCP)
 			}
 		}
+	case KindFileBegin:
+		if r.rc.Files == nil || sh.cfg.Dir == "" {
+			return nil, ErrNoFileCopy
+		}
+		r.dropFileCopyLocked()
+		release, err := r.rc.Files.Expect(req.File)
+		if err != nil {
+			return nil, err
+		}
+		staging, err := sh.StageDocStore()
+		if err != nil {
+			release()
+			return nil, err
+		}
+		r.fileStaging, r.fileTerm, r.fileRelease = staging, req.Term, release
+		return &ReplicateResp{LCP: m.LCP, Path: staging}, nil
+	case KindFileEnd:
+		if r.fileStaging == "" || r.fileTerm != req.Term {
+			return nil, errors.New("brief: file copy end without a matching begin")
+		}
+		staging := r.fileStaging
+		r.fileStaging = ""
+		r.dropFileCopyLocked() // closes the gate; staging is now ours
+		lcp, err := sh.InstallDocStore(staging, req.Term, req.GCP)
+		if err != nil {
+			return nil, err
+		}
+		if lcp != req.CopyLCP {
+			return nil, fmt.Errorf("brief: file copy image at LCP %d, giver said %d", lcp, req.CopyLCP)
+		}
+		return &ReplicateResp{LCP: lcp}, nil
+	case KindFileAbort:
+		r.dropFileCopyLocked()
+		return &ReplicateResp{LCP: m.LCP}, nil
 	case KindCopyBegin:
 		if err = sh.ResetForCopy(); err == nil {
 			r.copyTo, r.copyLCP = req.Term, req.CopyLCP
@@ -874,7 +1034,7 @@ func (r *Replica) Status() ReplicaStatus {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	st := ReplicaStatus{Node: r.rc.Self, Shard: r.rc.Key.String(), Role: "backup", LCP: m.LCP, GCP: m.GCP, Indexed: r.rc.Shard.Indexed(),
-		OplogLow: m.OplogLow, Term: m.KnownTerm, Docs: n}
+		OplogLow: m.OplogLow, Term: m.KnownTerm, Docs: n, FileCopies: r.fileCopies.Load(), PageCopies: r.pageCopies.Load()}
 	if r.cfg != nil {
 		st.Primary, st.InSync = r.cfg.Primary, slices.Clone(r.cfg.InSync)
 		sort.Strings(st.InSync)
@@ -907,5 +1067,8 @@ func (r *Replica) Close() {
 		}
 		r.mu.Unlock()
 		r.wg.Wait()
+		r.hmu.Lock()
+		r.dropFileCopyLocked()
+		r.hmu.Unlock()
 	})
 }

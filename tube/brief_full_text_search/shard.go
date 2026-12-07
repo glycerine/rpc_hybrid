@@ -93,6 +93,10 @@ type Shard struct {
 	mu   sync.Mutex // serializes mutations of db and meta
 	meta ShardMeta
 	db   *yogadb.FlexDB
+	// dbmu guards the db handle itself: readers outside mu hold it shared;
+	// InstallDocStore holds it exclusively while it swaps the store.
+	// Lock order: imu, mu, dbmu.
+	dbmu sync.RWMutex
 
 	imu     sync.Mutex // indexer critical section; guards idx swaps
 	idx     bleve.Index
@@ -669,6 +673,7 @@ func (s *Shard) OpsFrom(from uint64, maxOps, maxBytes int) ([]OpRec, error) {
 	var out []OpRec
 	var err error
 	size := 0
+	s.dbmu.RLock()
 	s.db.View(func(tx *yogadb.ReadOnlyTx) error {
 		tx.AscendRange(opKey(from), "o0", func(k string, v []byte, _ uint64, _ yogadb.HLC) bool {
 			var op OpRec
@@ -687,6 +692,7 @@ func (s *Shard) OpsFrom(from uint64, maxOps, maxBytes int) ([]OpRec, error) {
 		})
 		return nil
 	})
+	s.dbmu.RUnlock()
 	if err != nil {
 		return nil, err
 	}
@@ -729,6 +735,8 @@ func (s *Shard) Get(id string) (*DocRec, error) {
 	if s.isClosed() {
 		return nil, ErrClosed
 	}
+	s.dbmu.RLock()
+	defer s.dbmu.RUnlock()
 	return getDoc(s.db, id)
 }
 
@@ -739,6 +747,7 @@ func (s *Shard) DocPage(after string, maxBytes int) (docs []DocRec, more bool, e
 		start = docKey(after) + "\x00"
 	}
 	size := 0
+	s.dbmu.RLock()
 	s.db.View(func(tx *yogadb.ReadOnlyTx) error {
 		tx.AscendRange(start, "d0", func(k string, v []byte, _ uint64, _ yogadb.HLC) bool {
 			if len(docs) > 0 && size+len(v) > maxBytes {
@@ -755,6 +764,7 @@ func (s *Shard) DocPage(after string, maxBytes int) (docs []DocRec, more bool, e
 		})
 		return nil
 	})
+	s.dbmu.RUnlock()
 	return
 }
 
@@ -869,7 +879,9 @@ func (s *Shard) reindexAfterRewrite(affected map[string]bool, r uint64) {
 	}
 	b := s.idx.NewBatch()
 	for id := range affected {
+		s.dbmu.RLock()
 		d, err := getDoc(s.db, id)
+		s.dbmu.RUnlock()
 		if err != nil {
 			continue
 		}
@@ -948,7 +960,9 @@ func (s *Shard) indexOnce() (bool, error) {
 			continue
 		}
 		seen[id] = true
+		s.dbmu.RLock()
 		d, err := getDoc(s.db, id)
+		s.dbmu.RUnlock()
 		if err != nil {
 			return false, err
 		}

@@ -21,8 +21,11 @@ type NodeConfig struct {
 	CP         ControlPlane
 	Transport  Transport
 	Membership Membership
-	Timing     Timing
-	Planner    PlannerConfig
+	// Files, if set, lets full copies move document stores as files
+	// (RPCFileSync for RPCTransport nodes). On-disk shards only.
+	Files   FileCopier
+	Timing  Timing
+	Planner PlannerConfig
 	// DataDir holds shard directories; "" keeps every shard in memory.
 	DataDir string
 	// Poll is how often the node checks the placement version.
@@ -320,7 +323,7 @@ func (n *Node) reconcile(v *view) {
 				continue
 			}
 			lr = &localReplica{sh: sh, uuid: w.meta.UUID,
-				rep: NewReplica(ReplicaConfig{Key: k, Self: self, Shard: sh, Transport: n.cfg.Transport, Env: n.env, Timing: n.cfg.Timing})}
+				rep: NewReplica(ReplicaConfig{Key: k, Self: self, Shard: sh, Transport: n.cfg.Transport, Env: n.env, Timing: n.cfg.Timing, Files: n.cfg.Files})}
 			n.mu.Lock()
 			if n.closing() {
 				n.mu.Unlock()

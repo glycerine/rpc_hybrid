@@ -1,0 +1,491 @@
+package brief
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+)
+
+func diskShard(t *testing.T, dir, uuid string) *Shard {
+	t.Helper()
+	sh, err := OpenShard(ShardConfig{Key: ShardKey{"fc", 0}, UUID: uuid, Dir: dir, KeepOps: 50})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return sh
+}
+
+// copyTree stands in for jsync in the shard-level tests.
+func copyTree(t *testing.T, from, to string) {
+	t.Helper()
+	err := filepath.Walk(from, func(p string, info os.FileInfo, err error) error {
+		if err != nil {
+			return err
+		}
+		rel, _ := filepath.Rel(from, p)
+		dst := filepath.Join(to, rel)
+		if info.IsDir() {
+			return os.MkdirAll(dst, 0o700)
+		}
+		in, err := os.Open(p)
+		if err != nil {
+			return err
+		}
+		defer in.Close()
+		out, err := os.Create(dst)
+		if err != nil {
+			return err
+		}
+		defer out.Close()
+		_, err = io.Copy(out, in)
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+func docRecs(t *testing.T, sh *Shard) map[string]DocRec {
+	t.Helper()
+	out := map[string]DocRec{}
+	after := ""
+	for {
+		docs, more, err := sh.DocPage(after, 1<<20)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, d := range docs {
+			out[d.ID] = d
+		}
+		if len(docs) > 0 {
+			after = docs[len(docs)-1].ID
+		}
+		if !more {
+			return out
+		}
+	}
+}
+
+// A snapshot image installed on a taker holds exactly the giver's docs as
+// of the image LCP, even while the giver keeps writing; the taker's index
+// is rebuilt and its meta says it is synced to the copy's term.
+func TestFileCopy_ShardImageInstallsExactly(t *testing.T) {
+	root := t.TempDir()
+	g := diskShard(t, filepath.Join(root, "giver"), "u1")
+	defer g.Close()
+	for i := 0; i < 200; i++ {
+		mustApply(t, g, 3, WriteReq{Op: OpIndex, ID: fmt.Sprintf("d%03d", i), Source: []byte(fmt.Sprintf(`{"w":"word%d"}`, i))})
+	}
+	mustApply(t, g, 3, del("d007"))
+	view := filepath.Join(root, "view")
+	img, err := g.SnapshotDocs(view)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := docRecs(t, g)
+	// writes during the snapshot are not in the image
+	mustApply(t, g, 3, WriteReq{Op: OpIndex, ID: "late", Source: []byte(`{"w":"late"}`)})
+
+	tk := diskShard(t, filepath.Join(root, "taker"), "u1")
+	defer tk.Close()
+	mustApply(t, tk, 1, WriteReq{Op: OpIndex, ID: "stale", Source: []byte(`{"w":"stale"}`)})
+	staging, err := tk.StageDocStore()
+	if err != nil {
+		t.Fatal(err)
+	}
+	copyTree(t, view, staging)
+	if err := img.End(); err != nil {
+		t.Fatal(err)
+	}
+	lcp, err := tk.InstallDocStore(staging, 3, img.LCP)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if lcp != img.LCP || img.LCP != 201 {
+		t.Fatalf("lcp %d image %d", lcp, img.LCP)
+	}
+	got := docRecs(t, tk)
+	if len(got) != len(want) {
+		t.Fatalf("taker has %d docs, giver image %d", len(got), len(want))
+	}
+	for id, d := range want {
+		if g := got[id]; g.Seq != d.Seq || g.Version != d.Version || string(g.Source) != string(d.Source) {
+			t.Fatalf("doc %s: %+v vs %+v", id, g, d)
+		}
+	}
+	if _, ok := got["stale"]; ok {
+		t.Fatal("taker's own stale doc survived")
+	}
+	if _, ok := got["late"]; ok {
+		t.Fatal("a write after the snapshot leaked into the image")
+	}
+	m := tk.Meta()
+	if m.SyncedTerm != 3 || m.KnownTerm < 3 || m.LCP != 201 || m.UUID != "u1" {
+		t.Fatalf("meta %+v", m)
+	}
+	if n, _ := tk.DocCount(); n != uint64(len(want)) {
+		t.Fatalf("index rebuilt with %d docs", n)
+	}
+	if res := search(t, tk, "word42"); len(res) != 1 {
+		t.Fatalf("search after install: %v", res)
+	}
+	// the taker continues from the image with ordinary replication
+	ops, err := g.OpsFrom(lcp+1, 10, 1<<20)
+	if err != nil || len(ops) != 1 {
+		t.Fatalf("ops after image: %v %v", ops, err)
+	}
+	if err := tk.ApplyReplica(3, ops, 0); err != nil {
+		t.Fatal(err)
+	}
+	if d, _ := tk.Get("late"); d == nil {
+		t.Fatal("catch-up after install failed")
+	}
+	// nothing is left beside the store
+	left, _ := filepath.Glob(filepath.Join(root, "taker", "docs.yoga.*"))
+	if len(left) != 0 {
+		t.Fatalf("leftovers: %v", left)
+	}
+}
+
+// An image of a different shard incarnation is refused and the taker's
+// store is left as it was.
+func TestFileCopy_MismatchedImageRejected(t *testing.T) {
+	root := t.TempDir()
+	g := diskShard(t, filepath.Join(root, "giver"), "other-uuid")
+	defer g.Close()
+	mustApply(t, g, 1, idx("g1", "t", "x"))
+	view := filepath.Join(root, "view")
+	img, err := g.SnapshotDocs(view)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer img.End()
+	tk := diskShard(t, filepath.Join(root, "taker"), "u1")
+	defer tk.Close()
+	mustApply(t, tk, 1, idx("mine", "t", "keep me"))
+	staging, err := tk.StageDocStore()
+	if err != nil {
+		t.Fatal(err)
+	}
+	copyTree(t, view, staging)
+	if _, err := tk.InstallDocStore(staging, 2, img.LCP); err == nil || !strings.Contains(err.Error(), "uuid") {
+		t.Fatalf("want uuid mismatch, got %v", err)
+	}
+	if d, _ := tk.Get("mine"); d == nil {
+		t.Fatal("taker store damaged by a refused install")
+	}
+	if d, _ := tk.Get("g1"); d != nil {
+		t.Fatal("refused image visible")
+	}
+	if tk.Meta().UUID != "u1" {
+		t.Fatal("meta changed")
+	}
+	mustApply(t, tk, 1, idx("after", "t", "still writable"))
+}
+
+func TestFileCopy_InMemoryShardsCannotFileCopy(t *testing.T) {
+	sh := memShard(t)
+	if _, err := sh.SnapshotDocs(t.TempDir()); !errors.Is(err, ErrNoFileCopy) {
+		t.Fatalf("snapshot: %v", err)
+	}
+	if _, err := sh.StageDocStore(); !errors.Is(err, ErrNoFileCopy) {
+		t.Fatalf("stage: %v", err)
+	}
+}
+
+// ---- over the network: rpc_hybrid + jsync ----
+
+type tcpCluster struct {
+	t       *testing.T
+	cp      *MemControlPlane
+	mem     *MemMembership
+	root    string
+	timing  Timing
+	planner PlannerConfig
+	mu      sync.Mutex
+	nodes   map[NodeID]*Node
+	syncs   map[NodeID]*RPCFileSync
+}
+
+func newTCPCluster(t *testing.T, timing Timing, planner PlannerConfig, ids ...string) *tcpCluster {
+	c := &tcpCluster{t: t, cp: NewMemControlPlane(), mem: NewMemMembership(), root: t.TempDir(),
+		timing: timing, planner: planner, nodes: map[NodeID]*Node{}, syncs: map[NodeID]*RPCFileSync{}}
+	for i, id := range ids {
+		c.start(id, fmt.Sprintf("r%d", i%3))
+	}
+	t.Cleanup(func() {
+		c.mu.Lock()
+		defer c.mu.Unlock()
+		for _, n := range c.nodes {
+			n.Close()
+		}
+	})
+	return c
+}
+
+func (c *tcpCluster) start(id, domain string) *Node {
+	c.t.Helper()
+	tr, addr, err := ListenRPCTransport(id, "127.0.0.1:0", testRPCConfig())
+	if err != nil {
+		c.t.Fatal(err)
+	}
+	fs, err := NewRPCFileSync(tr)
+	if err != nil {
+		c.t.Fatal(err)
+	}
+	c.mem.SetLive(id, true)
+	n, err := StartNode(bg, NodeConfig{Info: NodeInfo{ID: id, Addr: addr.String(), Domain: domain}, CP: c.cp,
+		Transport: tr, Files: fs, Membership: c.mem.ForNode(id), Timing: c.timing, Planner: c.planner,
+		DataDir: filepath.Join(c.root, id), KeepOps: 100,
+		Poll: 20 * time.Millisecond, CtlEvery: 20 * time.Millisecond, LeaseDur: 300 * time.Millisecond})
+	if err != nil {
+		c.t.Fatal(err)
+	}
+	c.mu.Lock()
+	c.nodes[id], c.syncs[id] = n, fs
+	c.mu.Unlock()
+	return n
+}
+
+func (c *tcpCluster) stop(id NodeID) {
+	c.mem.SetLive(id, false)
+	c.mu.Lock()
+	n := c.nodes[id]
+	delete(c.nodes, id)
+	c.mu.Unlock()
+	n.Close()
+}
+
+func (c *tcpCluster) node(id NodeID) *Node { c.mu.Lock(); defer c.mu.Unlock(); return c.nodes[id] }
+
+func (c *tcpCluster) bulk(n *Node, index string, from, to int, body string) {
+	c.t.Helper()
+	var reqs []WriteReq
+	for i := from; i < to; i++ {
+		reqs = append(reqs, WriteReq{Op: OpIndex, ID: fmt.Sprintf("d%05d", i),
+			Source: []byte(fmt.Sprintf(`{"n":%d,"body":"%s %d"}`, i, body, i))})
+	}
+	ctx, cancel := context.WithTimeout(bg, 30*time.Second)
+	defer cancel()
+	for i := 0; i < len(reqs); i += 500 {
+		res, err := n.Bulk(ctx, index, reqs[i:min(i+500, len(reqs))])
+		if err != nil {
+			c.t.Fatal(err)
+		}
+		for _, r := range res {
+			if r.Status >= 300 {
+				c.t.Fatalf("%+v", r)
+			}
+		}
+	}
+}
+
+func primaryStatus(n *Node) (ReplicaStatus, bool) {
+	for _, st := range n.LocalStatus() {
+		if st.Role == "primary" {
+			return st, true
+		}
+	}
+	return ReplicaStatus{}, false
+}
+
+func filecopyTiming() Timing {
+	t := fastTiming()
+	t.ReplicaTimeout = 2 * time.Second
+	t.MaxFrameOps = 200
+	t.MaxRetainOps = 1000 // a member that misses more needs a full copy
+	return t
+}
+
+// A spare that replaces a dead member is filled by a file copy, and ends
+// up with exactly the primary's documents and a working index.
+func TestFileCopy_ReplacementFilledByFileCopy(t *testing.T) {
+	c := newTCPCluster(t, filecopyTiming(), PlannerConfig{R: 3, DelayedReplacement: 200 * time.Millisecond}, "a", "b", "c")
+	ctx, cancel := context.WithTimeout(bg, 60*time.Second)
+	defer cancel()
+	if err := c.node("a").CreateIndex(ctx, IndexSpec{Name: "fc", Shards: 1}); err != nil {
+		t.Fatal(err)
+	}
+	c.bulk(c.node("a"), "fc", 0, 400, "alpha")
+	c.start("d", "r2")
+	c.stop("c")
+	eventuallyFor(t, 30*time.Second, "d replaces c and is in sync", func() bool {
+		st := c.node("a").Status(bg)
+		if len(st.Copysets) != 1 || !st.Copysets[0].HasMember("d") {
+			return false
+		}
+		cfg := st.Copysets[0].Shards["fc/0"]
+		return cfg != nil && len(cfg.InSync) == 3
+	})
+	var prim *Node
+	for _, id := range []string{"a", "b"} {
+		if _, ok := primaryStatus(c.node(id)); ok {
+			prim = c.node(id)
+		}
+	}
+	if prim == nil {
+		t.Fatal("no primary")
+	}
+	pst, _ := primaryStatus(prim)
+	if pst.FileCopies == 0 {
+		t.Fatalf("replacement was not filled by a file copy: %+v", pst)
+	}
+	pl, dl := prim.local(ShardKey{"fc", 0}), c.node("d").local(ShardKey{"fc", 0})
+	want, got := docRecs(t, pl.sh), docRecs(t, dl.sh)
+	if len(got) != 400 || len(want) != 400 {
+		t.Fatalf("docs: d %d primary %d", len(got), len(want))
+	}
+	for id, w := range want {
+		if g := got[id]; g.Seq != w.Seq || string(g.Source) != string(w.Source) {
+			t.Fatalf("%s differs", id)
+		}
+	}
+	if err := dl.sh.WaitIndexed(ctx, dl.sh.Meta().LCP); err != nil {
+		t.Fatal(err)
+	}
+	if res := search(t, dl.sh, "alpha"); len(res) == 0 {
+		t.Fatalf("search on d: %d hits", len(res))
+	}
+}
+
+// A member that restarts too far behind for op catch-up gets a file copy;
+// writes acknowledged during the copy are not lost. A second outage of the
+// same member is repaired with a delta: jsync sends only the chunks of the
+// primary's store that the member's store (a descendant of the first
+// image) does not already have.
+func TestFileCopy_RestartedMemberGetsDeltaAndKeepsConcurrentWrites(t *testing.T) {
+	if testing.Short() {
+		t.Skip("about 20s; skipped with -short")
+	}
+	c := newTCPCluster(t, filecopyTiming(), PlannerConfig{R: 3, DelayedReplacement: time.Hour}, "a", "b", "c")
+	ctx, cancel := context.WithTimeout(bg, 90*time.Second)
+	defer cancel()
+	if err := c.node("a").CreateIndex(ctx, IndexSpec{Name: "fc", Shards: 1}); err != nil {
+		t.Fatal(err)
+	}
+	pad := strings.Repeat("lorem ipsum dolor sit amet ", 20)
+	c.bulk(c.node("a"), "fc", 0, 3000, pad)
+	eventually(t, "c caught up", func() bool {
+		st := c.node("c").LocalStatus()
+		return len(st) == 1 && st[0].LCP >= 3000
+	})
+	next := 3000
+	outage := func(missed int) (sent int64, last int) {
+		c.stop("c")
+		c.bulk(c.node("a"), "fc", next, next+missed, "fresh") // > MaxRetainOps: c needs a full copy
+		next += missed
+		before := c.syncs["a"].BytesSent() + c.syncs["b"].BytesSent()
+		stopIngest := make(chan struct{})
+		ingestDone := make(chan int)
+		go func() { // concurrent ingest while c restarts and is copied
+			i := next
+			for {
+				select {
+				case <-stopIngest:
+					ingestDone <- i
+					return
+				default:
+				}
+				c.bulk(c.node("a"), "fc", i, i+10, "during")
+				i += 10
+			}
+		}()
+		c.start("c", "r2")
+		eventuallyFor(t, 30*time.Second, "c back in sync", func() bool {
+			cfg := c.node("a").Status(bg).Copysets[0].Shards["fc/0"]
+			return cfg != nil && cfg.IsInSync("c")
+		})
+		close(stopIngest)
+		last = <-ingestDone
+		next = last
+		// every acknowledged write reached c
+		eventually(t, "c has every acked doc", func() bool {
+			lr := c.node("c").local(ShardKey{"fc", 0})
+			if lr == nil {
+				return false
+			}
+			for i := 0; i < last; i += 37 {
+				if d, _ := lr.sh.Get(fmt.Sprintf("d%05d", i)); d == nil {
+					return false
+				}
+			}
+			d, _ := lr.sh.Get(fmt.Sprintf("d%05d", last-1))
+			return d != nil
+		})
+		return c.syncs["a"].BytesSent() + c.syncs["b"].BytesSent() - before, last
+	}
+	storeSize := func() (size int64) {
+		lr := c.node("c").local(ShardKey{"fc", 0})
+		filepath.Walk(lr.sh.docsDir(), func(p string, info os.FileInfo, err error) error {
+			if err == nil && !info.IsDir() {
+				size += info.Size()
+			}
+			return nil
+		})
+		return
+	}
+	first, _ := outage(1500)
+	size1 := storeSize()
+	second, _ := outage(1100)
+	size2 := storeSize()
+	t.Logf("first file copy sent %d bytes (store %d); second sent %d (store %d)", first, size1, second, size2)
+	if first == 0 || second == 0 {
+		t.Fatal("no file copy happened")
+	}
+	if second*2 > size2 {
+		t.Fatalf("second copy was not a delta: sent %d of %d bytes", second, size2)
+	}
+}
+
+// A push that fails midway is discarded by the taker and retried; the
+// taker's store is never a mixture.
+func TestFileCopy_FailedPushIsRetried(t *testing.T) {
+	c := newTCPCluster(t, filecopyTiming(), PlannerConfig{R: 3, DelayedReplacement: time.Hour}, "a", "b", "c")
+	ctx, cancel := context.WithTimeout(bg, 60*time.Second)
+	defer cancel()
+	if err := c.node("a").CreateIndex(ctx, IndexSpec{Name: "fc", Shards: 1}); err != nil {
+		t.Fatal(err)
+	}
+	c.bulk(c.node("a"), "fc", 0, 300, "x")
+	c.stop("c")
+	c.bulk(c.node("a"), "fc", 300, 1500, "y")
+	for _, fs := range c.syncs {
+		fs.FailNextPushes(1)
+	}
+	c.start("c", "r2")
+	eventually(t, "c back in sync after a failed push", func() bool {
+		cfg := c.node("a").Status(bg).Copysets[0].Shards["fc/0"]
+		return cfg != nil && cfg.IsInSync("c")
+	})
+	aborted := c.syncs["a"].Aborts() + c.syncs["b"].Aborts()
+	if aborted == 0 {
+		t.Fatal("the injected failure did not happen")
+	}
+	lr := c.node("c").local(ShardKey{"fc", 0})
+	if n := len(docRecs(t, lr.sh)); n != 1500 {
+		t.Fatalf("c has %d docs", n)
+	}
+	left, _ := filepath.Glob(filepath.Join(c.root, "c", "*", "*", "docs.yoga.*"))
+	if len(left) != 0 {
+		t.Fatalf("staging left behind: %v", left)
+	}
+}
+
+func eventuallyFor(t *testing.T, d time.Duration, what string, f func() bool) {
+	t.Helper()
+	deadline := time.Now().Add(d)
+	for time.Now().Before(deadline) {
+		if f() {
+			return
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	t.Fatalf("timed out after %v waiting for: %s", d, what)
+}

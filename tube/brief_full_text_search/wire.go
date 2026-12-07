@@ -77,13 +77,15 @@ type ReplicateReq struct {
 	Ops     []OpRec  `json:"ops,omitempty" zid:"6"`
 	Docs    []DocRec `json:"docs,omitempty" zid:"7"`
 	CopyLCP uint64   `json:"copy_lcp,omitempty" zid:"8"`
-	UUID    string   `json:"uuid,omitempty" zid:"9"` // index incarnation; replicas reject a mismatch
+	UUID    string   `json:"uuid,omitempty" zid:"9"`  // index incarnation; replicas reject a mismatch
+	File    string   `json:"file,omitempty" zid:"10"` // KindFileBegin: the giver's jsync service name
 }
 
 // ReplicateResp is the replica's answer.
 type ReplicateResp struct {
 	LCP      uint64 `json:"lcp" zid:"0"`
 	NeedFrom uint64 `json:"need_from,omitempty" zid:"1"`
+	Path     string `json:"path,omitempty" zid:"2"` // KindFileBegin: the taker's staging directory
 }
 
 // WireErr carries an error across the wire, keeping the typed errors the
@@ -159,6 +161,9 @@ type ReplicaStatus struct {
 	OplogLow uint64            `json:"oplog_low" zid:"9"`
 	Matches  map[string]uint64 `json:"matches,omitempty" zid:"10"`
 	Docs     uint64            `json:"docs" zid:"11"`
+	// FileCopies and PageCopies count full copies this replica gave as primary.
+	FileCopies uint64 `json:"file_copies,omitempty" zid:"12"`
+	PageCopies uint64 `json:"page_copies,omitempty" zid:"13"`
 }
 
 // RPCFrame is the request framing of RPCTransport inside an rpc_hybrid

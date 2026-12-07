@@ -1,0 +1,326 @@
+package brief
+
+// File-level shard copy (sub-system 13, DETAILED_DESIGN §15).
+//
+// A replica too far behind for op catch-up gets the primary's document
+// store as files. The primary freezes its yogadb at one checkpoint
+// (BeginSnapshot) while writes go on, and jsync (tube/storesync) pushes
+// the frozen files into a staging directory beside the taker's store,
+// sending only the chunks that differ from what the taker already has.
+// The taker swaps the staged store in, rebuilds its bleve index locally,
+// and catches up from the image's LCP with the ordinary op stream.
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync"
+	"sync/atomic"
+
+	"github.com/glycerine/rpc_hybrid/tube/storesync"
+	"github.com/glycerine/yogadb"
+)
+
+// ErrNoFileCopy: this shard or node cannot take part in a file copy (an
+// in-memory shard, no file sync configured, or a copy already running).
+// The primary falls back to the page copy.
+var ErrNoFileCopy = errors.New("brief: file copy not possible")
+
+const docsDirName = "docs.yoga"
+
+func yogaConfig() *yogadb.Config { return &yogadb.Config{AutoVacuumPct: 0.2} }
+
+func (s *Shard) docsDir() string { return filepath.Join(s.cfg.Dir, docsDirName) }
+
+// DocImage is a frozen image of a shard's document store, linked into a
+// view directory. End releases it; until then the files do not change.
+type DocImage struct {
+	LCP  uint64
+	View string
+	s    *Shard
+	once sync.Once
+	err  error
+}
+
+// End takes the store out of snapshot mode and removes the view.
+func (im *DocImage) End() error {
+	im.once.Do(func() {
+		os.RemoveAll(im.View)
+		logs, err := im.s.db.EndSnapshot()
+		for _, l := range logs {
+			os.Remove(l) // brief catches up from the op stream, not yogadb's log
+		}
+		if len(logs) > 0 {
+			os.Remove(filepath.Dir(logs[0]))
+		}
+		im.err = err
+	})
+	return im.err
+}
+
+// SnapshotDocs freezes the document store at its current LCP and links
+// the frozen files into view (created; it must be on the same filesystem).
+// Writes continue meanwhile; they are not in the image.
+func (s *Shard) SnapshotDocs(view string) (*DocImage, error) {
+	if s.cfg.Dir == "" {
+		return nil, ErrNoFileCopy
+	}
+	s.mu.Lock() // no write commits between the freeze and reading LCP
+	if s.isClosed() {
+		s.mu.Unlock()
+		return nil, ErrClosed
+	}
+	snap, err := s.db.BeginSnapshot()
+	lcp := s.meta.LCP
+	s.mu.Unlock()
+	if errors.Is(err, yogadb.ErrSnapshotActive) || errors.Is(err, yogadb.ErrSnapshotEnding) {
+		return nil, fmt.Errorf("%w: %v", ErrNoFileCopy, err)
+	}
+	if err != nil {
+		return nil, err
+	}
+	im := &DocImage{LCP: lcp, View: view, s: s}
+	base := s.docsDir()
+	for _, f := range snap.Files {
+		rel, err := filepath.Rel(base, f.AbsPath)
+		if err == nil && strings.HasPrefix(rel, "..") {
+			err = fmt.Errorf("snapshot file %s outside %s", f.AbsPath, base)
+		}
+		if err == nil {
+			dst := filepath.Join(view, rel)
+			if err = os.MkdirAll(filepath.Dir(dst), 0o700); err == nil {
+				err = os.Link(f.AbsPath, dst)
+			}
+		}
+		if err != nil {
+			im.End()
+			return nil, err
+		}
+	}
+	return im, nil
+}
+
+// StageDocStore makes a staging directory beside the store, holding a copy
+// of the store's files as the basis jsync compares against. A copy, not
+// links: the store stays open and may write its files in place.
+func (s *Shard) StageDocStore() (string, error) {
+	if s.cfg.Dir == "" {
+		return "", ErrNoFileCopy
+	}
+	staging, err := os.MkdirTemp(s.cfg.Dir, docsDirName+".sync-")
+	if err != nil {
+		return "", err
+	}
+	base := s.docsDir()
+	entries, err := os.ReadDir(base)
+	if err != nil {
+		os.RemoveAll(staging)
+		return "", err
+	}
+	for _, e := range entries {
+		if e.IsDir() || strings.HasSuffix(strings.ToLower(e.Name()), ".lock") || !e.Type().IsRegular() {
+			continue
+		}
+		if err := copyFile(filepath.Join(base, e.Name()), filepath.Join(staging, e.Name())); err != nil {
+			os.RemoveAll(staging)
+			return "", err
+		}
+	}
+	return staging, nil
+}
+
+func copyFile(from, to string) error {
+	in, err := os.Open(from)
+	if err != nil {
+		return err
+	}
+	defer in.Close()
+	out, err := os.OpenFile(to, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o600)
+	if err != nil {
+		return err
+	}
+	if _, err := io.Copy(out, in); err != nil {
+		out.Close()
+		return err
+	}
+	return out.Close()
+}
+
+// DiscardStaging removes a staging directory that will not be installed.
+func DiscardStaging(staging string) {
+	if staging != "" {
+		storesync.Discard(staging)
+	}
+}
+
+// InstallDocStore replaces the document store with the image in staging
+// (as pushed by the primary in term), verifies that it is this shard's,
+// rebuilds the index and returns the image's LCP. A refused image leaves
+// the store as it was; staging is consumed either way.
+func (s *Shard) InstallDocStore(staging string, term int64, gcp uint64) (uint64, error) {
+	defer DiscardStaging(staging)
+	img, err := readImageMeta(staging)
+	if err != nil {
+		return 0, fmt.Errorf("brief: file copy image: %w", err)
+	}
+	s.imu.Lock()
+	s.mu.Lock()
+	unlock := func() { s.mu.Unlock(); s.imu.Unlock() }
+	if s.isClosed() {
+		unlock()
+		return 0, ErrClosed
+	}
+	if img.UUID != s.meta.UUID || img.Index != s.meta.Index || img.Shard != s.meta.Shard {
+		unlock()
+		return 0, fmt.Errorf("brief: file copy image is %s/%d uuid %s, not %s/%d uuid %s",
+			img.Index, img.Shard, img.UUID, s.meta.Index, s.meta.Shard, s.meta.UUID)
+	}
+	s.idx.Close()
+	s.dbmu.Lock()
+	s.db.Close()
+	live := s.docsDir()
+	prev := live + ".prev-" + randomHex(6)
+	swapErr := os.Rename(live, prev)
+	if swapErr == nil {
+		if swapErr = os.Rename(staging, live); swapErr != nil {
+			os.Rename(prev, live)
+		}
+	}
+	db, err := yogadb.OpenFlexDB(live, yogaConfig())
+	if err != nil && swapErr == nil {
+		// the image does not open: put the old store back
+		os.RemoveAll(live)
+		os.Rename(prev, live)
+		swapErr = err
+		db, err = yogadb.OpenFlexDB(live, yogaConfig())
+	}
+	if err != nil {
+		s.dbmu.Unlock()
+		unlock()
+		s.Close()
+		return 0, fmt.Errorf("brief: reopen store after file copy: %w", err)
+	}
+	db.AllowReads()
+	s.db = db
+	s.dbmu.Unlock()
+	if swapErr != nil {
+		err := s.openIndex()
+		unlock()
+		return 0, errors.Join(fmt.Errorf("brief: install file copy: %w", swapErr), err)
+	}
+	os.RemoveAll(prev)
+	nm := img
+	nm.GCP = min(gcp, nm.LCP)
+	nm.KnownTerm = max(s.meta.KnownTerm, term, nm.KnownTerm)
+	nm.SyncedTerm = term
+	err = s.commitMeta(&nm, nil)
+	if p := s.bleveDir(); p != "" {
+		os.RemoveAll(p)
+	}
+	s.indexed.Store(0)
+	if err == nil {
+		err = s.openIndex()
+	}
+	unlock()
+	if err != nil {
+		return 0, err
+	}
+	if err := s.RebuildIndex(); err != nil {
+		return 0, err
+	}
+	return nm.LCP, nil
+}
+
+func readImageMeta(dir string) (ShardMeta, error) {
+	var m ShardMeta
+	db, err := yogadb.OpenFlexDB(dir, yogaConfig())
+	if err != nil {
+		return m, err
+	}
+	defer db.Close()
+	db.AllowReads()
+	raw, found, _, _, err := db.Get(keyMeta)
+	if err != nil {
+		return m, err
+	}
+	if !found {
+		return m, errors.New("image has no shard meta")
+	}
+	return m, unmarshalMsg(raw, &m)
+}
+
+// FileCopier moves shard images between nodes.
+type FileCopier interface {
+	// Expect admits one incoming push from the giver service; release
+	// closes the gate. ErrNoFileCopy if another copy is being taken.
+	Expect(giverService string) (release func(), err error)
+	// Push sends dir from into dir to on node peer. giverService is the
+	// name the peer's gate expects.
+	Push(ctx context.Context, peer NodeInfo, giverService, from, to string) (int64, error)
+	// Service names a node's taking side.
+	Self() NodeID
+}
+
+// RPCFileSync is the FileCopier of an RPCTransport node: jsync over the
+// node's rpc_hybrid server.
+type RPCFileSync struct {
+	tr    *RPCTransport
+	gate  storesync.Gate
+	busy  sync.Mutex
+	sent  atomic.Int64
+	fails atomic.Int64
+	abort atomic.Int64
+}
+
+func syncServiceOf(id NodeID) string { return "brief-sync-" + id }
+
+// NewRPCFileSync registers the taking side of jsync on tr's server.
+func NewRPCFileSync(tr *RPCTransport) (*RPCFileSync, error) {
+	f := &RPCFileSync{tr: tr}
+	if err := storesync.Listen(tr.srv, syncServiceOf(tr.self), &f.gate); err != nil {
+		return nil, err
+	}
+	return f, nil
+}
+
+func (f *RPCFileSync) Self() NodeID { return f.tr.self }
+
+func (f *RPCFileSync) Expect(giver string) (func(), error) {
+	if !f.busy.TryLock() {
+		return nil, fmt.Errorf("%w: another file copy is being taken", ErrNoFileCopy)
+	}
+	f.gate.Expect(giver)
+	var once sync.Once
+	return func() {
+		once.Do(func() {
+			f.gate.Expect("")
+			f.busy.Unlock()
+		})
+	}, nil
+}
+
+func (f *RPCFileSync) Push(ctx context.Context, peer NodeInfo, giver, from, to string) (int64, error) {
+	if f.fails.Load() > 0 && f.fails.Add(-1) >= 0 {
+		f.abort.Add(1)
+		return 0, errors.New("brief: injected push failure")
+	}
+	n, err := storesync.Push(ctx, f.tr.srv, f.tr.self, giver, syncServiceOf(peer.ID), "tcp://"+peer.Addr, from, to)
+	f.sent.Add(n)
+	if err != nil {
+		f.abort.Add(1)
+	}
+	return n, err
+}
+
+// BytesSent is the total that this node's pushes put on the network.
+func (f *RPCFileSync) BytesSent() int64 { return f.sent.Load() }
+
+// Aborts counts pushes that failed.
+func (f *RPCFileSync) Aborts() int64 { return f.abort.Load() }
+
+// FailNextPushes makes the next n pushes fail (tests).
+func (f *RPCFileSync) FailNextPushes(n int64) { f.fails.Store(n) }

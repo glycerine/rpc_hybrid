@@ -163,6 +163,11 @@ func serveTube(ctx context.Context, o serveOpts, stderr io.Writer, ready func([]
 	if err != nil {
 		return err
 	}
+	files, err := brief.NewRPCFileSync(tr)
+	if err != nil {
+		tr.Close()
+		return err
+	}
 	adv := addr.String()
 	if h, p, err := net.SplitHostPort(adv); err == nil && (h == "0.0.0.0" || h == "::") {
 		adv = net.JoinHostPort(member.AdvertisedHost(), p)
@@ -175,7 +180,7 @@ func serveTube(ctx context.Context, o serveOpts, stderr io.Writer, ready func([]
 	httpURL := "http://" + ln.Addr().String()
 	node, err := brief.StartNode(ctx, brief.NodeConfig{
 		Info: brief.NodeInfo{ID: cfg.MyName, Addr: adv, HTTP: httpURL, Domain: o.domain},
-		CP:   cp, Transport: tr, Membership: mem, DataDir: o.data,
+		CP:   cp, Transport: tr, Files: files, Membership: mem, DataDir: o.data,
 		Planner:    brief.PlannerConfig{R: o.replicas},
 		ClockDrift: cfg.ClockDriftBound,
 	})

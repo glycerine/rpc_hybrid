@@ -43,7 +43,7 @@ real rpc_hybrid sockets.
 | 9 | HTTP API + web demo page | `httpapi.go`, `webdemo.go`, `webdemo.html` | DONE |
 | 10 | Tube bindings: control plane over Tube KV, membership from RMember | `tubectl.go`, `tubemember.go` | DONE |
 | 11 | `tube/cmd/brief`: `serve`, `admin`, `webdemo` | `tube/cmd/brief/`, `local.go`, `sample.go` | DONE |
-| 13 | File-level shard copy via storesync/jsync (§15) | `filecopy.go` | PLANNED |
+| 13 | File-level shard copy via storesync/jsync (§15) | `filecopy.go` | DONE |
 
 ---
 
@@ -558,42 +558,113 @@ behavioral test file; names state the behavior.
 |---|---|
 | 2026-12-06 | Terms per shard inside the per-copyset Tube record (TLA §1.2). |
 | 2026-12-06 | Atomic resync (rollback + install in one yogadb tx) — FIXED the naive design's acked-write loss found by TLC. |
-| 2026-12-06 | Full copy is page-based over the data-plane transport, with the taker rebuilding bleve locally (ARCHITECTURE option `rebuild_index_locally`). File-level storesync/jsync copy is PLANNED (user decision, 2026-12-06: do not defer) as a mid/late stage: sub-system 13 below, with its own behavioral tests and test drive. The page copy stays as the fallback and as the oracle the file copy is tested against. |
+| 2026-12-06 | Full copy is page-based over the data-plane transport, with the taker rebuilding bleve locally (ARCHITECTURE option `rebuild_index_locally`). File-level storesync/jsync copy is DONE (user decision, 2026-12-06: do not defer): sub-system 13 below, with its own behavioral tests and test drive. The page copy stays as the fallback and as the oracle the file copy is tested against. |
 | 2026-12-06 | Wire and record encoding: greenpack (user decision), replacing the first JSON draft. `Transport.Call` takes `msgp.Marshaler`/`msgp.Unmarshaler`; `UpdateRecord[T, *T Msg]`. |
 | 2026-12-06 | Search merge reuses `bleve.MultiSearch` over remote-shard adapters. |
 
 
-## 15. Sub-system 13: file-level shard copy via storesync/jsync (PLANNED)
+## 15. Sub-system 13: file-level shard copy via storesync/jsync (DONE)
 
-User decision (2026-12-06): integrate it; do not defer. It is scheduled
-after the node, controller and coordinator (sub-systems 6-8) are green and
-before the HTTP/CLI stages are finished.
+User decision (2026-12-06): integrate it; do not defer. Built after the
+node, controller, coordinator, transport and CLI stages were green.
 
-Design:
-- The donor (primary) takes a consistent snapshot of the shard
-  directory: it pauses truncation, records LCP and term, and checkpoints
-  yogadb (and bleve, whose segments are immutable) so the files on disk
-  hold every op up to LCP.
-- It pushes the shard directory with `storesync.PushStore`. jsync sends
-  only the chunks that differ from what the taker already has. A taker
-  with a stale copy (a restarted member) therefore sends few bytes.
-- The taker opens the copied shard, verifies meta (UUID, LCP) and then
-  catches up from LCP with the normal op stream (Hello, then Resync).
-- Only an in-memory test shard (`Dir == ""`) cannot be copied this way.
-  It falls back to the page copy.
+### 15.1 Design (as built)
 
-Tests (written first):
-- FileCopy_EquivalentToPageCopy: after a file copy, a doc-by-doc compare
-  and a search compare give the same answers as a page copy.
-- FileCopy_DeltaSendsFewBytes: a restarted member that was 1% behind
-  receives far fewer bytes than the shard size.
-- FileCopy_WritesDuringCopyNotLost: concurrent ingest during the copy;
-  every acked write is present after the taker joins.
-- FileCopy_DonorCrashMidCopy: the taker discards the partial copy, and a
-  later copy from the new primary succeeds.
-- FileCopy_CorruptChunkDetected: a corrupted chunk (blake3 mismatch) is
-  refetched; it is never installed.
+Only the yogadb document store is copied. bleve is rebuilt locally by the
+taker (the same `rebuild_index_locally` choice as the page copy). A bleve
+index is derived data and its segment files differ per node, so shipping
+it would mostly send bytes the taker can recompute.
 
+Giver (primary), `Replica.fileCopy`, entered from `fullCopy` when the
+replica has a `FileCopier` and an on-disk shard:
+1. `KindFileBegin{File: giver service}` to the taker. The taker opens its
+   jsync gate for exactly that giver (`Gate.Expect`) and makes a staging
+   directory beside its store, `docs.yoga.sync-*`. The staging directory
+   holds a *copy* (not hard links) of the taker's current store files. That
+   copy is the basis jsync diffs against; links would let the still-open
+   store change the basis underneath. The reply carries the staging path.
+2. `Shard.SnapshotDocs`: under the shard's write lock, yogadb
+   `BeginSnapshot` freezes one durable checkpoint and the LCP is read, so
+   the image holds exactly the ops <= LCP. The frozen files are hard-linked
+   into a view directory. Writes continue meanwhile; they go to yogadb's
+   snapshot WAL and are not in the image.
+3. `storesync.Push` of the view into the staging path, over the node's
+   rpc_hybrid server. jsync sends only the chunks that differ.
+4. `DocImage.End`: yogadb leaves snapshot mode. Its snapshot WAL is
+   deleted, because brief catches the taker up from its own op log, not
+   from yogadb's.
+5. `KindFileEnd{CopyLCP}`. The taker runs `Shard.InstallDocStore`:
+   - It reads the image's ShardMeta and refuses a different
+     index/shard/UUID, leaving the store untouched.
+   - Under imu, mu and dbmu it closes bleve and yogadb, renames
+     live -> prev and staging -> live, then reopens. If the image does not
+     open, it puts prev back.
+   - It sets meta (`SyncedTerm` = copy term, `LCP` = image LCP, GCP
+     clamped), wipes bleve and rebuilds it.
+   - It checks image LCP == CopyLCP.
+6. The primary records the peer synced at the image LCP. The ordinary
+   append stream replays the rest.
+- Any failure: `KindFileAbort` discards the staging directory and closes
+  the gate. The pump retries, starting again with Hello.
+- `ErrNoFileCopy`, sent when the taker is in memory, has no FileCopier, or
+  is already taking a copy: the primary falls back to the page copy (§7).
+
+Concurrency:
+- `Shard.dbmu` (RWMutex, innermost: imu, mu, dbmu) guards the db handle.
+  `Get`, `DocPage`, `OpsFrom` and the indexer's doc reads hold it shared.
+  Install holds it exclusively during the swap.
+- Op-log retention: the copying peer pins the log at its copy start
+  (`p.retain`). After the copy it stays pinned (`p.catchingUp`) until it
+  has replayed to within `MaxRetainOps`. Both pins override the
+  `MaxRetainOps` cap. The pin is dropped on the peer's first pump error,
+  so a dead taker cannot hold the log forever.
+
+Wiring:
+- `RPCFileSync` (jsync over the `RPCTransport`'s rpc_hybrid server,
+  service `brief-sync-<node>`) is the `FileCopier`. `brief serve` in Tube
+  mode enables it.
+- The in-process local clusters run on `MemNetwork` and use the page copy.
+
+### 15.2 Tests (filecopy_test.go)
+
+| Planned | Test | Status |
+|---|---|---|
+| EquivalentToPageCopy | `TestFileCopy_ShardImageInstallsExactly`: doc-by-doc (seq, version, source) equality with the giver at the image LCP; the taker's stale doc gone; a post-snapshot write absent; meta synced; index rebuilt and searchable; op catch-up from LCP+1 works; no leftovers. `TestFileCopy_ReplacementFilledByFileCopy`: over TCP, a spare replacing a dead member is filled by a file copy (asserted by `FileCopies` > 0), docs equal the primary's, search works. | DONE |
+| DeltaSendsFewBytes | `TestFileCopy_RestartedMemberGetsDeltaAndKeepsConcurrentWrites`, second outage. Measured: 1.15-1.8 MB sent for a 7.2-8.5 MB store. | DONE |
+| WritesDuringCopyNotLost | same test: continuous ingest during both outages; every acked id on the member afterwards | DONE |
+| DonorCrashMidCopy | `TestFileCopy_FailedPushIsRetried`: an injected push failure; the taker discards staging, a retry succeeds, no staging left, all docs present. A real donor crash goes through the same abort path, plus a new primary's ordinary full copy; chaos (§14) covers it. | DONE (injected) |
+| CorruptChunkDetected | jsync verifies chunk hashes itself (its own tests). At brief level, `TestFileCopy_MismatchedImageRejected`: an image of another incarnation is refused and the store is unharmed. | DONE (brief level) |
+| (new) | `TestFileCopy_InMemoryShardsCannotFileCopy`: `ErrNoFileCopy` -> page fallback | DONE |
+
+The restart test takes about 20 s (35 s with `-race`) and is skipped with
+`-short`.
+
+Measured fact: the *first* file copy to a member whose store was built
+from ops is not a delta (5.7 MB of 6.2 MB). Two yogadb stores with the same
+content but different histories share few chunks. The delta pays off when
+the taker's store descends from an earlier image of the giver's, which is
+the common restart case after one full copy.
+
+Observation, not a bug: a member whose replica opens after the first bulk
+of a freshly created index can get a full copy, because the primary does
+not count it in the truncation floor until its pump exists. This is
+correct (it is a copy, not a loss) but wasteful. It is noted for the
+test-drive phase.
+
+### 15.3 Bugs found (FIXED)
+
+- FIXED (jsync): `DirTaker`, `DirGiver`, `Giver`, `Taker` and
+  `SyncService.Start` re-panicked when the circuit was cancelled.
+  rpc_hybrid's `ErrContextCancelledCkt` is a distinct error value, so the
+  `r != rpc.ErrContextCancelled` check missed it, and a giver that went
+  away mid-push crashed the taker's whole process. All five now use
+  `isNormalShutdown`, which applies `errors.Is` to all three shutdown
+  errors. User approved the fix (2026-12-06).
+- FIXED (replication): copy livelock. Under `-race` a copy outlasted
+  `MaxRetainOps` of concurrent ingest. The cap truncated the ops after the
+  image, the member needed another copy, and this repeated forever (seen:
+  six copies in 30 s). Fixed with the `catchingUp` pin, and `copying` now
+  overrides the cap (§15.1).
 
 ## 16. Bugs found by tests (FIXED)
 

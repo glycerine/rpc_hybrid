@@ -288,4 +288,3 @@ func (a *adminClient) load(ctx context.Context, index, dir string, shards int, e
 	fmt.Fprintf(saved, "loaded %d files from %s into %s\n", len(docs), dir, index)
 	return nil
 }
-
