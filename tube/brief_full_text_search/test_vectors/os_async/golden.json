@@ -1,0 +1,1988 @@
+{
+ "analyzer_param": {
+  "status": 400,
+  "body": {
+   "error": {
+    "reason": "request [/_plugins/_asynchronous_search] contains unrecognized parameter: [analyzer]",
+    "root_cause": [
+     {
+      "reason": "request [/_plugins/_asynchronous_search] contains unrecognized parameter: [analyzer]",
+      "type": "illegal_argument_exception"
+     }
+    ],
+    "type": "illegal_argument_exception"
+   },
+   "status": 400
+  },
+  "keys": [
+   "error",
+   "status"
+  ]
+ },
+ "aq_array": {
+  "status": 400,
+  "raw": "{\n  \"status\": 400,\n  \"error\": {\n    \"type\": \"IllegalArgumentException\",\n    \"reason\": \"Invalid Request\",\n    \"details\": \"Error while parsing the request body: Failed to parse object: expecting token of type [START_OBJECT] but found [START_ARRAY]\"\n  }\n}",
+  "ctype": "text/plain; charset=UTF-8"
+ },
+ "aq_bad_lang": {
+  "status": 400,
+  "raw": "{\n  \"status\": 400,\n  \"error\": {\n    \"type\": \"IllegalArgumentException\",\n    \"reason\": \"Invalid Request\",\n    \"details\": \"Error while parsing the request body: No LangType with text bogus found\"\n  }\n}",
+  "ctype": "text/plain; charset=UTF-8"
+ },
+ "aq_bogus_param": {
+  "status": 400,
+  "body": {
+   "error": {
+    "reason": "request [/_plugins/_async_query] contains unrecognized parameter: [bogus]",
+    "root_cause": [
+     {
+      "reason": "request [/_plugins/_async_query] contains unrecognized parameter: [bogus]",
+      "type": "illegal_argument_exception"
+     }
+    ],
+    "type": "illegal_argument_exception"
+   },
+   "status": 400
+  },
+  "keys": [
+   "error",
+   "status"
+  ]
+ },
+ "aq_datasource_number": {
+  "status": 400,
+  "raw": "{\n  \"status\": 400,\n  \"error\": {\n    \"type\": \"DataSourceNotFoundException\",\n    \"reason\": \"Invalid Request\",\n    \"details\": \"DataSource with name 1 doesn\\u0027t exist.\"\n  }\n}",
+  "ctype": "text/plain; charset=UTF-8"
+ },
+ "aq_delete_id": {
+  "status": 400,
+  "raw": "{\n  \"status\": 400,\n  \"error\": {\n    \"type\": \"AsyncQueryNotFoundException\",\n    \"reason\": \"Invalid Request\",\n    \"details\": \"Invalid QueryId: abc\"\n  }\n}",
+  "ctype": "text/plain; charset=UTF-8"
+ },
+ "aq_empty_object": {
+  "status": 400,
+  "raw": "{\n  \"status\": 400,\n  \"error\": {\n    \"type\": \"IllegalArgumentException\",\n    \"reason\": \"Invalid Request\",\n    \"details\": \"Error while parsing the request body: Query can\\u0027t be null\"\n  }\n}",
+  "ctype": "text/plain; charset=UTF-8"
+ },
+ "aq_get_b64_id": {
+  "status": 400,
+  "raw": "{\n  \"status\": 400,\n  \"error\": {\n    \"type\": \"AsyncQueryNotFoundException\",\n    \"reason\": \"Invalid Request\",\n    \"details\": \"Invalid QueryId: ZXhhbXBsZQ\\u003d\\u003d\"\n  }\n}",
+  "ctype": "text/plain; charset=UTF-8"
+ },
+ "aq_get_deeper": {
+  "status": 400,
+  "body": {
+   "error": "no handler found for uri [/_plugins/_async_query/abc/def] and method [GET]"
+  },
+  "keys": [
+   "error"
+  ]
+ },
+ "aq_get_id": {
+  "status": 400,
+  "raw": "{\n  \"status\": 400,\n  \"error\": {\n    \"type\": \"AsyncQueryNotFoundException\",\n    \"reason\": \"Invalid Request\",\n    \"details\": \"Invalid QueryId: abc\"\n  }\n}",
+  "ctype": "text/plain; charset=UTF-8"
+ },
+ "aq_get_id_bogus_param": {
+  "status": 400,
+  "body": {
+   "error": {
+    "reason": "request [/_plugins/_async_query/abc] contains unrecognized parameter: [bogus]",
+    "root_cause": [
+     {
+      "reason": "request [/_plugins/_async_query/abc] contains unrecognized parameter: [bogus]",
+      "type": "illegal_argument_exception"
+     }
+    ],
+    "type": "illegal_argument_exception"
+   },
+   "status": 400
+  },
+  "keys": [
+   "error",
+   "status"
+  ]
+ },
+ "aq_get_id_pretty": {
+  "status": 400,
+  "raw": "{\n  \"status\": 400,\n  \"error\": {\n    \"type\": \"AsyncQueryNotFoundException\",\n    \"reason\": \"Invalid Request\",\n    \"details\": \"Invalid QueryId: abc\"\n  }\n}",
+  "ctype": "text/plain; charset=UTF-8"
+ },
+ "aq_get_root": {
+  "status": 405,
+  "body": {
+   "error": "Incorrect HTTP method for uri [/_plugins/_async_query] and method [GET], allowed: [POST]",
+   "status": 405
+  },
+  "keys": [
+   "error",
+   "status"
+  ]
+ },
+ "aq_html_chars": {
+  "status": 400,
+  "raw": "{\n  \"status\": 400,\n  \"error\": {\n    \"type\": \"DataSourceNotFoundException\",\n    \"reason\": \"Invalid Request\",\n    \"details\": \"DataSource with name a\\u003cb\\u003e\\u0026\\u0027\\u003dc doesn\\u0027t exist.\"\n  }\n}",
+  "ctype": "text/plain; charset=UTF-8"
+ },
+ "aq_lang_upper": {
+  "status": 400,
+  "raw": "{\n  \"status\": 400,\n  \"error\": {\n    \"type\": \"DataSourceNotFoundException\",\n    \"reason\": \"Invalid Request\",\n    \"details\": \"DataSource with name x doesn\\u0027t exist.\"\n  }\n}",
+  "ctype": "text/plain; charset=UTF-8"
+ },
+ "aq_no_body": {
+  "status": 400,
+  "raw": "{\n  \"status\": 400,\n  \"error\": {\n    \"type\": \"OpenSearchParseException\",\n    \"reason\": \"Invalid Request\",\n    \"details\": \"request body is required\"\n  }\n}",
+  "ctype": "text/plain; charset=UTF-8"
+ },
+ "aq_no_datasource": {
+  "status": 400,
+  "raw": "{\n  \"status\": 400,\n  \"error\": {\n    \"type\": \"IllegalArgumentException\",\n    \"reason\": \"Invalid Request\",\n    \"details\": \"Error while parsing the request body: Datasource can\\u0027t be null\"\n  }\n}",
+  "ctype": "text/plain; charset=UTF-8"
+ },
+ "aq_no_datasource_cfg": {
+  "status": 400,
+  "raw": "{\n  \"status\": 400,\n  \"error\": {\n    \"type\": \"DataSourceNotFoundException\",\n    \"reason\": \"Invalid Request\",\n    \"details\": \"DataSource with name mys3 doesn\\u0027t exist.\"\n  }\n}",
+  "ctype": "text/plain; charset=UTF-8"
+ },
+ "aq_no_lang": {
+  "status": 400,
+  "raw": "{\n  \"status\": 400,\n  \"error\": {\n    \"type\": \"IllegalArgumentException\",\n    \"reason\": \"Invalid Request\",\n    \"details\": \"Error while parsing the request body: lang can\\u0027t be null\"\n  }\n}",
+  "ctype": "text/plain; charset=UTF-8"
+ },
+ "aq_no_query": {
+  "status": 400,
+  "raw": "{\n  \"status\": 400,\n  \"error\": {\n    \"type\": \"IllegalArgumentException\",\n    \"reason\": \"Invalid Request\",\n    \"details\": \"Error while parsing the request body: Query can\\u0027t be null\"\n  }\n}",
+  "ctype": "text/plain; charset=UTF-8"
+ },
+ "aq_not_json": {
+  "status": 400,
+  "raw": "{\n  \"status\": 400,\n  \"error\": {\n    \"type\": \"IllegalArgumentException\",\n    \"reason\": \"Invalid Request\",\n    \"details\": \"Error while parsing the request body: Unrecognized token \\u0027notjson\\u0027: was expecting (JSON String, Number, Array, Object or token \\u0027null\\u0027, \\u0027true\\u0027 or \\u0027false\\u0027)\\n at [Source: REDACTED (`StreamReadFeature.INCLUDE_SOURCE_IN_LOCATION` disabled); byte offset: #0]\"\n  }\n}",
+  "ctype": "text/plain; charset=UTF-8"
+ },
+ "aq_opensearch_datasource": {
+  "status": 500,
+  "raw": "{\n  \"status\": 500,\n  \"error\": {\n    \"type\": \"UnsupportedOperationException\",\n    \"reason\": \"There was internal problem at backend\",\n    \"details\": \"UnSupported datasource type for async queries:: OPENSEARCH\"\n  }\n}",
+  "ctype": "text/plain; charset=UTF-8"
+ },
+ "aq_post_id": {
+  "status": 405,
+  "body": {
+   "error": "Incorrect HTTP method for uri [/_plugins/_async_query/abc] and method [POST], allowed: [DELETE, GET]",
+   "status": 405
+  },
+  "keys": [
+   "error",
+   "status"
+  ]
+ },
+ "aq_ppl": {
+  "status": 400,
+  "raw": "{\n  \"status\": 400,\n  \"error\": {\n    \"type\": \"DataSourceNotFoundException\",\n    \"reason\": \"Invalid Request\",\n    \"details\": \"DataSource with name mys3 doesn\\u0027t exist.\"\n  }\n}",
+  "ctype": "text/plain; charset=UTF-8"
+ },
+ "aq_put_id": {
+  "status": 405,
+  "body": {
+   "error": "Incorrect HTTP method for uri [/_plugins/_async_query/abc] and method [PUT], allowed: [DELETE, GET]",
+   "status": 405
+  },
+  "keys": [
+   "error",
+   "status"
+  ]
+ },
+ "aq_session": {
+  "status": 400,
+  "raw": "{\n  \"status\": 400,\n  \"error\": {\n    \"type\": \"DataSourceNotFoundException\",\n    \"reason\": \"Invalid Request\",\n    \"details\": \"DataSource with name mys3 doesn\\u0027t exist.\"\n  }\n}",
+  "ctype": "text/plain; charset=UTF-8"
+ },
+ "aq_unknown_field": {
+  "status": 400,
+  "raw": "{\n  \"status\": 400,\n  \"error\": {\n    \"type\": \"IllegalArgumentException\",\n    \"reason\": \"Invalid Request\",\n    \"details\": \"Error while parsing the request body: Unknown field: bogus\"\n  }\n}",
+  "ctype": "text/plain; charset=UTF-8"
+ },
+ "body_bad_json": {
+  "status": 400,
+  "body": {
+   "error": {
+    "caused_by": {
+     "reason": "Unexpected character ('b' (code 98)): was expecting double-quote to start property name\n at [Source: REDACTED (`StreamReadFeature.INCLUDE_SOURCE_IN_LOCATION` disabled); byte offset: #1]",
+     "type": "stream_read_exception"
+    },
+    "reason": "Unexpected character ('b' (code 98)): was expecting double-quote to start property name\n at [Source: REDACTED (`StreamReadFeature.INCLUDE_SOURCE_IN_LOCATION` disabled); byte offset: #1]",
+    "root_cause": [
+     {
+      "reason": "Unexpected character ('b' (code 98)): was expecting double-quote to start property name\n at [Source: REDACTED (`StreamReadFeature.INCLUDE_SOURCE_IN_LOCATION` disabled); byte offset: #1]",
+      "type": "json_parse_exception"
+     }
+    ],
+    "type": "json_parse_exception"
+   },
+   "status": 400
+  },
+  "keys": [
+   "error",
+   "status"
+  ]
+ },
+ "body_runtime_mappings": {
+  "status": 400,
+  "body": {
+   "error": {
+    "col": 21,
+    "line": 1,
+    "reason": "Unknown key for a START_OBJECT in [runtime_mappings].",
+    "root_cause": [
+     {
+      "col": 21,
+      "line": 1,
+      "reason": "Unknown key for a START_OBJECT in [runtime_mappings].",
+      "type": "parsing_exception"
+     }
+    ],
+    "type": "parsing_exception"
+   },
+   "status": 400
+  },
+  "keys": [
+   "error",
+   "status"
+  ]
+ },
+ "body_text_plain": {
+  "status": 406,
+  "body": {
+   "error": "Content-Type header [text/plain] is not supported",
+   "status": 406
+  },
+  "keys": [
+   "error",
+   "status"
+  ]
+ },
+ "body_unknown_key": {
+  "status": 400,
+  "body": {
+   "error": {
+    "col": 35,
+    "line": 1,
+    "reason": "Unknown key for a START_OBJECT in [bogus].",
+    "root_cause": [
+     {
+      "col": 35,
+      "line": 1,
+      "reason": "Unknown key for a START_OBJECT in [bogus].",
+      "type": "parsing_exception"
+     }
+    ],
+    "type": "parsing_exception"
+   },
+   "status": 400
+  },
+  "keys": [
+   "error",
+   "status"
+  ]
+ },
+ "body_unknown_query": {
+  "status": 400,
+  "body": {
+   "error": {
+    "caused_by": {
+     "reason": "[1:20] unknown field [bogusq]",
+     "type": "named_object_not_found_exception"
+    },
+    "col": 20,
+    "line": 1,
+    "reason": "unknown query [bogusq]",
+    "root_cause": [
+     {
+      "col": 20,
+      "line": 1,
+      "reason": "unknown query [bogusq]",
+      "type": "parsing_exception"
+     }
+    ],
+    "type": "parsing_exception"
+   },
+   "status": 400
+  },
+  "keys": [
+   "error",
+   "status"
+  ]
+ },
+ "bogus_param": {
+  "status": 400,
+  "body": {
+   "error": {
+    "reason": "request [/_plugins/_asynchronous_search] contains unrecognized parameter: [bogus]",
+    "root_cause": [
+     {
+      "reason": "request [/_plugins/_asynchronous_search] contains unrecognized parameter: [bogus]",
+      "type": "illegal_argument_exception"
+     }
+    ],
+    "type": "illegal_argument_exception"
+   },
+   "status": 400
+  },
+  "keys": [
+   "error",
+   "status"
+  ]
+ },
+ "delete_again": {
+  "status": 404,
+  "body": {
+   "error": {
+    "reason": "Either the resource [$ID] does not exist or you do not have access",
+    "root_cause": [
+     {
+      "reason": "Either the resource [$ID] does not exist or you do not have access",
+      "type": "resource_not_found_exception"
+     }
+    ],
+    "type": "resource_not_found_exception"
+   },
+   "status": 404
+  },
+  "keys": [
+   "error",
+   "status"
+  ]
+ },
+ "delete_bogus_id": {
+  "status": 404,
+  "body": {
+   "error": {
+    "reason": "Either the resource [bogus] does not exist or you do not have access",
+    "root_cause": [
+     {
+      "reason": "Either the resource [bogus] does not exist or you do not have access",
+      "type": "resource_not_found_exception"
+     }
+    ],
+    "type": "resource_not_found_exception"
+   },
+   "status": 404
+  },
+  "keys": [
+   "error",
+   "status"
+  ]
+ },
+ "delete_keep_alive_param": {
+  "status": 400,
+  "body": {
+   "error": {
+    "reason": "request [/_plugins/_asynchronous_search/$ID] contains unrecognized parameter: [keep_alive]",
+    "root_cause": [
+     {
+      "reason": "request [/_plugins/_asynchronous_search/$ID] contains unrecognized parameter: [keep_alive]",
+      "type": "illegal_argument_exception"
+     }
+    ],
+    "type": "illegal_argument_exception"
+   },
+   "status": 400
+  },
+  "keys": [
+   "error",
+   "status"
+  ]
+ },
+ "delete_stored": {
+  "status": 200,
+  "body": {
+   "acknowledged": true
+  },
+  "keys": [
+   "acknowledged"
+  ]
+ },
+ "delete_stored_opendistro": {
+  "status": 200,
+  "body": {
+   "acknowledged": true
+  },
+  "keys": [
+   "acknowledged"
+  ]
+ },
+ "get_bogus_id": {
+  "status": 404,
+  "body": {
+   "error": {
+    "reason": "Either the resource [bogus] does not exist or you do not have access",
+    "root_cause": [
+     {
+      "reason": "Either the resource [bogus] does not exist or you do not have access",
+      "type": "resource_not_found_exception"
+     }
+    ],
+    "type": "resource_not_found_exception"
+   },
+   "status": 404
+  },
+  "keys": [
+   "error",
+   "status"
+  ]
+ },
+ "get_bogus_param": {
+  "status": 400,
+  "body": {
+   "error": {
+    "reason": "request [/_plugins/_asynchronous_search/$ID] contains unrecognized parameter: [bogus]",
+    "root_cause": [
+     {
+      "reason": "request [/_plugins/_asynchronous_search/$ID] contains unrecognized parameter: [bogus]",
+      "type": "illegal_argument_exception"
+     }
+    ],
+    "type": "illegal_argument_exception"
+   },
+   "status": 400
+  },
+  "keys": [
+   "error",
+   "status"
+  ]
+ },
+ "get_deleted": {
+  "status": 404,
+  "body": {
+   "error": {
+    "reason": "Either the resource [$ID] does not exist or you do not have access",
+    "root_cause": [
+     {
+      "reason": "Either the resource [$ID] does not exist or you do not have access",
+      "type": "resource_not_found_exception"
+     }
+    ],
+    "type": "resource_not_found_exception"
+   },
+   "status": 404
+  },
+  "keys": [
+   "error",
+   "status"
+  ]
+ },
+ "get_failed_keep": {
+  "status": 404,
+  "body": {
+   "error": {
+    "reason": "Either the resource [$ID] does not exist or you do not have access",
+    "root_cause": [
+     {
+      "reason": "Either the resource [$ID] does not exist or you do not have access",
+      "type": "resource_not_found_exception"
+     }
+    ],
+    "type": "resource_not_found_exception"
+   },
+   "status": 404
+  },
+  "keys": [
+   "error",
+   "status"
+  ]
+ },
+ "get_keep_alive_10s": {
+  "status": 200,
+  "body": {
+   "_ttl_10s": 1,
+   "expiration_time_in_millis": "\u003cms\u003e",
+   "id": "\u003cid\u003e",
+   "response": {
+    "_shards": {
+     "failed": 0,
+     "skipped": 0,
+     "successful": 1,
+     "total": 1
+    },
+    "hits": {
+     "hits": [],
+     "max_score": null,
+     "total": {
+      "relation": "eq",
+      "value": 3
+     }
+    },
+    "timed_out": false,
+    "took": 0
+   },
+   "start_time_in_millis": "\u003cms\u003e",
+   "state": "STORE_RESIDENT"
+  },
+  "keys": [
+   "id",
+   "state",
+   "start_time_in_millis",
+   "expiration_time_in_millis",
+   "response"
+  ]
+ },
+ "get_keep_alive_2h": {
+  "status": 200,
+  "body": {
+   "_ttl_10s": 720,
+   "expiration_time_in_millis": "\u003cms\u003e",
+   "id": "\u003cid\u003e",
+   "response": {
+    "_shards": {
+     "failed": 0,
+     "skipped": 0,
+     "successful": 1,
+     "total": 1
+    },
+    "hits": {
+     "hits": [],
+     "max_score": null,
+     "total": {
+      "relation": "eq",
+      "value": 3
+     }
+    },
+    "timed_out": false,
+    "took": 0
+   },
+   "start_time_in_millis": "\u003cms\u003e",
+   "state": "STORE_RESIDENT"
+  },
+  "keys": [
+   "id",
+   "state",
+   "start_time_in_millis",
+   "expiration_time_in_millis",
+   "response"
+  ]
+ },
+ "get_keep_alive_6d": {
+  "status": 400,
+  "body": {
+   "error": {
+    "reason": "Keep alive for asynchronous search (518400000) is too large. It must be less than (5d).This limit can be set by changing the [plugins.asynchronous_search.max_keep_alive] cluster level setting.",
+    "root_cause": [
+     {
+      "reason": "Keep alive for asynchronous search (518400000) is too large. It must be less than (5d).This limit can be set by changing the [plugins.asynchronous_search.max_keep_alive] cluster level setting.",
+      "type": "illegal_argument_exception"
+     }
+    ],
+    "type": "illegal_argument_exception"
+   },
+   "status": 400
+  },
+  "keys": [
+   "error",
+   "status"
+  ]
+ },
+ "get_keep_alive_bogus": {
+  "status": 400,
+  "body": {
+   "error": {
+    "caused_by": {
+     "reason": "For input string: \"bogu\"",
+     "type": "number_format_exception"
+    },
+    "reason": "failed to parse [bogus]",
+    "root_cause": [
+     {
+      "reason": "failed to parse [bogus]",
+      "type": "illegal_argument_exception"
+     }
+    ],
+    "type": "illegal_argument_exception"
+   },
+   "status": 400
+  },
+  "keys": [
+   "error",
+   "status"
+  ]
+ },
+ "get_master_timeout_param": {
+  "status": 400,
+  "body": {
+   "error": {
+    "reason": "request [/_plugins/_asynchronous_search/$ID] contains unrecognized parameter: [master_timeout]",
+    "root_cause": [
+     {
+      "reason": "request [/_plugins/_asynchronous_search/$ID] contains unrecognized parameter: [master_timeout]",
+      "type": "illegal_argument_exception"
+     }
+    ],
+    "type": "illegal_argument_exception"
+   },
+   "status": 400
+  },
+  "keys": [
+   "error",
+   "status"
+  ]
+ },
+ "get_root": {
+  "status": 405,
+  "body": {
+   "error": "Incorrect HTTP method for uri [/_plugins/_asynchronous_search] and method [GET], allowed: [POST]",
+   "status": 405
+  },
+  "keys": [
+   "error",
+   "status"
+  ]
+ },
+ "get_stored": {
+  "status": 200,
+  "body": {
+   "_ttl_10s": 8640,
+   "expiration_time_in_millis": "\u003cms\u003e",
+   "id": "\u003cid\u003e",
+   "response": {
+    "_shards": {
+     "failed": 0,
+     "skipped": 0,
+     "successful": 1,
+     "total": 1
+    },
+    "hits": {
+     "hits": [],
+     "max_score": null,
+     "total": {
+      "relation": "eq",
+      "value": 3
+     }
+    },
+    "timed_out": false,
+    "took": 0
+   },
+   "start_time_in_millis": "\u003cms\u003e",
+   "state": "STORE_RESIDENT"
+  },
+  "keys": [
+   "id",
+   "state",
+   "start_time_in_millis",
+   "expiration_time_in_millis",
+   "response"
+  ]
+ },
+ "get_stored_opendistro": {
+  "status": 200,
+  "body": {
+   "_ttl_10s": 8640,
+   "expiration_time_in_millis": "\u003cms\u003e",
+   "id": "\u003cid\u003e",
+   "response": {
+    "_shards": {
+     "failed": 0,
+     "skipped": 0,
+     "successful": 1,
+     "total": 1
+    },
+    "hits": {
+     "hits": [],
+     "max_score": null,
+     "total": {
+      "relation": "eq",
+      "value": 3
+     }
+    },
+    "timed_out": false,
+    "took": 0
+   },
+   "start_time_in_millis": "\u003cms\u003e",
+   "state": "STORE_RESIDENT"
+  },
+  "keys": [
+   "id",
+   "state",
+   "start_time_in_millis",
+   "expiration_time_in_millis",
+   "response"
+  ]
+ },
+ "get_stored_opendistro2": {
+  "status": 200,
+  "body": {
+   "_ttl_10s": 8640,
+   "expiration_time_in_millis": "\u003cms\u003e",
+   "id": "\u003cid\u003e",
+   "response": {
+    "_shards": {
+     "failed": 0,
+     "skipped": 0,
+     "successful": 1,
+     "total": 1
+    },
+    "hits": {
+     "hits": [],
+     "max_score": null,
+     "total": {
+      "relation": "eq",
+      "value": 3
+     }
+    },
+    "timed_out": false,
+    "took": 0
+   },
+   "start_time_in_millis": "\u003cms\u003e",
+   "state": "STORE_RESIDENT"
+  },
+  "keys": [
+   "id",
+   "state",
+   "start_time_in_millis",
+   "expiration_time_in_millis",
+   "response"
+  ]
+ },
+ "get_stored_wait": {
+  "status": 200,
+  "body": {
+   "_ttl_10s": 8640,
+   "expiration_time_in_millis": "\u003cms\u003e",
+   "id": "\u003cid\u003e",
+   "response": {
+    "_shards": {
+     "failed": 0,
+     "skipped": 0,
+     "successful": 1,
+     "total": 1
+    },
+    "hits": {
+     "hits": [],
+     "max_score": null,
+     "total": {
+      "relation": "eq",
+      "value": 3
+     }
+    },
+    "timed_out": false,
+    "took": 0
+   },
+   "start_time_in_millis": "\u003cms\u003e",
+   "state": "STORE_RESIDENT"
+  },
+  "keys": [
+   "id",
+   "state",
+   "start_time_in_millis",
+   "expiration_time_in_millis",
+   "response"
+  ]
+ },
+ "get_timeout_param": {
+  "status": 400,
+  "body": {
+   "error": {
+    "reason": "request [/_plugins/_asynchronous_search/$ID] contains unrecognized parameter: [timeout]",
+    "root_cause": [
+     {
+      "reason": "request [/_plugins/_asynchronous_search/$ID] contains unrecognized parameter: [timeout]",
+      "type": "illegal_argument_exception"
+     }
+    ],
+    "type": "illegal_argument_exception"
+   },
+   "status": 400
+  },
+  "keys": [
+   "error",
+   "status"
+  ]
+ },
+ "get_unknown_wellformed_id": {
+  "status": 404,
+  "body": {
+   "error": {
+    "reason": "Either the resource [FlNMY1FXcVQ2Ump1MHhwZ3Z0OTFGTWcDOTk5FFprU3FUNklCTHI5RmNfby1JMmJMAjk5] does not exist or you do not have access",
+    "root_cause": [
+     {
+      "reason": "Either the resource [FlNMY1FXcVQ2Ump1MHhwZ3Z0OTFGTWcDOTk5FFprU3FUNklCTHI5RmNfby1JMmJMAjk5] does not exist or you do not have access",
+      "type": "resource_not_found_exception"
+     }
+    ],
+    "type": "resource_not_found_exception"
+   },
+   "status": 404
+  },
+  "keys": [
+   "error",
+   "status"
+  ]
+ },
+ "get_wait_bogus": {
+  "status": 400,
+  "body": {
+   "error": {
+    "caused_by": {
+     "reason": "For input string: \"bogu\"",
+     "type": "number_format_exception"
+    },
+    "reason": "failed to parse [bogus]",
+    "root_cause": [
+     {
+      "reason": "failed to parse [bogus]",
+      "type": "illegal_argument_exception"
+     }
+    ],
+    "type": "illegal_argument_exception"
+   },
+   "status": 400
+  },
+  "keys": [
+   "error",
+   "status"
+  ]
+ },
+ "keep_alive_0": {
+  "status": 400,
+  "body": {
+   "error": {
+    "reason": "Validation Failed: 1: [keep_alive] must be greater than 1 minute, got: 0s;",
+    "root_cause": [
+     {
+      "reason": "Validation Failed: 1: [keep_alive] must be greater than 1 minute, got: 0s;",
+      "type": "action_request_validation_exception"
+     }
+    ],
+    "type": "action_request_validation_exception"
+   },
+   "status": 400
+  },
+  "keys": [
+   "error",
+   "status"
+  ]
+ },
+ "keep_alive_10s": {
+  "status": 400,
+  "body": {
+   "error": {
+    "reason": "Validation Failed: 1: [keep_alive] must be greater than 1 minute, got: 10s;",
+    "root_cause": [
+     {
+      "reason": "Validation Failed: 1: [keep_alive] must be greater than 1 minute, got: 10s;",
+      "type": "action_request_validation_exception"
+     }
+    ],
+    "type": "action_request_validation_exception"
+   },
+   "status": 400
+  },
+  "keys": [
+   "error",
+   "status"
+  ]
+ },
+ "keep_alive_1m": {
+  "status": 200,
+  "body": {
+   "_ttl_10s": 6,
+   "expiration_time_in_millis": "\u003cms\u003e",
+   "id": "\u003cid\u003e",
+   "response": {
+    "_shards": {
+     "failed": 0,
+     "skipped": 0,
+     "successful": 1,
+     "total": 1
+    },
+    "hits": {
+     "hits": [],
+     "max_score": null,
+     "total": {
+      "relation": "eq",
+      "value": 3
+     }
+    },
+    "timed_out": false,
+    "took": 0
+   },
+   "start_time_in_millis": "\u003cms\u003e",
+   "state": "CLOSED"
+  },
+  "keys": [
+   "id",
+   "state",
+   "start_time_in_millis",
+   "expiration_time_in_millis",
+   "response"
+  ]
+ },
+ "keep_alive_59s": {
+  "status": 400,
+  "body": {
+   "error": {
+    "reason": "Validation Failed: 1: [keep_alive] must be greater than 1 minute, got: 59s;",
+    "root_cause": [
+     {
+      "reason": "Validation Failed: 1: [keep_alive] must be greater than 1 minute, got: 59s;",
+      "type": "action_request_validation_exception"
+     }
+    ],
+    "type": "action_request_validation_exception"
+   },
+   "status": 400
+  },
+  "keys": [
+   "error",
+   "status"
+  ]
+ },
+ "keep_alive_5d": {
+  "status": 200,
+  "body": {
+   "_ttl_10s": 43200,
+   "expiration_time_in_millis": "\u003cms\u003e",
+   "id": "\u003cid\u003e",
+   "response": {
+    "_shards": {
+     "failed": 0,
+     "skipped": 0,
+     "successful": 1,
+     "total": 1
+    },
+    "hits": {
+     "hits": [],
+     "max_score": null,
+     "total": {
+      "relation": "eq",
+      "value": 3
+     }
+    },
+    "timed_out": false,
+    "took": 0
+   },
+   "start_time_in_millis": "\u003cms\u003e",
+   "state": "CLOSED"
+  },
+  "keys": [
+   "id",
+   "state",
+   "start_time_in_millis",
+   "expiration_time_in_millis",
+   "response"
+  ]
+ },
+ "keep_alive_6d": {
+  "status": 400,
+  "body": {
+   "error": {
+    "reason": "Keep alive for asynchronous search (518400000) is too large. It must be less than (5d).This limit can be set by changing the [plugins.asynchronous_search.max_keep_alive] cluster level setting.",
+    "root_cause": [
+     {
+      "reason": "Keep alive for asynchronous search (518400000) is too large. It must be less than (5d).This limit can be set by changing the [plugins.asynchronous_search.max_keep_alive] cluster level setting.",
+      "type": "illegal_argument_exception"
+     }
+    ],
+    "type": "illegal_argument_exception"
+   },
+   "status": 400
+  },
+  "keys": [
+   "error",
+   "status"
+  ]
+ },
+ "keep_alive_90s": {
+  "status": 200,
+  "body": {
+   "state": "CLOSED"
+  },
+  "keys": [
+   "state"
+  ]
+ },
+ "keep_alive_and_wait_invalid": {
+  "status": 400,
+  "body": {
+   "error": {
+    "reason": "Validation Failed: 1: scrolls are not supported;2: [keep_alive] must be greater than 1 minute, got: 10s;3: [wait_for_completion_timeout] must be greater than 0 milliseconds, got: -1;",
+    "root_cause": [
+     {
+      "reason": "Validation Failed: 1: scrolls are not supported;2: [keep_alive] must be greater than 1 minute, got: 10s;3: [wait_for_completion_timeout] must be greater than 0 milliseconds, got: -1;",
+      "type": "action_request_validation_exception"
+     }
+    ],
+    "type": "action_request_validation_exception"
+   },
+   "status": 400
+  },
+  "keys": [
+   "error",
+   "status"
+  ]
+ },
+ "keep_alive_bogus": {
+  "status": 400,
+  "body": {
+   "error": {
+    "caused_by": {
+     "reason": "For input string: \"bogu\"",
+     "type": "number_format_exception"
+    },
+    "reason": "failed to parse [bogus]",
+    "root_cause": [
+     {
+      "reason": "failed to parse [bogus]",
+      "type": "illegal_argument_exception"
+     }
+    ],
+    "type": "illegal_argument_exception"
+   },
+   "status": 400
+  },
+  "keys": [
+   "error",
+   "status"
+  ]
+ },
+ "keep_alive_empty": {
+  "status": 400,
+  "body": {
+   "error": {
+    "reason": "failed to parse setting [keep_alive] with value [] as a time value: unit is missing or unrecognized",
+    "root_cause": [
+     {
+      "reason": "failed to parse setting [keep_alive] with value [] as a time value: unit is missing or unrecognized",
+      "type": "illegal_argument_exception"
+     }
+    ],
+    "type": "illegal_argument_exception"
+   },
+   "status": 400
+  },
+  "keys": [
+   "error",
+   "status"
+  ]
+ },
+ "keep_alive_xm": {
+  "status": 400,
+  "body": {
+   "error": {
+    "caused_by": {
+     "reason": "For input string: \"x\"",
+     "type": "number_format_exception"
+    },
+    "reason": "failed to parse [xm]",
+    "root_cause": [
+     {
+      "reason": "failed to parse [xm]",
+      "type": "illegal_argument_exception"
+     }
+    ],
+    "type": "illegal_argument_exception"
+   },
+   "status": 400
+  },
+  "keys": [
+   "error",
+   "status"
+  ]
+ },
+ "keep_on_completion_bogus": {
+  "status": 400,
+  "body": {
+   "error": {
+    "reason": "Failed to parse value [bogus] as only [true] or [false] are allowed.",
+    "root_cause": [
+     {
+      "reason": "Failed to parse value [bogus] as only [true] or [false] are allowed.",
+      "type": "illegal_argument_exception"
+     }
+    ],
+    "type": "illegal_argument_exception"
+   },
+   "status": 400
+  },
+  "keys": [
+   "error",
+   "status"
+  ]
+ },
+ "keep_on_completion_empty": {
+  "status": 200,
+  "body": {
+   "_ttl_10s": 8640,
+   "expiration_time_in_millis": "\u003cms\u003e",
+   "id": "\u003cid\u003e",
+   "response": {
+    "_shards": {
+     "failed": 0,
+     "skipped": 0,
+     "successful": 1,
+     "total": 1
+    },
+    "hits": {
+     "hits": [],
+     "max_score": null,
+     "total": {
+      "relation": "eq",
+      "value": 3
+     }
+    },
+    "timed_out": false,
+    "took": 0
+   },
+   "start_time_in_millis": "\u003cms\u003e",
+   "state": "CLOSED"
+  },
+  "keys": [
+   "id",
+   "state",
+   "start_time_in_millis",
+   "expiration_time_in_millis",
+   "response"
+  ]
+ },
+ "master_timeout_param": {
+  "status": 400,
+  "body": {
+   "error": {
+    "reason": "request [/_plugins/_asynchronous_search] contains unrecognized parameter: [master_timeout]",
+    "root_cause": [
+     {
+      "reason": "request [/_plugins/_asynchronous_search] contains unrecognized parameter: [master_timeout]",
+      "type": "illegal_argument_exception"
+     }
+    ],
+    "type": "illegal_argument_exception"
+   },
+   "status": 400
+  },
+  "keys": [
+   "error",
+   "status"
+  ]
+ },
+ "post_id": {
+  "status": 405,
+  "body": {
+   "error": "Incorrect HTTP method for uri [/_plugins/_asynchronous_search/$ID] and method [POST], allowed: [DELETE, GET]",
+   "status": 405
+  },
+  "keys": [
+   "error",
+   "status"
+  ]
+ },
+ "put_id": {
+  "status": 405,
+  "body": {
+   "error": "Incorrect HTTP method for uri [/_plugins/_asynchronous_search/$ID] and method [PUT], allowed: [DELETE, GET]",
+   "status": 405
+  },
+  "keys": [
+   "error",
+   "status"
+  ]
+ },
+ "put_root": {
+  "status": 405,
+  "body": {
+   "error": "Incorrect HTTP method for uri [/_plugins/_asynchronous_search] and method [PUT], allowed: [POST]",
+   "status": 405
+  },
+  "keys": [
+   "error",
+   "status"
+  ]
+ },
+ "return_intermediate_param": {
+  "status": 400,
+  "body": {
+   "error": {
+    "reason": "request [/_plugins/_asynchronous_search] contains unrecognized parameter: [return_intermediate_results]",
+    "root_cause": [
+     {
+      "reason": "request [/_plugins/_asynchronous_search] contains unrecognized parameter: [return_intermediate_results]",
+      "type": "illegal_argument_exception"
+     }
+    ],
+    "type": "illegal_argument_exception"
+   },
+   "status": 400
+  },
+  "keys": [
+   "error",
+   "status"
+  ]
+ },
+ "scroll": {
+  "status": 400,
+  "body": {
+   "error": {
+    "reason": "Validation Failed: 1: scrolls are not supported;",
+    "root_cause": [
+     {
+      "reason": "Validation Failed: 1: scrolls are not supported;",
+      "type": "action_request_validation_exception"
+     }
+    ],
+    "type": "action_request_validation_exception"
+   },
+   "status": 400
+  },
+  "keys": [
+   "error",
+   "status"
+  ]
+ },
+ "stats": {
+  "status": 200,
+  "body": {
+   "_nodes": {
+    "failed": 0,
+    "successful": 1,
+    "total": 1
+   },
+   "cluster_name": "\u003ccluster\u003e",
+   "nodes": {
+    "\u003cnode\u003e": {
+     "asynchronous_search_stats": {
+      "cancelled": 0,
+      "initialized": 0,
+      "persist_failed": 0,
+      "persisted": 0,
+      "rejected": 0,
+      "running_current": 0,
+      "search_completed": 0,
+      "search_failed": 0,
+      "submitted": 0
+     }
+    }
+   }
+  },
+  "keys": [
+   "_nodes",
+   "cluster_name",
+   "nodes"
+  ]
+ },
+ "stats_bogus_param": {
+  "status": 400,
+  "body": {
+   "error": {
+    "reason": "request [/_plugins/_asynchronous_search/stats] contains unrecognized parameter: [bogus]",
+    "root_cause": [
+     {
+      "reason": "request [/_plugins/_asynchronous_search/stats] contains unrecognized parameter: [bogus]",
+      "type": "illegal_argument_exception"
+     }
+    ],
+    "type": "illegal_argument_exception"
+   },
+   "status": 400
+  },
+  "keys": [
+   "error",
+   "status"
+  ]
+ },
+ "stats_delete": {
+  "status": 405,
+  "body": {
+   "error": "Incorrect HTTP method for uri [/_plugins/_asynchronous_search/stats] and method [DELETE], allowed: [GET]",
+   "status": 405
+  },
+  "keys": [
+   "error",
+   "status"
+  ]
+ },
+ "stats_local": {
+  "status": 200,
+  "body": {
+   "_nodes": {
+    "failed": 0,
+    "successful": 1,
+    "total": 1
+   }
+  },
+  "keys": [
+   "_nodes"
+  ]
+ },
+ "stats_node_path": {
+  "status": 400,
+  "body": {
+   "error": "no handler found for uri [/_plugins/_asynchronous_search/somenode/stats] and method [GET]"
+  },
+  "keys": [
+   "error"
+  ]
+ },
+ "stats_nodes_param": {
+  "status": 400,
+  "body": {
+   "error": {
+    "reason": "request [/_plugins/_asynchronous_search/stats] contains unrecognized parameter: [nodes] -\u003e did you mean [nodeId]?",
+    "root_cause": [
+     {
+      "reason": "request [/_plugins/_asynchronous_search/stats] contains unrecognized parameter: [nodes] -\u003e did you mean [nodeId]?",
+      "type": "illegal_argument_exception"
+     }
+    ],
+    "type": "illegal_argument_exception"
+   },
+   "status": 400
+  },
+  "keys": [
+   "error",
+   "status"
+  ]
+ },
+ "stats_opendistro": {
+  "status": 200,
+  "body": {
+   "_nodes": {
+    "failed": 0,
+    "successful": 1,
+    "total": 1
+   },
+   "cluster_name": "\u003ccluster\u003e",
+   "nodes": {
+    "\u003cnode\u003e": {
+     "asynchronous_search_stats": {
+      "cancelled": 0,
+      "initialized": 0,
+      "persist_failed": 0,
+      "persisted": 0,
+      "rejected": 0,
+      "running_current": 0,
+      "search_completed": 0,
+      "search_failed": 0,
+      "submitted": 0
+     }
+    }
+   }
+  },
+  "keys": [
+   "_nodes",
+   "cluster_name",
+   "nodes"
+  ]
+ },
+ "stats_post": {
+  "status": 405,
+  "body": {
+   "error": "Incorrect HTTP method for uri [/_plugins/_asynchronous_search/stats] and method [POST], allowed: [GET]",
+   "status": 405
+  },
+  "keys": [
+   "error",
+   "status"
+  ]
+ },
+ "stats_timeout": {
+  "status": 200,
+  "body": {
+   "_nodes": {
+    "failed": 0,
+    "successful": 1,
+    "total": 1
+   }
+  },
+  "keys": [
+   "_nodes"
+  ]
+ },
+ "stats_unknown_node": {
+  "status": 200,
+  "body": {
+   "_nodes": {
+    "failed": 0,
+    "successful": 0,
+    "total": 0
+   },
+   "cluster_name": "\u003ccluster\u003e",
+   "nodes": {}
+  },
+  "keys": [
+   "_nodes",
+   "cluster_name",
+   "nodes"
+  ]
+ },
+ "submit_aggs": {
+  "status": 200,
+  "body": {
+   "response": {
+    "aggregations": {
+     "x": {
+      "buckets": [
+       {
+        "doc_count": 1,
+        "key": 1
+       },
+       {
+        "doc_count": 1,
+        "key": 2
+       },
+       {
+        "doc_count": 1,
+        "key": 3
+       }
+      ],
+      "doc_count_error_upper_bound": 0,
+      "sum_other_doc_count": 0
+     }
+    }
+   },
+   "state": "CLOSED"
+  },
+  "keys": [
+   "state",
+   "response"
+  ]
+ },
+ "submit_index_path": {
+  "status": 200,
+  "body": {
+   "_ttl_10s": 8640,
+   "expiration_time_in_millis": "\u003cms\u003e",
+   "id": "\u003cid\u003e",
+   "response": {
+    "_shards": {
+     "failed": 0,
+     "skipped": 0,
+     "successful": 1,
+     "total": 1
+    },
+    "hits": {
+     "hits": [],
+     "max_score": null,
+     "total": {
+      "relation": "eq",
+      "value": 3
+     }
+    },
+    "timed_out": false,
+    "took": 0
+   },
+   "start_time_in_millis": "\u003cms\u003e",
+   "state": "CLOSED"
+  },
+  "keys": [
+   "id",
+   "state",
+   "start_time_in_millis",
+   "expiration_time_in_millis",
+   "response"
+  ]
+ },
+ "submit_keep": {
+  "status": 200,
+  "body": {
+   "_ttl_10s": 8640,
+   "expiration_time_in_millis": "\u003cms\u003e",
+   "id": "\u003cid\u003e",
+   "response": {
+    "_shards": {
+     "failed": 0,
+     "skipped": 0,
+     "successful": 1,
+     "total": 1
+    },
+    "hits": {
+     "hits": [],
+     "max_score": null,
+     "total": {
+      "relation": "eq",
+      "value": 3
+     }
+    },
+    "timed_out": false,
+    "took": 0
+   },
+   "start_time_in_millis": "\u003cms\u003e",
+   "state": "PERSISTING"
+  },
+  "keys": [
+   "id",
+   "state",
+   "start_time_in_millis",
+   "expiration_time_in_millis",
+   "response"
+  ]
+ },
+ "submit_keep_opendistro": {
+  "status": 200,
+  "body": {
+   "_ttl_10s": 8640,
+   "expiration_time_in_millis": "\u003cms\u003e",
+   "id": "\u003cid\u003e",
+   "response": {
+    "_shards": {
+     "failed": 0,
+     "skipped": 0,
+     "successful": 1,
+     "total": 1
+    },
+    "hits": {
+     "hits": [],
+     "max_score": null,
+     "total": {
+      "relation": "eq",
+      "value": 3
+     }
+    },
+    "timed_out": false,
+    "took": 0
+   },
+   "start_time_in_millis": "\u003cms\u003e",
+   "state": "PERSISTING"
+  },
+  "keys": [
+   "id",
+   "state",
+   "start_time_in_millis",
+   "expiration_time_in_millis",
+   "response"
+  ]
+ },
+ "submit_match_all": {
+  "status": 200,
+  "body": {
+   "_ttl_10s": 8640,
+   "expiration_time_in_millis": "\u003cms\u003e",
+   "id": "\u003cid\u003e",
+   "response": {
+    "_shards": {
+     "failed": 0,
+     "skipped": 0,
+     "successful": 1,
+     "total": 1
+    },
+    "hits": {
+     "hits": [
+      {
+       "_id": "1",
+       "_index": "async-g",
+       "_score": 1,
+       "_source": {
+        "n": 1,
+        "s": "x1"
+       }
+      },
+      {
+       "_id": "2",
+       "_index": "async-g",
+       "_score": 1,
+       "_source": {
+        "n": 2,
+        "s": "x2"
+       }
+      },
+      {
+       "_id": "3",
+       "_index": "async-g",
+       "_score": 1,
+       "_source": {
+        "n": 3,
+        "s": "x3"
+       }
+      }
+     ],
+     "max_score": 1,
+     "total": {
+      "relation": "eq",
+      "value": 3
+     }
+    },
+    "timed_out": false,
+    "took": 0
+   },
+   "start_time_in_millis": "\u003cms\u003e",
+   "state": "CLOSED"
+  },
+  "keys": [
+   "id",
+   "state",
+   "start_time_in_millis",
+   "expiration_time_in_millis",
+   "response"
+  ]
+ },
+ "submit_missing_index": {
+  "status": 200,
+  "body": {
+   "_ttl_10s": 8640,
+   "error": {
+    "index": "async-nope",
+    "index_uuid": "_na_",
+    "reason": "no such index [async-nope]",
+    "resource.id": "async-nope",
+    "resource.type": "index_or_alias",
+    "type": "index_not_found_exception"
+   },
+   "expiration_time_in_millis": "\u003cms\u003e",
+   "id": "\u003cid\u003e",
+   "start_time_in_millis": "\u003cms\u003e",
+   "state": "CLOSED"
+  },
+  "keys": [
+   "id",
+   "state",
+   "start_time_in_millis",
+   "expiration_time_in_millis",
+   "error"
+  ]
+ },
+ "submit_missing_index_keep": {
+  "status": 200,
+  "body": {
+   "_ttl_10s": 8640,
+   "error": {
+    "index": "async-nope",
+    "index_uuid": "_na_",
+    "reason": "no such index [async-nope]",
+    "resource.id": "async-nope",
+    "resource.type": "index_or_alias",
+    "type": "index_not_found_exception"
+   },
+   "expiration_time_in_millis": "\u003cms\u003e",
+   "id": "\u003cid\u003e",
+   "start_time_in_millis": "\u003cms\u003e",
+   "state": "CLOSED"
+  },
+  "keys": [
+   "id",
+   "state",
+   "start_time_in_millis",
+   "expiration_time_in_millis",
+   "error"
+  ]
+ },
+ "submit_no_body_q": {
+  "status": 200,
+  "body": {
+   "response": {
+    "hits": {
+     "hits": [
+      {
+       "_id": "2"
+      }
+     ],
+     "total": {
+      "relation": "eq",
+      "value": 1
+     }
+    }
+   },
+   "state": "CLOSED"
+  },
+  "keys": [
+   "state",
+   "response"
+  ]
+ },
+ "submit_opendistro": {
+  "status": 200,
+  "body": {
+   "_ttl_10s": 8640,
+   "expiration_time_in_millis": "\u003cms\u003e",
+   "id": "\u003cid\u003e",
+   "response": {
+    "_shards": {
+     "failed": 0,
+     "skipped": 0,
+     "successful": 1,
+     "total": 1
+    },
+    "hits": {
+     "hits": [],
+     "max_score": null,
+     "total": {
+      "relation": "eq",
+      "value": 3
+     }
+    },
+    "timed_out": false,
+    "took": 0
+   },
+   "start_time_in_millis": "\u003cms\u003e",
+   "state": "CLOSED"
+  },
+  "keys": [
+   "id",
+   "state",
+   "start_time_in_millis",
+   "expiration_time_in_millis",
+   "response"
+  ]
+ },
+ "submit_opendistro_root": {
+  "status": 200,
+  "body": {
+   "_ttl_10s": 8640,
+   "expiration_time_in_millis": "\u003cms\u003e",
+   "id": "\u003cid\u003e",
+   "response": {
+    "_shards": {
+     "failed": 0,
+     "skipped": 0,
+     "successful": 1,
+     "total": 1
+    },
+    "hits": {
+     "hits": [],
+     "max_score": null,
+     "total": {
+      "relation": "eq",
+      "value": 3
+     }
+    },
+    "timed_out": false,
+    "took": 0
+   },
+   "start_time_in_millis": "\u003cms\u003e",
+   "state": "CLOSED"
+  },
+  "keys": [
+   "id",
+   "state",
+   "start_time_in_millis",
+   "expiration_time_in_millis",
+   "response"
+  ]
+ },
+ "submit_phase_took": {
+  "status": 200,
+  "body": {
+   "response": {
+    "phase_took": {
+     "can_match": 0,
+     "dfs_pre_query": 0,
+     "dfs_query": 0,
+     "expand": 0,
+     "fetch": 0,
+     "query": 0
+    }
+   }
+  },
+  "keys": [
+   "response"
+  ]
+ },
+ "submit_pretty": {
+  "status": 200,
+  "body": {
+   "state": "CLOSED"
+  },
+  "keys": [
+   "state"
+  ]
+ },
+ "submit_script_failure": {
+  "status": 200,
+  "body": {
+   "_ttl_10s": 8640,
+   "error": {
+    "caused_by": {
+     "caused_by": {
+      "reason": "boom",
+      "type": "illegal_argument_exception"
+     },
+     "lang": "painless",
+     "position": {
+      "end": 42,
+      "offset": 6,
+      "start": 0
+     },
+     "reason": "runtime error",
+     "script": "throw new IllegalArgumentException('boom')",
+     "script_stack": [
+      "throw new IllegalArgumentException('boom')",
+      "      ^---- HERE"
+     ],
+     "type": "script_exception"
+    },
+    "failed_shards": [
+     {
+      "index": "async-g",
+      "node": "\u003cnode\u003e",
+      "reason": {
+       "caused_by": {
+        "reason": "boom",
+        "type": "illegal_argument_exception"
+       },
+       "lang": "painless",
+       "position": {
+        "end": 42,
+        "offset": 6,
+        "start": 0
+       },
+       "reason": "runtime error",
+       "script": "throw new IllegalArgumentException('boom')",
+       "script_stack": [
+        "throw new IllegalArgumentException('boom')",
+        "      ^---- HERE"
+       ],
+       "type": "script_exception"
+      },
+      "shard": 0
+     }
+    ],
+    "grouped": true,
+    "phase": "query",
+    "reason": "all shards failed",
+    "type": "search_phase_execution_exception"
+   },
+   "expiration_time_in_millis": "\u003cms\u003e",
+   "id": "\u003cid\u003e",
+   "start_time_in_millis": "\u003cms\u003e",
+   "state": "CLOSED"
+  },
+  "keys": [
+   "id",
+   "state",
+   "start_time_in_millis",
+   "expiration_time_in_millis",
+   "error"
+  ]
+ },
+ "submit_search_params": {
+  "status": 200,
+  "body": {
+   "state": "CLOSED"
+  },
+  "keys": [
+   "state"
+  ]
+ },
+ "submit_total_as_int": {
+  "status": 200,
+  "body": {
+   "response": {
+    "hits": {
+     "total": 3
+    }
+   }
+  },
+  "keys": [
+   "response"
+  ]
+ },
+ "suggest_text_param": {
+  "status": 400,
+  "body": {
+   "error": {
+    "reason": "request [/_plugins/_asynchronous_search] contains unrecognized parameter: [suggest_text] -\u003e did you mean [suggest_field]?",
+    "root_cause": [
+     {
+      "reason": "request [/_plugins/_asynchronous_search] contains unrecognized parameter: [suggest_text] -\u003e did you mean [suggest_field]?",
+      "type": "illegal_argument_exception"
+     }
+    ],
+    "type": "illegal_argument_exception"
+   },
+   "status": 400
+  },
+  "keys": [
+   "error",
+   "status"
+  ]
+ },
+ "wait_1m": {
+  "status": 200,
+  "body": {
+   "_ttl_10s": 8640,
+   "expiration_time_in_millis": "\u003cms\u003e",
+   "id": "\u003cid\u003e",
+   "response": {
+    "_shards": {
+     "failed": 0,
+     "skipped": 0,
+     "successful": 1,
+     "total": 1
+    },
+    "hits": {
+     "hits": [],
+     "max_score": null,
+     "total": {
+      "relation": "eq",
+      "value": 3
+     }
+    },
+    "timed_out": false,
+    "took": 0
+   },
+   "start_time_in_millis": "\u003cms\u003e",
+   "state": "CLOSED"
+  },
+  "keys": [
+   "id",
+   "state",
+   "start_time_in_millis",
+   "expiration_time_in_millis",
+   "response"
+  ]
+ },
+ "wait_2m": {
+  "status": 400,
+  "body": {
+   "error": {
+    "reason": "Wait for completion timeout for asynchronous search (120000) is too large. It must be less than (1m).This limit can be set by changing the [plugins.asynchronous_search.max_wait_for_completion_timeout] cluster level setting.",
+    "root_cause": [
+     {
+      "reason": "Wait for completion timeout for asynchronous search (120000) is too large. It must be less than (1m).This limit can be set by changing the [plugins.asynchronous_search.max_wait_for_completion_timeout] cluster level setting.",
+      "type": "illegal_argument_exception"
+     }
+    ],
+    "type": "illegal_argument_exception"
+   },
+   "status": 400
+  },
+  "keys": [
+   "error",
+   "status"
+  ]
+ },
+ "wait_minus_1": {
+  "status": 400,
+  "body": {
+   "error": {
+    "reason": "Validation Failed: 1: [wait_for_completion_timeout] must be greater than 0 milliseconds, got: -1;",
+    "root_cause": [
+     {
+      "reason": "Validation Failed: 1: [wait_for_completion_timeout] must be greater than 0 milliseconds, got: -1;",
+      "type": "action_request_validation_exception"
+     }
+    ],
+    "type": "action_request_validation_exception"
+   },
+   "status": 400
+  },
+  "keys": [
+   "error",
+   "status"
+  ]
+ },
+ "wait_no_unit": {
+  "status": 400,
+  "body": {
+   "error": {
+    "reason": "failed to parse setting [wait_for_completion_timeout] with value [5] as a time value: unit is missing or unrecognized",
+    "root_cause": [
+     {
+      "reason": "failed to parse setting [wait_for_completion_timeout] with value [5] as a time value: unit is missing or unrecognized",
+      "type": "illegal_argument_exception"
+     }
+    ],
+    "type": "illegal_argument_exception"
+   },
+   "status": 400
+  },
+  "keys": [
+   "error",
+   "status"
+  ]
+ }
+}
