@@ -556,6 +556,45 @@ behavioral test file; names state the behavior.
 - `TestCluster_SearchPaginationSortFacetsAcrossShards` (merged results
   equal a single-index bleve oracle).
 
+### 13.8 Chaos test drive (`chaos_test.go`) — DONE
+
+`TestChaos_NoAckedWriteLost` (skipped with `-short`; about 5 s):
+
+Setup:
+- Five on-disk nodes, R=3, 4 shards, DelayedReplacement 400 ms.
+- Three writers send bulks of unique docs plus overwrites of per-writer
+  hot keys through random coordinators.
+
+Nemesis, one action every 80-230 ms, from a seeded RNG:
+- kill (at most 2 down, at least 3 running) and restart on the same
+  data dir;
+- cut a link;
+- isolate a node from the data plane only (Tube still sees it live);
+- zombie: cut from Tube *and* the data plane while it keeps running, so
+  its lease lapses and it must stop acking;
+- 30% call drops on a link;
+- heal.
+
+After a final heal and restart, the checker requires:
+1. Every acked unique id is readable: no acked loss.
+2. Every hot key's value is at least its last acked write and no newer
+   than the highest attempted.
+3. Every in-sync replica equals the primary doc-for-doc (seq and source)
+   once LCPs agree.
+4. A match-all search total equals the documents the primaries hold, and
+   that is at least the number of acked ids.
+
+`BRIEF_CHAOS_SEED` replays a run; `BRIEF_CHAOS_SECS` lengthens it.
+
+Results (2026-12-06):
+- 5/5 default runs passed.
+- A soak of 12 runs of 10 s each under `-race` passed 12/12, with 45-59
+  nemesis actions and 381-1173 acked writes per run.
+
+Checker validated by mutation: acking a write while one in-sync backup
+still lags (`len(lagging) <= 1` in the batch wait) was caught in 5/6 runs
+("acked write ... lost"). The mutation was reverted.
+
 ### 13.7 API and CLI (`httpapi_test.go`, `cmd/brief/main_test.go`)
 
 - HTTP round trips with `httptest`; NDJSON bulk; error codes.
