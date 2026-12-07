@@ -156,6 +156,7 @@ func isNormalShutdown(r any) bool {
 	}
 	return errors.Is(err, rpc.ErrContextCancelled) ||
 		errors.Is(err, rpc.ErrContextCancelledCkt) ||
+		errors.Is(err, rpc.ErrContextCancelledPeer) ||
 		errors.Is(err, rpc.ErrHaltRequested)
 }
 
