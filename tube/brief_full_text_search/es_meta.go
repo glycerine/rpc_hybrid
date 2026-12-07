@@ -1274,3 +1274,42 @@ func (a *esAPI) createDataStream(ctx context.Context, name string) error {
 	_ = created
 	return nil
 }
+
+// canonicalMappings is mappings as ES serializes them: dynamic as a
+// string, and no "type":"object" on an object that has properties
+// (capture: index template simulation). m is not modified.
+func canonicalMappings(m map[string]any) map[string]any {
+	if m == nil {
+		return nil
+	}
+	var walk func(v map[string]any, field bool) map[string]any
+	walk = func(v map[string]any, field bool) map[string]any {
+		out := make(map[string]any, len(v))
+		for k, x := range v {
+			switch {
+			case k == "dynamic":
+				if b, ok := x.(bool); ok {
+					x = strconv.FormatBool(b)
+				}
+			case k == "properties":
+				if props, ok := x.(map[string]any); ok {
+					np := make(map[string]any, len(props))
+					for name, f := range props {
+						if fm, ok := f.(map[string]any); ok {
+							np[name] = walk(fm, true)
+						} else {
+							np[name] = f
+						}
+					}
+					x = np
+				}
+			}
+			out[k] = x
+		}
+		if field && out["type"] == "object" && out["properties"] != nil {
+			delete(out, "type")
+		}
+		return out
+	}
+	return walk(m, false)
+}

@@ -1,11 +1,13 @@
 package brief
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"net"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -146,8 +148,56 @@ func (a *esAPI) register() {
 
 	// features Brief does not offer, answered the way an ES without them
 	// (or with them unused) would
+	// wired streams: Brief keeps only the enabled flag of each root stream
 	a.route("GET", "/_streams/status", "", func(q *esReq) error {
-		return q.ok(map[string]any{"logs": map[string]any{"enabled": false}})
+		out := map[string]any{}
+		for _, s := range esRootStreams {
+			b, _, err := a.esGetRaw(q.ctx, "streams/"+s)
+			if err != nil {
+				return err
+			}
+			out[s] = map[string]any{"enabled": b != nil}
+		}
+		return q.ok(out)
+	})
+	for _, op := range []string{"_enable", "_disable"} {
+		on := op == "_enable"
+		a.route("POST", "/_streams/{name}/"+op, "timeout master_timeout", func(q *esReq) error {
+			name := q.vars["name"]
+			if !slices.Contains(esRootStreams, name) {
+				return esErr(400, "illegal_argument_exception", "unknown root stream [%s]", name)
+			}
+			if err := a.esUpdate(q.ctx, "streams/"+name, func([]byte) ([]byte, error) {
+				if on {
+					return []byte(`{"enabled":true}`), nil
+				}
+				return nil, nil
+			}); err != nil {
+				return err
+			}
+			return q.ack()
+		})
+	}
+	// ES|QL views: stored; Brief does not run ES|QL
+	a.route("PUT", "/_query/view/{name}", "", func(q *esReq) error {
+		body, err := q.bodyMap()
+		if err != nil {
+			return err
+		}
+		if _, ok := body["query"].(string); !ok {
+			return esErr(400, "action_request_validation_exception", "Validation Failed: 1: query is missing;")
+		}
+		b, _ := json.Marshal(body)
+		if err := a.esUpdate(q.ctx, "esql_view/"+q.vars["name"], func([]byte) ([]byte, error) { return b, nil }); err != nil {
+			return err
+		}
+		return q.ack()
+	})
+	a.route("DELETE", "/_query/view/{name}", "", func(q *esReq) error {
+		if err := a.esUpdate(q.ctx, "esql_view/"+q.vars["name"], func([]byte) ([]byte, error) { return nil, nil }); err != nil {
+			return err
+		}
+		return q.ack()
 	})
 	a.route("GET", "/_inference", "", func(q *esReq) error { return q.ok(map[string]any{"endpoints": []any{}}) })
 	a.route("GET", "/_inference/{id}", "", func(q *esReq) error { return q.ok(map[string]any{"endpoints": []any{}}) })
@@ -754,7 +804,7 @@ func (a *esAPI) getIndex(q *esReq) error {
 			e["aliases"] = a.aliasesOf(st, n)
 		}
 		if features["mappings"] {
-			e["mappings"] = d.Mappings
+			e["mappings"] = canonicalMappings(d.Mappings)
 		}
 		if features["settings"] {
 			e["settings"] = map[string]any{"index": indexSettingsOut(m, d, false).(map[string]any)["index"]}
@@ -826,7 +876,7 @@ func (a *esAPI) getMapping(q *esReq) error {
 	}
 	out := map[string]any{}
 	for _, n := range names {
-		out[n] = map[string]any{"mappings": st.defs[n].Mappings}
+		out[n] = map[string]any{"mappings": canonicalMappings(st.defs[n].Mappings)}
 	}
 	return q.ok(out)
 }
@@ -1296,9 +1346,12 @@ func matchAny(pats []string, s string) bool {
 	return false
 }
 
+// esRootStreams are ES 9.5.0's root wired streams (capture).
+var esRootStreams = []string{"logs", "logs.ecs", "logs.otel"}
+
 func (a *esAPI) simulateTemplate(q *esReq) error {
 	var t map[string]any
-	if name := q.vars["name"]; name != "" {
+	if name := q.vars["name"]; name != "" && len(bytes.TrimSpace(q.body)) == 0 {
 		b, _, err := a.esGetRaw(q.ctx, "index_template/"+name)
 		if err != nil {
 			return err
@@ -1317,9 +1370,7 @@ func (a *esAPI) simulateTemplate(q *esReq) error {
 	if err != nil {
 		return err
 	}
-	delete(resolved, "data_stream")
-	resolved["settings"] = nestSettings(flattenAny(resolved["settings"]))
-	return q.ok(map[string]any{"template": resolved, "overlapping": []any{}})
+	return q.ok(map[string]any{"template": simulatedTemplate(resolved, t["data_stream"] != nil), "overlapping": []any{}})
 }
 
 func flattenAny(v any) map[string]string {
@@ -1339,9 +1390,40 @@ func (a *esAPI) simulateIndex(q *esReq) error {
 	if tpl == nil {
 		tpl = map[string]any{"settings": map[string]any{}, "mappings": map[string]any{}, "aliases": map[string]any{}}
 	}
-	delete(tpl, "data_stream")
-	tpl["settings"] = nestSettings(flattenAny(tpl["settings"]))
-	return q.ok(map[string]any{"template": tpl, "overlapping": []any{}})
+	return q.ok(map[string]any{"template": simulatedTemplate(tpl, tpl["data_stream"] != nil), "overlapping": []any{}})
+}
+
+// simulatedTemplate is a composed template as ES's simulation shows it:
+// canonical mappings, the data stream timestamp mapper, and the settings
+// a new index would get (capture).
+func simulatedTemplate(t map[string]any, dataStream bool) map[string]any {
+	out := map[string]any{}
+	for k, v := range t {
+		out[k] = v
+	}
+	delete(out, "data_stream")
+	m, _ := out["mappings"].(map[string]any)
+	m = canonicalMappings(m)
+	if m == nil {
+		m = map[string]any{}
+	}
+	if dataStream {
+		m["_data_stream_timestamp"] = map[string]any{"enabled": true}
+	}
+	out["mappings"] = m
+	s := flattenAny(out["settings"])
+	if len(s) > 0 || dataStream {
+		if _, ok := s["index.number_of_shards"]; !ok {
+			s["index.number_of_shards"] = "1"
+		}
+		tier := "data_content"
+		if dataStream {
+			tier = "data_hot"
+		}
+		s["index.routing.allocation.include._tier_preference"] = tier
+	}
+	out["settings"] = nestSettings(s)
+	return out
 }
 
 func (a *esAPI) legacyTemplates() {
@@ -1359,7 +1441,7 @@ func (a *esAPI) legacyTemplates() {
 			decodeJSONNumber(b, &v)
 			out[n] = v
 		}
-		if q.vars["name"] != "" && len(out) == 0 && !strings.Contains(q.vars["name"], "*") {
+		if q.vars["name"] != "" && len(out) == 0 { // a wildcard too (capture)
 			return q.json(404, map[string]any{})
 		}
 		return q.ok(out)
