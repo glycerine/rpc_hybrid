@@ -75,7 +75,7 @@ Non-goals (first version)
 | spare | A live member that belongs to no copyset. Spares are the replacements for failed copyset members. |
 | controller | The one node (elected by a Tube lease) that writes placement decisions to Tube. |
 | coordinator | Whatever node receives a client request. Any node can coordinate. |
-| term | A per-copyset counter, bumped in Tube whenever the primaries or in-sync sets of that copyset change. Fences stale primaries. |
+| term | A per-shard counter kept inside the copyset record in Tube, bumped whenever that shard's primary or in-sync set changes. Fences stale primaries. (As built: per shard, not per copyset; see §6.4 and DETAILED_DESIGN §1.2. A copyset-wide term would make every shard of the copyset resync on any one shard's change.) |
 | seqno | Per-shard, primary-assigned, dense sequence number of a write operation. |
 | GCP | Global checkpoint: the highest seqno known to be durable on every in-sync replica of the shard. |
 
@@ -136,6 +136,17 @@ actions, i.e. minutes to hours apart. Tube snapshots stay small and
 Everything written to Tube uses `CAS` with `oldVersionCAS`, so concurrent
 writers (controller vs. a primary shrinking its in-sync set) serialize
 without locks and every record carries its own version.
+
+As built:
+- Creating a record (an index's catalog entry, a new copyset, the first
+  controller lease) must fail if it already exists. A read-then-write
+  would let two concurrent creates both succeed. Tube therefore gained
+  `CASKeyMustNotExist` (`OldVersionCAS == -1`), an atomic
+  create-if-absent done inside the state machine.
+- Every Tube record, and every data-plane frame, is greenpack-encoded
+  (`records.go`, `wire.go`; `//go:generate greenpack`): compact and
+  versioned by field id (`zid`), so fields can be added without breaking
+  older readers. JSON appears only at the HTTP API.
 
 ### 4.2 Never through Tube (data plane)
 
@@ -292,12 +303,12 @@ type Copyset struct {
     ID      string
     Members []string      // R node ids, distinct failure domains
     State   CopysetState  // Healthy, Degraded, Recovering, Draining, Retired
-    Term    int64         // bumped on every primary / in-sync change
     Shards  map[ShardKey]*ShardConfig
     Pending []Replacement // member being replaced, by whom, since when
 }
 
 type ShardConfig struct {
+    Term    int64    // bumped on every change of this shard's Primary or InSync
     Primary string
     InSync  []string // subset of Members that hold every acked write
     // members in Members but not InSync are recovering or failed
@@ -307,7 +318,9 @@ type ShardConfig struct {
 Stored at `brief-copysets/<ID>`, changed only by `CAS` on its Tube
 version. Writers: the controller (failover, replacement, rebalance) and a
 primary (shrinking a shard's in-sync set, §7.3). Each successful CAS that
-changes `Primary` or `InSync` increments `Term`.
+changes a shard's `Primary` or `InSync` increments that shard's `Term`.
+(Revised from a copyset-wide term during the TLA+ modeling; one CAS may
+still change several shards, each getting its own term bump.)
 
 ---
 
@@ -535,6 +548,29 @@ Option `rebuild_index_locally`: ship only `docs.yoga` and rebuild bleve on
 the taker from `d/*`. Trades taker CPU for network and donor disk; better
 when the network, not CPU, is the bottleneck.
 
+As built (DETAILED_DESIGN §15), full copy has two transports behind one
+protocol. Both use `rebuild_index_locally`.
+- **File copy** (the default on real nodes):
+  - The primary freezes yogadb with `BeginSnapshot` at a known LCP and
+    jsync-pushes the frozen files into a staging directory beside the
+    taker's store. The staging directory is seeded with the taker's own
+    files, so a restarted member receives only the chunks that changed.
+  - The taker swaps the image in by rename after checking that the index
+    UUID matches, rebuilds bleve, and catches up from the image's LCP with
+    the ordinary op stream. The yogadb snapshot WAL is discarded rather
+    than shipped, because brief's own op log already covers those writes.
+  - While copying, and until it has replayed to within `MaxRetainOps`, the
+    taker pins the primary's op log, so a slow copy cannot be overtaken by
+    truncation.
+- **Page copy** (the fallback): the primary streams documents in pages
+  over the data-plane transport. It is used for in-memory shards, for
+  in-process test clusters, and whenever the taker answers
+  `ErrNoFileCopy`.
+
+Measured: the first file copy to a member whose store was built from
+ops is close to the full size. Different yogadb histories share few
+chunks. A later copy to the same member sent about 16-21% of the store.
+
 Recovery traffic is rate-limited per donor (`recovery_max_bytes_per_sec`)
 so that queries on the survivors keep their latency.
 
@@ -715,6 +751,8 @@ tube/brief_full_text_search/
    resync. Porcupine per-doc linearizability under simnet partitions.
 4. Recovery: ops-based catch-up, file-based recovery via storesync with
    yogadb snapshot mode, spares and replacement, delayed replacement.
+   (Phases 1-4 are DONE as of 2026-12-06, along with the HTTP API, the
+   `brief` CLI and the web demo; see DETAILED_DESIGN's status board.)
 5. Elasticity: new copysets, rebalance, drain, shard split.
 6. Snapshots and restore; global-BM25 pre-search; PIT/search_after.
 
