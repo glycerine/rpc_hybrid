@@ -1,6 +1,7 @@
 package jsync
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io"
@@ -157,7 +158,12 @@ func isNormalShutdown(r any) bool {
 	return errors.Is(err, rpc.ErrContextCancelled) ||
 		errors.Is(err, rpc.ErrContextCancelledCkt) ||
 		errors.Is(err, rpc.ErrContextCancelledPeer) ||
-		errors.Is(err, rpc.ErrHaltRequested)
+		errors.Is(err, rpc.ErrHaltRequested) ||
+		// the client or connection closing under the transfer
+		errors.Is(err, rpc.ErrShutdown2) ||
+		errors.Is(err, rpc.ErrNetRpcShutdown) ||
+		errors.Is(err, rpc.ErrCancelChanClosed) ||
+		errors.Is(err, context.Canceled)
 }
 
 func panicOn(err error) {
