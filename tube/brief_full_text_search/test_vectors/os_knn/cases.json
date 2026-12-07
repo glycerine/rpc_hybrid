@@ -1,0 +1,3130 @@
+[
+ {
+  "method": "POST",
+  "path": "/knn-s/_search",
+  "body": {
+   "query": {
+    "knn": {
+     "l2": {
+      "vector": [
+       0.5,
+       1,
+       1
+      ],
+      "k": 10
+     }
+    }
+   }
+  },
+  "name": "space_l2"
+ },
+ {
+  "method": "POST",
+  "path": "/knn-s/_search",
+  "body": {
+   "query": {
+    "knn": {
+     "cos": {
+      "vector": [
+       0.5,
+       1,
+       1
+      ],
+      "k": 10
+     }
+    }
+   }
+  },
+  "name": "space_cos"
+ },
+ {
+  "method": "POST",
+  "path": "/knn-s/_search",
+  "body": {
+   "query": {
+    "knn": {
+     "ip": {
+      "vector": [
+       0.5,
+       1,
+       1
+      ],
+      "k": 10
+     }
+    }
+   }
+  },
+  "name": "space_ip"
+ },
+ {
+  "method": "POST",
+  "path": "/knn-s/_search",
+  "body": {
+   "query": {
+    "knn": {
+     "ll2": {
+      "vector": [
+       0.5,
+       1,
+       1
+      ],
+      "k": 10
+     }
+    }
+   }
+  },
+  "name": "space_ll2"
+ },
+ {
+  "method": "POST",
+  "path": "/knn-s/_search",
+  "body": {
+   "query": {
+    "knn": {
+     "lcos": {
+      "vector": [
+       0.5,
+       1,
+       1
+      ],
+      "k": 10
+     }
+    }
+   }
+  },
+  "name": "space_lcos"
+ },
+ {
+  "method": "POST",
+  "path": "/knn-s/_search",
+  "body": {
+   "query": {
+    "knn": {
+     "lip": {
+      "vector": [
+       0.5,
+       1,
+       1
+      ],
+      "k": 10
+     }
+    }
+   }
+  },
+  "name": "space_lip"
+ },
+ {
+  "method": "POST",
+  "path": "/knn-s/_search",
+  "body": {
+   "query": {
+    "knn": {
+     "hf": {
+      "vector": [
+       0.5,
+       1,
+       1
+      ],
+      "k": 10
+     }
+    }
+   }
+  },
+  "name": "space_hf"
+ },
+ {
+  "method": "POST",
+  "path": "/knn-s/_search",
+  "body": {
+   "query": {
+    "knn": {
+     "ip": {
+      "vector": [
+       -0.5,
+       -1,
+       -1
+      ],
+      "k": 10
+     }
+    }
+   }
+  },
+  "name": "space_ip_negative"
+ },
+ {
+  "method": "POST",
+  "path": "/knn-s/_search",
+  "body": {
+   "query": {
+    "knn": {
+     "lip": {
+      "vector": [
+       -0.5,
+       -1,
+       -1
+      ],
+      "k": 10
+     }
+    }
+   }
+  },
+  "name": "space_lip_negative"
+ },
+ {
+  "method": "POST",
+  "path": "/knn-s/_search",
+  "body": {
+   "query": {
+    "knn": {
+     "bin": {
+      "vector": [
+       5,
+       3
+      ],
+      "k": 10
+     }
+    }
+   }
+  },
+  "name": "space_hamming"
+ },
+ {
+  "method": "POST",
+  "path": "/knn-s/_search",
+  "body": {
+   "query": {
+    "knn": {
+     "by": {
+      "vector": [
+       1,
+       1,
+       1
+      ],
+      "k": 10
+     }
+    }
+   }
+  },
+  "name": "space_byte_l2"
+ },
+ {
+  "method": "POST",
+  "path": "/knn-s/_search",
+  "body": {
+   "query": {
+    "knn": {
+     "lby": {
+      "vector": [
+       1,
+       1,
+       1
+      ],
+      "k": 10
+     }
+    }
+   }
+  },
+  "name": "space_byte_lucene_cos"
+ },
+ {
+  "method": "POST",
+  "path": "/knn-s/_search",
+  "body": {
+   "query": {
+    "knn": {
+     "l2": {
+      "vector": [
+       0.5,
+       1,
+       1
+      ],
+      "k": 2
+     }
+    }
+   }
+  },
+  "name": "k2"
+ },
+ {
+  "method": "POST",
+  "path": "/knn-s/_search",
+  "body": {
+   "query": {
+    "knn": {
+     "l2": {
+      "vector": [
+       0.5,
+       1,
+       1
+      ],
+      "k": 3
+     }
+    }
+   },
+   "size": 1
+  },
+  "name": "k3_size1"
+ },
+ {
+  "method": "POST",
+  "path": "/knn-s/_search",
+  "body": {
+   "query": {
+    "knn": {
+     "l2": {
+      "vector": [
+       0.5,
+       1,
+       1
+      ],
+      "k": 1
+     }
+    }
+   },
+   "size": 5
+  },
+  "name": "k1_size5"
+ },
+ {
+  "method": "POST",
+  "path": "/knn-s/_search",
+  "body": {
+   "query": {
+    "knn": {
+     "l2": {
+      "vector": [
+       0.5,
+       1,
+       1
+      ],
+      "k": 2,
+      "filter": {
+       "term": {
+        "tag": "a"
+       }
+      }
+     }
+    }
+   }
+  },
+  "name": "filter"
+ },
+ {
+  "method": "POST",
+  "path": "/knn-s/_search",
+  "body": {
+   "query": {
+    "knn": {
+     "cos": {
+      "vector": [
+       0.5,
+       1,
+       1
+      ],
+      "k": 2,
+      "filter": {
+       "range": {
+        "n": {
+         "gte": 2
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "name": "filter_range"
+ },
+ {
+  "method": "POST",
+  "path": "/knn-s/_search",
+  "body": {
+   "query": {
+    "knn": {
+     "lip": {
+      "vector": [
+       0.5,
+       1,
+       1
+      ],
+      "k": 2,
+      "filter": {
+       "term": {
+        "tag": "b"
+       }
+      }
+     }
+    }
+   }
+  },
+  "name": "filter_lucene"
+ },
+ {
+  "method": "POST",
+  "path": "/knn-s/_search",
+  "body": {
+   "query": {
+    "knn": {
+     "l2": {
+      "vector": [
+       0.5,
+       1,
+       1
+      ],
+      "min_score": 0.15
+     }
+    }
+   }
+  },
+  "name": "min_score"
+ },
+ {
+  "method": "POST",
+  "path": "/knn-s/_search",
+  "body": {
+   "query": {
+    "knn": {
+     "l2": {
+      "vector": [
+       0.5,
+       1,
+       1
+      ],
+      "min_score": 0.05,
+      "filter": {
+       "term": {
+        "tag": "a"
+       }
+      }
+     }
+    }
+   }
+  },
+  "name": "min_score_filter"
+ },
+ {
+  "method": "POST",
+  "path": "/knn-s/_search",
+  "body": {
+   "query": {
+    "knn": {
+     "l2": {
+      "vector": [
+       0.5,
+       1,
+       1
+      ],
+      "max_distance": 5
+     }
+    }
+   }
+  },
+  "name": "max_distance_l2"
+ },
+ {
+  "method": "POST",
+  "path": "/knn-s/_search",
+  "body": {
+   "query": {
+    "knn": {
+     "cos": {
+      "vector": [
+       0.5,
+       1,
+       1
+      ],
+      "max_distance": 0.5
+     }
+    }
+   }
+  },
+  "name": "max_distance_cos"
+ },
+ {
+  "method": "POST",
+  "path": "/knn-s/_search",
+  "body": {
+   "query": {
+    "knn": {
+     "ip": {
+      "vector": [
+       0.5,
+       1,
+       1
+      ],
+      "max_distance": -2
+     }
+    }
+   }
+  },
+  "name": "max_distance_ip"
+ },
+ {
+  "method": "POST",
+  "path": "/knn-s/_search",
+  "body": {
+   "query": {
+    "knn": {
+     "ll2": {
+      "vector": [
+       0.5,
+       1,
+       1
+      ],
+      "max_distance": 5
+     }
+    }
+   }
+  },
+  "name": "max_distance_lucene"
+ },
+ {
+  "method": "POST",
+  "path": "/knn-s/_search",
+  "body": {
+   "query": {
+    "knn": {
+     "l2": {
+      "vector": [
+       1,
+       2,
+       3
+      ],
+      "k": 2,
+      "boost": 2
+     }
+    }
+   }
+  },
+  "name": "boost"
+ },
+ {
+  "method": "POST",
+  "path": "/knn-s/_search",
+  "body": {
+   "query": {
+    "knn": {
+     "l2": {
+      "vector": [
+       1,
+       2,
+       3
+      ],
+      "k": 2,
+      "_name": "x"
+     }
+    }
+   }
+  },
+  "name": "named"
+ },
+ {
+  "method": "POST",
+  "path": "/knn-s/_search",
+  "body": {
+   "query": {
+    "knn": {
+     "l2": {
+      "vector": [
+       1,
+       2,
+       3
+      ],
+      "k": 2,
+      "method_parameters": {
+       "ef_search": 10
+      }
+     }
+    }
+   }
+  },
+  "name": "method_parameters"
+ },
+ {
+  "method": "POST",
+  "path": "/knn-s/_search",
+  "body": {
+   "query": {
+    "knn": {
+     "l2": {
+      "vector": [
+       1,
+       2,
+       3
+      ],
+      "k": 2,
+      "rescore": {
+       "oversample_factor": 2
+      }
+     }
+    }
+   }
+  },
+  "name": "rescore"
+ },
+ {
+  "method": "POST",
+  "path": "/knn-s/_search",
+  "body": {
+   "query": {
+    "bool": {
+     "should": [
+      {
+       "knn": {
+        "l2": {
+         "vector": [
+          1,
+          2,
+          3
+         ],
+         "k": 1
+        }
+       }
+      },
+      {
+       "term": {
+        "tag": "c"
+       }
+      }
+     ]
+    }
+   }
+  },
+  "name": "bool_should"
+ },
+ {
+  "method": "POST",
+  "path": "/knn-s/_search",
+  "body": {
+   "query": {
+    "bool": {
+     "must": [
+      {
+       "knn": {
+        "l2": {
+         "vector": [
+          0.5,
+          1,
+          1
+         ],
+         "k": 3
+        }
+       }
+      }
+     ],
+     "filter": [
+      {
+       "term": {
+        "tag": "a"
+       }
+      }
+     ]
+    }
+   }
+  },
+  "name": "bool_must_filter"
+ },
+ {
+  "method": "POST",
+  "path": "/knn-s/_search",
+  "body": {
+   "query": {
+    "bool": {
+     "should": [
+      {
+       "knn": {
+        "l2": {
+         "vector": [
+          0.5,
+          1,
+          1
+         ],
+         "k": 2
+        }
+       }
+      },
+      {
+       "knn": {
+        "ip": {
+         "vector": [
+          0.5,
+          1,
+          1
+         ],
+         "k": 2
+        }
+       }
+      }
+     ]
+    }
+   }
+  },
+  "name": "hybrid_two_knn"
+ },
+ {
+  "method": "POST",
+  "path": "/knn-s/_search",
+  "body": {
+   "query": {
+    "knn": {
+     "l2": {
+      "vector": [
+       0.5,
+       1,
+       1
+      ],
+      "k": 3
+     }
+    }
+   },
+   "post_filter": {
+    "term": {
+     "tag": "b"
+    }
+   }
+  },
+  "name": "post_filter"
+ },
+ {
+  "method": "POST",
+  "path": "/knn-s/_search",
+  "body": {
+   "query": {
+    "knn": {
+     "by": {
+      "vector": [
+       1,
+       1,
+       1
+      ],
+      "k": 1
+     }
+    }
+   },
+   "_source": false,
+   "fields": [
+    "by",
+    "l2"
+   ]
+  },
+  "name": "fields"
+ },
+ {
+  "method": "POST",
+  "path": "/knn-s/_search",
+  "body": {
+   "query": {
+    "knn": {
+     "l2": {
+      "k": 2
+     }
+    }
+   }
+  },
+  "name": "err_no_vector"
+ },
+ {
+  "method": "POST",
+  "path": "/knn-s/_search",
+  "body": {
+   "query": {
+    "knn": {
+     "l2": {
+      "vector": [
+       1,
+       2
+      ],
+      "k": 2
+     }
+    }
+   }
+  },
+  "name": "err_dimension"
+ },
+ {
+  "method": "POST",
+  "path": "/knn-s/_search",
+  "body": {
+   "query": {
+    "knn": {
+     "l2": {
+      "vector": [
+       1,
+       2,
+       3
+      ]
+     }
+    }
+   }
+  },
+  "name": "err_no_k"
+ },
+ {
+  "method": "POST",
+  "path": "/knn-s/_search",
+  "body": {
+   "query": {
+    "knn": {
+     "l2": {
+      "vector": [
+       1,
+       2,
+       3
+      ],
+      "k": 0
+     }
+    }
+   }
+  },
+  "name": "err_k0"
+ },
+ {
+  "method": "POST",
+  "path": "/knn-s/_search",
+  "body": {
+   "query": {
+    "knn": {
+     "l2": {
+      "vector": [
+       1,
+       2,
+       3
+      ],
+      "k": 10001
+     }
+    }
+   }
+  },
+  "name": "err_k_big"
+ },
+ {
+  "method": "POST",
+  "path": "/knn-s/_search",
+  "body": {
+   "query": {
+    "knn": {
+     "l2": {
+      "vector": [
+       1,
+       2,
+       3
+      ],
+      "k": 2,
+      "min_score": 0.1
+     }
+    }
+   }
+  },
+  "name": "err_k_and_min_score"
+ },
+ {
+  "method": "POST",
+  "path": "/knn-s/_search",
+  "body": {
+   "query": {
+    "knn": {
+     "l2": {
+      "vector": [
+       1,
+       2,
+       3
+      ],
+      "min_score": -1
+     }
+    }
+   }
+  },
+  "name": "err_negative_min_score"
+ },
+ {
+  "method": "POST",
+  "path": "/knn-s/_search",
+  "body": {
+   "query": {
+    "knn": {
+     "l2": {
+      "vector": [
+       1,
+       2,
+       3
+      ],
+      "k": 2,
+      "foo": 1
+     }
+    }
+   }
+  },
+  "name": "err_unknown_key"
+ },
+ {
+  "method": "POST",
+  "path": "/knn-s/_search",
+  "body": {
+   "query": {
+    "knn": {
+     "nope": {
+      "vector": [
+       1,
+       2,
+       3
+      ],
+      "k": 2
+     }
+    }
+   }
+  },
+  "name": "err_unmapped"
+ },
+ {
+  "method": "POST",
+  "path": "/knn-s/_search",
+  "body": {
+   "query": {
+    "knn": {
+     "tag": {
+      "vector": [
+       1,
+       2,
+       3
+      ],
+      "k": 2
+     }
+    }
+   }
+  },
+  "name": "err_not_knn"
+ },
+ {
+  "method": "POST",
+  "path": "/knn-s/_search",
+  "body": {
+   "query": {
+    "knn": {
+     "l2": {
+      "vector": [
+       1,
+       2,
+       3
+      ],
+      "k": 2
+     },
+     "cos": {
+      "vector": [
+       1,
+       2,
+       3
+      ],
+      "k": 2
+     }
+    }
+   }
+  },
+  "name": "err_two_fields"
+ },
+ {
+  "method": "POST",
+  "path": "/knn-s/_search",
+  "body": {
+   "query": {
+    "knn": {
+     "l2": {
+      "vector": "abc",
+      "k": 2
+     }
+    }
+   }
+  },
+  "name": "err_bad_vector"
+ },
+ {
+  "method": "POST",
+  "path": "/knn-s/_search",
+  "body": {
+   "query": {
+    "knn": {
+     "l2": {
+      "vector": [
+       1,
+       2,
+       3
+      ],
+      "k": 2,
+      "method_parameters": {
+       "nprobes": 10
+      }
+     }
+    }
+   }
+  },
+  "name": "err_method_param"
+ },
+ {
+  "method": "POST",
+  "path": "/knn-s/_search",
+  "body": {
+   "query": {
+    "knn": {
+     "l2": {
+      "vector": [
+       1,
+       2,
+       3
+      ],
+      "k": 2,
+      "method_parameters": {
+       "foo": 10
+      }
+     }
+    }
+   }
+  },
+  "name": "err_method_param_unknown"
+ },
+ {
+  "method": "POST",
+  "path": "/knn-s/_search",
+  "body": {
+   "query": {
+    "knn": {
+     "l2": {
+      "vector": [
+       1,
+       2,
+       3
+      ],
+      "k": 2,
+      "expand_nested_docs": true
+     }
+    }
+   }
+  },
+  "name": "err_expand_not_nested"
+ },
+ {
+  "method": "POST",
+  "path": "/knn-s/_search",
+  "body": {
+   "query": {
+    "knn": {
+     "by": {
+      "vector": [
+       1.5,
+       2,
+       3
+      ],
+      "k": 2
+     }
+    }
+   }
+  },
+  "name": "err_byte_float"
+ },
+ {
+  "method": "POST",
+  "path": "/knn-s/_search",
+  "body": {
+   "query": {
+    "knn": {
+     "by": {
+      "vector": [
+       300,
+       2,
+       3
+      ],
+      "k": 2
+     }
+    }
+   }
+  },
+  "name": "err_byte_range"
+ },
+ {
+  "method": "POST",
+  "path": "/knn-s/_search",
+  "body": {
+   "query": {
+    "knn": {
+     "bin": {
+      "vector": [
+       300,
+       2
+      ],
+      "k": 2
+     }
+    }
+   }
+  },
+  "name": "err_binary_range"
+ },
+ {
+  "method": "POST",
+  "path": "/knn-s/_search",
+  "body": {
+   "query": {
+    "knn": {
+     "bin": {
+      "vector": [
+       1,
+       2,
+       3
+      ],
+      "k": 2
+     }
+    }
+   }
+  },
+  "name": "err_binary_dimension"
+ },
+ {
+  "method": "POST",
+  "path": "/knn-s/_search",
+  "body": {
+   "query": {
+    "knn": {
+     "l2": {
+      "vector": [
+       1,
+       2,
+       3
+      ],
+      "k": 2,
+      "filter": {
+       "nope": {}
+      }
+     }
+    }
+   }
+  },
+  "name": "err_bad_filter"
+ },
+ {
+  "method": "POST",
+  "path": "/knn-s/_search",
+  "body": {
+   "query": {
+    "knn": {
+     "cos": {
+      "vector": [
+       0,
+       0,
+       0
+      ],
+      "k": 2
+     }
+    }
+   }
+  },
+  "name": "err_zero_cosine"
+ },
+ {
+  "method": "POST",
+  "path": "/knn-s/_search",
+  "body": {
+   "query": {
+    "script_score": {
+     "query": {
+      "match_all": {}
+     },
+     "script": {
+      "source": "knn_score",
+      "lang": "knn",
+      "params": {
+       "field": "l2",
+       "query_value": [
+        0.5,
+        1,
+        1
+       ],
+       "space_type": "l2"
+      }
+     }
+    }
+   }
+  },
+  "name": "knn_score_l2"
+ },
+ {
+  "method": "POST",
+  "path": "/knn-s/_search",
+  "body": {
+   "query": {
+    "script_score": {
+     "query": {
+      "match_all": {}
+     },
+     "script": {
+      "source": "knn_score",
+      "lang": "knn",
+      "params": {
+       "field": "l2",
+       "query_value": [
+        0.5,
+        1,
+        1
+       ],
+       "space_type": "l1"
+      }
+     }
+    }
+   }
+  },
+  "name": "knn_score_l1"
+ },
+ {
+  "method": "POST",
+  "path": "/knn-s/_search",
+  "body": {
+   "query": {
+    "script_score": {
+     "query": {
+      "match_all": {}
+     },
+     "script": {
+      "source": "knn_score",
+      "lang": "knn",
+      "params": {
+       "field": "l2",
+       "query_value": [
+        0.5,
+        1,
+        1
+       ],
+       "space_type": "linf"
+      }
+     }
+    }
+   }
+  },
+  "name": "knn_score_linf"
+ },
+ {
+  "method": "POST",
+  "path": "/knn-s/_search",
+  "body": {
+   "query": {
+    "script_score": {
+     "query": {
+      "match_all": {}
+     },
+     "script": {
+      "source": "knn_score",
+      "lang": "knn",
+      "params": {
+       "field": "l2",
+       "query_value": [
+        0.5,
+        1,
+        1
+       ],
+       "space_type": "cosinesimil"
+      }
+     }
+    }
+   }
+  },
+  "name": "knn_score_cosinesimil"
+ },
+ {
+  "method": "POST",
+  "path": "/knn-s/_search",
+  "body": {
+   "query": {
+    "script_score": {
+     "query": {
+      "match_all": {}
+     },
+     "script": {
+      "source": "knn_score",
+      "lang": "knn",
+      "params": {
+       "field": "l2",
+       "query_value": [
+        0.5,
+        1,
+        1
+       ],
+       "space_type": "innerproduct"
+      }
+     }
+    }
+   }
+  },
+  "name": "knn_score_innerproduct"
+ },
+ {
+  "method": "POST",
+  "path": "/knn-s/_search",
+  "body": {
+   "query": {
+    "script_score": {
+     "query": {
+      "match_all": {}
+     },
+     "script": {
+      "source": "knn_score",
+      "lang": "knn",
+      "params": {
+       "field": "l2",
+       "query_value": [
+        -0.5,
+        -1,
+        -1
+       ],
+       "space_type": "innerproduct"
+      }
+     }
+    }
+   }
+  },
+  "name": "knn_score_innerproduct_negative"
+ },
+ {
+  "method": "POST",
+  "path": "/knn-s/_search",
+  "body": {
+   "query": {
+    "script_score": {
+     "query": {
+      "match_all": {}
+     },
+     "script": {
+      "source": "knn_score",
+      "lang": "knn",
+      "params": {
+       "field": "bin",
+       "query_value": [
+        5,
+        3
+       ],
+       "space_type": "hamming"
+      }
+     }
+    }
+   }
+  },
+  "name": "knn_score_hamming"
+ },
+ {
+  "method": "POST",
+  "path": "/knn-s/_search",
+  "body": {
+   "query": {
+    "script_score": {
+     "query": {
+      "match_all": {}
+     },
+     "script": {
+      "source": "knn_score",
+      "lang": "knn",
+      "params": {
+       "field": "by",
+       "query_value": [
+        1,
+        1,
+        1
+       ],
+       "space_type": "l2"
+      }
+     }
+    }
+   }
+  },
+  "name": "knn_score_byte"
+ },
+ {
+  "method": "POST",
+  "path": "/knn-s/_search",
+  "body": {
+   "query": {
+    "script_score": {
+     "query": {
+      "term": {
+       "tag": "a"
+      }
+     },
+     "script": {
+      "source": "knn_score",
+      "lang": "knn",
+      "params": {
+       "field": "l2",
+       "query_value": [
+        0.5,
+        1,
+        1
+       ],
+       "space_type": "l2"
+      }
+     }
+    }
+   }
+  },
+  "name": "knn_score_filtered"
+ },
+ {
+  "method": "POST",
+  "path": "/knn-s/_search",
+  "body": {
+   "query": {
+    "script_score": {
+     "query": {
+      "match_all": {}
+     },
+     "script": {
+      "source": "knn_score",
+      "lang": "knn",
+      "params": {
+       "field": "l2",
+       "query_value": [
+        0.5,
+        1,
+        1
+       ],
+       "space_type": "foo"
+      }
+     }
+    }
+   }
+  },
+  "name": "knn_score_err_space"
+ },
+ {
+  "method": "POST",
+  "path": "/knn-s/_search",
+  "body": {
+   "query": {
+    "script_score": {
+     "query": {
+      "match_all": {}
+     },
+     "script": {
+      "source": "knn_score",
+      "lang": "knn",
+      "params": {
+       "field": "l2",
+       "query_value": [
+        0.5,
+        1
+       ],
+       "space_type": "l2"
+      }
+     }
+    }
+   }
+  },
+  "name": "knn_score_err_dimension"
+ },
+ {
+  "method": "POST",
+  "path": "/knn-s/_search",
+  "body": {
+   "query": {
+    "script_score": {
+     "query": {
+      "match_all": {}
+     },
+     "script": {
+      "source": "knn_score",
+      "lang": "knn",
+      "params": {
+       "field": "tag",
+       "query_value": [
+        0.5,
+        1,
+        1
+       ],
+       "space_type": "l2"
+      }
+     }
+    }
+   }
+  },
+  "name": "knn_score_err_not_knn"
+ },
+ {
+  "method": "POST",
+  "path": "/knn-s/_search",
+  "body": {
+   "query": {
+    "script_score": {
+     "query": {
+      "exists": {
+       "field": "l2"
+      }
+     },
+     "script": {
+      "source": "1.0 + l2Squared(params.q, doc['l2'])",
+      "params": {
+       "q": [
+        0.5,
+        1,
+        1
+       ]
+      }
+     }
+    }
+   }
+  },
+  "name": "painless_l2Squared"
+ },
+ {
+  "method": "POST",
+  "path": "/knn-s/_search",
+  "body": {
+   "query": {
+    "script_score": {
+     "query": {
+      "exists": {
+       "field": "l2"
+      }
+     },
+     "script": {
+      "source": "1 / (1 + l2Squared(params.q, doc['l2']))",
+      "params": {
+       "q": [
+        0.5,
+        1,
+        1
+       ]
+      }
+     }
+    }
+   }
+  },
+  "name": "painless_l2_inverse"
+ },
+ {
+  "method": "POST",
+  "path": "/knn-s/_search",
+  "body": {
+   "query": {
+    "script_score": {
+     "query": {
+      "exists": {
+       "field": "l2"
+      }
+     },
+     "script": {
+      "source": "1 / (1 + l1Norm(params.q, doc['l2']))",
+      "params": {
+       "q": [
+        0.5,
+        1,
+        1
+       ]
+      }
+     }
+    }
+   }
+  },
+  "name": "painless_l1Norm"
+ },
+ {
+  "method": "POST",
+  "path": "/knn-s/_search",
+  "body": {
+   "query": {
+    "script_score": {
+     "query": {
+      "exists": {
+       "field": "l2"
+      }
+     },
+     "script": {
+      "source": "1.0 / (1 + lInfNorm(params.q, doc['l2']))",
+      "params": {
+       "q": [
+        0.5,
+        1,
+        1
+       ]
+      }
+     }
+    }
+   }
+  },
+  "name": "painless_lInfNorm"
+ },
+ {
+  "method": "POST",
+  "path": "/knn-s/_search",
+  "body": {
+   "query": {
+    "script_score": {
+     "query": {
+      "exists": {
+       "field": "l2"
+      }
+     },
+     "script": {
+      "source": "1 + cosineSimilarity(params.q, doc['l2'])",
+      "params": {
+       "q": [
+        0.5,
+        1,
+        1
+       ]
+      }
+     }
+    }
+   }
+  },
+  "name": "painless_cosineSimilarity"
+ },
+ {
+  "method": "POST",
+  "path": "/knn-s/_search",
+  "body": {
+   "query": {
+    "script_score": {
+     "query": {
+      "exists": {
+       "field": "l2"
+      }
+     },
+     "script": {
+      "source": "dotProduct(params.q, doc['l2']) + 10",
+      "params": {
+       "q": [
+        0.5,
+        1,
+        1
+       ]
+      }
+     }
+    }
+   }
+  },
+  "name": "painless_dotProduct"
+ },
+ {
+  "method": "POST",
+  "path": "/knn-s/_search",
+  "body": {
+   "query": {
+    "script_score": {
+     "query": {
+      "exists": {
+       "field": "bin"
+      }
+     },
+     "script": {
+      "source": "1.0 / (1 + hamming(params.q, doc['bin']))",
+      "params": {
+       "q": [
+        5,
+        3
+       ]
+      }
+     }
+    }
+   }
+  },
+  "name": "painless_hamming"
+ },
+ {
+  "method": "POST",
+  "path": "/knn-s/_search",
+  "body": {
+   "query": {
+    "script_score": {
+     "query": {
+      "exists": {
+       "field": "l2"
+      }
+     },
+     "script": {
+      "source": "_score + l2Squared(params.q, doc['l2'])",
+      "params": {
+       "q": [
+        0.5,
+        1,
+        1
+       ]
+      }
+     }
+    }
+   }
+  },
+  "name": "painless_score"
+ },
+ {
+  "method": "POST",
+  "path": "/knn-s/_search",
+  "body": {
+   "query": {
+    "script_score": {
+     "query": {
+      "exists": {
+       "field": "l2"
+      }
+     },
+     "min_score": 6,
+     "script": {
+      "source": "l2Squared(params.q, doc['l2'])",
+      "params": {
+       "q": [
+        0.5,
+        1,
+        1
+       ]
+      }
+     }
+    }
+   }
+  },
+  "name": "painless_min_score"
+ },
+ {
+  "method": "POST",
+  "path": "/knn-s/_search",
+  "body": {
+   "query": {
+    "script_score": {
+     "query": {
+      "exists": {
+       "field": "l2"
+      }
+     },
+     "boost": 2,
+     "script": {
+      "source": "knn_score",
+      "lang": "knn",
+      "params": {
+       "field": "l2",
+       "query_value": [
+        0.5,
+        1,
+        1
+       ],
+       "space_type": "l2"
+      }
+     }
+    }
+   }
+  },
+  "name": "knn_score_boost"
+ },
+ {
+  "method": "POST",
+  "path": "/knn-s/_search",
+  "body": {
+   "query": {
+    "script_score": {
+     "query": {
+      "match_all": {}
+     },
+     "script": {
+      "source": "foo",
+      "lang": "knn",
+      "params": {
+       "field": "l2",
+       "query_value": [
+        0.5,
+        1,
+        1
+       ],
+       "space_type": "l2"
+      }
+     }
+    }
+   }
+  },
+  "name": "knn_score_err_script"
+ },
+ {
+  "method": "POST",
+  "path": "/knn-s/_search",
+  "body": {
+   "query": {
+    "script_score": {
+     "query": {
+      "exists": {
+       "field": "l2"
+      }
+     },
+     "script": {
+      "source": "doc['l2'].size() == 0 ? 0 : 1 / (1 + l2Squared(params.q, doc['l2']))",
+      "params": {
+       "q": [
+        0.5,
+        1,
+        1
+       ]
+      }
+     }
+    }
+   }
+  },
+  "name": "painless_ternary"
+ },
+ {
+  "method": "PUT",
+  "path": "/knn-s/_doc/9",
+  "body": {
+   "l2": [
+    1,
+    2
+   ]
+  },
+  "name": "doc_err_dim"
+ },
+ {
+  "method": "PUT",
+  "path": "/knn-s/_doc/9",
+  "body": {
+   "l2": [
+    1,
+    2,
+    "x"
+   ]
+  },
+  "name": "doc_err_string_element"
+ },
+ {
+  "method": "PUT",
+  "path": "/knn-s/_doc/9",
+  "body": {
+   "by": [
+    1.5,
+    2,
+    3
+   ]
+  },
+  "name": "doc_err_byte_float"
+ },
+ {
+  "method": "PUT",
+  "path": "/knn-s/_doc/9",
+  "body": {
+   "by": [
+    300,
+    2,
+    3
+   ]
+  },
+  "name": "doc_err_byte_range"
+ },
+ {
+  "method": "PUT",
+  "path": "/knn-s/_doc/9",
+  "body": {
+   "cos": [
+    0,
+    0,
+    0
+   ]
+  },
+  "name": "doc_err_zero_cosine"
+ },
+ {
+  "method": "PUT",
+  "path": "/knn-s/_doc/9",
+  "body": {
+   "l2": {
+    "a": 1
+   }
+  },
+  "name": "doc_err_object"
+ },
+ {
+  "method": "PUT",
+  "path": "/knn-s/_doc/9",
+  "body": {
+   "bin": [
+    1,
+    2,
+    3
+   ]
+  },
+  "name": "doc_err_binary_length"
+ },
+ {
+  "method": "PUT",
+  "path": "/knn-s/_doc/9",
+  "body": {
+   "l2": [
+    [
+     1,
+     2,
+     3
+    ],
+    [
+     1,
+     2,
+     3
+    ]
+   ]
+  },
+  "name": "doc_err_nested_array"
+ },
+ {
+  "method": "PUT",
+  "path": "/knn-s/_doc/8?refresh=true",
+  "body": {
+   "l2": [
+    "1",
+    "2",
+    "3"
+   ],
+   "cos": [
+    1,
+    2,
+    3
+   ],
+   "tag": "z"
+  },
+  "name": "doc_ok_strings"
+ },
+ {
+  "method": "GET",
+  "path": "/knn-s/_doc/1",
+  "name": "doc_derived_source"
+ },
+ {
+  "method": "GET",
+  "path": "/knn-s/_doc/8",
+  "name": "doc_derived_source_strings"
+ },
+ {
+  "method": "POST",
+  "path": "/knn-n/_search",
+  "body": {
+   "query": {
+    "nested": {
+     "path": "nest",
+     "query": {
+      "knn": {
+       "nest.v": {
+        "vector": [
+         1,
+         1
+        ],
+        "k": 2
+       }
+      }
+     }
+    }
+   }
+  },
+  "name": "nested_k2"
+ },
+ {
+  "method": "POST",
+  "path": "/knn-n/_search",
+  "body": {
+   "query": {
+    "nested": {
+     "path": "nest",
+     "query": {
+      "knn": {
+       "nest.v": {
+        "vector": [
+         1,
+         1
+        ],
+        "k": 10
+       }
+      }
+     }
+    }
+   }
+  },
+  "name": "nested_k10"
+ },
+ {
+  "method": "POST",
+  "path": "/knn-n/_search",
+  "body": {
+   "query": {
+    "nested": {
+     "path": "nest",
+     "query": {
+      "knn": {
+       "nest.v": {
+        "vector": [
+         1,
+         1
+        ],
+        "k": 10,
+        "filter": {
+         "term": {
+          "tag": "a"
+         }
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "name": "nested_filter_parent"
+ },
+ {
+  "method": "POST",
+  "path": "/knn-n/_search",
+  "body": {
+   "query": {
+    "nested": {
+     "path": "nest",
+     "query": {
+      "knn": {
+       "nest.v": {
+        "vector": [
+         1,
+         1
+        ],
+        "k": 10,
+        "filter": {
+         "term": {
+          "nest.c": "y"
+         }
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "name": "nested_filter_child"
+ },
+ {
+  "method": "POST",
+  "path": "/knn-n/_search",
+  "body": {
+   "query": {
+    "knn": {
+     "nest.v": {
+      "vector": [
+       1,
+       1
+      ],
+      "k": 10
+     }
+    }
+   }
+  },
+  "name": "nested_unwrapped"
+ },
+ {
+  "method": "POST",
+  "path": "/knn-n/_search",
+  "body": {
+   "query": {
+    "nested": {
+     "path": "nest",
+     "score_mode": "max",
+     "query": {
+      "knn": {
+       "nest.v": {
+        "vector": [
+         1,
+         1
+        ],
+        "k": 10,
+        "expand_nested_docs": true
+       }
+      }
+     }
+    }
+   }
+  },
+  "name": "nested_expand_max"
+ },
+ {
+  "method": "POST",
+  "path": "/knn-n/_search",
+  "body": {
+   "query": {
+    "nested": {
+     "path": "nest",
+     "query": {
+      "knn": {
+       "nest.v": {
+        "vector": [
+         1,
+         1
+        ],
+        "k": 10,
+        "expand_nested_docs": true
+       }
+      }
+     }
+    }
+   }
+  },
+  "name": "nested_expand_avg"
+ },
+ {
+  "method": "POST",
+  "path": "/knn-n/_search",
+  "body": {
+   "query": {
+    "nested": {
+     "path": "nest",
+     "score_mode": "sum",
+     "query": {
+      "knn": {
+       "nest.v": {
+        "vector": [
+         1,
+         1
+        ],
+        "k": 2,
+        "expand_nested_docs": true
+       }
+      }
+     }
+    }
+   }
+  },
+  "name": "nested_expand_sum_k2"
+ },
+ {
+  "method": "POST",
+  "path": "/knn-m/_search",
+  "body": {
+   "query": {
+    "knn": {
+     "v": {
+      "vector": [
+       0,
+       0
+      ],
+      "k": 2
+     }
+    }
+   }
+  },
+  "name": "shards_k2"
+ },
+ {
+  "method": "POST",
+  "path": "/knn-m/_search",
+  "body": {
+   "query": {
+    "knn": {
+     "v": {
+      "vector": [
+       3,
+       0
+      ],
+      "k": 3
+     }
+    }
+   },
+   "size": 2
+  },
+  "name": "shards_k3_size2"
+ },
+ {
+  "method": "POST",
+  "path": "/knn-m/_search",
+  "body": {
+   "query": {
+    "knn": {
+     "v": {
+      "vector": [
+       3,
+       0
+      ],
+      "k": 3
+     }
+    }
+   },
+   "size": 10
+  },
+  "name": "shards_k3_size10"
+ },
+ {
+  "method": "POST",
+  "path": "/knn-m/_search",
+  "body": {
+   "query": {
+    "knn": {
+     "v": {
+      "vector": [
+       3,
+       0
+      ],
+      "k": 3
+     }
+    }
+   },
+   "from": 2,
+   "size": 3
+  },
+  "name": "shards_k3_from2"
+ },
+ {
+  "method": "POST",
+  "path": "/knn-m/_search",
+  "body": {
+   "query": {
+    "knn": {
+     "v": {
+      "vector": [
+       3,
+       0
+      ],
+      "k": 2,
+      "filter": {
+       "term": {
+        "s": 1
+       }
+      }
+     }
+    }
+   }
+  },
+  "name": "shards_filter"
+ },
+ {
+  "method": "POST",
+  "path": "/knn-m/_search",
+  "body": {
+   "query": {
+    "knn": {
+     "v": {
+      "vector": [
+       3,
+       0
+      ],
+      "min_score": 0.2
+     }
+    }
+   }
+  },
+  "name": "shards_min_score"
+ },
+ {
+  "method": "POST",
+  "path": "/knn-m/_search",
+  "body": {
+   "size": 0,
+   "query": {
+    "knn": {
+     "v": {
+      "vector": [
+       3,
+       0
+      ],
+      "k": 2
+     }
+    }
+   },
+   "aggs": {
+    "s": {
+     "terms": {
+      "field": "s"
+     }
+    }
+   }
+  },
+  "name": "shards_aggs"
+ },
+ {
+  "method": "POST",
+  "path": "/knn-f/_search",
+  "body": {
+   "query": {
+    "knn": {
+     "v": {
+      "vector": [
+       1,
+       1,
+       1
+      ],
+      "k": 3
+     }
+    }
+   }
+  },
+  "name": "noknn_ann"
+ },
+ {
+  "method": "POST",
+  "path": "/knn-f/_search",
+  "body": {
+   "query": {
+    "script_score": {
+     "query": {
+      "match_all": {}
+     },
+     "script": {
+      "source": "knn_score",
+      "lang": "knn",
+      "params": {
+       "field": "v",
+       "query_value": [
+        1,
+        1,
+        1
+       ],
+       "space_type": "cosinesimil"
+      }
+     }
+    }
+   }
+  },
+  "name": "noknn_knn_score"
+ },
+ {
+  "method": "GET",
+  "path": "/knn-f/_doc/1",
+  "name": "noknn_source"
+ },
+ {
+  "method": "PUT",
+  "path": "/knn-f/_doc/3",
+  "body": {
+   "v": [
+    1,
+    2
+   ]
+  },
+  "name": "noknn_doc_err_dim"
+ },
+ {
+  "method": "GET",
+  "path": "/knn-meta",
+  "name": "meta_get_index"
+ },
+ {
+  "method": "GET",
+  "path": "/knn-meta/_mapping",
+  "name": "meta_get_mapping"
+ },
+ {
+  "method": "GET",
+  "path": "/knn-meta/_mapping/field/h",
+  "name": "meta_get_field_mapping"
+ },
+ {
+  "method": "GET",
+  "path": "/knn-meta/_settings",
+  "name": "meta_get_settings"
+ },
+ {
+  "method": "GET",
+  "path": "/knn-meta/_settings?flat_settings=true",
+  "name": "meta_get_settings_flat"
+ },
+ {
+  "method": "GET",
+  "path": "/knn-meta2",
+  "name": "meta_get_index2"
+ },
+ {
+  "method": "GET",
+  "path": "/knn-f",
+  "name": "meta_get_noknn"
+ },
+ {
+  "method": "PUT",
+  "path": "/knn-meta2/_settings",
+  "body": {
+   "index.knn": false
+  },
+  "name": "meta_put_settings_knn"
+ },
+ {
+  "method": "PUT",
+  "path": "/knn-meta2/_settings",
+  "body": {
+   "index.knn.derived_source.enabled": true
+  },
+  "name": "meta_put_settings_derived"
+ },
+ {
+  "method": "PUT",
+  "path": "/knn-meta2/_settings",
+  "body": {
+   "index.knn.algo_param.ef_search": 50
+  },
+  "name": "meta_put_settings_ef_search"
+ },
+ {
+  "method": "PUT",
+  "path": "/knn-meta2/_settings",
+  "body": {
+   "index.knn.algo_param.ef_search": 1
+  },
+  "name": "meta_put_settings_ef_search_bad"
+ },
+ {
+  "method": "GET",
+  "path": "/knn-meta2/_settings",
+  "name": "meta_get_settings2"
+ },
+ {
+  "method": "PUT",
+  "path": "/knn-meta2/_mapping",
+  "body": {
+   "properties": {
+    "x": {
+     "type": "knn_vector",
+     "dimension": 2
+    }
+   }
+  },
+  "name": "meta_put_mapping_new"
+ },
+ {
+  "method": "PUT",
+  "path": "/knn-meta2/_mapping",
+  "body": {
+   "properties": {
+    "v": {
+     "type": "knn_vector",
+     "dimension": 4
+    }
+   }
+  },
+  "name": "meta_put_mapping_conflict"
+ },
+ {
+  "method": "PUT",
+  "path": "/knn-meta2/_mapping",
+  "body": {
+   "properties": {
+    "y": {
+     "type": "knn_vector",
+     "dimension": 0
+    }
+   }
+  },
+  "name": "meta_put_mapping_bad"
+ },
+ {
+  "method": "GET",
+  "path": "/knn-meta2/_mapping",
+  "name": "meta_get_mapping2"
+ },
+ {
+  "method": "PUT",
+  "path": "/knn-bad",
+  "body": {
+   "settings": {
+    "index.knn": true
+   },
+   "mappings": {
+    "properties": {
+     "v": {
+      "type": "knn_vector"
+     }
+    }
+   }
+  },
+  "name": "mapping_err_no_dimension"
+ },
+ {
+  "method": "PUT",
+  "path": "/knn-bad",
+  "body": {
+   "settings": {
+    "index.knn": true
+   },
+   "mappings": {
+    "properties": {
+     "v": {
+      "type": "knn_vector",
+      "dimension": 0
+     }
+    }
+   }
+  },
+  "name": "mapping_err_dimension_0"
+ },
+ {
+  "method": "PUT",
+  "path": "/knn-bad",
+  "body": {
+   "settings": {
+    "index.knn": true
+   },
+   "mappings": {
+    "properties": {
+     "v": {
+      "type": "knn_vector",
+      "dimension": 20000
+     }
+    }
+   }
+  },
+  "name": "mapping_err_dimension_big"
+ },
+ {
+  "method": "PUT",
+  "path": "/knn-bad",
+  "body": {
+   "settings": {
+    "index.knn": true
+   },
+   "mappings": {
+    "properties": {
+     "v": {
+      "type": "knn_vector",
+      "dimension": 20000,
+      "method": {
+       "name": "hnsw",
+       "engine": "lucene"
+      }
+     }
+    }
+   }
+  },
+  "name": "mapping_err_dimension_lucene_big"
+ },
+ {
+  "method": "PUT",
+  "path": "/knn-bad",
+  "body": {
+   "settings": {
+    "index.knn": true
+   },
+   "mappings": {
+    "properties": {
+     "v": {
+      "type": "knn_vector",
+      "dimension": "abc"
+     }
+    }
+   }
+  },
+  "name": "mapping_err_dimension_string"
+ },
+ {
+  "method": "PUT",
+  "path": "/knn-bad",
+  "body": {
+   "settings": {
+    "index.knn": true
+   },
+   "mappings": {
+    "properties": {
+     "v": {
+      "type": "knn_vector",
+      "dimension": 2,
+      "space_type": "foo"
+     }
+    }
+   }
+  },
+  "name": "mapping_err_space"
+ },
+ {
+  "method": "PUT",
+  "path": "/knn-bad",
+  "body": {
+   "settings": {
+    "index.knn": true
+   },
+   "mappings": {
+    "properties": {
+     "v": {
+      "type": "knn_vector",
+      "dimension": 2,
+      "method": {
+       "name": "hnsw",
+       "engine": "foo"
+      }
+     }
+    }
+   }
+  },
+  "name": "mapping_err_engine"
+ },
+ {
+  "method": "PUT",
+  "path": "/knn-bad",
+  "body": {
+   "settings": {
+    "index.knn": true
+   },
+   "mappings": {
+    "properties": {
+     "v": {
+      "type": "knn_vector",
+      "dimension": 2,
+      "method": {
+       "name": "hnsw",
+       "engine": "nmslib"
+      }
+     }
+    }
+   }
+  },
+  "name": "mapping_err_nmslib"
+ },
+ {
+  "method": "PUT",
+  "path": "/knn-bad",
+  "body": {
+   "settings": {
+    "index.knn": true
+   },
+   "mappings": {
+    "properties": {
+     "v": {
+      "type": "knn_vector",
+      "dimension": 2,
+      "method": {
+       "name": "foo"
+      }
+     }
+    }
+   }
+  },
+  "name": "mapping_err_method_name"
+ },
+ {
+  "method": "PUT",
+  "path": "/knn-bad",
+  "body": {
+   "settings": {
+    "index.knn": true
+   },
+   "mappings": {
+    "properties": {
+     "v": {
+      "type": "knn_vector",
+      "dimension": 2,
+      "method": {
+       "name": "ivf",
+       "engine": "faiss"
+      }
+     }
+    }
+   }
+  },
+  "name": "mapping_err_ivf"
+ },
+ {
+  "method": "PUT",
+  "path": "/knn-bad",
+  "body": {
+   "settings": {
+    "index.knn": true
+   },
+   "mappings": {
+    "properties": {
+     "v": {
+      "type": "knn_vector",
+      "dimension": 2,
+      "method": {
+       "name": "ivf",
+       "engine": "lucene"
+      }
+     }
+    }
+   }
+  },
+  "name": "mapping_err_ivf_lucene"
+ },
+ {
+  "method": "PUT",
+  "path": "/knn-bad",
+  "body": {
+   "settings": {
+    "index.knn": true
+   },
+   "mappings": {
+    "properties": {
+     "v": {
+      "type": "knn_vector",
+      "dimension": 2,
+      "method": {
+       "engine": "faiss"
+      }
+     }
+    }
+   }
+  },
+  "name": "mapping_err_method_no_name"
+ },
+ {
+  "method": "PUT",
+  "path": "/knn-bad",
+  "body": {
+   "settings": {
+    "index.knn": true
+   },
+   "mappings": {
+    "properties": {
+     "v": {
+      "type": "knn_vector",
+      "dimension": 2,
+      "method": {
+       "name": "hnsw",
+       "parameters": {
+        "foo": 1
+       }
+      }
+     }
+    }
+   }
+  },
+  "name": "mapping_err_method_param"
+ },
+ {
+  "method": "PUT",
+  "path": "/knn-bad",
+  "body": {
+   "settings": {
+    "index.knn": true
+   },
+   "mappings": {
+    "properties": {
+     "v": {
+      "type": "knn_vector",
+      "dimension": 2,
+      "method": {
+       "name": "hnsw",
+       "engine": "lucene",
+       "parameters": {
+        "ef_search": 1
+       }
+      }
+     }
+    }
+   }
+  },
+  "name": "mapping_err_method_param_lucene"
+ },
+ {
+  "method": "PUT",
+  "path": "/knn-bad",
+  "body": {
+   "settings": {
+    "index.knn": true
+   },
+   "mappings": {
+    "properties": {
+     "v": {
+      "type": "knn_vector",
+      "dimension": 2,
+      "space_type": "l2",
+      "method": {
+       "name": "hnsw",
+       "space_type": "cosinesimil"
+      }
+     }
+    }
+   }
+  },
+  "name": "mapping_err_space_conflict"
+ },
+ {
+  "method": "PUT",
+  "path": "/knn-bad",
+  "body": {
+   "settings": {
+    "index.knn": true
+   },
+   "mappings": {
+    "properties": {
+     "v": {
+      "type": "knn_vector",
+      "dimension": 2,
+      "method": {
+       "name": "hnsw",
+       "engine": "lucene",
+       "space_type": "l1"
+      }
+     }
+    }
+   }
+  },
+  "name": "mapping_err_lucene_l1"
+ },
+ {
+  "method": "PUT",
+  "path": "/knn-bad",
+  "body": {
+   "settings": {
+    "index.knn": true
+   },
+   "mappings": {
+    "properties": {
+     "v": {
+      "type": "knn_vector",
+      "dimension": 2,
+      "method": {
+       "name": "hnsw",
+       "engine": "faiss",
+       "space_type": "l1"
+      }
+     }
+    }
+   }
+  },
+  "name": "mapping_err_faiss_l1"
+ },
+ {
+  "method": "PUT",
+  "path": "/knn-bad",
+  "body": {
+   "settings": {
+    "index.knn": true
+   },
+   "mappings": {
+    "properties": {
+     "v": {
+      "type": "knn_vector",
+      "dimension": 2,
+      "space_type": "linf"
+     }
+    }
+   }
+  },
+  "name": "mapping_err_linf"
+ },
+ {
+  "method": "PUT",
+  "path": "/knn-bad",
+  "body": {
+   "settings": {
+    "index.knn": true
+   },
+   "mappings": {
+    "properties": {
+     "v": {
+      "type": "knn_vector",
+      "dimension": 2,
+      "space_type": "hamming"
+     }
+    }
+   }
+  },
+  "name": "mapping_err_hamming_float"
+ },
+ {
+  "method": "PUT",
+  "path": "/knn-bad",
+  "body": {
+   "settings": {
+    "index.knn": true
+   },
+   "mappings": {
+    "properties": {
+     "v": {
+      "type": "knn_vector",
+      "dimension": 12,
+      "data_type": "binary"
+     }
+    }
+   }
+  },
+  "name": "mapping_err_binary_dimension"
+ },
+ {
+  "method": "PUT",
+  "path": "/knn-bad",
+  "body": {
+   "settings": {
+    "index.knn": true
+   },
+   "mappings": {
+    "properties": {
+     "v": {
+      "type": "knn_vector",
+      "dimension": 16,
+      "data_type": "binary",
+      "space_type": "l2"
+     }
+    }
+   }
+  },
+  "name": "mapping_err_binary_l2"
+ },
+ {
+  "method": "PUT",
+  "path": "/knn-bad",
+  "body": {
+   "settings": {
+    "index.knn": true
+   },
+   "mappings": {
+    "properties": {
+     "v": {
+      "type": "knn_vector",
+      "dimension": 2,
+      "data_type": "byte",
+      "space_type": "hamming"
+     }
+    }
+   }
+  },
+  "name": "mapping_err_byte_hamming"
+ },
+ {
+  "method": "PUT",
+  "path": "/knn-bad",
+  "body": {
+   "settings": {
+    "index.knn": true
+   },
+   "mappings": {
+    "properties": {
+     "v": {
+      "type": "knn_vector",
+      "dimension": 2,
+      "data_type": "half"
+     }
+    }
+   }
+  },
+  "name": "mapping_err_data_type"
+ },
+ {
+  "method": "PUT",
+  "path": "/knn-bad",
+  "body": {
+   "settings": {
+    "index.knn": true
+   },
+   "mappings": {
+    "properties": {
+     "v": {
+      "type": "knn_vector",
+      "dimension": 2,
+      "mode": "foo"
+     }
+    }
+   }
+  },
+  "name": "mapping_err_mode"
+ },
+ {
+  "method": "PUT",
+  "path": "/knn-bad",
+  "body": {
+   "settings": {
+    "index.knn": true
+   },
+   "mappings": {
+    "properties": {
+     "v": {
+      "type": "knn_vector",
+      "dimension": 2,
+      "compression_level": "3x"
+     }
+    }
+   }
+  },
+  "name": "mapping_err_compression"
+ },
+ {
+  "method": "PUT",
+  "path": "/knn-bad",
+  "body": {
+   "settings": {
+    "index.knn": true
+   },
+   "mappings": {
+    "properties": {
+     "v": {
+      "type": "knn_vector",
+      "dimension": 2,
+      "foo": 1
+     }
+    }
+   }
+  },
+  "name": "mapping_err_unknown_param"
+ },
+ {
+  "method": "PUT",
+  "path": "/knn-bad",
+  "body": {
+   "mappings": {
+    "properties": {
+     "v": {
+      "type": "knn_vector",
+      "dimension": 2,
+      "method": {
+       "name": "hnsw"
+      }
+     }
+    }
+   }
+  },
+  "name": "mapping_err_method_without_knn"
+ },
+ {
+  "method": "PUT",
+  "path": "/knn-bad",
+  "body": {
+   "settings": {
+    "index.knn": "yes"
+   }
+  },
+  "name": "settings_err_knn_bool"
+ },
+ {
+  "method": "PUT",
+  "path": "/knn-bad",
+  "body": {
+   "settings": {
+    "index.knn.foo": "200"
+   }
+  },
+  "name": "settings_err_unknown"
+ },
+ {
+  "method": "PUT",
+  "path": "/knn-bad",
+  "body": {
+   "settings": {
+    "index.knn.algo_param.ef_search": "abc"
+   }
+  },
+  "name": "settings_err_ef_search"
+ },
+ {
+  "method": "PUT",
+  "path": "/knn-bad",
+  "body": {
+   "settings": {
+    "index.knn.algo_param.ef_search": "1"
+   }
+  },
+  "name": "settings_err_ef_search_min"
+ },
+ {
+  "method": "DELETE",
+  "path": "/knn-bad",
+  "name": "bad_index_absent"
+ },
+ {
+  "method": "GET",
+  "path": "/_plugins/_knn/stats",
+  "name": "stats",
+  "shape": true
+ },
+ {
+  "method": "GET",
+  "path": "/_plugins/_knn/stats/graph_memory_usage,circuit_breaker_triggered",
+  "name": "stats_filtered",
+  "shape": true
+ },
+ {
+  "method": "GET",
+  "path": "/_plugins/_knn/_local/stats/hit_count",
+  "name": "stats_local",
+  "shape": true
+ },
+ {
+  "method": "GET",
+  "path": "/_plugins/_knn/stats/foo",
+  "name": "stats_err"
+ },
+ {
+  "method": "GET",
+  "path": "/_plugins/_knn/warmup/knn-s",
+  "name": "warmup"
+ },
+ {
+  "method": "GET",
+  "path": "/_plugins/_knn/warmup/knn-s,knn-m",
+  "name": "warmup_two"
+ },
+ {
+  "method": "GET",
+  "path": "/_plugins/_knn/warmup/knn-nope",
+  "name": "warmup_missing"
+ },
+ {
+  "method": "GET",
+  "path": "/_plugins/_knn/warmup/knn-f",
+  "name": "warmup_noknn"
+ },
+ {
+  "method": "POST",
+  "path": "/_plugins/_knn/clear_cache/knn-s",
+  "name": "clear_cache"
+ },
+ {
+  "method": "POST",
+  "path": "/_plugins/_knn/clear_cache/knn-nope",
+  "name": "clear_cache_missing"
+ },
+ {
+  "method": "POST",
+  "path": "/_plugins/_knn/clear_cache/knn-f",
+  "name": "clear_cache_noknn"
+ },
+ {
+  "method": "GET",
+  "path": "/_plugins/_knn/clear_cache/knn-s",
+  "name": "clear_cache_get"
+ },
+ {
+  "method": "POST",
+  "path": "/_plugins/_knn/models/_search",
+  "body": {
+   "query": {
+    "match_all": {}
+   }
+  },
+  "name": "models_search"
+ },
+ {
+  "method": "GET",
+  "path": "/_plugins/_knn/models/abc",
+  "name": "models_get"
+ },
+ {
+  "method": "DELETE",
+  "path": "/_plugins/_knn/models/abc",
+  "name": "models_delete"
+ },
+ {
+  "method": "POST",
+  "path": "/_plugins/_knn/models/abc/_train",
+  "body": {},
+  "name": "models_train_empty"
+ },
+ {
+  "method": "POST",
+  "path": "/_plugins/_knn/models/abc/_train",
+  "body": {
+   "training_index": "knn-s",
+   "training_field": "l2",
+   "dimension": 3,
+   "method": {
+    "name": "ivf",
+    "engine": "faiss",
+    "space_type": "l2",
+    "parameters": {
+     "nlist": 1
+    }
+   }
+  },
+  "name": "models_train",
+  "fixed": {
+   "status": 400,
+   "body": {
+    "error": {
+     "root_cause": [
+      {
+       "type": "validation_exception",
+       "reason": "Validation Failed: 1: Cluster does not have capacity to train;"
+      }
+     ],
+     "type": "validation_exception",
+     "reason": "Validation Failed: 1: Cluster does not have capacity to train;"
+    },
+    "status": 400
+   }
+  }
+ },
+ {
+  "method": "GET",
+  "path": "/_cat/plugins?h=component&format=json",
+  "name": "cat_plugins",
+  "contains": {
+   "component": "opensearch-knn"
+  }
+ }
+]

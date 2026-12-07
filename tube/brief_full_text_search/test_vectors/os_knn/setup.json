@@ -1,0 +1,323 @@
+[
+ {
+  "method": "PUT",
+  "path": "/knn-s",
+  "body": {
+   "settings": {
+    "index.knn": true,
+    "number_of_shards": 1,
+    "number_of_replicas": 0
+   },
+   "mappings": {
+    "properties": {
+     "l2": {
+      "type": "knn_vector",
+      "dimension": 3
+     },
+     "cos": {
+      "type": "knn_vector",
+      "dimension": 3,
+      "space_type": "cosinesimil"
+     },
+     "ip": {
+      "type": "knn_vector",
+      "dimension": 3,
+      "space_type": "innerproduct"
+     },
+     "ll2": {
+      "type": "knn_vector",
+      "dimension": 3,
+      "method": {
+       "name": "hnsw",
+       "engine": "lucene"
+      }
+     },
+     "lcos": {
+      "type": "knn_vector",
+      "dimension": 3,
+      "method": {
+       "name": "hnsw",
+       "engine": "lucene",
+       "space_type": "cosinesimil"
+      }
+     },
+     "lip": {
+      "type": "knn_vector",
+      "dimension": 3,
+      "method": {
+       "name": "hnsw",
+       "engine": "lucene",
+       "space_type": "innerproduct"
+      }
+     },
+     "bin": {
+      "type": "knn_vector",
+      "dimension": 16,
+      "data_type": "binary"
+     },
+     "by": {
+      "type": "knn_vector",
+      "dimension": 3,
+      "data_type": "byte"
+     },
+     "lby": {
+      "type": "knn_vector",
+      "dimension": 3,
+      "data_type": "byte",
+      "method": {
+       "name": "hnsw",
+       "engine": "lucene",
+       "space_type": "cosinesimil"
+      }
+     },
+     "hf": {
+      "type": "knn_vector",
+      "dimension": 3,
+      "data_type": "half_float"
+     },
+     "tag": {
+      "type": "keyword"
+     },
+     "n": {
+      "type": "integer"
+     }
+    }
+   }
+  }
+ },
+ {
+  "method": "POST",
+  "path": "/_bulk?refresh=true",
+  "ndjson": "{\"index\": {\"_index\": \"knn-s\", \"_id\": \"1\"}}\n{\"l2\": [1, 2, 3], \"cos\": [1, 2, 3], \"ip\": [1, 2, 3], \"ll2\": [1, 2, 3], \"lcos\": [1, 2, 3], \"lip\": [1, 2, 3], \"hf\": [1, 2, 3], \"bin\": [7, -3], \"by\": [1, 2, 3], \"lby\": [1, 2, 3], \"tag\": \"a\", \"n\": 0}\n{\"index\": {\"_index\": \"knn-s\", \"_id\": \"2\"}}\n{\"l2\": [-1, 0.5, 2], \"cos\": [-1, 0.5, 2], \"ip\": [-1, 0.5, 2], \"ll2\": [-1, 0.5, 2], \"lcos\": [-1, 0.5, 2], \"lip\": [-1, 0.5, 2], \"hf\": [-1, 0.5, 2], \"bin\": [0, 0], \"by\": [-1, 5, 2], \"lby\": [-1, 5, 2], \"tag\": \"b\", \"n\": 1}\n{\"index\": {\"_index\": \"knn-s\", \"_id\": \"3\"}}\n{\"l2\": [3, -2, 0], \"cos\": [3, -2, 0], \"ip\": [3, -2, 0], \"ll2\": [3, -2, 0], \"lcos\": [3, -2, 0], \"lip\": [3, -2, 0], \"hf\": [3, -2, 0], \"bin\": [127, -128], \"by\": [3, -2, 0], \"lby\": [3, -2, 0], \"tag\": \"a\", \"n\": 2}\n{\"index\": {\"_index\": \"knn-s\", \"_id\": \"4\"}}\n{\"l2\": [0.3, 0.7, 1.1], \"cos\": [0.3, 0.7, 1.1], \"ip\": [0.3, 0.7, 1.1], \"ll2\": [0.3, 0.7, 1.1], \"lcos\": [0.3, 0.7, 1.1], \"lip\": [0.3, 0.7, 1.1], \"hf\": [0.3, 0.7, 1.1], \"bin\": [1, 2], \"by\": [10, 20, 30], \"lby\": [10, 20, 30], \"tag\": \"b\", \"n\": 3}\n{\"index\": {\"_index\": \"knn-s\", \"_id\": \"5\"}}\n{\"l2\": [-2, -2.5, 4], \"cos\": [-2, -2.5, 4], \"ip\": [-2, -2.5, 4], \"ll2\": [-2, -2.5, 4], \"lcos\": [-2, -2.5, 4], \"lip\": [-2, -2.5, 4], \"hf\": [-2, -2.5, 4], \"bin\": [-1, 64], \"by\": [-7, 0, 9], \"lby\": [-7, 0, 9], \"tag\": \"a\", \"n\": 4}\n{\"index\": {\"_index\": \"knn-s\", \"_id\": \"6\"}}\n{\"tag\": \"c\", \"n\": 6}\n"
+ },
+ {
+  "method": "PUT",
+  "path": "/knn-n",
+  "body": {
+   "settings": {
+    "index.knn": true,
+    "number_of_shards": 1,
+    "number_of_replicas": 0
+   },
+   "mappings": {
+    "properties": {
+     "tag": {
+      "type": "keyword"
+     },
+     "nest": {
+      "type": "nested",
+      "properties": {
+       "v": {
+        "type": "knn_vector",
+        "dimension": 2
+       },
+       "c": {
+        "type": "keyword"
+       }
+      }
+     }
+    }
+   }
+  }
+ },
+ {
+  "method": "POST",
+  "path": "/_bulk?refresh=true",
+  "ndjson": "{\"index\": {\"_index\": \"knn-n\", \"_id\": \"1\"}}\n{\"tag\": \"a\", \"nest\": [{\"v\": [1, 1], \"c\": \"x\"}, {\"v\": [5, 5], \"c\": \"y\"}]}\n{\"index\": {\"_index\": \"knn-n\", \"_id\": \"2\"}}\n{\"tag\": \"b\", \"nest\": [{\"v\": [2, 2], \"c\": \"y\"}, {\"v\": [1.5, 1], \"c\": \"x\"}, {\"v\": [0, 0], \"c\": \"x\"}]}\n{\"index\": {\"_index\": \"knn-n\", \"_id\": \"3\"}}\n{\"tag\": \"a\", \"nest\": {\"v\": [9, 9], \"c\": \"x\"}}\n{\"index\": {\"_index\": \"knn-n\", \"_id\": \"4\"}}\n{\"tag\": \"c\"}\n"
+ },
+ {
+  "method": "PUT",
+  "path": "/knn-m",
+  "body": {
+   "settings": {
+    "index.knn": true,
+    "number_of_shards": 2,
+    "number_of_replicas": 0
+   },
+   "mappings": {
+    "properties": {
+     "v": {
+      "type": "knn_vector",
+      "dimension": 2
+     },
+     "s": {
+      "type": "integer"
+     }
+    }
+   }
+  }
+ },
+ {
+  "method": "POST",
+  "path": "/_bulk?refresh=true",
+  "ndjson": "{\"index\": {\"_index\": \"knn-m\", \"_id\": \"d2\"}}\n{\"v\": [0.0, 0.5], \"s\": 0}\n{\"index\": {\"_index\": \"knn-m\", \"_id\": \"d7\"}}\n{\"v\": [1.1, 0.5], \"s\": 0}\n{\"index\": {\"_index\": \"knn-m\", \"_id\": \"d10\"}}\n{\"v\": [2.2, 0.5], \"s\": 0}\n{\"index\": {\"_index\": \"knn-m\", \"_id\": \"d15\"}}\n{\"v\": [3.3000000000000003, 0.5], \"s\": 0}\n{\"index\": {\"_index\": \"knn-m\", \"_id\": \"d27\"}}\n{\"v\": [4.4, 0.5], \"s\": 0}\n{\"index\": {\"_index\": \"knn-m\", \"_id\": \"d31\"}}\n{\"v\": [5.5, 0.5], \"s\": 0}\n{\"index\": {\"_index\": \"knn-m\", \"_id\": \"d4\"}}\n{\"v\": [0.2, -0.4], \"s\": 1}\n{\"index\": {\"_index\": \"knn-m\", \"_id\": \"d6\"}}\n{\"v\": [1.5, -0.4], \"s\": 1}\n{\"index\": {\"_index\": \"knn-m\", \"_id\": \"d13\"}}\n{\"v\": [2.8000000000000003, -0.4], \"s\": 1}\n{\"index\": {\"_index\": \"knn-m\", \"_id\": \"d16\"}}\n{\"v\": [4.1000000000000005, -0.4], \"s\": 1}\n{\"index\": {\"_index\": \"knn-m\", \"_id\": \"d19\"}}\n{\"v\": [5.4, -0.4], \"s\": 1}\n{\"index\": {\"_index\": \"knn-m\", \"_id\": \"d33\"}}\n{\"v\": [6.7, -0.4], \"s\": 1}\n{\"index\": {\"_index\": \"knn-m\", \"_id\": \"d39\"}}\n{\"v\": [8.0, -0.4], \"s\": 1}\n"
+ },
+ {
+  "method": "PUT",
+  "path": "/knn-f",
+  "body": {
+   "settings": {
+    "number_of_shards": 1,
+    "number_of_replicas": 0
+   },
+   "mappings": {
+    "properties": {
+     "v": {
+      "type": "knn_vector",
+      "dimension": 3,
+      "space_type": "cosinesimil"
+     }
+    }
+   }
+  }
+ },
+ {
+  "method": "POST",
+  "path": "/_bulk?refresh=true",
+  "ndjson": "{\"index\": {\"_index\": \"knn-f\", \"_id\": \"1\"}}\n{\"v\": [1, 2, 3]}\n{\"index\": {\"_index\": \"knn-f\", \"_id\": \"2\"}}\n{\"v\": [1, 0, 0.5]}\n"
+ },
+ {
+  "method": "PUT",
+  "path": "/knn-meta",
+  "body": {
+   "settings": {
+    "index.knn": true,
+    "index.knn.algo_param.ef_search": 64,
+    "number_of_shards": 1,
+    "number_of_replicas": 0
+   },
+   "mappings": {
+    "properties": {
+     "a": {
+      "type": "knn_vector",
+      "dimension": 2,
+      "method": {
+       "name": "hnsw"
+      }
+     },
+     "b": {
+      "type": "knn_vector",
+      "dimension": 2,
+      "space_type": "innerproduct"
+     },
+     "c": {
+      "type": "knn_vector",
+      "dimension": 2,
+      "method": {
+       "name": "hnsw",
+       "engine": "lucene"
+      }
+     },
+     "d": {
+      "type": "knn_vector",
+      "dimension": 2,
+      "method": {
+       "name": "hnsw",
+       "engine": "faiss",
+       "parameters": {
+        "ef_search": 50
+       }
+      }
+     },
+     "e": {
+      "type": "knn_vector",
+      "dimension": 2,
+      "data_type": "half_float"
+     },
+     "f": {
+      "type": "knn_vector",
+      "dimension": 16,
+      "data_type": "binary",
+      "space_type": "hamming"
+     },
+     "g": {
+      "type": "knn_vector",
+      "dimension": 2,
+      "mode": "on_disk",
+      "compression_level": "16x"
+     },
+     "h": {
+      "type": "knn_vector",
+      "dimension": 2,
+      "method": {
+       "name": "hnsw",
+       "space_type": "cosinesimil",
+       "engine": "faiss",
+       "parameters": {
+        "m": 8,
+        "ef_construction": 64
+       }
+      }
+     },
+     "i": {
+      "type": "knn_vector",
+      "dimension": 2,
+      "data_type": "byte",
+      "method": {
+       "name": "hnsw",
+       "engine": "lucene",
+       "space_type": "l2"
+      }
+     },
+     "j": {
+      "type": "knn_vector",
+      "dimension": "3",
+      "space_type": "l2",
+      "method": {
+       "name": "hnsw",
+       "space_type": "l2"
+      }
+     },
+     "k": {
+      "type": "knn_vector",
+      "dimension": 2,
+      "data_type": "float"
+     },
+     "l": {
+      "type": "knn_vector",
+      "dimension": 2,
+      "mode": "in_memory"
+     },
+     "m": {
+      "type": "knn_vector",
+      "dimension": 2,
+      "space_type": "l2",
+      "method": {
+       "name": "hnsw",
+       "engine": "lucene",
+       "parameters": {
+        "m": 4
+       }
+      }
+     },
+     "o": {
+      "type": "knn_vector",
+      "model_id": "nope"
+     }
+    }
+   }
+  }
+ },
+ {
+  "method": "PUT",
+  "path": "/knn-meta2",
+  "body": {
+   "settings": {
+    "number_of_shards": 1,
+    "number_of_replicas": 0,
+    "index": {
+     "knn": true,
+     "knn.derived_source.enabled": false
+    }
+   },
+   "mappings": {
+    "properties": {
+     "v": {
+      "type": "knn_vector",
+      "dimension": 3
+     }
+    }
+   }
+  }
+ }
+]
