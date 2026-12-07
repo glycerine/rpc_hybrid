@@ -70,7 +70,7 @@ func TestShard_StoreSyncsOnlyWhenBriefSyncs(t *testing.T) {
 	}
 	defer s.Close()
 	s.SetDurability(true, time.Hour) // async, and Brief's syncer will not run in this test
-	before := syncs.Load()
+	before, briefBefore := syncs.Load(), s.Syncs() // the open's own durable meta write is not counted
 	for i := range 20 {
 		mustApply(t, s, 1, idx(string(rune('a'+i)), "t", "alpha beta"))
 	}
@@ -79,7 +79,7 @@ func TestShard_StoreSyncsOnlyWhenBriefSyncs(t *testing.T) {
 	if n := syncs.Load() - before; n != 0 {
 		t.Fatalf("the store made %d syncs Brief did not ask for (yogadb's background flusher is on)", n)
 	}
-	if s.Syncs() != 0 {
-		t.Fatalf("Brief synced %d times in async mode within the hour", s.Syncs())
+	if n := s.Syncs() - briefBefore; n != 0 {
+		t.Fatalf("Brief synced %d times in async mode within the hour", n)
 	}
 }

@@ -232,7 +232,7 @@ func OpenShard(cfg ShardConfig) (*Shard, error) {
 		}
 	} else {
 		s.meta = ShardMeta{Index: cfg.Key.Index, Shard: cfg.Key.Shard, UUID: cfg.UUID, OplogLow: 1}
-		if err := s.update(func(tx *yogadb.WriteTx) error { return putMeta(tx, &s.meta) }); err != nil {
+		if err := s.update(func(tx *storeTx) error { return putMeta(tx, &s.meta) }); err != nil {
 			s.db.Close()
 			return nil, err
 		}
@@ -284,7 +284,7 @@ func (s *Shard) openIndex() error {
 	return nil
 }
 
-func putMeta(tx *yogadb.WriteTx, m *ShardMeta) error {
+func putMeta(tx *storeTx, m *ShardMeta) error {
 	b, err := m.MarshalMsg(nil)
 	if err != nil {
 		return err
@@ -293,7 +293,7 @@ func putMeta(tx *yogadb.WriteTx, m *ShardMeta) error {
 	return err
 }
 
-func putMsg(tx *yogadb.WriteTx, key string, v msgp.Marshaler) error {
+func putMsg(tx *storeTx, key string, v msgp.Marshaler) error {
 	b, err := v.MarshalMsg(nil)
 	if err != nil {
 		return err
@@ -319,7 +319,7 @@ func getDoc(g getter, id string) (*DocRec, error) {
 }
 
 // setDoc stores d or, when d is nil, deletes the doc.
-func setDoc(tx *yogadb.WriteTx, id string, d *DocRec) error {
+func setDoc(tx *storeTx, id string, d *DocRec) error {
 	if d == nil {
 		if _, found, _, _, _ := tx.Get(docKey(id)); !found {
 			return nil
@@ -373,13 +373,18 @@ func (s *Shard) isClosed() bool {
 	}
 }
 
-// update runs fn as one yogadb transaction and makes it durable with a
-// single Sync: the store is opened with OmitMemWalFsync (yogaConfig), so
-// a whole batch costs one sync instead of an fsync per value. Every
-// write to the store goes through here, and nothing it wrote is
-// acknowledged before it returns.
-func (s *Shard) update(fn func(tx *yogadb.WriteTx) error) error {
-	if err := s.db.Update(fn); err != nil {
+// update runs fn against one storeTx and commits it as one yogadb batch,
+// without fsync; then, durable, it makes the commit durable with a
+// single Sync before returning, or, async, leaves the sync to the
+// syncer. Every write to the store goes through here, under s.mu, and
+// nothing it wrote is acknowledged before it returns. If fn fails,
+// nothing is written.
+func (s *Shard) update(fn func(tx *storeTx) error) error {
+	tx := newStoreTx(s.db)
+	if err := fn(tx); err != nil {
+		return err
+	}
+	if err := tx.commit(); err != nil {
 		return err
 	}
 	if s.async.Load() {
@@ -439,11 +444,11 @@ func (s *Shard) Syncs() int64 { return s.syncs.Load() }
 
 // commitMeta writes mutations plus the new meta in one yogadb transaction
 // and adopts the meta only if the transaction commits.
-func (s *Shard) commitMeta(nm *ShardMeta, fn func(tx *yogadb.WriteTx) error) error {
+func (s *Shard) commitMeta(nm *ShardMeta, fn func(tx *storeTx) error) error {
 	if s.isClosed() {
 		return ErrClosed
 	}
-	err := s.update(func(tx *yogadb.WriteTx) error {
+	err := s.update(func(tx *storeTx) error {
 		if fn != nil {
 			if err := fn(tx); err != nil {
 				return err
@@ -481,7 +486,7 @@ func (s *Shard) ApplyPrimary(term int64, reqs []WriteReq) ([]OpRec, []WriteResul
 	var ops []OpRec
 	results := make([]WriteResult, len(reqs))
 	nm := s.meta
-	err := s.commitMeta(&nm, func(tx *yogadb.WriteTx) error {
+	err := s.commitMeta(&nm, func(tx *storeTx) error {
 		seq := s.meta.LCP
 		ops = ops[:0]
 		for i, r := range reqs {
@@ -520,7 +525,7 @@ func isJSONObject(b []byte) bool {
 
 // applyOne evaluates one request against the current (in-transaction) doc
 // state; on success it writes d/ and o/ and returns the op.
-func (s *Shard) applyOne(tx *yogadb.WriteTx, term int64, seq uint64, r WriteReq) (WriteResult, *OpRec, error) {
+func (s *Shard) applyOne(tx *storeTx, term int64, seq uint64, r WriteReq) (WriteResult, *OpRec, error) {
 	if r.ID == "" || len(r.ID) > MaxDocIDBytes {
 		return badReq(r.ID, "document id must be 1..512 bytes"), nil, nil
 	}
@@ -595,7 +600,7 @@ func (s *Shard) applyOne(tx *yogadb.WriteTx, term int64, seq uint64, r WriteReq)
 }
 
 // writeOp applies op to d/ and appends it to o/.
-func writeOp(tx *yogadb.WriteTx, op *OpRec) error {
+func writeOp(tx *storeTx, op *OpRec) error {
 	var d *DocRec
 	if op.Kind == KindIndex {
 		d = &DocRec{ID: op.DocID, Term: op.Term, Seq: op.Seq, Version: op.Version, Source: op.Source}
@@ -679,7 +684,7 @@ func (s *Shard) ApplyReplica(term int64, ops []OpRec, gcp uint64) error {
 	if len(ops) == 0 && nm == s.meta {
 		return nil
 	}
-	err := s.commitMeta(&nm, func(tx *yogadb.WriteTx) error {
+	err := s.commitMeta(&nm, func(tx *storeTx) error {
 		return applyOps(tx, ops)
 	})
 	if err == nil && len(ops) > 0 {
@@ -689,7 +694,7 @@ func (s *Shard) ApplyReplica(term int64, ops []OpRec, gcp uint64) error {
 }
 
 // applyOps writes ops, recomputing each before-image from local state.
-func applyOps(tx *yogadb.WriteTx, ops []OpRec) error {
+func applyOps(tx *storeTx, ops []OpRec) error {
 	for k := range ops {
 		op := ops[k]
 		cur, err := getDoc(tx, op.DocID)
@@ -765,7 +770,7 @@ func (s *Shard) resyncLocked(term int64, from uint64, ops []OpRec, gcp uint64, a
 		nm.LCP = ops[len(ops)-1].Seq
 	}
 	nm.GCP = max(min(nm.GCP, nm.LCP), min(gcp, nm.LCP))
-	err := s.commitMeta(&nm, func(tx *yogadb.WriteTx) error {
+	err := s.commitMeta(&nm, func(tx *storeTx) error {
 		if err := rollbackAbove(tx, r, s.meta.LCP, affected); err != nil {
 			return err
 		}
@@ -778,7 +783,7 @@ func (s *Shard) resyncLocked(term int64, from uint64, ops []OpRec, gcp uint64, a
 }
 
 // rollbackAbove undoes ops (r, lcp] newest first.
-func rollbackAbove(tx *yogadb.WriteTx, r, lcp uint64, affected map[string]bool) error {
+func rollbackAbove(tx *storeTx, r, lcp uint64, affected map[string]bool) error {
 	for seq := lcp; seq > r; seq-- {
 		b, found, _, _, err := tx.Get(opKey(seq))
 		if err != nil {
@@ -868,7 +873,7 @@ func (s *Shard) Truncate(target uint64) error {
 	}
 	nm := s.meta
 	nm.OplogLow = floor + 1
-	return s.commitMeta(&nm, func(tx *yogadb.WriteTx) error {
+	return s.commitMeta(&nm, func(tx *storeTx) error {
 		_, _, err := tx.DeleteRange(true, opKey(s.meta.OplogLow), opKey(floor), true, true)
 		return err
 	})
@@ -945,7 +950,7 @@ func (s *Shard) InstallDocs(docs []DocRec) error {
 		return ErrClosed
 	}
 	defer s.docEpoch.Add(1)
-	return s.update(func(tx *yogadb.WriteTx) error {
+	return s.update(func(tx *storeTx) error {
 		for i := range docs {
 			if err := setDoc(tx, docs[i].ID, &docs[i]); err != nil {
 				return err
@@ -978,7 +983,7 @@ func (s *Shard) FinishCopy(lcp, gcp uint64, term int64, above []OpRec) error {
 	nm := s.meta
 	nm.LCP, nm.GCP, nm.OplogLow = lcp, gcp, gcp+1
 	nm.KnownTerm, nm.SyncedTerm = max(nm.KnownTerm, term), term
-	err := s.commitMeta(&nm, func(tx *yogadb.WriteTx) error {
+	err := s.commitMeta(&nm, func(tx *storeTx) error {
 		for i := range above {
 			if err := putMsg(tx, opKey(above[i].Seq), &above[i]); err != nil {
 				return err
