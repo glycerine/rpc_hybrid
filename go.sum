@@ -58,6 +58,8 @@ github.com/glycerine/blake2b v0.0.0-20151022103502-3c8c640cd7be h1:XBJdPGgA3qqhW
 github.com/glycerine/blake2b v0.0.0-20151022103502-3c8c640cd7be/go.mod h1:OSCrScrFAjcBObrulk6BEQlytA462OkG1UGB5NYj9kE=
 github.com/glycerine/blake3 v1.5.3 h1:m3SlfwwIaCbRayvkml004it/9ms1JTCHzbLbTQiG+eA=
 github.com/glycerine/blake3 v1.5.3/go.mod h1:c/clAKPeDtoJM2aRKbbXWCOtgra+AlmsTD9z6EH7iYo=
+github.com/glycerine/blake3 v1.5.4 h1:gSxIwcmCb7fKpCh/ERHuNBV8ZOlxVrXs8vi+r9+lgkI=
+github.com/glycerine/blake3 v1.5.4/go.mod h1:c/clAKPeDtoJM2aRKbbXWCOtgra+AlmsTD9z6EH7iYo=
 github.com/glycerine/cryrand v0.9.0 h1:hRm0JAZu85wMK9nBYOIYOfVwSVC2wyi1iNBD/mopdeU=
 github.com/glycerine/cryrand v0.9.0/go.mod h1:GkqmLhwl9yG9cM23Dgieg1XXUxEpANDLuJmmgtqwYY8=
 github.com/glycerine/fisherexact v0.3.6 h1:HAm57EZGcbMcgw8zaBnuvq+pFZTHB3RkVHSztpurU6U=
