@@ -41,6 +41,7 @@ func TestES_SearchDifferential(t *testing.T) {
 		Method string         `json:"method"`
 		Path   string         `json:"path"`
 		Body   map[string]any `json:"body"`
+		NDJSON string         `json:"ndjson"`
 	}
 	readJSON(t, "testdata/search/cases.json", &cases)
 	var golden map[string]struct {
@@ -54,8 +55,12 @@ func TestES_SearchDifferential(t *testing.T) {
 			if !ok {
 				t.Skip("no golden: run tools/esgolden.py")
 			}
-			b, _ := json.Marshal(c.Body)
-			r := e.do(c.Method, c.Path, string(b))
+			body := c.NDJSON
+			if c.Body != nil {
+				b, _ := json.Marshal(c.Body)
+				body = string(b)
+			}
+			r := e.do(c.Method, c.Path, body)
 			if r.status != want.Status {
 				t.Fatalf("status %d, want %d\n got: %s\nwant: %s", r.status, want.Status, js(r.body), js(want.Body))
 			}

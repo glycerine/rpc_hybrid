@@ -97,6 +97,13 @@ func (n *Node) SetWriteBlock(ctx context.Context, index string, on bool) error {
 	return errors.Join(errs...)
 }
 
+// ---------------- sequence numbers ----------------
+
+// ES numbers each shard's operations from 0; Brief's op log from 1. The ES
+// layer translates at its boundary.
+func esSeq(s uint64) int64     { return int64(s) - 1 }
+func briefSeq(s uint64) uint64 { return s + 1 }
+
 // ---------------- write items ----------------
 
 // esWriteItem is one document write of any API (single, bulk, by-query).
@@ -135,7 +142,7 @@ func resultError(it *esWriteItem) *esError {
 		}
 		seq, term := "", ""
 		if it.ifSeq != nil {
-			seq = strconv.FormatUint(*it.ifSeq, 10)
+			seq = strconv.FormatInt(esSeq(*it.ifSeq), 10)
 		}
 		if it.ifTerm != nil {
 			term = strconv.FormatInt(*it.ifTerm, 10)
@@ -168,7 +175,7 @@ func (a *esAPI) itemBody(it *esWriteItem, shards int) map[string]any {
 	r := &it.res
 	m := map[string]any{"_index": it.index, "_id": it.id, "_version": r.Version, "result": r.Result,
 		"_shards": map[string]any{"total": shards, "successful": shards, "failed": 0},
-		"_seq_no": r.Seq, "_primary_term": r.Term, "status": r.Status}
+		"_seq_no": esSeq(r.Seq), "_primary_term": r.Term, "status": r.Status}
 	if r.Result == ResultNoop || r.Result == ResultNotFound {
 		m["_shards"] = map[string]any{"total": 0, "successful": 0, "failed": 0}
 	}
@@ -504,6 +511,7 @@ func seqTermParams(q *esReq) (*uint64, *int64, error) {
 		if err != nil {
 			return nil, nil, esErr(400, "illegal_argument_exception", "Failed to parse long parameter [if_seq_no] with value [%s]", v)
 		}
+		x = briefSeq(x)
 		s = &x
 	}
 	if v := q.param("if_primary_term"); v != "" {
@@ -546,7 +554,7 @@ func (a *esAPI) writeOneAndRespond(q *esReq, it *esWriteItem) error {
 	delete(body, "status")
 	if it.op == OpUpdate {
 		if sf := sourceFilterOf(q, nil); sf != nil && it.getSrc != nil && it.res.Result != ResultNotFound {
-			g := map[string]any{"_seq_no": it.res.Seq, "_primary_term": it.res.Term, "found": true}
+			g := map[string]any{"_seq_no": esSeq(it.res.Seq), "_primary_term": it.res.Term, "found": true}
 			g["_source"] = sf.apply(it.getSrc)
 			body["get"] = g
 		}
@@ -802,7 +810,7 @@ func hasDeeperExclude(exc []string, p string) bool {
 }
 
 func docBody(index string, d *DocRec, sf *sourceFilter) map[string]any {
-	b := map[string]any{"_index": index, "_id": d.ID, "_version": d.Version, "_seq_no": d.Seq, "_primary_term": d.Term, "found": true}
+	b := map[string]any{"_index": index, "_id": d.ID, "_version": d.Version, "_seq_no": esSeq(d.Seq), "_primary_term": d.Term, "found": true}
 	if src := sf.apply(d.Source); src != nil || sf != nil && sf.off {
 		b["_source"] = src
 		if sf != nil && sf.off {
@@ -985,6 +993,7 @@ func (a *esAPI) bulk(q *esReq) error {
 		}
 		if v, ok := meta["if_seq_no"]; ok {
 			x, _ := strconv.ParseUint(scalarString(v), 10, 64)
+			x = briefSeq(x)
 			it.ifSeq = &x
 		}
 		if v, ok := meta["if_primary_term"]; ok {

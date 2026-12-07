@@ -1920,6 +1920,12 @@
   },
   "status": 200
  },
+ "count_q": {
+  "body": {
+   "count": 17
+  },
+  "status": 200
+ },
  "dis_max": {
   "body": {
    "hits": {
@@ -2466,6 +2472,56 @@
     "total": {
      "relation": "eq",
      "value": 22
+    }
+   },
+   "timed_out": false
+  },
+  "status": 200
+ },
+ "docvalue_fields": {
+  "body": {
+   "hits": {
+    "hits": [
+     {
+      "_id": "0",
+      "_index": "s4",
+      "_score": null,
+      "fields": {
+       "n": [
+        11
+       ],
+       "ts": [
+        "1796148000000"
+       ],
+       "user.name": [
+        "bob"
+       ]
+      },
+      "sort": [
+       0
+      ]
+     },
+     {
+      "_id": "1",
+      "_index": "s4",
+      "_score": null,
+      "fields": {
+       "ts": [
+        "1796209200000"
+       ],
+       "user.name": [
+        "ann"
+       ]
+      },
+      "sort": [
+       1
+      ]
+     }
+    ],
+    "max_score": null,
+    "total": {
+     "relation": "eq",
+     "value": 40
     }
    },
    "timed_out": false
@@ -4486,6 +4542,369 @@
     }
    },
    "timed_out": false
+  },
+  "status": 200
+ },
+ "field_caps_all": {
+  "body": {
+   "fields": {
+    "_data_stream_timestamp": {
+     "_data_stream_timestamp": {
+      "aggregatable": false,
+      "inference": false,
+      "metadata_field": true,
+      "searchable": false,
+      "type": "_data_stream_timestamp"
+     }
+    },
+    "_doc_count": {
+     "integer": {
+      "aggregatable": false,
+      "inference": false,
+      "metadata_field": true,
+      "searchable": false,
+      "type": "integer"
+     }
+    },
+    "_feature": {
+     "_feature": {
+      "aggregatable": false,
+      "inference": false,
+      "metadata_field": true,
+      "searchable": false,
+      "type": "_feature"
+     }
+    },
+    "_field_names": {
+     "_field_names": {
+      "aggregatable": false,
+      "inference": false,
+      "metadata_field": true,
+      "searchable": true,
+      "type": "_field_names"
+     }
+    },
+    "_id": {
+     "_id": {
+      "aggregatable": false,
+      "inference": false,
+      "metadata_field": true,
+      "searchable": true,
+      "type": "_id"
+     }
+    },
+    "_ignored": {
+     "_ignored": {
+      "aggregatable": true,
+      "inference": false,
+      "metadata_field": true,
+      "searchable": true,
+      "type": "_ignored"
+     }
+    },
+    "_ignored_source": {
+     "_ignored_source": {
+      "aggregatable": false,
+      "inference": false,
+      "metadata_field": true,
+      "searchable": false,
+      "type": "_ignored_source"
+     }
+    },
+    "_index": {
+     "_index": {
+      "aggregatable": true,
+      "inference": false,
+      "metadata_field": true,
+      "searchable": true,
+      "type": "_index"
+     }
+    },
+    "_index_mode": {
+     "_index_mode": {
+      "aggregatable": true,
+      "inference": false,
+      "metadata_field": true,
+      "searchable": true,
+      "type": "_index_mode"
+     }
+    },
+    "_inference_fields": {
+     "_inference_fields": {
+      "aggregatable": false,
+      "inference": false,
+      "metadata_field": true,
+      "searchable": false,
+      "type": "_inference_fields"
+     }
+    },
+    "_nested_path": {
+     "_nested_path": {
+      "aggregatable": false,
+      "inference": false,
+      "metadata_field": true,
+      "searchable": true,
+      "type": "_nested_path"
+     }
+    },
+    "_routing": {
+     "_routing": {
+      "aggregatable": false,
+      "inference": false,
+      "metadata_field": true,
+      "searchable": true,
+      "type": "_routing"
+     }
+    },
+    "_seq_no": {
+     "_seq_no": {
+      "aggregatable": true,
+      "inference": false,
+      "metadata_field": true,
+      "searchable": true,
+      "type": "_seq_no"
+     }
+    },
+    "_source": {
+     "_source": {
+      "aggregatable": false,
+      "inference": false,
+      "metadata_field": true,
+      "searchable": false,
+      "type": "_source"
+     }
+    },
+    "_tier": {
+     "keyword": {
+      "aggregatable": true,
+      "inference": false,
+      "metadata_field": true,
+      "searchable": true,
+      "type": "keyword"
+     }
+    },
+    "_version": {
+     "_version": {
+      "aggregatable": true,
+      "inference": false,
+      "metadata_field": true,
+      "searchable": false,
+      "type": "_version"
+     }
+    },
+    "body": {
+     "text": {
+      "aggregatable": false,
+      "inference": false,
+      "metadata_field": false,
+      "searchable": true,
+      "type": "text"
+     }
+    },
+    "comments": {
+     "nested": {
+      "aggregatable": false,
+      "inference": false,
+      "metadata_field": false,
+      "searchable": false,
+      "type": "nested"
+     }
+    },
+    "comments.author": {
+     "keyword": {
+      "aggregatable": true,
+      "inference": false,
+      "metadata_field": false,
+      "searchable": true,
+      "type": "keyword"
+     }
+    },
+    "comments.stars": {
+     "integer": {
+      "aggregatable": true,
+      "inference": false,
+      "metadata_field": false,
+      "searchable": true,
+      "type": "integer"
+     }
+    },
+    "flag": {
+     "boolean": {
+      "aggregatable": true,
+      "inference": false,
+      "metadata_field": false,
+      "searchable": true,
+      "type": "boolean"
+     }
+    },
+    "lower": {
+     "keyword": {
+      "aggregatable": true,
+      "inference": false,
+      "metadata_field": false,
+      "searchable": true,
+      "type": "keyword"
+     }
+    },
+    "n": {
+     "long": {
+      "aggregatable": true,
+      "inference": false,
+      "metadata_field": false,
+      "searchable": true,
+      "type": "long"
+     }
+    },
+    "price": {
+     "double": {
+      "aggregatable": true,
+      "inference": false,
+      "metadata_field": false,
+      "searchable": true,
+      "type": "double"
+     }
+    },
+    "seq": {
+     "long": {
+      "aggregatable": true,
+      "inference": false,
+      "metadata_field": false,
+      "searchable": true,
+      "type": "long"
+     }
+    },
+    "tags": {
+     "keyword": {
+      "aggregatable": true,
+      "inference": false,
+      "metadata_field": false,
+      "searchable": true,
+      "type": "keyword"
+     }
+    },
+    "title": {
+     "text": {
+      "aggregatable": false,
+      "inference": false,
+      "metadata_field": false,
+      "searchable": true,
+      "type": "text"
+     }
+    },
+    "title.raw": {
+     "keyword": {
+      "aggregatable": true,
+      "inference": false,
+      "metadata_field": false,
+      "searchable": true,
+      "type": "keyword"
+     }
+    },
+    "ts": {
+     "date": {
+      "aggregatable": true,
+      "inference": false,
+      "metadata_field": false,
+      "searchable": true,
+      "type": "date"
+     }
+    },
+    "user": {
+     "object": {
+      "aggregatable": false,
+      "inference": false,
+      "metadata_field": false,
+      "searchable": false,
+      "type": "object"
+     }
+    },
+    "user.age": {
+     "integer": {
+      "aggregatable": true,
+      "inference": false,
+      "metadata_field": false,
+      "searchable": true,
+      "type": "integer"
+     }
+    },
+    "user.name": {
+     "keyword": {
+      "aggregatable": true,
+      "inference": false,
+      "metadata_field": false,
+      "searchable": true,
+      "type": "keyword"
+     }
+    }
+   },
+   "indices": [
+    "s4"
+   ]
+  },
+  "status": 200
+ },
+ "field_caps_some": {
+  "body": {
+   "fields": {
+    "title": {
+     "text": {
+      "aggregatable": false,
+      "inference": false,
+      "metadata_field": false,
+      "searchable": true,
+      "type": "text"
+     }
+    },
+    "title.raw": {
+     "keyword": {
+      "aggregatable": true,
+      "inference": false,
+      "metadata_field": false,
+      "searchable": true,
+      "type": "keyword"
+     }
+    },
+    "ts": {
+     "date": {
+      "aggregatable": true,
+      "inference": false,
+      "metadata_field": false,
+      "searchable": true,
+      "type": "date"
+     }
+    },
+    "user": {
+     "object": {
+      "aggregatable": false,
+      "inference": false,
+      "metadata_field": false,
+      "searchable": false,
+      "type": "object"
+     }
+    },
+    "user.age": {
+     "integer": {
+      "aggregatable": true,
+      "inference": false,
+      "metadata_field": false,
+      "searchable": true,
+      "type": "integer"
+     }
+    },
+    "user.name": {
+     "keyword": {
+      "aggregatable": true,
+      "inference": false,
+      "metadata_field": false,
+      "searchable": true,
+      "type": "keyword"
+     }
+    }
+   },
+   "indices": [
+    "s1",
+    "s4"
+   ]
   },
   "status": 200
  },
@@ -7395,6 +7814,133 @@
   },
   "status": 200
  },
+ "msearch": {
+  "body": {
+   "responses": [
+    {
+     "hits": {
+      "hits": [
+       {
+        "_id": "2",
+        "_index": "s4",
+        "_score": null,
+        "_source": {
+         "body": "score primary replica search lazy search fox login replica brief elastic shard score",
+         "flag": false,
+         "lower": "Alpha",
+         "n": 15,
+         "price": 26.08,
+         "seq": 2,
+         "tags": [
+          "e",
+          "a"
+         ],
+         "title": "dog elastic kibana query shard score",
+         "ts": "2026-12-02T10:15:00Z",
+         "user": {
+          "age": 44,
+          "name": "dee"
+         }
+        },
+        "sort": [
+         2
+        ]
+       },
+       {
+        "_id": "3",
+        "_index": "s4",
+        "_score": null,
+        "_source": {
+         "body": "fox kibana login shard shard primary error elastic login score fox fox engine elastic",
+         "flag": true,
+         "lower": "Gamma",
+         "n": 89,
+         "price": 16.17,
+         "seq": 3,
+         "tags": [
+          "a",
+          "e",
+          "c"
+         ],
+         "ts": "2026-12-05T21:45:00Z",
+         "user": {
+          "age": 63,
+          "name": "cy"
+         }
+        },
+        "sort": [
+         3
+        ]
+       }
+      ],
+      "max_score": null,
+      "total": {
+       "relation": "eq",
+       "value": 12
+      }
+     },
+     "status": 200,
+     "timed_out": false
+    },
+    {
+     "error": {
+      "index": "nosuch",
+      "reason": "no such index [nosuch]",
+      "resource.id": "nosuch",
+      "resource.type": "index_or_alias",
+      "root_cause": [
+       {
+        "index": "nosuch",
+        "reason": "no such index [nosuch]",
+        "resource.id": "nosuch",
+        "resource.type": "index_or_alias",
+        "type": "index_not_found_exception"
+       }
+      ],
+      "type": "index_not_found_exception"
+     },
+     "status": 404
+    },
+    {
+     "aggregations": {
+      "u": {
+       "buckets": [
+        {
+         "doc_count": 34,
+         "key": "ann"
+        },
+        {
+         "doc_count": 20,
+         "key": "bob"
+        },
+        {
+         "doc_count": 14,
+         "key": "dee"
+        },
+        {
+         "doc_count": 12,
+         "key": "cy"
+        }
+       ],
+       "doc_count_error_upper_bound": 0,
+       "sum_other_doc_count": 0
+      }
+     },
+     "hits": {
+      "hits": [],
+      "max_score": null,
+      "total": {
+       "relation": "eq",
+       "value": 80
+      }
+     },
+     "status": 200,
+     "timed_out": false
+    }
+   ]
+  },
+  "status": 200
+ },
  "multi_match_best": {
   "body": {
    "hits": {
@@ -9098,6 +9644,129 @@
     "total": {
      "relation": "eq",
      "value": 7
+    }
+   },
+   "timed_out": false
+  },
+  "status": 200
+ },
+ "q_param": {
+  "body": {
+   "hits": {
+    "hits": [
+     {
+      "_id": "38",
+      "_index": "s4",
+      "_score": null,
+      "_source": {
+       "body": "jumps quick fox engine fox primary",
+       "flag": false,
+       "lower": "Gamma",
+       "n": 48,
+       "price": 18.47,
+       "seq": 38,
+       "tags": [
+        "a",
+        "b"
+       ],
+       "ts": "2026-12-03T13:00:00Z",
+       "user": {
+        "age": 63,
+        "name": "ann"
+       }
+      },
+      "sort": [
+       38
+      ]
+     },
+     {
+      "_id": "24",
+      "_index": "s4",
+      "_score": null,
+      "_source": {
+       "body": "quick brown over primary jumps",
+       "comments": [
+        {
+         "author": "bob",
+         "stars": 1
+        }
+       ],
+       "flag": true,
+       "lower": "Alpha",
+       "n": 80,
+       "price": 1.92,
+       "seq": 24,
+       "tags": [
+        "d",
+        "a"
+       ],
+       "ts": "2026-12-05T21:15:00Z",
+       "user": {
+        "age": 34,
+        "name": "dee"
+       }
+      },
+      "sort": [
+       24
+      ]
+     },
+     {
+      "_id": "23",
+      "_index": "s4",
+      "_score": null,
+      "_source": {
+       "body": "error index shard elastic over replica",
+       "flag": false,
+       "lower": "ALPHA",
+       "n": 91,
+       "price": 44.71,
+       "seq": 23,
+       "tags": [
+        "e",
+        "b",
+        "a"
+       ],
+       "title": "login brief",
+       "ts": "2026-12-06T13:15:00Z",
+       "user": {
+        "age": 70,
+        "name": "ann"
+       }
+      },
+      "sort": [
+       23
+      ]
+     },
+     {
+      "_id": "22",
+      "_index": "s4",
+      "_score": null,
+      "_source": {
+       "body": "fox engine fox over",
+       "flag": false,
+       "lower": "ALPHA",
+       "n": 50,
+       "price": 2.1,
+       "seq": 22,
+       "tags": [
+        "e",
+        "a"
+       ],
+       "title": "brief dog search brief",
+       "user": {
+        "age": 58,
+        "name": "cy"
+       }
+      },
+      "sort": [
+       22
+      ]
+     }
+    ],
+    "max_score": null,
+    "total": {
+     "relation": "eq",
+     "value": 12
     }
    },
    "timed_out": false
@@ -14052,6 +14721,73 @@
       "sort": [
        25.5,
        19
+      ]
+     }
+    ],
+    "max_score": null,
+    "total": {
+     "relation": "eq",
+     "value": 40
+    }
+   },
+   "timed_out": false
+  },
+  "status": 200
+ },
+ "search_index_pattern": {
+  "body": {
+   "aggregations": {
+    "i": {
+     "buckets": [
+      {
+       "doc_count": 40,
+       "key": "s1"
+      },
+      {
+       "doc_count": 40,
+       "key": "s4"
+      }
+     ],
+     "doc_count_error_upper_bound": 0,
+     "sum_other_doc_count": 0
+    }
+   },
+   "hits": {
+    "hits": [],
+    "max_score": null,
+    "total": {
+     "relation": "eq",
+     "value": 80
+    }
+   },
+   "timed_out": false
+  },
+  "status": 200
+ },
+ "seq_no_version": {
+  "body": {
+   "hits": {
+    "hits": [
+     {
+      "_id": "0",
+      "_index": "s4",
+      "_primary_term": 1,
+      "_score": null,
+      "_seq_no": 0,
+      "_version": 1,
+      "sort": [
+       0
+      ]
+     },
+     {
+      "_id": "1",
+      "_index": "s4",
+      "_primary_term": 1,
+      "_score": null,
+      "_seq_no": 0,
+      "_version": 1,
+      "sort": [
+       1
       ]
      }
     ],
@@ -20955,6 +21691,28 @@
     }
    },
    "timed_out": false
+  },
+  "status": 200
+ },
+ "terms_enum": {
+  "body": {
+   "complete": true,
+   "terms": [
+    "dee"
+   ]
+  },
+  "status": 200
+ },
+ "terms_enum_all": {
+  "body": {
+   "complete": true,
+   "terms": [
+    "a",
+    "b",
+    "c",
+    "d",
+    "e"
+   ]
   },
   "status": 200
  },

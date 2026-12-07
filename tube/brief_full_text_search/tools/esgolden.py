@@ -41,7 +41,7 @@ for s in json.load(open(os.path.join(here, "setup.json"))):
         sys.exit("setup %s %s: %s %s" % (s["method"], s["path"], st, json.dumps(b)[:400]))
 out = {}
 for c in json.load(open(os.path.join(here, "cases.json"))):
-    st, b = call(c["method"], c["path"], c.get("body"))
+    st, b = call(c["method"], c["path"], c.get("body"), c.get("ndjson"))
     out[c["name"]] = {"status": st, "body": scrub(b)}
 json.dump(out, open(os.path.join(here, "golden.json"), "w"), indent=1, sort_keys=True)
 print("recorded %d cases" % len(out))

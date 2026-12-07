@@ -109,6 +109,12 @@ func fieldValues(src map[string]any, path string) []any {
 // sees them: keyword strings (ignore_above, normalizer), float64 numbers,
 // epoch-ms dates, bools; multi-fields read their parent's values.
 func (e *esEnv) docValues(d *esDoc, path string) []any {
+	switch path {
+	case "_index":
+		return []any{d.index}
+	case "_id":
+		return []any{d.rec.ID}
+	}
 	f := e.field(path)
 	if fn := e.rt[path]; fn != nil {
 		var out []any

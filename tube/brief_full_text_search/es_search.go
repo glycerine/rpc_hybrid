@@ -523,7 +523,7 @@ func (a *esAPI) runSearch(ctx context.Context, expr string, o resolveOpts, r *es
 			ho["sort"] = sortOut(r.sortKeys, h.sv, compiledFor(h.index).env)
 		}
 		if r.seqNoPrimaryTerm {
-			ho["_seq_no"], ho["_primary_term"] = h.hit.Doc.Seq, h.hit.Doc.Term
+			ho["_seq_no"], ho["_primary_term"] = esSeq(h.hit.Doc.Seq), h.hit.Doc.Term
 		}
 		if r.version {
 			ho["_version"] = h.hit.Doc.Version
@@ -1092,10 +1092,29 @@ func (a *esAPI) clearScroll(q *esReq) error {
 
 // ---------------- field_caps, terms_enum ----------------
 
-var esMetaFields = map[string]string{"_id": "_id", "_index": "_index", "_source": "_source", "_seq_no": "_seq_no",
-	"_version": "_version", "_routing": "_routing", "_ignored": "_ignored", "_data_stream_timestamp": "_data_stream_timestamp",
-	"_doc_count": "_doc_count", "_feature": "_feature", "_field_names": "_field_names", "_nested_path": "_nested_path",
-	"_tier": "keyword", "_index_mode": "_index_mode"}
+// esMetaCaps is ES 9.5's field_caps entry for each metadata field:
+// type, searchable, aggregatable.
+var esMetaCaps = map[string]struct {
+	typ                    string
+	searchable, aggregable bool
+}{
+	"_data_stream_timestamp": {"_data_stream_timestamp", false, false},
+	"_doc_count":             {"integer", false, false},
+	"_feature":               {"_feature", false, false},
+	"_field_names":           {"_field_names", true, false},
+	"_id":                    {"_id", true, false},
+	"_ignored":               {"_ignored", true, true},
+	"_ignored_source":        {"_ignored_source", false, false},
+	"_index":                 {"_index", true, true},
+	"_index_mode":            {"_index_mode", true, true},
+	"_inference_fields":      {"_inference_fields", false, false},
+	"_nested_path":           {"_nested_path", true, false},
+	"_routing":               {"_routing", true, false},
+	"_seq_no":                {"_seq_no", true, true},
+	"_source":                {"_source", false, false},
+	"_tier":                  {"keyword", true, true},
+	"_version":               {"_version", false, true},
+}
 
 func aggregatable(t string) bool {
 	switch t {
@@ -1104,6 +1123,8 @@ func aggregatable(t string) bool {
 	}
 	return true
 }
+
+func searchable(t string) bool { return t != "object" && t != "nested" }
 
 func (a *esAPI) fieldCaps(q *esReq) error {
 	body, err := q.bodyMap()
@@ -1134,40 +1155,58 @@ func (a *esAPI) fieldCaps(q *esReq) error {
 	if rm, ok := body["runtime_mappings"].(map[string]any); ok {
 		rtFields, _, _ = runtimeFields(rm)
 	}
-	// field -> type -> indices
-	caps := map[string]map[string][]string{}
-	add := func(field, typ, index string) {
-		if caps[field] == nil {
-			caps[field] = map[string][]string{}
+	type capKey struct{ field, typ string }
+	caps := map[capKey][]string{} // -> indices
+	fieldTypes := map[string]map[string]bool{}
+	meta := map[string]bool{}
+	add := func(field, typ, index string, isMeta bool) {
+		k := capKey{field, typ}
+		caps[k] = append(caps[k], index)
+		if fieldTypes[field] == nil {
+			fieldTypes[field] = map[string]bool{}
 		}
-		caps[field][typ] = append(caps[field][typ], index)
+		fieldTypes[field][typ] = true
+		if isMeta {
+			meta[field] = true
+		}
 	}
 	for _, n := range names {
-		for p, f := range esFieldTable(st.defs[n].Mappings) {
+		table := esFieldTable(st.defs[n].Mappings)
+		parents := map[string]bool{}
+		for p, f := range table {
 			if matchAny(pats, p) && f.Type != "alias" {
-				add(p, f.Type, n)
+				add(p, f.Type, n, false)
+				// ES also lists the object fields that contain a match
+				for i := strings.LastIndex(p, "."); i > 0; i = strings.LastIndex(p[:i], ".") {
+					if pf := table[p[:i]]; pf != nil && (pf.Type == "object" || pf.Type == "nested") && !matchAny(pats, p[:i]) {
+						parents[p[:i]] = true
+					}
+				}
 			}
+		}
+		for p := range parents {
+			add(p, table[p].Type, n, false)
 		}
 		for p, f := range rtFields {
 			if matchAny(pats, p) {
-				add(p, f.Type, n)
+				add(p, f.Type, n, false)
 			}
 		}
-		for p, t := range esMetaFields {
+		for p, c := range esMetaCaps {
 			if matchAny(pats, p) {
-				add(p, t, n)
+				add(p, c.typ, n, true)
 			}
 		}
 	}
 	fields := map[string]any{}
-	for f, types := range caps {
+	for f, types := range fieldTypes {
 		fm := map[string]any{}
-		for t, idx := range types {
-			_, meta := esMetaFields[f]
-			c := map[string]any{"type": t, "metadata_field": meta, "searchable": f != "_source" && f != "_doc_count",
-				"aggregatable": aggregatable(t) && f != "_source" && f != "_field_names"}
-			if t == "_id" {
-				c["aggregatable"] = false
+		for t := range types {
+			idx := caps[capKey{f, t}]
+			c := map[string]any{"type": t, "metadata_field": meta[f], "searchable": searchable(t),
+				"aggregatable": aggregatable(t), "inference": false}
+			if mc, ok := esMetaCaps[f]; ok {
+				c["searchable"], c["aggregatable"] = mc.searchable, mc.aggregable
 			}
 			if len(types) > 1 {
 				sort.Strings(idx)

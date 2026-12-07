@@ -1515,5 +1515,97 @@
     }
    ]
   }
+ },
+ {
+  "name": "msearch",
+  "method": "POST",
+  "path": "/_msearch",
+  "ndjson": "{\"index\": \"s4\"}\n{\"size\": 2, \"sort\": [\"seq\"], \"query\": {\"term\": {\"tags\": \"a\"}}}\n{\"index\": \"nosuch\"}\n{\"query\": {\"match_all\": {}}}\n{\"index\": \"s1,s4\"}\n{\"size\": 0, \"aggs\": {\"u\": {\"terms\": {\"field\": \"user.name\"}}}}\n"
+ },
+ {
+  "name": "field_caps_all",
+  "method": "POST",
+  "path": "/s4/_field_caps?fields=*"
+ },
+ {
+  "name": "field_caps_some",
+  "method": "POST",
+  "path": "/s1,s4/_field_caps?fields=user.*,ts,title*"
+ },
+ {
+  "name": "terms_enum",
+  "method": "POST",
+  "path": "/s4/_terms_enum",
+  "body": {
+   "field": "user.name",
+   "string": "d"
+  }
+ },
+ {
+  "name": "terms_enum_all",
+  "method": "POST",
+  "path": "/s4/_terms_enum",
+  "body": {
+   "field": "tags"
+  }
+ },
+ {
+  "name": "q_param",
+  "method": "POST",
+  "path": "/s4/_search?q=tags:a&sort=seq:desc&size=4"
+ },
+ {
+  "name": "docvalue_fields",
+  "method": "POST",
+  "path": "/s4/_search",
+  "body": {
+   "size": 2,
+   "sort": [
+    "seq"
+   ],
+   "_source": false,
+   "docvalue_fields": [
+    {
+     "field": "ts",
+     "format": "epoch_millis"
+    },
+    "user.name",
+    "n"
+   ]
+  }
+ },
+ {
+  "name": "count_q",
+  "method": "POST",
+  "path": "/s4/_count?q=user.name:ann"
+ },
+ {
+  "name": "search_index_pattern",
+  "method": "POST",
+  "path": "/s*/_search",
+  "body": {
+   "size": 0,
+   "aggs": {
+    "i": {
+     "terms": {
+      "field": "_index"
+     }
+    }
+   }
+  }
+ },
+ {
+  "name": "seq_no_version",
+  "method": "POST",
+  "path": "/s4/_search",
+  "body": {
+   "size": 2,
+   "sort": [
+    "seq"
+   ],
+   "seq_no_primary_term": true,
+   "version": true,
+   "_source": false
+  }
  }
 ]
