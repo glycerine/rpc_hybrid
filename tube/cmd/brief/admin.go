@@ -195,6 +195,12 @@ func (a *adminClient) do(ctx context.Context, method, path string, body []byte, 
 	if !strings.HasPrefix(path, brief.NativePrefix+"/") {
 		path = brief.NativePrefix + path // the admin commands use Brief's own API
 	}
+	return a.doRoot(ctx, method, path, body, ctype)
+}
+
+// doRoot is do without the /_brief prefix: path is taken as given, so a
+// path outside /_brief reaches the OpenSearch API at the root.
+func (a *adminClient) doRoot(ctx context.Context, method, path string, body []byte, ctype string) ([]byte, error) {
 	req, err := http.NewRequestWithContext(ctx, method, a.base+path, bytes.NewReader(body))
 	if err != nil {
 		return nil, err

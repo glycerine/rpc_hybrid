@@ -338,6 +338,9 @@ func TestIndex_FilesAndDirs(t *testing.T) {
 // made for the named files and for everything under the named
 // directories, whether or not those still exist on disk.
 func TestDeindex_FilesAndDirs(t *testing.T) {
+	// pages of two, so that the scan of five documents spans three pages
+	defer func(n int) { scanPageSize = n }(scanPageSize)
+	scanPageSize = 2
 	lc := localCluster(t)
 	base := lc.URLs[0]
 	cmd := func(args ...string) (int, string, string) {

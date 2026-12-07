@@ -21,6 +21,7 @@ usage:
   brief serve   [flags]          run a node; -local N runs an in-process cluster
   brief admin   [-url U] <cmd>   administer a cluster (brief admin for commands)
   brief index   [flags] <index> <path>...   index files and directories of text
+  brief deindex [flags] <index> <path>...   remove what brief index made for them
   brief webdemo [flags]          serve a web search page (-local N for a demo cluster)
   brief help
 
@@ -46,6 +47,8 @@ func run(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.
 		return adminCmd(ctx, args[1:], stdin, stdout, stderr)
 	case "index":
 		return indexCmd(ctx, args[1:], stdout, stderr)
+	case "deindex":
+		return deindexCmd(ctx, args[1:], stdout, stderr)
 	case "webdemo":
 		return webdemo(ctx, args[1:], stderr, nil)
 	case "help", "-h", "--help":
