@@ -1,0 +1,3259 @@
+{
+ "cleanup_c2": {
+  "status": 200,
+  "body": {
+   "_id": "${c2}",
+   "_index": ".plugins-ml-connector",
+   "_primary_term": "\u003cn\u003e",
+   "_seq_no": "\u003cn\u003e",
+   "_shards": {
+    "failed": 0,
+    "successful": 1,
+    "total": 1
+   },
+   "_version": 3,
+   "forced_refresh": true,
+   "result": "deleted"
+  },
+  "remote": []
+ },
+ "cleanup_m2": {
+  "status": 200,
+  "body": {
+   "_id": "${m2}",
+   "_index": ".plugins-ml-model",
+   "_primary_term": "\u003cn\u003e",
+   "_seq_no": "\u003cn\u003e",
+   "_shards": {
+    "failed": 0,
+    "successful": 1,
+    "total": 1
+   },
+   "_version": 5,
+   "forced_refresh": true,
+   "result": "deleted"
+  },
+  "remote": []
+ },
+ "cleanup_m3": {
+  "status": 200,
+  "body": {
+   "_id": "${m3}",
+   "_index": ".plugins-ml-model",
+   "_primary_term": "\u003cn\u003e",
+   "_seq_no": "\u003cn\u003e",
+   "_shards": {
+    "failed": 0,
+    "successful": 1,
+    "total": 1
+   },
+   "_version": 6,
+   "forced_refresh": true,
+   "result": "deleted"
+  },
+  "remote": []
+ },
+ "cleanup_m4": {
+  "status": 200,
+  "body": {
+   "_id": "${m4}",
+   "_index": ".plugins-ml-model",
+   "_primary_term": "\u003cn\u003e",
+   "_seq_no": "\u003cn\u003e",
+   "_shards": {
+    "failed": 0,
+    "successful": 1,
+    "total": 1
+   },
+   "_version": 5,
+   "forced_refresh": true,
+   "result": "deleted"
+  },
+  "remote": []
+ },
+ "cleanup_m5": {
+  "status": 200,
+  "body": {
+   "_id": "${m5}",
+   "_index": ".plugins-ml-model",
+   "_primary_term": "\u003cn\u003e",
+   "_seq_no": "\u003cn\u003e",
+   "_shards": {
+    "failed": 0,
+    "successful": 1,
+    "total": 1
+   },
+   "_version": 5,
+   "forced_refresh": true,
+   "result": "deleted"
+  },
+  "remote": []
+ },
+ "cleanup_m6": {
+  "status": 200,
+  "body": {
+   "_id": "${m6}",
+   "_index": ".plugins-ml-model",
+   "_primary_term": "\u003cn\u003e",
+   "_seq_no": "\u003cn\u003e",
+   "_shards": {
+    "failed": 0,
+    "successful": 1,
+    "total": 1
+   },
+   "_version": 5,
+   "forced_refresh": true,
+   "result": "deleted"
+  },
+  "remote": []
+ },
+ "cleanup_m6_undeploy": {
+  "status": 200,
+  "body": {
+   "\u003cnode\u003e": {
+    "stats": {
+     "${m6}": "undeployed"
+    }
+   }
+  },
+  "remote": []
+ },
+ "cleanup_mx": {
+  "status": 200,
+  "body": {
+   "_id": "${mx}",
+   "_index": ".plugins-ml-model",
+   "_primary_term": "\u003cn\u003e",
+   "_seq_no": "\u003cn\u003e",
+   "_shards": {
+    "failed": 0,
+    "successful": 1,
+    "total": 1
+   },
+   "_version": 2,
+   "forced_refresh": true,
+   "result": "deleted"
+  },
+  "remote": []
+ },
+ "conn_badaction": {
+  "status": 400,
+  "body": {
+   "error": {
+    "reason": "No enum constant org.opensearch.ml.common.connector.ConnectorAction.ActionType.BOGUS",
+    "root_cause": [
+     {
+      "reason": "No enum constant org.opensearch.ml.common.connector.ConnectorAction.ActionType.BOGUS",
+      "type": "illegal_argument_exception"
+     }
+    ],
+    "type": "illegal_argument_exception"
+   },
+   "status": 400
+  },
+  "remote": []
+ },
+ "conn_badprotocol": {
+  "status": 400,
+  "body": {
+   "error": {
+    "reason": "Unsupported connector protocol. Please use one of [aws_sigv4, http, google_cloud, mcp_sse, mcp_streamable_http]",
+    "root_cause": [
+     {
+      "reason": "Unsupported connector protocol. Please use one of [aws_sigv4, http, google_cloud, mcp_sse, mcp_streamable_http]",
+      "type": "illegal_argument_exception"
+     }
+    ],
+    "type": "illegal_argument_exception"
+   },
+   "status": 400
+  },
+  "remote": []
+ },
+ "conn_create_chat": {
+  "status": 200,
+  "body": {
+   "connector_id": "${c2}"
+  },
+  "remote": []
+ },
+ "conn_create_emb": {
+  "status": 200,
+  "body": {
+   "connector_id": "${c1}"
+  },
+  "remote": []
+ },
+ "conn_delete": {
+  "status": 200,
+  "body": {
+   "_id": "${c1}",
+   "_index": ".plugins-ml-connector",
+   "_primary_term": "\u003cn\u003e",
+   "_seq_no": "\u003cn\u003e",
+   "_shards": {
+    "failed": 0,
+    "successful": 1,
+    "total": 1
+   },
+   "_version": 2,
+   "forced_refresh": true,
+   "result": "deleted"
+  },
+  "remote": []
+ },
+ "conn_delete_inuse": {
+  "status": 409,
+  "body": {
+   "error": {
+    "reason": "\u003cignored\u003e",
+    "root_cause": "\u003cignored\u003e",
+    "type": "status_exception"
+   },
+   "status": 409
+  },
+  "remote": []
+ },
+ "conn_delete_missing": {
+  "status": 200,
+  "body": {
+   "_id": "ml-t-nope",
+   "_index": ".plugins-ml-connector",
+   "_primary_term": "\u003cn\u003e",
+   "_seq_no": "\u003cn\u003e",
+   "_shards": {
+    "failed": 0,
+    "successful": 1,
+    "total": 1
+   },
+   "_version": "\u003cignored\u003e",
+   "forced_refresh": true,
+   "result": "not_found"
+  },
+  "remote": []
+ },
+ "conn_empty": {
+  "status": 500,
+  "body": {
+   "error": {
+    "reason": "Create Connector request has empty body",
+    "root_cause": [
+     {
+      "reason": "Create Connector request has empty body",
+      "type": "i_o_exception"
+     }
+    ],
+    "type": "i_o_exception"
+   },
+   "status": 500
+  },
+  "remote": []
+ },
+ "conn_get": {
+  "status": 200,
+  "body": {
+   "actions": [
+    {
+     "action_type": "PREDICT",
+     "headers": {
+      "Authorization": "Bearer ${credential.openAI_key}",
+      "Content-Type": "application/json"
+     },
+     "method": "POST",
+     "post_process_function": "connector.post_process.openai.embedding",
+     "pre_process_function": "connector.pre_process.openai.embedding",
+     "request_body": "{ \"input\": ${parameters.input}, \"model\": \"${parameters.model}\" }",
+     "url": "${remote}/v1/embeddings"
+    }
+   ],
+   "created_time": "\u003ctime\u003e",
+   "description": "embedding connector",
+   "last_updated_time": "\u003ctime\u003e",
+   "name": "ml-t-emb",
+   "parameters": {
+    "model": "text-embedding-3-small"
+   },
+   "protocol": "http",
+   "version": "1"
+  },
+  "remote": []
+ },
+ "conn_get_chat": {
+  "status": 200,
+  "body": {
+   "actions": [
+    {
+     "action_type": "PREDICT",
+     "headers": {
+      "Authorization": "Bearer ${credential.api_key}",
+      "x-ml-test": "m=${parameters.model}"
+     },
+     "method": "POST",
+     "request_body": "{\"model\":\"${parameters.model}\",\"messages\":${parameters.messages},\"temperature\":${parameters.temperature},\"max_tokens\":${parameters.max_tokens}}",
+     "url": "${remote}/v1/chat/completions"
+    }
+   ],
+   "created_time": "\u003ctime\u003e",
+   "description": "chat connector",
+   "last_updated_time": "\u003ctime\u003e",
+   "name": "ml-t-chat",
+   "parameters": {
+    "flag": "true",
+    "max_tokens": "7",
+    "model": "gpt-t",
+    "temperature": "0.5"
+   },
+   "protocol": "http",
+   "version": "2"
+  },
+  "remote": []
+ },
+ "conn_get_missing": {
+  "status": 404,
+  "body": {
+   "error": {
+    "reason": "Failed to find connector with the provided connector id: ml-t-nope",
+    "root_cause": [
+     {
+      "reason": "Failed to find connector with the provided connector id: ml-t-nope",
+      "type": "status_exception"
+     }
+    ],
+    "type": "status_exception"
+   },
+   "status": 404
+  },
+  "remote": []
+ },
+ "conn_get_updated": {
+  "status": 200,
+  "body": {
+   "actions": [
+    {
+     "action_type": "PREDICT",
+     "headers": {
+      "Authorization": "Bearer ${credential.api_key}",
+      "x-ml-test": "m=${parameters.model}"
+     },
+     "method": "POST",
+     "request_body": "{\"model\":\"${parameters.model}\",\"messages\":${parameters.messages},\"temperature\":${parameters.temperature},\"max_tokens\":${parameters.max_tokens}}",
+     "url": "${remote}/v1/chat/completions"
+    }
+   ],
+   "created_time": "\u003ctime\u003e",
+   "description": "chat v2",
+   "last_updated_time": "\u003ctime\u003e",
+   "name": "ml-t-chat",
+   "parameters": {
+    "flag": "true",
+    "max_tokens": "7",
+    "model": "gpt-t",
+    "temperature": "0.5"
+   },
+   "protocol": "http",
+   "version": "2"
+  },
+  "remote": []
+ },
+ "conn_noactions": {
+  "status": 400,
+  "body": {
+   "error": {
+    "reason": "No actions configured for this connector",
+    "root_cause": [
+     {
+      "reason": "No actions configured for this connector",
+      "type": "illegal_argument_exception"
+     }
+    ],
+    "type": "illegal_argument_exception"
+   },
+   "status": 400
+  },
+  "remote": []
+ },
+ "conn_nomethod": {
+  "status": 400,
+  "body": {
+   "error": {
+    "reason": "method can't be null",
+    "root_cause": [
+     {
+      "reason": "method can't be null",
+      "type": "illegal_argument_exception"
+     }
+    ],
+    "type": "illegal_argument_exception"
+   },
+   "status": 400
+  },
+  "remote": []
+ },
+ "conn_noname": {
+  "status": 400,
+  "body": {
+   "error": {
+    "reason": "Connector name is null",
+    "root_cause": [
+     {
+      "reason": "Connector name is null",
+      "type": "illegal_argument_exception"
+     }
+    ],
+    "type": "illegal_argument_exception"
+   },
+   "status": 400
+  },
+  "remote": []
+ },
+ "conn_noprotocol": {
+  "status": 400,
+  "body": {
+   "error": {
+    "reason": "Connector protocol is null",
+    "root_cause": [
+     {
+      "reason": "Connector protocol is null",
+      "type": "illegal_argument_exception"
+     }
+    ],
+    "type": "illegal_argument_exception"
+   },
+   "status": 400
+  },
+  "remote": []
+ },
+ "conn_nourl": {
+  "status": 400,
+  "body": {
+   "error": {
+    "reason": "url can't be null",
+    "root_cause": [
+     {
+      "reason": "url can't be null",
+      "type": "illegal_argument_exception"
+     }
+    ],
+    "type": "illegal_argument_exception"
+   },
+   "status": 400
+  },
+  "remote": []
+ },
+ "conn_noversion": {
+  "status": 400,
+  "body": {
+   "error": {
+    "reason": "Connector version is null",
+    "root_cause": [
+     {
+      "reason": "Connector version is null",
+      "type": "illegal_argument_exception"
+     }
+    ],
+    "type": "illegal_argument_exception"
+   },
+   "status": 400
+  },
+  "remote": []
+ },
+ "conn_search": {
+  "status": 200,
+  "body": {
+   "_shards": {
+    "failed": 0,
+    "skipped": 0,
+    "successful": 1,
+    "total": 1
+   },
+   "hits": {
+    "hits": [
+     {
+      "_id": "\u003cid1\u003e",
+      "_index": ".plugins-ml-connector",
+      "_primary_term": "\u003cn\u003e",
+      "_score": null,
+      "_seq_no": "\u003cn\u003e",
+      "_source": {
+       "actions": [
+        {
+         "action_type": "PREDICT",
+         "method": "POST",
+         "url": "${remote}/v1/x"
+        }
+       ],
+       "created_time": "\u003ctime\u003e",
+       "last_updated_time": "\u003ctime\u003e",
+       "name": "ml-t-bad",
+       "parameters": {},
+       "protocol": "http",
+       "version": "1"
+      },
+      "_version": 1,
+      "sort": [
+       "ml-t-bad"
+      ]
+     },
+     {
+      "_id": "${c2}",
+      "_index": ".plugins-ml-connector",
+      "_primary_term": "\u003cn\u003e",
+      "_score": null,
+      "_seq_no": "\u003cn\u003e",
+      "_source": {
+       "actions": [
+        {
+         "action_type": "PREDICT",
+         "headers": {
+          "Authorization": "Bearer ${credential.api_key}",
+          "x-ml-test": "m=${parameters.model}"
+         },
+         "method": "POST",
+         "request_body": "{\"model\":\"${parameters.model}\",\"messages\":${parameters.messages},\"temperature\":${parameters.temperature},\"max_tokens\":${parameters.max_tokens}}",
+         "url": "${remote}/v1/chat/completions"
+        }
+       ],
+       "created_time": "\u003ctime\u003e",
+       "description": "chat connector",
+       "last_updated_time": "\u003ctime\u003e",
+       "name": "ml-t-chat",
+       "parameters": {
+        "flag": "true",
+        "max_tokens": "7",
+        "model": "gpt-t",
+        "temperature": "0.5"
+       },
+       "protocol": "http",
+       "version": "2"
+      },
+      "_version": 1,
+      "sort": [
+       "ml-t-chat"
+      ]
+     },
+     {
+      "_id": "${c1}",
+      "_index": ".plugins-ml-connector",
+      "_primary_term": "\u003cn\u003e",
+      "_score": null,
+      "_seq_no": "\u003cn\u003e",
+      "_source": {
+       "actions": [
+        {
+         "action_type": "PREDICT",
+         "headers": {
+          "Authorization": "Bearer ${credential.openAI_key}",
+          "Content-Type": "application/json"
+         },
+         "method": "POST",
+         "post_process_function": "connector.post_process.openai.embedding",
+         "pre_process_function": "connector.pre_process.openai.embedding",
+         "request_body": "{ \"input\": ${parameters.input}, \"model\": \"${parameters.model}\" }",
+         "url": "${remote}/v1/embeddings"
+        }
+       ],
+       "created_time": "\u003ctime\u003e",
+       "description": "embedding connector",
+       "last_updated_time": "\u003ctime\u003e",
+       "name": "ml-t-emb",
+       "parameters": {
+        "model": "text-embedding-3-small"
+       },
+       "protocol": "http",
+       "version": "1"
+      },
+      "_version": 1,
+      "sort": [
+       "ml-t-emb"
+      ]
+     }
+    ],
+    "max_score": null,
+    "total": {
+     "relation": "eq",
+     "value": 3
+    }
+   },
+   "timed_out": false,
+   "took": "\u003ctook\u003e"
+  },
+  "remote": []
+ },
+ "conn_search_source": {
+  "status": 400,
+  "body": {
+   "error": {
+    "reason": "The same entry [credential] cannot be both included and excluded in _source.",
+    "root_cause": [
+     {
+      "reason": "The same entry [credential] cannot be both included and excluded in _source.",
+      "type": "illegal_argument_exception"
+     }
+    ],
+    "type": "illegal_argument_exception"
+   },
+   "status": 400
+  },
+  "remote": []
+ },
+ "conn_unknown_field": {
+  "status": 200,
+  "body": {
+   "connector_id": "\u003cid1\u003e"
+  },
+  "remote": []
+ },
+ "conn_untrusted": {
+  "status": 400,
+  "body": {
+   "error": {
+    "reason": "Connector URL is not matching the trusted connector endpoint regex",
+    "root_cause": [
+     {
+      "reason": "Connector URL is not matching the trusted connector endpoint regex",
+      "type": "illegal_argument_exception"
+     }
+    ],
+    "type": "illegal_argument_exception"
+   },
+   "status": 400
+  },
+  "remote": []
+ },
+ "conn_update": {
+  "status": 200,
+  "body": {
+   "_id": "${c2}",
+   "_index": ".plugins-ml-connector",
+   "_primary_term": "\u003cn\u003e",
+   "_seq_no": "\u003cn\u003e",
+   "_shards": {
+    "failed": 0,
+    "successful": 1,
+    "total": 1
+   },
+   "_version": 2,
+   "forced_refresh": true,
+   "result": "updated"
+  },
+  "remote": []
+ },
+ "conn_update_bad": {
+  "status": 400,
+  "body": {
+   "error": {
+    "reason": "Unsupported connector protocol. Please use one of [aws_sigv4, http, google_cloud, mcp_sse, mcp_streamable_http]",
+    "root_cause": [
+     {
+      "reason": "Unsupported connector protocol. Please use one of [aws_sigv4, http, google_cloud, mcp_sse, mcp_streamable_http]",
+      "type": "illegal_argument_exception"
+     }
+    ],
+    "type": "illegal_argument_exception"
+   },
+   "status": 400
+  },
+  "remote": []
+ },
+ "conn_update_empty": {
+  "status": 400,
+  "body": {
+   "error": {
+    "reason": "Failed to update connector: Request body is empty",
+    "root_cause": [
+     {
+      "reason": "Failed to update connector: Request body is empty",
+      "type": "parse_exception"
+     }
+    ],
+    "type": "parse_exception"
+   },
+   "status": 400
+  },
+  "remote": []
+ },
+ "conn_update_inuse": {
+  "status": 400,
+  "body": {
+   "error": {
+    "reason": "1 models are still using this connector, please undeploy the models first: [${m1}]",
+    "root_cause": [
+     {
+      "reason": "1 models are still using this connector, please undeploy the models first: [${m1}]",
+      "type": "status_exception"
+     }
+    ],
+    "type": "status_exception"
+   },
+   "status": 400
+  },
+  "remote": []
+ },
+ "conn_update_missing": {
+  "status": 404,
+  "body": {
+   "error": {
+    "reason": "Failed to find connector with the provided connector id: ml-t-nope",
+    "root_cause": [
+     {
+      "reason": "Failed to find connector with the provided connector id: ml-t-nope",
+      "type": "status_exception"
+     }
+    ],
+    "type": "status_exception"
+   },
+   "status": 404
+  },
+  "remote": []
+ },
+ "mg_delete": {
+  "status": 200,
+  "body": {
+   "_id": "${g2}",
+   "_index": ".plugins-ml-model-group",
+   "_primary_term": "\u003cn\u003e",
+   "_seq_no": "\u003cn\u003e",
+   "_shards": {
+    "failed": 0,
+    "successful": 1,
+    "total": 1
+   },
+   "_version": 3,
+   "forced_refresh": true,
+   "result": "deleted"
+  },
+  "remote": []
+ },
+ "mg_delete_g1": {
+  "status": 200,
+  "body": {
+   "_id": "${g1}",
+   "_index": ".plugins-ml-model-group",
+   "_primary_term": "\u003cn\u003e",
+   "_seq_no": "\u003cn\u003e",
+   "_shards": {
+    "failed": 0,
+    "successful": 1,
+    "total": 1
+   },
+   "_version": 6,
+   "forced_refresh": true,
+   "result": "deleted"
+  },
+  "remote": []
+ },
+ "mg_delete_missing": {
+  "status": 200,
+  "body": {
+   "_id": "ml-t-nope",
+   "_index": ".plugins-ml-model-group",
+   "_primary_term": "\u003cn\u003e",
+   "_seq_no": "\u003cn\u003e",
+   "_shards": {
+    "failed": 0,
+    "successful": 1,
+    "total": 1
+   },
+   "_version": "\u003cignored\u003e",
+   "forced_refresh": true,
+   "result": "not_found"
+  },
+  "remote": []
+ },
+ "mg_delete_with_models": {
+  "status": 409,
+  "body": {
+   "error": {
+    "reason": "Cannot delete the model group when it has associated model versions",
+    "root_cause": [
+     {
+      "reason": "Cannot delete the model group when it has associated model versions",
+      "type": "status_exception"
+     }
+    ],
+    "type": "status_exception"
+   },
+   "status": 409
+  },
+  "remote": []
+ },
+ "mg_doc": {
+  "status": 200,
+  "body": {
+   "_id": "${g1}",
+   "_index": ".plugins-ml-model-group",
+   "_primary_term": "\u003cn\u003e",
+   "_seq_no": "\u003cn\u003e",
+   "_source": {
+    "access": "public",
+    "created_time": "\u003ctime\u003e",
+    "description": "first group",
+    "last_updated_time": "\u003ctime\u003e",
+    "latest_version": 0,
+    "name": "ml-t-g1"
+   },
+   "_version": 1,
+   "found": true
+  },
+  "remote": []
+ },
+ "mg_get": {
+  "status": 200,
+  "body": {
+   "access": "public",
+   "created_time": "\u003ctime\u003e",
+   "description": "first group",
+   "last_updated_time": "\u003ctime\u003e",
+   "latest_version": 0,
+   "name": "ml-t-g1"
+  },
+  "remote": []
+ },
+ "mg_get_missing": {
+  "status": 404,
+  "body": {
+   "error": {
+    "reason": "Failed to find model group with the provided model group id: ml-t-nope",
+    "root_cause": [
+     {
+      "reason": "Failed to find model group with the provided model group id: ml-t-nope",
+      "type": "status_exception"
+     }
+    ],
+    "type": "status_exception"
+   },
+   "status": 404
+  },
+  "remote": []
+ },
+ "mg_get_updated": {
+  "status": 200,
+  "body": {
+   "access": "public",
+   "created_time": "\u003ctime\u003e",
+   "description": "renamed",
+   "last_updated_time": "\u003ctime\u003e",
+   "latest_version": 0,
+   "name": "ml-t-g2b"
+  },
+  "remote": []
+ },
+ "mg_get_v1": {
+  "status": 200,
+  "body": {
+   "access": "public",
+   "created_time": "\u003ctime\u003e",
+   "description": "first group",
+   "last_updated_time": "\u003ctime\u003e",
+   "latest_version": 1,
+   "name": "ml-t-g1"
+  },
+  "remote": []
+ },
+ "mg_register": {
+  "status": 200,
+  "body": {
+   "model_group_id": "${g1}",
+   "status": "CREATED"
+  },
+  "remote": []
+ },
+ "mg_register_access": {
+  "status": 400,
+  "body": {
+   "error": {
+    "reason": "You cannot specify model access control parameters because the Security plugin or model access control is disabled on your cluster.",
+    "root_cause": [
+     {
+      "reason": "You cannot specify model access control parameters because the Security plugin or model access control is disabled on your cluster.",
+      "type": "illegal_argument_exception"
+     }
+    ],
+    "type": "illegal_argument_exception"
+   },
+   "status": 400
+  },
+  "remote": []
+ },
+ "mg_register_backend_roles": {
+  "status": 400,
+  "body": {
+   "error": {
+    "reason": "You cannot specify model access control parameters because the Security plugin or model access control is disabled on your cluster.",
+    "root_cause": [
+     {
+      "reason": "You cannot specify model access control parameters because the Security plugin or model access control is disabled on your cluster.",
+      "type": "illegal_argument_exception"
+     }
+    ],
+    "type": "illegal_argument_exception"
+   },
+   "status": 400
+  },
+  "remote": []
+ },
+ "mg_register_badjson": {
+  "status": 400,
+  "body": {
+   "error": {
+    "caused_by": {
+     "reason": "Unexpected end-of-input within/between Object entries\n at [Source: REDACTED (`StreamReadFeature.INCLUDE_SOURCE_IN_LOCATION` disabled); byte offset: #8]",
+     "type": "unexpected_end_of_input_exception"
+    },
+    "reason": "Unexpected end-of-input within/between Object entries\n at [Source: REDACTED (`StreamReadFeature.INCLUDE_SOURCE_IN_LOCATION` disabled); byte offset: #8]",
+    "root_cause": [
+     {
+      "reason": "Unexpected end-of-input within/between Object entries\n at [Source: REDACTED (`StreamReadFeature.INCLUDE_SOURCE_IN_LOCATION` disabled); byte offset: #8]",
+      "type": "unexpected_end_of_input_exception"
+     }
+    ],
+    "type": "unexpected_end_of_input_exception"
+   },
+   "status": 400
+  },
+  "remote": []
+ },
+ "mg_register_dup": {
+  "status": 400,
+  "body": {
+   "error": {
+    "reason": "The name you provided is already being used by a model group with ID: ${g1}.",
+    "root_cause": [
+     {
+      "reason": "The name you provided is already being used by a model group with ID: ${g1}.",
+      "type": "illegal_argument_exception"
+     }
+    ],
+    "type": "illegal_argument_exception"
+   },
+   "status": 400
+  },
+  "remote": []
+ },
+ "mg_register_empty": {
+  "status": 400,
+  "body": {
+   "error": {
+    "reason": "Model group request has empty body",
+    "root_cause": [
+     {
+      "reason": "Model group request has empty body",
+      "type": "parse_exception"
+     }
+    ],
+    "type": "parse_exception"
+   },
+   "status": 400
+  },
+  "remote": []
+ },
+ "mg_register_noname": {
+  "status": 500,
+  "body": {
+   "error": {
+    "reason": "model group name must not be null",
+    "root_cause": [
+     {
+      "reason": "model group name must not be null",
+      "type": "null_pointer_exception"
+     }
+    ],
+    "type": "null_pointer_exception"
+   },
+   "status": 500
+  },
+  "remote": []
+ },
+ "mg_register_unknown_field": {
+  "status": 200,
+  "body": {
+   "model_group_id": "${g2}",
+   "status": "CREATED"
+  },
+  "remote": []
+ },
+ "mg_search": {
+  "status": 200,
+  "body": {
+   "_shards": {
+    "failed": 0,
+    "skipped": 0,
+    "successful": 1,
+    "total": 1
+   },
+   "hits": {
+    "hits": [
+     {
+      "_id": "${g1}",
+      "_index": ".plugins-ml-model-group",
+      "_primary_term": "\u003cn\u003e",
+      "_score": null,
+      "_seq_no": "\u003cn\u003e",
+      "_source": {
+       "access": "public",
+       "created_time": "\u003ctime\u003e",
+       "description": "first group",
+       "last_updated_time": "\u003ctime\u003e",
+       "latest_version": 0,
+       "name": "ml-t-g1"
+      },
+      "_version": 1,
+      "sort": [
+       "ml-t-g1"
+      ]
+     },
+     {
+      "_id": "${g2}",
+      "_index": ".plugins-ml-model-group",
+      "_primary_term": "\u003cn\u003e",
+      "_score": null,
+      "_seq_no": "\u003cn\u003e",
+      "_source": {
+       "access": "public",
+       "created_time": "\u003ctime\u003e",
+       "description": "renamed",
+       "last_updated_time": "\u003ctime\u003e",
+       "latest_version": 0,
+       "name": "ml-t-g2b"
+      },
+      "_version": 2,
+      "sort": [
+       "ml-t-g2b"
+      ]
+     }
+    ],
+    "max_score": null,
+    "total": {
+     "relation": "eq",
+     "value": 2
+    }
+   },
+   "timed_out": false,
+   "took": "\u003ctook\u003e"
+  },
+  "remote": []
+ },
+ "mg_search_get": {
+  "status": 200,
+  "body": {
+   "_shards": {
+    "failed": 0,
+    "skipped": 0,
+    "successful": 1,
+    "total": 1
+   },
+   "hits": {
+    "hits": [
+     {
+      "_id": "${g2}",
+      "_index": ".plugins-ml-model-group",
+      "_primary_term": "\u003cn\u003e",
+      "_score": 1,
+      "_seq_no": "\u003cn\u003e",
+      "_source": {
+       "access": "public",
+       "created_time": "\u003ctime\u003e",
+       "description": "renamed",
+       "last_updated_time": "\u003ctime\u003e",
+       "latest_version": 0,
+       "name": "ml-t-g2b"
+      },
+      "_version": 2
+     }
+    ],
+    "max_score": 1,
+    "total": {
+     "relation": "eq",
+     "value": 1
+    }
+   },
+   "timed_out": false,
+   "took": "\u003ctook\u003e"
+  },
+  "remote": []
+ },
+ "mg_update": {
+  "status": 200,
+  "body": {
+   "status": "Updated"
+  },
+  "remote": []
+ },
+ "mg_update_dupname": {
+  "status": 400,
+  "body": {
+   "error": {
+    "reason": "The name you provided is already being used by another model with ID: ${g1}. Please provide a different name",
+    "root_cause": [
+     {
+      "reason": "The name you provided is already being used by another model with ID: ${g1}. Please provide a different name",
+      "type": "illegal_argument_exception"
+     }
+    ],
+    "type": "illegal_argument_exception"
+   },
+   "status": 400
+  },
+  "remote": []
+ },
+ "mg_update_empty": {
+  "status": 500,
+  "body": {
+   "error": {
+    "reason": "Model group request has empty body",
+    "root_cause": [
+     {
+      "reason": "Model group request has empty body",
+      "type": "i_o_exception"
+     }
+    ],
+    "type": "i_o_exception"
+   },
+   "status": 500
+  },
+  "remote": []
+ },
+ "mg_update_missing": {
+  "status": 404,
+  "body": {
+   "error": {
+    "reason": "Failed to find model group with the provided model group id: ml-t-nope",
+    "root_cause": [
+     {
+      "reason": "Failed to find model group with the provided model group id: ml-t-nope",
+      "type": "status_exception"
+     }
+    ],
+    "type": "status_exception"
+   },
+   "status": 404
+  },
+  "remote": []
+ },
+ "model_delete": {
+  "status": 200,
+  "body": {
+   "_id": "${m1}",
+   "_index": ".plugins-ml-model",
+   "_primary_term": "\u003cn\u003e",
+   "_seq_no": "\u003cn\u003e",
+   "_shards": {
+    "failed": 0,
+    "successful": 1,
+    "total": 1
+   },
+   "_version": 7,
+   "forced_refresh": true,
+   "result": "deleted"
+  },
+  "remote": []
+ },
+ "model_delete_deployed": {
+  "status": 400,
+  "body": {
+   "error": {
+    "reason": "Model cannot be deleted in deploying or deployed state. Try undeploy model first then delete",
+    "root_cause": [
+     {
+      "reason": "Model cannot be deleted in deploying or deployed state. Try undeploy model first then delete",
+      "type": "status_exception"
+     }
+    ],
+    "type": "status_exception"
+   },
+   "status": 400
+  },
+  "remote": []
+ },
+ "model_delete_missing": {
+  "status": 404,
+  "body": {
+   "error": {
+    "reason": "Failed to find model",
+    "root_cause": [
+     {
+      "reason": "Failed to find model",
+      "type": "status_exception"
+     }
+    ],
+    "type": "status_exception"
+   },
+   "status": 404
+  },
+  "remote": []
+ },
+ "model_deploy": {
+  "status": 200,
+  "body": {
+   "status": "COMPLETED",
+   "task_id": "${t4}",
+   "task_type": "DEPLOY_MODEL"
+  },
+  "remote": []
+ },
+ "model_deploy_missing": {
+  "status": 404,
+  "body": {
+   "error": {
+    "reason": "Failed to find model",
+    "root_cause": [
+     {
+      "reason": "Failed to find model",
+      "type": "status_exception"
+     }
+    ],
+    "type": "status_exception"
+   },
+   "status": 404
+  },
+  "remote": []
+ },
+ "model_deploy_task": {
+  "status": 200,
+  "body": {
+   "create_time": "\u003ctime\u003e",
+   "function_name": "REMOTE",
+   "is_async": true,
+   "last_update_time": "\u003ctime\u003e",
+   "model_id": "${m1}",
+   "state": "COMPLETED",
+   "task_type": "DEPLOY_MODEL",
+   "worker_node": [
+    "\u003cnode\u003e"
+   ]
+  },
+  "remote": []
+ },
+ "model_doc": {
+  "status": 200,
+  "body": {
+   "_id": "${m1}",
+   "_index": ".plugins-ml-model",
+   "_primary_term": "\u003cn\u003e",
+   "_seq_no": "\u003cn\u003e",
+   "_source": {
+    "algorithm": "REMOTE",
+    "connector_id": "${c1}",
+    "created_time": "\u003ctime\u003e",
+    "description": "embedding model",
+    "is_hidden": false,
+    "last_updated_time": "\u003ctime\u003e",
+    "model_group_id": "${g1}",
+    "model_state": "REGISTERED",
+    "model_version": "1",
+    "name": "ml-t-m1"
+   },
+   "_version": 1,
+   "found": true
+  },
+  "remote": []
+ },
+ "model_get": {
+  "status": 200,
+  "body": {
+   "algorithm": "REMOTE",
+   "connector_id": "${c1}",
+   "created_time": "\u003ctime\u003e",
+   "description": "embedding model",
+   "is_hidden": false,
+   "last_updated_time": "\u003ctime\u003e",
+   "model_group_id": "${g1}",
+   "model_state": "REGISTERED",
+   "model_version": "1",
+   "name": "ml-t-m1"
+  },
+  "remote": []
+ },
+ "model_get_after_update": {
+  "status": 200,
+  "body": {
+   "algorithm": "REMOTE",
+   "auto_redeploy_retry_times": 0,
+   "connector_id": "${c1}",
+   "created_time": "\u003ctime\u003e",
+   "current_worker_node_count": 1,
+   "deploy_to_all_nodes": true,
+   "description": "updated",
+   "is_hidden": false,
+   "last_deployed_time": "\u003ctime\u003e",
+   "last_updated_time": "\u003ctime\u003e",
+   "model_group_id": "${g1}",
+   "model_id": "${m1}",
+   "model_state": "DEPLOYED",
+   "model_version": "1",
+   "name": "ml-t-m1b",
+   "planning_worker_node_count": 1,
+   "planning_worker_nodes": [
+    "\u003cnode\u003e"
+   ]
+  },
+  "remote": []
+ },
+ "model_get_autodeployed": {
+  "status": 200,
+  "body": {
+   "algorithm": "REMOTE",
+   "auto_redeploy_retry_times": 0,
+   "connector_id": "${c2}",
+   "created_time": "\u003ctime\u003e",
+   "current_worker_node_count": 1,
+   "deploy_to_all_nodes": true,
+   "is_hidden": false,
+   "last_deployed_time": "\u003ctime\u003e",
+   "last_updated_time": "\u003ctime\u003e",
+   "model_group_id": "${g1}",
+   "model_state": "DEPLOYED",
+   "model_version": "2",
+   "name": "ml-t-m2",
+   "planning_worker_node_count": 1,
+   "planning_worker_nodes": [
+    "\u003cnode\u003e"
+   ]
+  },
+  "remote": []
+ },
+ "model_get_deleted": {
+  "status": 404,
+  "body": {
+   "error": {
+    "reason": "Failed to find model with the provided model id: ${m1}",
+    "root_cause": [
+     {
+      "reason": "Failed to find model with the provided model id: ${m1}",
+      "type": "status_exception"
+     }
+    ],
+    "type": "status_exception"
+   },
+   "status": 404
+  },
+  "remote": []
+ },
+ "model_get_deployed": {
+  "status": 200,
+  "body": {
+   "algorithm": "REMOTE",
+   "auto_redeploy_retry_times": 0,
+   "connector_id": "${c1}",
+   "created_time": "\u003ctime\u003e",
+   "current_worker_node_count": 1,
+   "deploy_to_all_nodes": true,
+   "description": "embedding model",
+   "is_hidden": false,
+   "last_deployed_time": "\u003ctime\u003e",
+   "last_updated_time": "\u003ctime\u003e",
+   "model_group_id": "${g1}",
+   "model_state": "DEPLOYED",
+   "model_version": "1",
+   "name": "ml-t-m1",
+   "planning_worker_node_count": 1,
+   "planning_worker_nodes": [
+    "\u003cnode\u003e"
+   ]
+  },
+  "remote": []
+ },
+ "model_get_inline": {
+  "status": 200,
+  "body": {
+   "algorithm": "REMOTE",
+   "connector": {
+    "actions": [
+     {
+      "action_type": "PREDICT",
+      "headers": {
+       "Authorization": "${credential.key}"
+      },
+      "method": "POST",
+      "request_body": "{\"q\": \"${parameters.q}\"}",
+      "url": "${remote}/echo/${parameters.p}"
+     }
+    ],
+    "description": "d",
+    "name": "ml-t-inline",
+    "parameters": {
+     "p": "v"
+    },
+    "protocol": "http",
+    "version": "1"
+   },
+   "created_time": "\u003ctime\u003e",
+   "description": "inline",
+   "is_hidden": false,
+   "last_updated_time": "\u003ctime\u003e",
+   "model_group_id": "\u003cid2\u003e",
+   "model_state": "REGISTERED",
+   "model_version": "1",
+   "name": "ml-t-m3"
+  },
+  "remote": []
+ },
+ "model_get_inline_updated": {
+  "status": 200,
+  "body": {
+   "algorithm": "REMOTE",
+   "auto_redeploy_retry_times": 0,
+   "connector": {
+    "actions": [
+     {
+      "action_type": "PREDICT",
+      "headers": {
+       "Authorization": "${credential.key}"
+      },
+      "method": "POST",
+      "request_body": "{\"q\": \"${parameters.q}\"}",
+      "url": "${remote}/echo/${parameters.p}"
+     }
+    ],
+    "description": "d",
+    "name": "ml-t-inline",
+    "parameters": {
+     "p": "w"
+    },
+    "protocol": "http",
+    "version": "1"
+   },
+   "created_time": "\u003ctime\u003e",
+   "current_worker_node_count": 1,
+   "deploy_to_all_nodes": true,
+   "description": "inline",
+   "is_hidden": false,
+   "last_deployed_time": "\u003ctime\u003e",
+   "last_updated_time": "\u003ctime\u003e",
+   "model_group_id": "\u003cid2\u003e",
+   "model_id": "${m3}",
+   "model_state": "DEPLOYED",
+   "model_version": "1",
+   "name": "ml-t-m3",
+   "planning_worker_node_count": 1,
+   "planning_worker_nodes": [
+    "\u003cnode\u003e"
+   ]
+  },
+  "remote": []
+ },
+ "model_get_m2_undeployed": {
+  "status": 200,
+  "body": {
+   "algorithm": "REMOTE",
+   "auto_redeploy_retry_times": 0,
+   "connector_id": "${c2}",
+   "created_time": "\u003ctime\u003e",
+   "current_worker_node_count": 0,
+   "deploy_to_all_nodes": true,
+   "is_hidden": false,
+   "last_deployed_time": "\u003ctime\u003e",
+   "last_updated_time": "\u003ctime\u003e",
+   "model_group_id": "${g1}",
+   "model_state": "UNDEPLOYED",
+   "model_version": "2",
+   "name": "ml-t-m2",
+   "planning_worker_node_count": 0
+  },
+  "remote": []
+ },
+ "model_get_registered_deployed": {
+  "status": 200,
+  "body": {
+   "algorithm": "REMOTE",
+   "auto_redeploy_retry_times": 0,
+   "connector_id": "${c2}",
+   "created_time": "\u003ctime\u003e",
+   "current_worker_node_count": 1,
+   "deploy_to_all_nodes": true,
+   "is_hidden": false,
+   "last_deployed_time": "\u003ctime\u003e",
+   "last_updated_time": "\u003ctime\u003e",
+   "model_group_id": "${g1}",
+   "model_state": "DEPLOYED",
+   "model_version": "4",
+   "name": "ml-t-m6",
+   "planning_worker_node_count": 1,
+   "planning_worker_nodes": [
+    "\u003cnode\u003e"
+   ]
+  },
+  "remote": []
+ },
+ "model_get_undeployed": {
+  "status": 200,
+  "body": {
+   "algorithm": "REMOTE",
+   "auto_redeploy_retry_times": 0,
+   "connector_id": "${c1}",
+   "created_time": "\u003ctime\u003e",
+   "current_worker_node_count": 0,
+   "deploy_to_all_nodes": true,
+   "description": "updated",
+   "is_hidden": false,
+   "last_deployed_time": "\u003ctime\u003e",
+   "last_updated_time": "\u003ctime\u003e",
+   "model_group_id": "${g1}",
+   "model_id": "${m1}",
+   "model_state": "UNDEPLOYED",
+   "model_version": "1",
+   "name": "ml-t-m1b",
+   "planning_worker_node_count": 0
+  },
+  "remote": []
+ },
+ "model_get_v2": {
+  "status": 200,
+  "body": {
+   "algorithm": "REMOTE",
+   "connector_id": "${c2}",
+   "created_time": "\u003ctime\u003e",
+   "is_hidden": false,
+   "last_updated_time": "\u003ctime\u003e",
+   "model_group_id": "${g1}",
+   "model_state": "REGISTERED",
+   "model_version": "2",
+   "name": "ml-t-m2"
+  },
+  "remote": []
+ },
+ "model_register": {
+  "status": 200,
+  "body": {
+   "model_id": "${m1}",
+   "status": "CREATED",
+   "task_id": "${t1}"
+  },
+  "remote": []
+ },
+ "model_register_deploy": {
+  "status": 200,
+  "body": {
+   "model_id": "${m6}",
+   "status": "CREATED",
+   "task_id": "\u003cid11\u003e"
+  },
+  "remote": []
+ },
+ "model_register_empty": {
+  "status": 400,
+  "body": {
+   "error": {
+    "reason": "request body is required",
+    "root_cause": [
+     {
+      "reason": "request body is required",
+      "type": "parse_exception"
+     }
+    ],
+    "type": "parse_exception"
+   },
+   "status": 400
+  },
+  "remote": []
+ },
+ "model_register_err": {
+  "status": 200,
+  "body": {
+   "model_id": "${m4}",
+   "status": "CREATED",
+   "task_id": "\u003cid4\u003e"
+  },
+  "remote": []
+ },
+ "model_register_groupname": {
+  "status": 200,
+  "body": {
+   "model_id": "${mx}",
+   "status": "CREATED",
+   "task_id": "\u003cid3\u003e"
+  },
+  "remote": []
+ },
+ "model_register_inline": {
+  "status": 200,
+  "body": {
+   "model_id": "${m3}",
+   "status": "CREATED",
+   "task_id": "${t3}"
+  },
+  "remote": []
+ },
+ "model_register_missingconn": {
+  "status": 404,
+  "body": {
+   "error": {
+    "reason": "Failed to find connector:ml-t-nope",
+    "root_cause": [
+     {
+      "reason": "Failed to find connector:ml-t-nope",
+      "type": "status_exception"
+     }
+    ],
+    "type": "status_exception"
+   },
+   "status": 404
+  },
+  "remote": []
+ },
+ "model_register_missinggroup": {
+  "status": 500,
+  "body": {
+   "error": {
+    "reason": "Model Group Response is empty for ml-t-nope",
+    "root_cause": [
+     {
+      "reason": "Model Group Response is empty for ml-t-nope",
+      "type": "m_l_resource_not_found_exception"
+     }
+    ],
+    "type": "m_l_resource_not_found_exception"
+   },
+   "status": 500
+  },
+  "remote": []
+ },
+ "model_register_noconn": {
+  "status": 400,
+  "body": {
+   "error": {
+    "reason": "You must provide connector content when creating a remote model without connector id!",
+    "root_cause": [
+     {
+      "reason": "You must provide connector content when creating a remote model without connector id!",
+      "type": "illegal_argument_exception"
+     }
+    ],
+    "type": "illegal_argument_exception"
+   },
+   "status": 400
+  },
+  "remote": []
+ },
+ "model_register_noname": {
+  "status": 400,
+  "body": {
+   "error": {
+    "reason": "model name is null",
+    "root_cause": [
+     {
+      "reason": "model name is null",
+      "type": "illegal_argument_exception"
+     }
+    ],
+    "type": "illegal_argument_exception"
+   },
+   "status": 400
+  },
+  "remote": []
+ },
+ "model_register_pretrained": {
+  "status": 400,
+  "body": {
+   "error": {
+    "reason": "Local Model is currently disabled. To enable it, update the setting \"plugins.ml_commons.local_model.enabled\" to true.",
+    "root_cause": [
+     {
+      "reason": "Local Model is currently disabled. To enable it, update the setting \"plugins.ml_commons.local_model.enabled\" to true.",
+      "type": "status_exception"
+     }
+    ],
+    "type": "status_exception"
+   },
+   "status": 400
+  },
+  "remote": []
+ },
+ "model_register_task": {
+  "status": 200,
+  "body": {
+   "create_time": "\u003ctime\u003e",
+   "function_name": "REMOTE",
+   "is_async": false,
+   "last_update_time": "\u003ctime\u003e",
+   "model_id": "${m1}",
+   "state": "COMPLETED",
+   "task_type": "REGISTER_MODEL",
+   "worker_node": [
+    "\u003cnode\u003e"
+   ]
+  },
+  "remote": []
+ },
+ "model_register_text": {
+  "status": 200,
+  "body": {
+   "model_id": "${m5}",
+   "status": "CREATED",
+   "task_id": "\u003cid5\u003e"
+  },
+  "remote": []
+ },
+ "model_register_url": {
+  "status": 400,
+  "body": {
+   "error": {
+    "reason": "To upload custom model user needs to enable allow_registering_model_via_url settings. Otherwise please use OpenSearch pre-trained models.",
+    "root_cause": [
+     {
+      "reason": "To upload custom model user needs to enable allow_registering_model_via_url settings. Otherwise please use OpenSearch pre-trained models.",
+      "type": "illegal_argument_exception"
+     }
+    ],
+    "type": "illegal_argument_exception"
+   },
+   "status": 400
+  },
+  "remote": []
+ },
+ "model_register_v2": {
+  "status": 200,
+  "body": {
+   "model_id": "${m2}",
+   "status": "CREATED",
+   "task_id": "${t2}"
+  },
+  "remote": []
+ },
+ "model_search_aggs": {
+  "status": 200,
+  "body": {
+   "_shards": {
+    "failed": 0,
+    "skipped": 0,
+    "successful": 1,
+    "total": 1
+   },
+   "aggregations": {
+    "unique_connector_names": {
+     "buckets": [
+      {
+       "doc_count": 1,
+       "key": "ml-t-errconn"
+      },
+      {
+       "doc_count": 1,
+       "key": "ml-t-inline"
+      },
+      {
+       "doc_count": 1,
+       "key": "ml-t-textconn"
+      }
+     ],
+     "doc_count_error_upper_bound": 0,
+     "sum_other_doc_count": 0
+    }
+   },
+   "hits": {
+    "hits": [],
+    "max_score": null,
+    "total": {
+     "relation": "eq",
+     "value": 6
+    }
+   },
+   "timed_out": false,
+   "took": "\u003ctook\u003e"
+  },
+  "remote": []
+ },
+ "model_search_all": {
+  "status": 200,
+  "body": {
+   "_shards": {
+    "failed": 0,
+    "skipped": 0,
+    "successful": 1,
+    "total": 1
+   },
+   "hits": {
+    "hits": [
+     {
+      "_id": "${mx}",
+      "_index": ".plugins-ml-model",
+      "_primary_term": "\u003cn\u003e",
+      "_score": null,
+      "_seq_no": "\u003cn\u003e",
+      "_source": {
+       "algorithm": "REMOTE",
+       "connector_id": "${c1}",
+       "created_time": "\u003ctime\u003e",
+       "is_hidden": false,
+       "last_updated_time": "\u003ctime\u003e",
+       "model_group_id": "${g1}",
+       "model_state": "REGISTERED",
+       "model_version": "3",
+       "name": "ml-t-g1"
+      },
+      "_version": 1,
+      "sort": [
+       "ml-t-g1"
+      ]
+     },
+     {
+      "_id": "${m1}",
+      "_index": ".plugins-ml-model",
+      "_primary_term": "\u003cn\u003e",
+      "_score": null,
+      "_seq_no": "\u003cn\u003e",
+      "_source": {
+       "algorithm": "REMOTE",
+       "auto_redeploy_retry_times": 0,
+       "connector_id": "${c1}",
+       "created_time": "\u003ctime\u003e",
+       "current_worker_node_count": 1,
+       "deploy_to_all_nodes": true,
+       "description": "embedding model",
+       "is_hidden": false,
+       "last_deployed_time": "\u003ctime\u003e",
+       "last_updated_time": "\u003ctime\u003e",
+       "model_group_id": "${g1}",
+       "model_state": "DEPLOYED",
+       "model_version": "1",
+       "name": "ml-t-m1",
+       "planning_worker_node_count": 1,
+       "planning_worker_nodes": [
+        "\u003cnode\u003e"
+       ]
+      },
+      "_version": 3,
+      "sort": [
+       "ml-t-m1"
+      ]
+     },
+     {
+      "_id": "${m2}",
+      "_index": ".plugins-ml-model",
+      "_primary_term": "\u003cn\u003e",
+      "_score": null,
+      "_seq_no": "\u003cn\u003e",
+      "_source": {
+       "algorithm": "REMOTE",
+       "auto_redeploy_retry_times": 0,
+       "connector_id": "${c2}",
+       "created_time": "\u003ctime\u003e",
+       "current_worker_node_count": 1,
+       "deploy_to_all_nodes": true,
+       "is_hidden": false,
+       "last_deployed_time": "\u003ctime\u003e",
+       "last_updated_time": "\u003ctime\u003e",
+       "model_group_id": "${g1}",
+       "model_state": "DEPLOYED",
+       "model_version": "2",
+       "name": "ml-t-m2",
+       "planning_worker_node_count": 1,
+       "planning_worker_nodes": [
+        "\u003cnode\u003e"
+       ]
+      },
+      "_version": 3,
+      "sort": [
+       "ml-t-m2"
+      ]
+     },
+     {
+      "_id": "${m3}",
+      "_index": ".plugins-ml-model",
+      "_primary_term": "\u003cn\u003e",
+      "_score": null,
+      "_seq_no": "\u003cn\u003e",
+      "_source": {
+       "algorithm": "REMOTE",
+       "auto_redeploy_retry_times": 0,
+       "connector": {
+        "actions": [
+         {
+          "action_type": "PREDICT",
+          "headers": {
+           "Authorization": "${credential.key}"
+          },
+          "method": "POST",
+          "request_body": "{\"q\": \"${parameters.q}\"}",
+          "url": "${remote}/echo/${parameters.p}"
+         }
+        ],
+        "description": "d",
+        "name": "ml-t-inline",
+        "parameters": {
+         "p": "v"
+        },
+        "protocol": "http",
+        "version": "1"
+       },
+       "created_time": "\u003ctime\u003e",
+       "current_worker_node_count": 1,
+       "deploy_to_all_nodes": true,
+       "description": "inline",
+       "is_hidden": false,
+       "last_deployed_time": "\u003ctime\u003e",
+       "last_updated_time": "\u003ctime\u003e",
+       "model_group_id": "\u003cid2\u003e",
+       "model_state": "DEPLOYED",
+       "model_version": "1",
+       "name": "ml-t-m3",
+       "planning_worker_node_count": 1,
+       "planning_worker_nodes": [
+        "\u003cnode\u003e"
+       ]
+      },
+      "_version": 3,
+      "sort": [
+       "ml-t-m3"
+      ]
+     },
+     {
+      "_id": "${m4}",
+      "_index": ".plugins-ml-model",
+      "_primary_term": "\u003cn\u003e",
+      "_score": null,
+      "_seq_no": "\u003cn\u003e",
+      "_source": {
+       "algorithm": "REMOTE",
+       "auto_redeploy_retry_times": 0,
+       "connector": {
+        "actions": [
+         {
+          "action_type": "PREDICT",
+          "method": "POST",
+          "request_body": "{}",
+          "url": "${remote}/err"
+         }
+        ],
+        "name": "ml-t-errconn",
+        "protocol": "http"
+       },
+       "created_time": "\u003ctime\u003e",
+       "current_worker_node_count": 1,
+       "deploy_to_all_nodes": true,
+       "is_hidden": false,
+       "last_deployed_time": "\u003ctime\u003e",
+       "last_updated_time": "\u003ctime\u003e",
+       "model_group_id": "\u003cid6\u003e",
+       "model_state": "DEPLOYED",
+       "model_version": "1",
+       "name": "ml-t-m4",
+       "planning_worker_node_count": 1,
+       "planning_worker_nodes": [
+        "\u003cnode\u003e"
+       ]
+      },
+      "_version": 3,
+      "sort": [
+       "ml-t-m4"
+      ]
+     },
+     {
+      "_id": "${m5}",
+      "_index": ".plugins-ml-model",
+      "_primary_term": "\u003cn\u003e",
+      "_score": null,
+      "_seq_no": "\u003cn\u003e",
+      "_source": {
+       "algorithm": "REMOTE",
+       "auto_redeploy_retry_times": 0,
+       "connector": {
+        "actions": [
+         {
+          "action_type": "PREDICT",
+          "method": "GET",
+          "url": "${remote}/text?q=${parameters.q}"
+         }
+        ],
+        "name": "ml-t-textconn",
+        "protocol": "http"
+       },
+       "created_time": "\u003ctime\u003e",
+       "current_worker_node_count": 1,
+       "deploy_to_all_nodes": true,
+       "is_hidden": false,
+       "last_deployed_time": "\u003ctime\u003e",
+       "last_updated_time": "\u003ctime\u003e",
+       "model_group_id": "\u003cid7\u003e",
+       "model_state": "DEPLOYED",
+       "model_version": "1",
+       "name": "ml-t-m5",
+       "planning_worker_node_count": 1,
+       "planning_worker_nodes": [
+        "\u003cnode\u003e"
+       ]
+      },
+      "_version": 3,
+      "sort": [
+       "ml-t-m5"
+      ]
+     }
+    ],
+    "max_score": null,
+    "total": {
+     "relation": "eq",
+     "value": 6
+    }
+   },
+   "timed_out": false,
+   "took": "\u003ctook\u003e"
+  },
+  "remote": []
+ },
+ "model_search_dash": {
+  "status": 200,
+  "body": {
+   "_shards": {
+    "failed": 0,
+    "skipped": 0,
+    "successful": 1,
+    "total": 1
+   },
+   "hits": {
+    "hits": [
+     {
+      "_id": "${m1}",
+      "_index": ".plugins-ml-model",
+      "_primary_term": "\u003cn\u003e",
+      "_score": null,
+      "_seq_no": "\u003cn\u003e",
+      "_source": {
+       "algorithm": "REMOTE",
+       "auto_redeploy_retry_times": 0,
+       "connector_id": "${c1}",
+       "created_time": "\u003ctime\u003e",
+       "current_worker_node_count": 1,
+       "deploy_to_all_nodes": true,
+       "description": "embedding model",
+       "is_hidden": false,
+       "last_deployed_time": "\u003ctime\u003e",
+       "last_updated_time": "\u003ctime\u003e",
+       "model_group_id": "${g1}",
+       "model_state": "DEPLOYED",
+       "model_version": "1",
+       "name": "ml-t-m1",
+       "planning_worker_node_count": 1,
+       "planning_worker_nodes": [
+        "\u003cnode\u003e"
+       ]
+      },
+      "_version": 3,
+      "sort": [
+       "ml-t-m1"
+      ]
+     },
+     {
+      "_id": "${m2}",
+      "_index": ".plugins-ml-model",
+      "_primary_term": "\u003cn\u003e",
+      "_score": null,
+      "_seq_no": "\u003cn\u003e",
+      "_source": {
+       "algorithm": "REMOTE",
+       "auto_redeploy_retry_times": 0,
+       "connector_id": "${c2}",
+       "created_time": "\u003ctime\u003e",
+       "current_worker_node_count": 1,
+       "deploy_to_all_nodes": true,
+       "is_hidden": false,
+       "last_deployed_time": "\u003ctime\u003e",
+       "last_updated_time": "\u003ctime\u003e",
+       "model_group_id": "${g1}",
+       "model_state": "DEPLOYED",
+       "model_version": "2",
+       "name": "ml-t-m2",
+       "planning_worker_node_count": 1,
+       "planning_worker_nodes": [
+        "\u003cnode\u003e"
+       ]
+      },
+      "_version": 3,
+      "sort": [
+       "ml-t-m2"
+      ]
+     },
+     {
+      "_id": "${m3}",
+      "_index": ".plugins-ml-model",
+      "_primary_term": "\u003cn\u003e",
+      "_score": null,
+      "_seq_no": "\u003cn\u003e",
+      "_source": {
+       "algorithm": "REMOTE",
+       "auto_redeploy_retry_times": 0,
+       "connector": {
+        "actions": [
+         {
+          "action_type": "PREDICT",
+          "headers": {
+           "Authorization": "${credential.key}"
+          },
+          "method": "POST",
+          "request_body": "{\"q\": \"${parameters.q}\"}",
+          "url": "${remote}/echo/${parameters.p}"
+         }
+        ],
+        "description": "d",
+        "name": "ml-t-inline",
+        "parameters": {
+         "p": "v"
+        },
+        "protocol": "http",
+        "version": "1"
+       },
+       "created_time": "\u003ctime\u003e",
+       "current_worker_node_count": 1,
+       "deploy_to_all_nodes": true,
+       "description": "inline",
+       "is_hidden": false,
+       "last_deployed_time": "\u003ctime\u003e",
+       "last_updated_time": "\u003ctime\u003e",
+       "model_group_id": "\u003cid2\u003e",
+       "model_state": "DEPLOYED",
+       "model_version": "1",
+       "name": "ml-t-m3",
+       "planning_worker_node_count": 1,
+       "planning_worker_nodes": [
+        "\u003cnode\u003e"
+       ]
+      },
+      "_version": 3,
+      "sort": [
+       "ml-t-m3"
+      ]
+     },
+     {
+      "_id": "${m4}",
+      "_index": ".plugins-ml-model",
+      "_primary_term": "\u003cn\u003e",
+      "_score": null,
+      "_seq_no": "\u003cn\u003e",
+      "_source": {
+       "algorithm": "REMOTE",
+       "auto_redeploy_retry_times": 0,
+       "connector": {
+        "actions": [
+         {
+          "action_type": "PREDICT",
+          "method": "POST",
+          "request_body": "{}",
+          "url": "${remote}/err"
+         }
+        ],
+        "name": "ml-t-errconn",
+        "protocol": "http"
+       },
+       "created_time": "\u003ctime\u003e",
+       "current_worker_node_count": 1,
+       "deploy_to_all_nodes": true,
+       "is_hidden": false,
+       "last_deployed_time": "\u003ctime\u003e",
+       "last_updated_time": "\u003ctime\u003e",
+       "model_group_id": "\u003cid6\u003e",
+       "model_state": "DEPLOYED",
+       "model_version": "1",
+       "name": "ml-t-m4",
+       "planning_worker_node_count": 1,
+       "planning_worker_nodes": [
+        "\u003cnode\u003e"
+       ]
+      },
+      "_version": 3,
+      "sort": [
+       "ml-t-m4"
+      ]
+     },
+     {
+      "_id": "${m5}",
+      "_index": ".plugins-ml-model",
+      "_primary_term": "\u003cn\u003e",
+      "_score": null,
+      "_seq_no": "\u003cn\u003e",
+      "_source": {
+       "algorithm": "REMOTE",
+       "auto_redeploy_retry_times": 0,
+       "connector": {
+        "actions": [
+         {
+          "action_type": "PREDICT",
+          "method": "GET",
+          "url": "${remote}/text?q=${parameters.q}"
+         }
+        ],
+        "name": "ml-t-textconn",
+        "protocol": "http"
+       },
+       "created_time": "\u003ctime\u003e",
+       "current_worker_node_count": 1,
+       "deploy_to_all_nodes": true,
+       "is_hidden": false,
+       "last_deployed_time": "\u003ctime\u003e",
+       "last_updated_time": "\u003ctime\u003e",
+       "model_group_id": "\u003cid7\u003e",
+       "model_state": "DEPLOYED",
+       "model_version": "1",
+       "name": "ml-t-m5",
+       "planning_worker_node_count": 1,
+       "planning_worker_nodes": [
+        "\u003cnode\u003e"
+       ]
+      },
+      "_version": 3,
+      "sort": [
+       "ml-t-m5"
+      ]
+     }
+    ],
+    "max_score": null,
+    "total": {
+     "relation": "eq",
+     "value": 5
+    }
+   },
+   "timed_out": false,
+   "took": "\u003ctook\u003e"
+  },
+  "remote": []
+ },
+ "model_search_inline_group": {
+  "status": 200,
+  "body": {
+   "_shards": {
+    "failed": 0,
+    "skipped": 0,
+    "successful": 1,
+    "total": 1
+   },
+   "hits": {
+    "hits": [
+     {
+      "_id": "\u003cid2\u003e",
+      "_index": ".plugins-ml-model-group",
+      "_primary_term": "\u003cn\u003e",
+      "_score": 1,
+      "_seq_no": "\u003cn\u003e",
+      "_source": {
+       "access": "public",
+       "created_time": "\u003ctime\u003e",
+       "description": "inline",
+       "last_updated_time": "\u003ctime\u003e",
+       "latest_version": 1,
+       "name": "ml-t-m3"
+      },
+      "_version": 2
+     }
+    ],
+    "max_score": 1,
+    "total": {
+     "relation": "eq",
+     "value": 1
+    }
+   },
+   "timed_out": false,
+   "took": "\u003ctook\u003e"
+  },
+  "remote": []
+ },
+ "model_search_nobody": {
+  "status": 400,
+  "body": {
+   "error": {
+    "reason": "request body or source parameter is required",
+    "root_cause": [
+     {
+      "reason": "request body or source parameter is required",
+      "type": "parse_exception"
+     }
+    ],
+    "type": "parse_exception"
+   },
+   "status": 400
+  },
+  "remote": []
+ },
+ "model_undeploy": {
+  "status": 200,
+  "body": {
+   "\u003cnode\u003e": {
+    "stats": {
+     "${m1}": "undeployed"
+    }
+   }
+  },
+  "remote": []
+ },
+ "model_undeploy_again": {
+  "status": 200,
+  "body": {
+   "\u003cnode\u003e": {
+    "stats": {
+     "${m1}": "not_found"
+    }
+   }
+  },
+  "remote": []
+ },
+ "model_undeploy_missing": {
+  "status": 404,
+  "body": {
+   "error": {
+    "reason": "Failed to find model",
+    "root_cause": [
+     {
+      "reason": "Failed to find model",
+      "type": "status_exception"
+     }
+    ],
+    "type": "status_exception"
+   },
+   "status": 404
+  },
+  "remote": []
+ },
+ "model_undeploy_multi": {
+  "status": 200,
+  "body": {
+   "\u003cnode\u003e": {
+    "stats": {
+     "${m2}": "undeployed"
+    }
+   }
+  },
+  "remote": []
+ },
+ "model_update": {
+  "status": 200,
+  "body": {
+   "_id": "${m1}",
+   "_index": ".plugins-ml-model",
+   "_primary_term": "\u003cn\u003e",
+   "_seq_no": "\u003cn\u003e",
+   "_shards": {
+    "failed": 0,
+    "successful": 1,
+    "total": 1
+   },
+   "_version": 4,
+   "forced_refresh": true,
+   "result": "updated"
+  },
+  "remote": []
+ },
+ "model_update_badgroup": {
+  "status": 404,
+  "body": {
+   "error": {
+    "reason": "Failed to find the model group with the provided model group id in the update model input, MODEL_GROUP_ID: ml-t-nope",
+    "root_cause": [
+     {
+      "reason": "Failed to find the model group with the provided model group id in the update model input, MODEL_GROUP_ID: ml-t-nope",
+      "type": "status_exception"
+     }
+    ],
+    "type": "status_exception"
+   },
+   "status": 404
+  },
+  "remote": []
+ },
+ "model_update_connector": {
+  "status": 200,
+  "body": {
+   "_id": "${m3}",
+   "_index": ".plugins-ml-model",
+   "_primary_term": "\u003cn\u003e",
+   "_seq_no": "\u003cn\u003e",
+   "_shards": {
+    "failed": 0,
+    "successful": 1,
+    "total": 1
+   },
+   "_version": 4,
+   "forced_refresh": true,
+   "result": "updated"
+  },
+  "remote": []
+ },
+ "model_update_missing": {
+  "status": 404,
+  "body": {
+   "error": {
+    "reason": "Failed to find model",
+    "root_cause": [
+     {
+      "reason": "Failed to find model",
+      "type": "status_exception"
+     }
+    ],
+    "type": "status_exception"
+   },
+   "status": 404
+  },
+  "remote": []
+ },
+ "predict_algorithm_path": {
+  "status": 200,
+  "body": {
+   "inference_results": [
+    {
+     "output": [
+      {
+       "dataAsMap": {
+        "choices": [
+         {
+          "finish_reason": "stop",
+          "index": 0,
+          "message": {
+           "content": "hello there",
+           "role": "assistant"
+          }
+         }
+        ],
+        "id": "c1"
+       },
+       "name": "response"
+      }
+     ],
+     "status_code": 200
+    }
+   ]
+  },
+  "remote": [
+   {
+    "body": {
+     "max_tokens": 7,
+     "messages": [],
+     "model": "gpt-t",
+     "temperature": 0.5
+    },
+    "headers": {
+     "Authorization": "Bearer k-t-3",
+     "Content-Type": "application/json",
+     "X-Ml-Test": "m=gpt-t"
+    },
+    "method": "POST",
+    "path": "/v1/chat/completions"
+   }
+  ]
+ },
+ "predict_chat_autodeploy": {
+  "status": 200,
+  "body": {
+   "inference_results": [
+    {
+     "output": [
+      {
+       "dataAsMap": {
+        "choices": [
+         {
+          "finish_reason": "stop",
+          "index": 0,
+          "message": {
+           "content": "hello there",
+           "role": "assistant"
+          }
+         }
+        ],
+        "id": "c1"
+       },
+       "name": "response"
+      }
+     ],
+     "status_code": 200
+    }
+   ]
+  },
+  "remote": [
+   {
+    "body": {
+     "max_tokens": 7,
+     "messages": [
+      {
+       "content": "hi",
+       "role": "user"
+      }
+     ],
+     "model": "gpt-t",
+     "temperature": 0.5
+    },
+    "headers": {
+     "Authorization": "Bearer k-t-3",
+     "Content-Type": "application/json",
+     "X-Ml-Test": "m=gpt-t"
+    },
+    "method": "POST",
+    "path": "/v1/chat/completions"
+   }
+  ]
+ },
+ "predict_chat_override": {
+  "status": 200,
+  "body": {
+   "inference_results": [
+    {
+     "output": [
+      {
+       "dataAsMap": {
+        "choices": [
+         {
+          "finish_reason": "stop",
+          "index": 0,
+          "message": {
+           "content": "hello there",
+           "role": "assistant"
+          }
+         }
+        ],
+        "id": "c1"
+       },
+       "name": "response"
+      }
+     ],
+     "status_code": 200
+    }
+   ]
+  },
+  "remote": [
+   {
+    "body": {
+     "max_tokens": 7,
+     "messages": [
+      {
+       "content": "x \"quoted\"",
+       "role": "user"
+      }
+     ],
+     "model": "other-model",
+     "temperature": 0.1
+    },
+    "headers": {
+     "Authorization": "Bearer k-t-3",
+     "Content-Type": "application/json",
+     "X-Ml-Test": "m=other-model"
+    },
+    "method": "POST",
+    "path": "/v1/chat/completions"
+   }
+  ]
+ },
+ "predict_echo": {
+  "status": 200,
+  "body": {
+   "inference_results": [
+    {
+     "output": [
+      {
+       "dataAsMap": {
+        "echo": "{\"q\": \"question one\"}",
+        "path": "/echo/v"
+       },
+       "name": "response"
+      }
+     ],
+     "status_code": 200
+    }
+   ]
+  },
+  "remote": [
+   {
+    "body": {
+     "q": "question one"
+    },
+    "headers": {
+     "Authorization": "inline-secret",
+     "Content-Type": "application/json"
+    },
+    "method": "POST",
+    "path": "/echo/v"
+   }
+  ]
+ },
+ "predict_echo_noq": {
+  "status": 400,
+  "body": {
+   "error": {
+    "reason": "Some parameter placeholder not filled in payload: q",
+    "root_cause": [
+     {
+      "reason": "Some parameter placeholder not filled in payload: q",
+      "type": "illegal_argument_exception"
+     }
+    ],
+    "type": "illegal_argument_exception"
+   },
+   "status": 400
+  },
+  "remote": []
+ },
+ "predict_echo_updated": {
+  "status": 200,
+  "body": {
+   "inference_results": [
+    {
+     "output": [
+      {
+       "dataAsMap": {
+        "echo": "{\"q\": \"two\"}",
+        "path": "/echo/w"
+       },
+       "name": "response"
+      }
+     ],
+     "status_code": 200
+    }
+   ]
+  },
+  "remote": [
+   {
+    "body": {
+     "q": "two"
+    },
+    "headers": {
+     "Authorization": "new-secret",
+     "Content-Type": "application/json"
+    },
+    "method": "POST",
+    "path": "/echo/w"
+   }
+  ]
+ },
+ "predict_emb": {
+  "status": 200,
+  "body": {
+   "inference_results": [
+    {
+     "output": [
+      {
+       "data": [
+        0.1,
+        -0.2,
+        0.3
+       ],
+       "data_type": "FLOAT32",
+       "name": "sentence_embedding",
+       "shape": [
+        3
+       ]
+      },
+      {
+       "data": [
+        0.4,
+        0.5,
+        -0.6
+       ],
+       "data_type": "FLOAT32",
+       "name": "sentence_embedding",
+       "shape": [
+        3
+       ]
+      }
+     ],
+     "status_code": 200
+    }
+   ]
+  },
+  "remote": [
+   {
+    "body": {
+     "input": [
+      "hello",
+      "world"
+     ],
+     "model": "text-embedding-3-small"
+    },
+    "headers": {
+     "Authorization": "Bearer sk-t-secret",
+     "Content-Type": "application/json"
+    },
+    "method": "POST",
+    "path": "/v1/embeddings"
+   }
+  ]
+ },
+ "predict_emb_noparams": {
+  "status": 400,
+  "body": {
+   "error": {
+    "reason": "Invalid payload: { \"input\": ${parameters.input}, \"model\": \"text-embedding-3-small\" }",
+    "root_cause": [
+     {
+      "reason": "Invalid payload: { \"input\": ${parameters.input}, \"model\": \"text-embedding-3-small\" }",
+      "type": "illegal_argument_exception"
+     }
+    ],
+    "type": "illegal_argument_exception"
+   },
+   "status": 400
+  },
+  "remote": []
+ },
+ "predict_emb_string": {
+  "status": 400,
+  "body": {
+   "error": {
+    "reason": "Invalid payload: { \"input\": just text, \"model\": \"text-embedding-3-small\" }",
+    "root_cause": [
+     {
+      "reason": "Invalid payload: { \"input\": just text, \"model\": \"text-embedding-3-small\" }",
+      "type": "illegal_argument_exception"
+     }
+    ],
+    "type": "illegal_argument_exception"
+   },
+   "status": 400
+  },
+  "remote": []
+ },
+ "predict_emb_textdocs": {
+  "status": 400,
+  "body": {
+   "error": {
+    "reason": "Invalid payload: { \"input\": ${parameters.input}, \"model\": \"text-embedding-3-small\" }",
+    "root_cause": [
+     {
+      "reason": "Invalid payload: { \"input\": ${parameters.input}, \"model\": \"text-embedding-3-small\" }",
+      "type": "illegal_argument_exception"
+     }
+    ],
+    "type": "illegal_argument_exception"
+   },
+   "status": 400
+  },
+  "remote": []
+ },
+ "predict_empty": {
+  "status": 400,
+  "body": {
+   "error": {
+    "reason": "request body is required",
+    "root_cause": [
+     {
+      "reason": "request body is required",
+      "type": "parse_exception"
+     }
+    ],
+    "type": "parse_exception"
+   },
+   "status": 400
+  },
+  "remote": []
+ },
+ "predict_missing": {
+  "status": 404,
+  "body": {
+   "error": {
+    "reason": "Failed to find model",
+    "root_cause": [
+     {
+      "reason": "Failed to find model",
+      "type": "status_exception"
+     }
+    ],
+    "type": "status_exception"
+   },
+   "status": 404
+  },
+  "remote": []
+ },
+ "predict_private_ip": {
+  "status": 200,
+  "body": {
+   "inference_results": [
+    {
+     "output": [
+      {
+       "data": [
+        0.1,
+        -0.2,
+        0.3
+       ],
+       "data_type": "FLOAT32",
+       "name": "sentence_embedding",
+       "shape": [
+        3
+       ]
+      },
+      {
+       "data": [
+        0.4,
+        0.5,
+        -0.6
+       ],
+       "data_type": "FLOAT32",
+       "name": "sentence_embedding",
+       "shape": [
+        3
+       ]
+      }
+     ],
+     "status_code": 200
+    }
+   ]
+  },
+  "remote": [
+   {
+    "body": {
+     "input": [
+      "x"
+     ],
+     "model": "text-embedding-3-small"
+    },
+    "headers": {
+     "Authorization": "Bearer sk-t-secret",
+     "Content-Type": "application/json"
+    },
+    "method": "POST",
+    "path": "/v1/embeddings"
+   }
+  ]
+ },
+ "predict_remote_error": {
+  "status": 401,
+  "body": {
+   "error": {
+    "reason": "Error from remote service: {\"error\":{\"message\":\"bad key\",\"type\":\"invalid_request_error\"}}",
+    "root_cause": [
+     {
+      "reason": "Error from remote service: {\"error\":{\"message\":\"bad key\",\"type\":\"invalid_request_error\"}}",
+      "type": "status_exception"
+     }
+    ],
+    "type": "status_exception"
+   },
+   "status": 401
+  },
+  "remote": [
+   {
+    "body": {},
+    "headers": {
+     "Content-Type": "application/json"
+    },
+    "method": "POST",
+    "path": "/err"
+   }
+  ]
+ },
+ "predict_text": {
+  "status": 400,
+  "body": {
+   "error": {
+    "caused_by": {
+     "reason": "Unrecognized token 'plain': was expecting (JSON String, Number, Array, Object or token 'null', 'true' or 'false')\n at [Source: REDACTED (`StreamReadFeature.INCLUDE_SOURCE_IN_LOCATION` disabled); byte offset: #UNKNOWN]",
+     "type": "stream_read_exception"
+    },
+    "reason": "Invalid JSON format: Unrecognized token 'plain': was expecting (JSON String, Number, Array, Object or token 'null', 'true' or 'false')\n at [Source: REDACTED (`StreamReadFeature.INCLUDE_SOURCE_IN_LOCATION` disabled); byte offset: #UNKNOWN]",
+    "root_cause": [
+     {
+      "reason": "Invalid JSON format: Unrecognized token 'plain': was expecting (JSON String, Number, Array, Object or token 'null', 'true' or 'false')\n at [Source: REDACTED (`StreamReadFeature.INCLUDE_SOURCE_IN_LOCATION` disabled); byte offset: #UNKNOWN]",
+      "type": "illegal_argument_exception"
+     }
+    ],
+    "type": "illegal_argument_exception"
+   },
+   "status": 400
+  },
+  "remote": [
+   {
+    "body": null,
+    "headers": {
+     "Content-Type": "application/json"
+    },
+    "method": "GET",
+    "path": "/text?q=a"
+   }
+  ]
+ },
+ "profile_all": {
+  "status": 200,
+  "body": {
+   "nodes": {
+    "\u003cnode\u003e": {
+     "models": {
+      "${m3}": {
+       "model_inference_stats": "\u003cignored\u003e",
+       "model_state": "DEPLOYED",
+       "predict_request_stats": "\u003cignored\u003e",
+       "predictor": "\u003cignored\u003e",
+       "target_worker_nodes": [
+        "\u003cnode\u003e"
+       ],
+       "worker_nodes": [
+        "\u003cnode\u003e"
+       ]
+      },
+      "${m4}": {
+       "model_state": "DEPLOYED",
+       "predict_request_stats": "\u003cignored\u003e",
+       "predictor": "\u003cignored\u003e",
+       "target_worker_nodes": [
+        "\u003cnode\u003e"
+       ],
+       "worker_nodes": [
+        "\u003cnode\u003e"
+       ]
+      },
+      "${m5}": {
+       "model_state": "DEPLOYED",
+       "predict_request_stats": "\u003cignored\u003e",
+       "predictor": "\u003cignored\u003e",
+       "target_worker_nodes": [
+        "\u003cnode\u003e"
+       ],
+       "worker_nodes": [
+        "\u003cnode\u003e"
+       ]
+      },
+      "${m6}": {
+       "model_inference_stats": "\u003cignored\u003e",
+       "model_state": "DEPLOYED",
+       "predict_request_stats": "\u003cignored\u003e",
+       "predictor": "\u003cignored\u003e",
+       "target_worker_nodes": [
+        "\u003cnode\u003e"
+       ],
+       "worker_nodes": [
+        "\u003cnode\u003e"
+       ]
+      }
+     }
+    }
+   }
+  },
+  "remote": []
+ },
+ "profile_missing": {
+  "status": 200,
+  "body": {},
+  "remote": []
+ },
+ "profile_model": {
+  "status": 200,
+  "body": {
+   "nodes": {
+    "\u003cnode\u003e": {
+     "models": {
+      "${m1}": {
+       "model_inference_stats": "\u003cignored\u003e",
+       "model_state": "DEPLOYED",
+       "predict_request_stats": "\u003cignored\u003e",
+       "predictor": "\u003cignored\u003e",
+       "target_worker_nodes": [
+        "\u003cnode\u003e"
+       ],
+       "worker_nodes": [
+        "\u003cnode\u003e"
+       ]
+      }
+     }
+    }
+   }
+  },
+  "remote": []
+ },
+ "profile_model_view": {
+  "status": 200,
+  "body": {
+   "models": {
+    "${m1}": {
+     "nodes": {
+      "\u003cnode\u003e": {
+       "model_inference_stats": "\u003cignored\u003e",
+       "model_state": "DEPLOYED",
+       "predict_request_stats": "\u003cignored\u003e",
+       "predictor": "\u003cignored\u003e"
+      }
+     },
+     "target_worker_nodes": [
+      "\u003cnode\u003e"
+     ],
+     "worker_nodes": [
+      "\u003cnode\u003e"
+     ]
+    }
+   }
+  },
+  "remote": []
+ },
+ "profile_tasks": {
+  "status": 200,
+  "body": {},
+  "remote": []
+ },
+ "stats": {
+  "status": 200,
+  "body": {
+   "ml_config_index_status": "green",
+   "ml_connector_count": 3,
+   "ml_connector_index_status": "green",
+   "ml_controller_index_status": "non-existent",
+   "ml_model_count": "\u003cignored\u003e",
+   "ml_model_index_status": "green",
+   "ml_task_index_status": "green",
+   "nodes": {
+    "\u003cnode\u003e": {
+     "algorithms": "\u003cignored\u003e",
+     "ml_circuit_breaker_trigger_count": 0,
+     "ml_deployed_model_count": 5,
+     "ml_executing_task_count": "\u003cignored\u003e",
+     "ml_failure_count": "\u003cignored\u003e",
+     "ml_jvm_heap_usage": "\u003cignored\u003e",
+     "ml_request_count": "\u003cignored\u003e",
+     "models": "\u003cignored\u003e"
+    }
+   }
+  },
+  "remote": []
+ },
+ "stats_bad": {
+  "status": 400,
+  "body": {
+   "error": {
+    "reason": "Wrong ML cluster level stat",
+    "root_cause": [
+     {
+      "reason": "Wrong ML cluster level stat",
+      "type": "illegal_argument_exception"
+     }
+    ],
+    "type": "illegal_argument_exception"
+   },
+   "status": 400
+  },
+  "remote": []
+ },
+ "stats_cluster": {
+  "status": 200,
+  "body": {
+   "ml_connector_count": "\u003cignored\u003e"
+  },
+  "remote": []
+ },
+ "stats_local": {
+  "status": 200,
+  "body": {
+   "nodes": {
+    "\u003cnode\u003e": {
+     "algorithms": {},
+     "ml_deployed_model_count": 4,
+     "models": "\u003cignored\u003e"
+    }
+   }
+  },
+  "remote": []
+ },
+ "task_delete": {
+  "status": 200,
+  "body": {
+   "_id": "${t2}",
+   "_index": ".plugins-ml-task",
+   "_primary_term": "\u003cn\u003e",
+   "_seq_no": "\u003cn\u003e",
+   "_shards": {
+    "failed": 0,
+    "successful": 1,
+    "total": 1
+   },
+   "_version": 3,
+   "forced_refresh": true,
+   "result": "deleted"
+  },
+  "remote": []
+ },
+ "task_delete_missing": {
+  "status": 404,
+  "body": {
+   "error": {
+    "reason": "Failed to find task",
+    "root_cause": [
+     {
+      "reason": "Failed to find task",
+      "type": "status_exception"
+     }
+    ],
+    "type": "status_exception"
+   },
+   "status": 404
+  },
+  "remote": []
+ },
+ "task_get": {
+  "status": 200,
+  "body": {
+   "create_time": "\u003ctime\u003e",
+   "function_name": "REMOTE",
+   "is_async": false,
+   "last_update_time": "\u003ctime\u003e",
+   "model_id": "${m2}",
+   "state": "COMPLETED",
+   "task_type": "REGISTER_MODEL",
+   "worker_node": [
+    "\u003cnode\u003e"
+   ]
+  },
+  "remote": []
+ },
+ "task_get_missing": {
+  "status": 404,
+  "body": {
+   "error": {
+    "reason": "Failed to find task",
+    "root_cause": [
+     {
+      "reason": "Failed to find task",
+      "type": "status_exception"
+     }
+    ],
+    "type": "status_exception"
+   },
+   "status": 404
+  },
+  "remote": []
+ },
+ "task_search": {
+  "status": 200,
+  "body": {
+   "_shards": {
+    "failed": 0,
+    "skipped": 0,
+    "successful": 1,
+    "total": 1
+   },
+   "hits": {
+    "hits": [
+     {
+      "_id": "${t2}",
+      "_index": ".plugins-ml-task",
+      "_primary_term": "\u003cn\u003e",
+      "_score": null,
+      "_seq_no": "\u003cn\u003e",
+      "_source": {
+       "create_time": "\u003ctime\u003e",
+       "function_name": "REMOTE",
+       "is_async": false,
+       "last_update_time": "\u003ctime\u003e",
+       "model_id": "${m2}",
+       "state": "COMPLETED",
+       "task_type": "REGISTER_MODEL",
+       "worker_node": [
+        "\u003cnode\u003e"
+       ]
+      },
+      "_version": 2,
+      "sort": [
+       "\u003ctime\u003e"
+      ]
+     },
+     {
+      "_id": "${t3}",
+      "_index": ".plugins-ml-task",
+      "_primary_term": "\u003cn\u003e",
+      "_score": null,
+      "_seq_no": "\u003cn\u003e",
+      "_source": {
+       "create_time": "\u003ctime\u003e",
+       "function_name": "REMOTE",
+       "is_async": false,
+       "last_update_time": "\u003ctime\u003e",
+       "model_id": "${m3}",
+       "state": "COMPLETED",
+       "task_type": "REGISTER_MODEL",
+       "worker_node": [
+        "\u003cnode\u003e"
+       ]
+      },
+      "_version": 2,
+      "sort": [
+       "\u003ctime\u003e"
+      ]
+     },
+     {
+      "_id": "\u003cid8\u003e",
+      "_index": ".plugins-ml-task",
+      "_primary_term": "\u003cn\u003e",
+      "_score": null,
+      "_seq_no": "\u003cn\u003e",
+      "_source": {
+       "create_time": "\u003ctime\u003e",
+       "function_name": "REMOTE",
+       "is_async": true,
+       "last_update_time": "\u003ctime\u003e",
+       "model_id": "${m2}",
+       "state": "COMPLETED",
+       "task_type": "DEPLOY_MODEL",
+       "worker_node": [
+        "\u003cnode\u003e"
+       ]
+      },
+      "_version": 2,
+      "sort": [
+       "\u003ctime\u003e"
+      ]
+     },
+     {
+      "_id": "\u003cid9\u003e",
+      "_index": ".plugins-ml-task",
+      "_primary_term": "\u003cn\u003e",
+      "_score": null,
+      "_seq_no": "\u003cn\u003e",
+      "_source": {
+       "create_time": "\u003ctime\u003e",
+       "function_name": "REMOTE",
+       "is_async": true,
+       "last_update_time": "\u003ctime\u003e",
+       "model_id": "${m3}",
+       "state": "COMPLETED",
+       "task_type": "DEPLOY_MODEL",
+       "worker_node": [
+        "\u003cnode\u003e"
+       ]
+      },
+      "_version": 2,
+      "sort": [
+       "\u003ctime\u003e"
+      ]
+     }
+    ],
+    "max_score": null,
+    "total": {
+     "relation": "eq",
+     "value": 4
+    }
+   },
+   "timed_out": false,
+   "took": "\u003ctook\u003e"
+  },
+  "remote": []
+ },
+ "task_search_failed": {
+  "status": 200,
+  "body": {
+   "_shards": {
+    "failed": 0,
+    "skipped": 0,
+    "successful": 1,
+    "total": 1
+   },
+   "hits": {
+    "hits": [
+     {
+      "_id": "\u003cid10\u003e",
+      "_index": ".plugins-ml-task",
+      "_primary_term": "\u003cn\u003e",
+      "_score": 1,
+      "_seq_no": "\u003cn\u003e",
+      "_source": {
+       "create_time": "\u003ctime\u003e",
+       "error": "Model group not found",
+       "function_name": "REMOTE",
+       "is_async": false,
+       "last_update_time": "\u003ctime\u003e",
+       "state": "FAILED",
+       "task_type": "REGISTER_MODEL",
+       "worker_node": [
+        "\u003cnode\u003e"
+       ]
+      },
+      "_version": 2
+     }
+    ],
+    "max_score": 1,
+    "total": {
+     "relation": "eq",
+     "value": 1
+    }
+   },
+   "timed_out": false,
+   "took": "\u003ctook\u003e"
+  },
+  "remote": []
+ }
+}
