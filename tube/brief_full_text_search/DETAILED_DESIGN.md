@@ -51,7 +51,7 @@ real rpc_hybrid sockets.
 | 16 | Snapshots and restore (`_snapshot`, ARCHITECTURE §10, §21) | `snapshot.go`, `snapshot_http.go`, `snapshot_wire.go` | `snapshot_test.go` | TLC `BriefSnapshot` complete with no error; its five bug configs each violate their invariant (§21.8) | DONE |
 | 17 | Search: point-in-time + `search_after`, global-BM25 pre-search (DFS) | `es_scan.go`, `es_search.go`, `shard.go` (op-log pins) | `es_search2_test.go` (`TestES_PointInTime`) | PIT isolation under adds, deletes and updates; `_shard_doc` paging exactly once; close → 404; `TestES_DFS`: 4-shard DFS scores equal 1-shard scores | DONE |
 | 18 | Elasticsearch wire compatibility for Kibana (`KIBANA_SPEC.md`, §20) | `es_*.go` | `es_api_test.go`, `es_search_test.go`, `es_search2_test.go`, `es_replay_test.go`, `es_painless_test.go` | real Kibana 9.5.0 reaches `available` on `brief serve` and the drive matches real ES's golden line; boot compared route by route with the real-ES capture | DONE for T0-T4; ES\|QL (T5) out of scope, advertised disabled |
-| 19 | OpenSearch wire compatibility for OpenSearch-Dashboards (`OPENSEARCH_DASH_SPEC.md`, §20.10) | `es_*.go`, `os_*.go` | `os_*_test.go`, `test_vectors/replay/os_*.json` | real OSD (core and full image) reaches green on `brief serve`; boot compared with the real-OpenSearch capture | IN PROGRESS |
+| 19 | OpenSearch wire compatibility for OpenSearch-Dashboards (`OPENSEARCH_DASH_SPEC.md`, §20.10) | `es_*.go`, `os_*.go` | `os_*_test.go`, `test_vectors/replay/os_*.json` | real OSD (core and full image) reaches green on `brief serve`; boot compared with the real-OpenSearch capture; spec §9 all T0-T3 rows served; known differences in §20.10 | DONE |
 | — | API sketch leftovers: `_cat/recovery`, `min_seqno`, `durability` setting, aggregations beyond facets, highlight tests | — | — | — | TODO (aggregations under 18) |
 | — | Deterministic simulation (`synctest` + simnet) and porcupine linearizability (ARCHITECTURE §1) | — | — | — | DEFERRED: the chaos drive covers the faults on the real clock |
 
@@ -1512,6 +1512,29 @@ is shared. Brief serves both dialects from one router:
   image (16 plugins) adds only four saved-object finds (spec §3.1,
   §6.1). OpenSearch plugin APIs (`/_plugins/...`) are implemented per
   plugin, by value. ISM and observability come first.
+- **Mapping-aware checks.** A query is compiled once, without the
+  mapping; `os_query_check.go` fails the shards of indices whose mapping
+  cannot run it, as OpenSearch does (`geo_bounding_box` on an unmapped
+  or non-geo field), with all-failed and partial-failure shapes.
+- **Verified.** OSD 3.10.1, core and the full image with 16 plugins,
+  boots green on Brief with the same calls and statuses as on
+  OpenSearch; every T0-T3 row of OPENSEARCH_DASH_SPEC §9 is served and
+  pinned by tests and goldens recorded from OpenSearch 3.10.1
+  (aggregations: 98 differential cases, exact to 1e-15).
+- **Known differences, by design or by necessity:**
+  - error texts that carry a JVM object hash (a non-geo field in
+    `geo_bounding_box`, ISM `replica_count` without a count): Brief's
+    text has the same shape with a stable hash;
+  - `moving_avg` with `minimize`: OpenSearch anneals with
+    `Math.random`, so no two runs agree, there or here;
+  - Brief reports a store size of 0 (`_cat/indices`, `_stats`), so ISM
+    `min_size` conditions are met only at 0;
+  - ISM's transient `starting` step state is never visible (Brief
+    writes each step in one go);
+  - sibling pipelines run in name order, not declaration order (only
+    visible when one sibling reads another);
+  - `cumulative_cardinality` is refused only when evaluated: under a
+    parent with no buckets it gives 200, not OpenSearch's parse error.
 
 ---
 
