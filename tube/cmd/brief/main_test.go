@@ -475,3 +475,22 @@ func TestIndex_ProgressVerboseAndReasons(t *testing.T) {
 		}
 	}
 }
+
+// brief serve assumes one replica per shard unless -replicas N says
+// otherwise: a single node can then place and serve an index.
+func TestServe_DefaultIsOneReplica(t *testing.T) {
+	var errb bytes.Buffer
+	serve(context.Background(), []string{"-h"}, &errb, nil)
+	help := errb.String()
+	i := strings.Index(help, "-replicas")
+	if i < 0 {
+		t.Fatalf("no -replicas flag in: %s", help)
+	}
+	line := help[i:]
+	if j := strings.Index(line, "\n  -"); j >= 0 {
+		line = line[:j]
+	}
+	if !strings.Contains(line, "(default 1)") {
+		t.Fatalf("-replicas default is not 1: %q", line)
+	}
+}
