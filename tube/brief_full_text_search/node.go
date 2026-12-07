@@ -564,3 +564,9 @@ func (e *nodeEnv) UpdateShardCfg(ctx context.Context, key ShardKey, mutate func(
 	e.n.RequestRefresh()
 	return out, nil
 }
+
+// Drain asks the controller to replace live node id with a spare (on), or
+// cancels that (DETAILED_DESIGN §19.4).
+func (n *Node) Drain(ctx context.Context, id NodeID, on bool) error {
+	return errors.New("brief: drain not implemented")
+}

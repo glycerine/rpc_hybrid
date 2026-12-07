@@ -24,6 +24,7 @@ type testCluster struct {
 	mu    sync.Mutex
 	nodes map[NodeID]*Node
 	infos map[NodeID]NodeInfo
+	tweak func(*NodeConfig) // per-test config changes, applied in add
 }
 
 func clusterNodeConfig(info NodeInfo, c *testCluster) NodeConfig {
@@ -52,7 +53,11 @@ func newTestCluster(t *testing.T, ids ...string) *testCluster {
 
 func (c *testCluster) add(info NodeInfo) *Node {
 	c.mem.SetLive(info.ID, true)
-	n, err := StartNode(context.Background(), clusterNodeConfig(info, c))
+	cfg := clusterNodeConfig(info, c)
+	if c.tweak != nil {
+		c.tweak(&cfg)
+	}
+	n, err := StartNode(context.Background(), cfg)
 	if err != nil {
 		c.t.Fatal(err)
 	}
