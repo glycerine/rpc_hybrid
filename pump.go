@@ -217,9 +217,14 @@ func (pb *LocalPeer) peerbackPump() {
 			//}
 			if !ok {
 				// we expect the ckt close ack-back to be dropped if we initiated it.
-				alwaysPrintf("%v: arg. no circuit avail for callID = '%v'/Typ:'%v';"+
-					" pump dropping this msg.", name, AliasDecode(callID),
-					msg.HDR.Typ.String())
+				// Both ends close a circuit, so each usually gets the other's
+				// CallPeerEndCircuit after it already cleaned up: expected.
+				// Anything else dropped here is a lost frame worth seeing.
+				if msg.HDR.Typ != CallPeerEndCircuit {
+					alwaysPrintf("%v: arg. no circuit avail for callID = '%v'/Typ:'%v';"+
+						" pump dropping this msg.", name, AliasDecode(callID),
+						msg.HDR.Typ.String())
+				}
 
 				if callID == "" {
 					// we have a legit PeerID but no CallID, which means that
