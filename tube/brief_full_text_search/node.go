@@ -367,7 +367,11 @@ func (n *Node) shardDir(k ShardKey, uuid string) string {
 	if len(u) > 12 {
 		u = u[:12]
 	}
-	return filepath.Join(n.cfg.DataDir, k.Index+"-"+u, strconv.Itoa(k.Shard))
+	name := k.Index
+	if len(name) > 96 {
+		name = name[:96]
+	}
+	return filepath.Join(n.cfg.DataDir, name+"-"+u, strconv.Itoa(k.Shard))
 }
 
 func (n *Node) local(k ShardKey) *localReplica {
@@ -424,6 +428,51 @@ func (n *Node) handle(ctx context.Context, from NodeID, method string, req []byt
 			return nil, err
 		}
 		return encode(&WriteRPCResp{Results: res})
+	case "blockwait":
+		var q BlockWaitRPC
+		if err := decode(req, &q); err != nil {
+			return nil, err
+		}
+		lr := n.local(q.Shard)
+		if lr == nil {
+			return nil, ErrNoReplica{Shard: q.Shard.String()}
+		}
+		t, err := lr.rep.WaitBlocked(ctx, q.Term)
+		if err != nil {
+			return nil, err
+		}
+		return encode(&BlockWaitResp{Term: t})
+	case "esscan":
+		var q ESScanRPC
+		if err := decode(req, &q); err != nil {
+			return nil, err
+		}
+		lr := n.local(q.Shard)
+		if lr == nil {
+			return nil, ErrNoReplica{Shard: q.Shard.String()}
+		}
+		if !lr.rep.ServesReads() {
+			return nil, ErrNeedSync
+		}
+		resp, err := esScanShard(ctx, n, lr, &q)
+		if err != nil {
+			return nil, err
+		}
+		return encode(resp)
+	case "espit":
+		var q ESPitRPC
+		if err := decode(req, &q); err != nil {
+			return nil, err
+		}
+		lr := n.local(q.Shard)
+		if lr == nil {
+			return nil, ErrNoReplica{Shard: q.Shard.String()}
+		}
+		resp, err := esPitShard(n, lr, &q)
+		if err != nil {
+			return nil, err
+		}
+		return encode(resp)
 	case "get":
 		var q GetRPC
 		if err := decode(req, &q); err != nil {

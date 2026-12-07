@@ -54,16 +54,26 @@ func ShardOf(routingKey string, n int) int {
 	return int(h >> (64 - k))
 }
 
-// ValidIndexName enforces [a-z0-9][a-z0-9_-]{0,63}.
+// ValidIndexName enforces Elasticsearch's index name rules: lowercase;
+// not starting with _, - or +; none of \ / * ? " < > | , # : or space;
+// not . or ..; at most 255 bytes.
 func ValidIndexName(name string) error {
-	if len(name) == 0 || len(name) > 64 {
-		return fmt.Errorf("brief: index name must be 1..64 bytes")
+	if len(name) == 0 || len(name) > 255 {
+		return fmt.Errorf("brief: index name must be 1..255 bytes")
 	}
-	for i := 0; i < len(name); i++ {
-		c := name[i]
-		alnum := c >= 'a' && c <= 'z' || c >= '0' && c <= '9'
-		if i == 0 && !alnum || i > 0 && !alnum && c != '_' && c != '-' {
-			return fmt.Errorf("brief: invalid index name %q: use [a-z0-9][a-z0-9_-]*", name)
+	if name == "." || name == ".." {
+		return fmt.Errorf("brief: invalid index name %q: must not be '.' or '..'", name)
+	}
+	switch name[0] {
+	case '_', '-', '+':
+		return fmt.Errorf("brief: invalid index name %q: must not start with '_', '-', or '+'", name)
+	}
+	for _, c := range name {
+		if c >= 'A' && c <= 'Z' {
+			return fmt.Errorf("brief: invalid index name %q: must be lowercase", name)
+		}
+		if strings.ContainsRune("\\/*?\"<>|,#: ", c) {
+			return fmt.Errorf("brief: invalid index name %q: must not contain the following characters [ , \", *, \\, <, |, ,, >, /, ?, #, :]", name)
 		}
 	}
 	return nil

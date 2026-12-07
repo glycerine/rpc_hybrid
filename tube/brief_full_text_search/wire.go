@@ -114,6 +114,62 @@ type WriteRPCResp struct {
 	Results []WriteResult `json:"results" zid:"0"`
 }
 
+// BlockWaitRPC asks a shard primary to confirm the write block: it answers
+// once its config is blocked at Term or later and every write it admitted
+// has committed or failed (method "blockwait", DETAILED_DESIGN §20.6).
+type BlockWaitRPC struct {
+	Shard ShardKey `json:"shard" zid:"0"`
+	Term  int64    `json:"term" zid:"1"`
+}
+
+type BlockWaitResp struct {
+	Term int64 `json:"term" zid:"0"`
+}
+
+// ESScanRPC evaluates an Elasticsearch query over one shard replica's
+// documents (method "esscan", DETAILED_DESIGN §20.5).
+type ESScanRPC struct {
+	Shard   ShardKey `json:"shard" zid:"0"`
+	Query   []byte   `json:"query,omitempty" zid:"1"`   // query DSL JSON; empty = match_all
+	Mapping []byte   `json:"mapping,omitempty" zid:"2"` // the index's ES mappings JSON
+	Sort    []byte   `json:"sort,omitempty" zid:"3"`    // normalized sort JSON
+	Size    int      `json:"size" zid:"4"`              // top hits wanted; -1 = every match
+	After   []byte   `json:"after,omitempty" zid:"5"`   // search_after JSON array
+	PIT     string   `json:"pit,omitempty" zid:"6"`     // local PIT id on this node
+	Runtime []byte   `json:"runtime,omitempty" zid:"7"` // runtime_mappings JSON
+	Now     int64    `json:"now" zid:"8"`               // epoch ms for date math
+	ShardIx int      `json:"shard_ix" zid:"9"`          // shard index within the request (for _shard_doc)
+	Stats   []byte   `json:"stats,omitempty" zid:"10"`  // dfs: global term statistics JSON
+	DFS     bool     `json:"dfs,omitempty" zid:"11"`    // only gather term statistics
+	Scroll  bool     `json:"scroll,omitempty" zid:"12"`
+}
+
+type ESScanResp struct {
+	Total int64   `json:"total" zid:"0"`
+	Hits  []ESHit `json:"hits" zid:"1"`
+	Stats []byte  `json:"stats,omitempty" zid:"2"` // dfs answer
+}
+
+// ESHit is one matching document with its score and sort values.
+type ESHit struct {
+	Doc   DocRec  `json:"doc" zid:"0"`
+	Score float64 `json:"score" zid:"1"`
+	Sort  []byte  `json:"sort,omitempty" zid:"2"` // JSON array
+}
+
+// ESPitRPC opens (Open) or closes a point in time on one shard replica.
+type ESPitRPC struct {
+	Shard ShardKey `json:"shard" zid:"0"`
+	Open  bool     `json:"open" zid:"1"`
+	ID    string   `json:"id,omitempty" zid:"2"`
+	TTLms int64    `json:"ttl_ms" zid:"3"`
+}
+
+type ESPitResp struct {
+	ID    string `json:"id" zid:"0"`
+	Found bool   `json:"found" zid:"1"`
+}
+
 // GetRPC fetches documents from one replica (method "get").
 type GetRPC struct {
 	Shard ShardKey `json:"shard" zid:"0"`

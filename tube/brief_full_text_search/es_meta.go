@@ -1,0 +1,1274 @@
+package brief
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"sort"
+	"strconv"
+	"strings"
+	"time"
+)
+
+// Elasticsearch metadata kept in the control plane (DETAILED_DESIGN §20.3):
+// index definitions (in IndexMeta.ES), the alias record, and generic
+// resources (templates, ILM, pipelines, data streams, cluster settings).
+
+const (
+	TableES   = "brief-es" // <kind>/<name> -> JSON
+	esAliases = "aliases"  // the one alias record in TableES
+)
+
+// esIndexDef is IndexMeta.ES.
+type esIndexDef struct {
+	Mappings   map[string]any    `json:"mappings"`
+	Settings   map[string]string `json:"settings"` // flat, "index." prefixed, string values
+	DataStream string            `json:"data_stream,omitempty"`
+}
+
+func decodeJSONNumber(b []byte, v any) error {
+	d := json.NewDecoder(bytes.NewReader(b))
+	d.UseNumber()
+	return d.Decode(v)
+}
+
+func esDef(m *IndexMeta) *esIndexDef {
+	d := &esIndexDef{}
+	if len(m.ES) > 0 {
+		decodeJSONNumber(m.ES, d)
+	}
+	if d.Mappings == nil {
+		d.Mappings = map[string]any{}
+	}
+	if d.Settings == nil {
+		d.Settings = map[string]string{}
+	}
+	return d
+}
+
+func (d *esIndexDef) hidden() bool  { return d.Settings["index.hidden"] == "true" }
+func (d *esIndexDef) blocked() bool { return d.Settings["index.blocks.write"] == "true" || d.Settings["index.blocks.read_only"] == "true" }
+
+// ---------------- settings ----------------
+
+// flattenSettings turns {"index":{"number_of_shards":"1","mapping.x":1}} or
+// {"number_of_shards":1} into {"index.number_of_shards":"1", ...}.
+func flattenSettings(in map[string]any) map[string]string {
+	out := map[string]string{}
+	var walk func(prefix string, v any)
+	walk = func(prefix string, v any) {
+		switch x := v.(type) {
+		case map[string]any:
+			for k, c := range x {
+				p := k
+				if prefix != "" {
+					p = prefix + "." + k
+				}
+				walk(p, c)
+			}
+		case []any:
+			var parts []string
+			for _, c := range x {
+				parts = append(parts, scalarString(c))
+			}
+			out[prefix] = strings.Join(parts, ",")
+		case nil:
+			out[prefix] = ""
+		default:
+			out[prefix] = scalarString(x)
+		}
+	}
+	walk("", in)
+	r := map[string]string{}
+	for k, v := range out {
+		if !strings.HasPrefix(k, "index.") && !strings.HasPrefix(k, "archived.") {
+			k = "index." + k
+		}
+		r[k] = v
+	}
+	return r
+}
+
+func scalarString(v any) string {
+	switch x := v.(type) {
+	case string:
+		return x
+	case json.Number:
+		return x.String()
+	case bool:
+		return strconv.FormatBool(x)
+	case float64:
+		return strconv.FormatFloat(x, 'f', -1, 64)
+	case nil:
+		return ""
+	}
+	b, _ := json.Marshal(v)
+	return string(b)
+}
+
+// nestSettings is the inverse of flattenSettings, for GET without
+// flat_settings.
+func nestSettings(flat map[string]string) map[string]any {
+	out := map[string]any{}
+	for _, k := range sortedKeysS(flat) {
+		parts := strings.Split(k, ".")
+		m := out
+		for i, p := range parts {
+			if i == len(parts)-1 {
+				m[p] = flat[k]
+				break
+			}
+			sub, ok := m[p].(map[string]any)
+			if !ok {
+				sub = map[string]any{}
+				m[p] = sub
+			}
+			m = sub
+		}
+	}
+	return out
+}
+
+func sortedKeysS[V any](m map[string]V) []string {
+	r := make([]string, 0, len(m))
+	for k := range m {
+		r = append(r, k)
+	}
+	sort.Strings(r)
+	return r
+}
+
+// ---------------- mappings ----------------
+
+// esField is one mapped leaf field, by dotted path (multi-fields
+// included, as "title.raw").
+type esField struct {
+	Path        string
+	Type        string // keyword, text, long, date, boolean, object, nested, ...
+	IgnoreAbove int
+	Normalizer  string
+	Format      string
+	Index       bool // false: index: false
+	Nested      string
+	Raw         map[string]any
+}
+
+// esFieldTable flattens mappings.properties into dotted paths.
+func esFieldTable(mappings map[string]any) map[string]*esField {
+	out := map[string]*esField{}
+	var walk func(prefix string, props map[string]any, nested string)
+	walk = func(prefix string, props map[string]any, nested string) {
+		for name, v := range props {
+			fm, ok := v.(map[string]any)
+			if !ok {
+				continue
+			}
+			p := name
+			if prefix != "" {
+				p = prefix + "." + name
+			}
+			typ, _ := fm["type"].(string)
+			if typ == "" {
+				if _, ok := fm["properties"]; ok {
+					typ = "object"
+				} else {
+					typ = "object"
+				}
+			}
+			f := &esField{Path: p, Type: typ, Index: fm["index"] != false, Nested: nested, Raw: fm}
+			if n, ok := fm["ignore_above"]; ok {
+				f.IgnoreAbove, _ = strconv.Atoi(scalarString(n))
+			}
+			f.Normalizer, _ = fm["normalizer"].(string)
+			f.Format, _ = fm["format"].(string)
+			if typ == "alias" {
+				if target, _ := fm["path"].(string); target != "" {
+					f.Raw = map[string]any{"path": target}
+				}
+			}
+			out[p] = f
+			if sub, ok := fm["properties"].(map[string]any); ok && fm["enabled"] != false {
+				nn := nested
+				if typ == "nested" {
+					nn = p
+				}
+				walk(p, sub, nn)
+			}
+			if fields, ok := fm["fields"].(map[string]any); ok {
+				for fname, fv := range fields {
+					if fmm, ok := fv.(map[string]any); ok {
+						t, _ := fmm["type"].(string)
+						sf := &esField{Path: p + "." + fname, Type: t, Index: fmm["index"] != false, Nested: nested, Raw: fmm}
+						if n, ok := fmm["ignore_above"]; ok {
+							sf.IgnoreAbove, _ = strconv.Atoi(scalarString(n))
+						}
+						sf.Normalizer, _ = fmm["normalizer"].(string)
+						out[sf.Path] = sf
+					}
+				}
+			}
+		}
+	}
+	if props, ok := mappings["properties"].(map[string]any); ok {
+		walk("", props, "")
+	}
+	// field aliases resolve to their target
+	for p, f := range out {
+		if f.Type == "alias" {
+			if t, _ := f.Raw["path"].(string); t != "" && out[t] != nil {
+				cp := *out[t]
+				cp.Path = p
+				out[p] = &cp
+			}
+		}
+	}
+	return out
+}
+
+// dynamicOf returns the dynamic setting of the object mapping m, inherited
+// from parent.
+func dynamicOf(m map[string]any, parent string) string {
+	switch d := m["dynamic"].(type) {
+	case string:
+		return d
+	case bool:
+		return strconv.FormatBool(d)
+	}
+	return parent
+}
+
+// applyDynamic checks doc against mappings, adding the fields dynamic
+// mapping introduces. It returns the (possibly) updated mappings and
+// whether they changed. Strict violations and type mismatches are 400s.
+func applyDynamic(mappings map[string]any, doc map[string]any) (map[string]any, bool, error) {
+	out := deepCopyMap(mappings)
+	changed := false
+	var walk func(obj map[string]any, mobj map[string]any, path string, dyn string) error
+	walk = func(obj map[string]any, mobj map[string]any, path string, dyn string) error {
+		props, _ := mobj["properties"].(map[string]any)
+		for _, k := range sortedKeys(obj) {
+			v := obj[k]
+			if strings.HasPrefix(k, "_") && path == "" && (k == "_id" || k == "_index" || k == "_source" || k == "_seq_no") {
+				return esErr(400, "document_parsing_exception", "[1:2] Field [%s] is a metadata field and cannot be added inside a document. Use the index API request parameters.", k)
+			}
+			full := k
+			if path != "" {
+				full = path + "." + k
+			}
+			fm, _ := props[k].(map[string]any)
+			if fm == nil {
+				// dotted names map into objects ("a.b": 1 is a.b)
+				if strings.Contains(k, ".") {
+					parts := strings.SplitN(k, ".", 2)
+					if err := walk(map[string]any{parts[0]: map[string]any{parts[1]: v}}, mobj, path, dyn); err != nil {
+						return err
+					}
+					props, _ = mobj["properties"].(map[string]any)
+					continue
+				}
+				switch dyn {
+				case "strict":
+					within := path
+					if within == "" {
+						within = "_doc"
+					}
+					return esErr(400, "strict_dynamic_mapping_exception",
+						"[1:%d] mapping set to strict, dynamic introduction of [%s] within [%s] is not allowed", len(k)+4, k, within)
+				case "false":
+					continue
+				}
+				nm := inferMapping(v)
+				if nm == nil {
+					continue // null or empty array: no mapping yet
+				}
+				if props == nil {
+					props = map[string]any{}
+					mobj["properties"] = props
+				}
+				props[k] = nm
+				fm = nm
+				changed = true
+			}
+			if fm["enabled"] == false {
+				continue
+			}
+			typ, _ := fm["type"].(string)
+			if typ == "" || typ == "object" || typ == "nested" {
+				for _, e := range asList(v) {
+					switch x := e.(type) {
+					case map[string]any:
+						if err := walk(x, fm, full, dynamicOf(fm, dyn)); err != nil {
+							return err
+						}
+					case nil:
+					default:
+						if typ != "" || fm["properties"] != nil {
+							return esErr(400, "document_parsing_exception",
+								"[1:2] object mapping for [%s] tried to parse field [%s] as object, but found a concrete value", full, k)
+						}
+					}
+				}
+				continue
+			}
+			for _, e := range asList(v) {
+				if err := checkValue(full, typ, fm, e); err != nil {
+					return err
+				}
+			}
+		}
+		return nil
+	}
+	if err := walk(doc, out, "", dynamicOf(out, "true")); err != nil {
+		return nil, false, err
+	}
+	return out, changed, nil
+}
+
+func asList(v any) []any {
+	if l, ok := v.([]any); ok {
+		return l
+	}
+	return []any{v}
+}
+
+// checkValue rejects a value that does not fit its field's type.
+func checkValue(path, typ string, fm map[string]any, v any) error {
+	if v == nil || fm["ignore_malformed"] == true {
+		return nil
+	}
+	bad := func() error {
+		return esErr(400, "document_parsing_exception", "[1:2] failed to parse field [%s] of type [%s] in document", path, typ)
+	}
+	if _, isObj := v.(map[string]any); isObj {
+		switch typ {
+		case "flattened", "object", "nested", "geo_point", "geo_shape", "join", "date_range", "integer_range",
+			"long_range", "float_range", "double_range", "ip_range", "aggregate_metric_double", "histogram",
+			"dense_vector", "sparse_vector", "semantic_text", "rank_features", "passthrough":
+			return nil
+		}
+		return bad()
+	}
+	switch typ {
+	case "long", "integer", "short", "byte", "double", "float", "half_float", "scaled_float", "unsigned_long":
+		switch x := v.(type) {
+		case json.Number, float64:
+			return nil
+		case string:
+			if _, err := strconv.ParseFloat(strings.TrimSpace(x), 64); err != nil && x != "" {
+				return bad()
+			}
+		case bool:
+			return bad()
+		}
+	case "boolean":
+		switch x := v.(type) {
+		case bool:
+		case string:
+			if x != "true" && x != "false" && x != "" {
+				return bad()
+			}
+		default:
+			return bad()
+		}
+	case "date", "date_nanos":
+		if _, ok := toEpochMillis(v, scalarString(fm["format"])); !ok {
+			return bad()
+		}
+	}
+	return nil
+}
+
+// inferMapping is ES dynamic mapping for a new field.
+func inferMapping(v any) map[string]any {
+	switch x := v.(type) {
+	case nil:
+		return nil
+	case []any:
+		for _, e := range x {
+			if m := inferMapping(e); m != nil {
+				return m
+			}
+		}
+		return nil
+	case map[string]any:
+		return map[string]any{"properties": map[string]any{}}
+	case bool:
+		return map[string]any{"type": "boolean"}
+	case json.Number:
+		if _, err := x.Int64(); err == nil {
+			return map[string]any{"type": "long"}
+		}
+		return map[string]any{"type": "float"}
+	case float64:
+		if x == float64(int64(x)) {
+			return map[string]any{"type": "long"}
+		}
+		return map[string]any{"type": "float"}
+	case string:
+		if looksLikeDate(x) {
+			return map[string]any{"type": "date"}
+		}
+		return map[string]any{"type": "text", "fields": map[string]any{"keyword": map[string]any{"type": "keyword", "ignore_above": json.Number("256")}}}
+	}
+	return nil
+}
+
+// looksLikeDate is ES's default dynamic_date_formats:
+// strict_date_optional_time || yyyy/MM/dd HH:mm:ss Z || yyyy/MM/dd Z.
+func looksLikeDate(s string) bool {
+	if len(s) < 10 || s[4] != '-' && s[4] != '/' {
+		return false
+	}
+	_, ok := parseESDate(s)
+	return ok
+}
+
+func deepCopyMap(m map[string]any) map[string]any {
+	b, _ := json.Marshal(m)
+	var out map[string]any
+	decodeJSONNumber(b, &out)
+	if out == nil {
+		out = map[string]any{}
+	}
+	return out
+}
+
+// mergeMappings applies a PUT _mapping body to the current mappings: new
+// fields are added, existing ones may gain multi-fields and updatable
+// parameters, a type change is refused, _meta is replaced.
+func mergeMappings(cur, upd map[string]any) (map[string]any, error) {
+	out := deepCopyMap(cur)
+	for k, v := range upd {
+		switch k {
+		case "properties":
+			props, _ := out["properties"].(map[string]any)
+			if props == nil {
+				props = map[string]any{}
+			}
+			np, _ := v.(map[string]any)
+			if err := mergeProps(props, np, ""); err != nil {
+				return nil, err
+			}
+			out["properties"] = props
+		default:
+			out[k] = v // _meta (replaced), dynamic, _source, dynamic_templates, ...
+		}
+	}
+	return out, nil
+}
+
+func mergeProps(cur, upd map[string]any, prefix string) error {
+	for name, v := range upd {
+		nf, _ := v.(map[string]any)
+		of, _ := cur[name].(map[string]any)
+		full := name
+		if prefix != "" {
+			full = prefix + "." + name
+		}
+		if of == nil || nf == nil {
+			cur[name] = v
+			continue
+		}
+		ot, _ := of["type"].(string)
+		nt, _ := nf["type"].(string)
+		if ot == "" && of["properties"] != nil {
+			ot = "object"
+		}
+		if nt == "" && nf["properties"] != nil {
+			nt = "object"
+		}
+		if ot != "" && nt != "" && ot != nt {
+			return esErr(400, "illegal_argument_exception", "mapper [%s] cannot be changed from type [%s] to [%s]", full, ot, nt)
+		}
+		for k, x := range nf {
+			switch k {
+			case "properties":
+				op, _ := of["properties"].(map[string]any)
+				if op == nil {
+					op = map[string]any{}
+				}
+				np, _ := x.(map[string]any)
+				if err := mergeProps(op, np, full); err != nil {
+					return err
+				}
+				of["properties"] = op
+			case "fields":
+				ofs, _ := of["fields"].(map[string]any)
+				if ofs == nil {
+					ofs = map[string]any{}
+				}
+				nfs, _ := x.(map[string]any)
+				for fk, fv := range nfs {
+					ofs[fk] = fv
+				}
+				of["fields"] = ofs
+			default:
+				of[k] = x
+			}
+		}
+	}
+	return nil
+}
+
+// ---------------- control-plane access ----------------
+
+// esGetRaw reads a TableES record (nil, 0 if absent).
+func (a *esAPI) esGetRaw(ctx context.Context, key string) ([]byte, int64, error) {
+	kv, err := a.n.cfg.CP.Get(ctx, TableES, key)
+	if errors.Is(err, ErrNotFound) {
+		return nil, 0, nil
+	}
+	if err != nil {
+		return nil, 0, err
+	}
+	return kv.Val, kv.Version, nil
+}
+
+// esUpdate read-modify-writes a TableES JSON record by CAS, retrying on
+// conflict. f gets nil when absent; returning nil deletes.
+func (a *esAPI) esUpdate(ctx context.Context, key string, f func(cur []byte) ([]byte, error)) error {
+	cp := a.n.cfg.CP
+	for attempt := 0; attempt < 50; attempt++ {
+		cur, ver, err := a.esGetRaw(ctx, key)
+		if err != nil {
+			return err
+		}
+		nb, err := f(cur)
+		if err != nil {
+			return err
+		}
+		if nb == nil {
+			if cur == nil {
+				return nil
+			}
+			err = cp.Delete(ctx, TableES, key, ver)
+		} else {
+			_, err = cp.CAS(ctx, TableES, key, ver, nb)
+		}
+		if errors.Is(err, ErrCASConflict) {
+			continue
+		}
+		return err
+	}
+	return esErr(503, "unavailable_shards_exception", "too much contention on %s", key)
+}
+
+// esList lists TableES records under prefix ("index_template/").
+func (a *esAPI) esList(ctx context.Context, prefix string) (map[string][]byte, error) {
+	l, err := a.n.cfg.CP.List(ctx, TableES)
+	if err != nil {
+		return nil, err
+	}
+	out := map[string][]byte{}
+	for _, kv := range l {
+		if strings.HasPrefix(kv.Key, prefix) {
+			out[strings.TrimPrefix(kv.Key, prefix)] = kv.Val
+		}
+	}
+	return out, nil
+}
+
+// aliasSet is the alias record: alias -> index -> properties.
+type aliasSet map[string]map[string]map[string]any
+
+func (a *esAPI) loadAliases(ctx context.Context) (aliasSet, int64, error) {
+	b, ver, err := a.esGetRaw(ctx, esAliases)
+	if err != nil {
+		return nil, 0, err
+	}
+	s := aliasSet{}
+	if b != nil {
+		decodeJSONNumber(b, &s)
+	}
+	return s, ver, nil
+}
+
+// ---------------- the metadata snapshot used to resolve names ----------------
+
+// esState is a consistent-enough snapshot of ES metadata for one request.
+type esState struct {
+	indices map[string]*IndexMeta // ready ES-visible indexes
+	defs    map[string]*esIndexDef
+	aliases aliasSet
+	streams map[string]*esDataStream
+}
+
+type esDataStream struct {
+	Name       string   `json:"name"`
+	Indices    []string `json:"indices"`
+	Generation int      `json:"generation"`
+	Template   string   `json:"template"`
+	Created    int64    `json:"created"`
+	Hidden     bool     `json:"hidden,omitempty"`
+}
+
+func (a *esAPI) state(ctx context.Context) (*esState, error) {
+	v, err := loadView(ctx, a.n.cfg.CP)
+	if err != nil {
+		return nil, err
+	}
+	st := &esState{indices: map[string]*IndexMeta{}, defs: map[string]*esIndexDef{}, streams: map[string]*esDataStream{}}
+	for name, m := range v.catalog {
+		if m.State == IndexDeleting {
+			continue
+		}
+		st.indices[name] = m
+		st.defs[name] = esDef(m)
+	}
+	if st.aliases, _, err = a.loadAliases(ctx); err != nil {
+		return nil, err
+	}
+	ds, err := a.esList(ctx, "data_stream/")
+	if err != nil {
+		return nil, err
+	}
+	for name, b := range ds {
+		var d esDataStream
+		if json.Unmarshal(b, &d) == nil {
+			st.streams[name] = &d
+		}
+	}
+	return st, nil
+}
+
+// resolveOpts are the index-resolution parameters (KIBANA_SPEC §1.6).
+type resolveOpts struct {
+	ignoreUnavailable bool
+	allowNoIndices    bool
+	open, hidden      bool // expand_wildcards
+}
+
+func (q *esReq) resolveOpts(defIgnore, defAllowNo bool) resolveOpts {
+	o := resolveOpts{ignoreUnavailable: q.boolParam("ignore_unavailable", defIgnore), allowNoIndices: q.boolParam("allow_no_indices", defAllowNo), open: true}
+	if ew := q.param("expand_wildcards"); ew != "" {
+		o.open = false
+		for _, w := range strings.Split(ew, ",") {
+			switch w {
+			case "open", "closed":
+				o.open = true
+			case "hidden":
+				o.hidden = true
+			case "all":
+				o.open, o.hidden = true, true
+			}
+		}
+	}
+	return o
+}
+
+func (st *esState) aliasHidden(alias string) bool {
+	for _, props := range st.aliases[alias] {
+		if props["is_hidden"] == true {
+			return true
+		}
+	}
+	return false
+}
+
+// resolve expands an index expression to concrete index names, sorted.
+func (st *esState) resolve(expr string, o resolveOpts) ([]string, error) {
+	set := map[string]bool{}
+	if expr == "" || expr == "_all" {
+		expr = "*"
+	}
+	wildcards := false
+	for _, part := range strings.Split(expr, ",") {
+		part = strings.TrimSpace(part)
+		if part == "" {
+			continue
+		}
+		if strings.HasPrefix(part, "-") && len(set) > 0 {
+			pat := part[1:]
+			for n := range set {
+				if esGlob(pat, n) {
+					delete(set, n)
+				}
+			}
+			continue
+		}
+		if part == "_all" {
+			part = "*"
+		}
+		if strings.Contains(part, "*") {
+			wildcards = true
+			dotOK := strings.HasPrefix(part, ".")
+			for n, d := range st.defs {
+				if esGlob(part, n) && (dotOK || !strings.HasPrefix(n, ".")) && o.open && (o.hidden || !d.hidden()) {
+					set[n] = true
+				}
+			}
+			for al, idx := range st.aliases {
+				if esGlob(part, al) && (dotOK || !strings.HasPrefix(al, ".")) && o.open && (o.hidden || !st.aliasHidden(al)) {
+					for n := range idx {
+						if st.defs[n] != nil {
+							set[n] = true
+						}
+					}
+				}
+			}
+			for name, ds := range st.streams {
+				if esGlob(part, name) && (dotOK || !strings.HasPrefix(name, ".")) && o.open && (o.hidden || !ds.Hidden) {
+					for _, n := range ds.Indices {
+						if st.defs[n] != nil {
+							set[n] = true
+						}
+					}
+				}
+			}
+			continue
+		}
+		switch {
+		case st.defs[part] != nil:
+			set[part] = true
+		case st.aliases[part] != nil:
+			for n := range st.aliases[part] {
+				if st.defs[n] != nil {
+					set[n] = true
+				}
+			}
+		case st.streams[part] != nil:
+			for _, n := range st.streams[part].Indices {
+				if st.defs[n] != nil {
+					set[n] = true
+				}
+			}
+		default:
+			if !o.ignoreUnavailable {
+				return nil, indexNotFound(part)
+			}
+		}
+	}
+	if len(set) == 0 && wildcards && !o.allowNoIndices {
+		return nil, indexNotFound(expr)
+	}
+	return sortedStrings(set), nil
+}
+
+// writeTarget resolves the target of a write: a concrete index, an alias's
+// write index, or a data stream's write index. "" with no error means the
+// name is free (auto-create).
+func (st *esState) writeTarget(name string, requireAlias bool) (string, bool, error) {
+	if idx := st.aliases[name]; idx != nil {
+		var cands []string
+		var write string
+		for n, props := range idx {
+			if st.defs[n] == nil {
+				continue
+			}
+			cands = append(cands, n)
+			if props["is_write_index"] == true {
+				write = n
+			}
+		}
+		if write == "" && len(cands) == 1 {
+			if props := idx[cands[0]]; props["is_write_index"] != false {
+				write = cands[0]
+			}
+		}
+		if write == "" {
+			return "", false, esErr(400, "illegal_argument_exception",
+				"no write index is defined for alias [%s]. The write index may be explicitly disabled using is_write_index=false or the alias points to multiple indices without one being designated as a write index", name)
+		}
+		return write, false, nil
+	}
+	if requireAlias {
+		return "", false, esErr(404, "index_not_found_exception",
+			"no such index [%s] and [require_alias] request flag is [true] and [%s] is not an alias", name, name).
+			with("index", name).with("index_uuid", "_na_")
+	}
+	if ds := st.streams[name]; ds != nil && len(ds.Indices) > 0 {
+		return ds.Indices[len(ds.Indices)-1], true, nil
+	}
+	if st.defs[name] != nil {
+		return name, false, nil
+	}
+	return "", false, nil
+}
+
+// ---------------- index creation ----------------
+
+func validESIndexName(name string) *esError {
+	if err := ValidIndexName(name); err != nil {
+		reason := strings.TrimPrefix(err.Error(), "brief: ")
+		return esErr(400, "invalid_index_name_exception", "Invalid index name [%s], %s", name, reason).with("index", name).with("index_uuid", "_na_")
+	}
+	return nil
+}
+
+// createIndex creates an ES index with the given definition. Aliases in
+// the request are added after the index is ready.
+func (a *esAPI) createIndex(ctx context.Context, name string, def *esIndexDef, aliases map[string]any) error {
+	if e := validESIndexName(name); e != nil {
+		return e
+	}
+	st, err := a.state(ctx)
+	if err != nil {
+		return err
+	}
+	if st.aliases[name] != nil || st.streams[name] != nil {
+		return esErr(400, "invalid_index_name_exception", "Invalid index name [%s], already exists as alias", name).with("index", name)
+	}
+	if m := st.indices[name]; m != nil {
+		return esErr(400, "resource_already_exists_exception", "index [%s/%s] already exists", name, m.UUID).with("index", name).with("index_uuid", m.UUID)
+	}
+	shards := 1
+	if s := def.Settings["index.number_of_shards"]; s != "" {
+		n, err := strconv.Atoi(s)
+		if err != nil || !ValidShardCount(n) {
+			return esErr(400, "illegal_argument_exception", "Failed to parse value [%s] for setting [index.number_of_shards]: Brief needs a power of two in [1, %d]", s, MaxShards)
+		}
+		shards = n
+	}
+	if def.Settings["index.number_of_replicas"] == "" {
+		def.Settings["index.number_of_replicas"] = "1"
+	}
+	if limit := def.Settings["index.mapping.total_fields.limit"]; limit != "" {
+		if n, err := strconv.Atoi(limit); err == nil && len(esFieldTable(def.Mappings)) > n {
+			return esErr(400, "illegal_argument_exception", "Limit of total fields [%d] has been exceeded", n)
+		}
+	}
+	b, err := json.Marshal(def)
+	if err != nil {
+		return err
+	}
+	err = a.n.CreateIndex(ctx, IndexSpec{Name: name, Shards: shards, ES: b})
+	if errors.Is(err, ErrIndexExists) {
+		var cur IndexMeta
+		uuid := "_na_"
+		if _, e := GetRecord(ctx, a.n.cfg.CP, TableCatalog, name, &cur); e == nil {
+			uuid = cur.UUID
+		}
+		return esErr(400, "resource_already_exists_exception", "index [%s/%s] already exists", name, uuid).with("index", name).with("index_uuid", uuid)
+	}
+	if err != nil {
+		return err
+	}
+	if len(aliases) > 0 {
+		var acts []any
+		for al, props := range aliases {
+			p, _ := props.(map[string]any)
+			add := map[string]any{"index": name, "alias": al}
+			for k, v := range p {
+				add[k] = v
+			}
+			acts = append(acts, map[string]any{"add": add})
+		}
+		if err := a.applyAliasActions(ctx, acts); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// updateIndexDef CASes an index's ES definition.
+func (a *esAPI) updateIndexDef(ctx context.Context, name string, f func(d *esIndexDef) error) error {
+	_, err := UpdateRecord(ctx, a.n.cfg.CP, TableCatalog, name, func(old *IndexMeta) (*IndexMeta, error) {
+		if old == nil || old.State == IndexDeleting {
+			return nil, indexNotFound(name)
+		}
+		d := esDef(old)
+		if err := f(d); err != nil {
+			return nil, err
+		}
+		b, err := json.Marshal(d)
+		if err != nil {
+			return nil, err
+		}
+		if bytes.Equal(b, old.ES) {
+			return nil, ErrNoChange
+		}
+		m := *old
+		m.ES = b
+		return &m, nil
+	})
+	if errors.Is(err, ErrNoChange) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if _, err := BumpVersion(ctx, a.n.cfg.CP); err != nil {
+		return err
+	}
+	return a.n.reload(ctx)
+}
+
+// ---------------- aliases ----------------
+
+// applyAliasActions applies _aliases actions as ONE CAS of the alias
+// record (KIBANA_SPEC §3.4): all or nothing. remove_index marks indexes
+// deleting first; the resolver skips them.
+func (a *esAPI) applyAliasActions(ctx context.Context, actions []any) error {
+	st, err := a.state(ctx)
+	if err != nil {
+		return err
+	}
+	type act struct {
+		kind  string
+		idx   []string
+		alias []string
+		props map[string]any
+		must  bool
+	}
+	var acts []act
+	strs := func(m map[string]any, one, many string) []string {
+		var r []string
+		if s, ok := m[one].(string); ok {
+			r = append(r, s)
+		}
+		if l, ok := m[many].([]any); ok {
+			for _, x := range l {
+				if s, ok := x.(string); ok {
+					r = append(r, s)
+				}
+			}
+		}
+		return r
+	}
+	for _, raw := range actions {
+		am, _ := raw.(map[string]any)
+		if len(am) != 1 {
+			return esErr(400, "illegal_argument_exception", "an alias action must have exactly one of add, remove, remove_index")
+		}
+		for kind, v := range am {
+			m, _ := v.(map[string]any)
+			if m == nil {
+				return esErr(400, "illegal_argument_exception", "[%s] action body must be an object", kind)
+			}
+			x := act{kind: kind, must: m["must_exist"] == true}
+			idxExpr := strs(m, "index", "indices")
+			for _, e := range idxExpr {
+				r, err := st.resolve(e, resolveOpts{open: true, hidden: true, allowNoIndices: true})
+				if err != nil {
+					return err
+				}
+				x.idx = append(x.idx, r...)
+			}
+			x.alias = strs(m, "alias", "aliases")
+			x.props = map[string]any{}
+			for k, pv := range m {
+				switch k {
+				case "is_write_index", "is_hidden", "filter", "routing", "index_routing", "search_routing":
+					x.props[k] = pv
+				}
+			}
+			switch kind {
+			case "add", "remove":
+				if len(x.idx) == 0 || len(x.alias) == 0 {
+					return esErr(400, "action_request_validation_exception", "Validation Failed: 1: [index/indices] and [alias/aliases] are required;")
+				}
+			case "remove_index":
+				for _, n := range idxExpr {
+					if st.defs[n] == nil {
+						return indexNotFound(n)
+					}
+				}
+			default:
+				return esErr(400, "parsing_exception", "unknown alias action [%s]", kind)
+			}
+			acts = append(acts, x)
+		}
+	}
+	var removeIdx []string
+	err = a.esUpdate(ctx, esAliases, func(cur []byte) ([]byte, error) {
+		set := aliasSet{}
+		if cur != nil {
+			decodeJSONNumber(cur, &set)
+		}
+		removeIdx = nil
+		for _, x := range acts {
+			switch x.kind {
+			case "add":
+				for _, al := range x.alias {
+					if st.defs[al] != nil {
+						return nil, esErr(400, "invalid_alias_name_exception", "Invalid alias name [%s]: an index or data stream exists with the same name as the alias", al)
+					}
+					for _, n := range x.idx {
+						if set[al] == nil {
+							set[al] = map[string]map[string]any{}
+						}
+						set[al][n] = x.props
+						if x.props["is_write_index"] == true {
+							for other := range set[al] {
+								if other != n && set[al][other]["is_write_index"] == true {
+									delete(set[al][other], "is_write_index")
+								}
+							}
+						}
+					}
+				}
+			case "remove":
+				for _, al := range x.alias {
+					found := false
+					for _, n := range x.idx {
+						for name := range set {
+							if esGlob(al, name) && set[name][n] != nil {
+								delete(set[name], n)
+								if len(set[name]) == 0 {
+									delete(set, name)
+								}
+								found = true
+							}
+						}
+					}
+					if !found && x.must {
+						return nil, esErr(404, "aliases_not_found_exception", "aliases [%s] missing", al).with("resource.type", "aliases").with("resource.id", al)
+					}
+				}
+			case "remove_index":
+				removeIdx = append(removeIdx, x.idx...)
+				for name := range set {
+					for _, n := range x.idx {
+						delete(set[name], n)
+					}
+					if len(set[name]) == 0 {
+						delete(set, name)
+					}
+				}
+			}
+		}
+		return json.Marshal(set)
+	})
+	if err != nil {
+		return err
+	}
+	for _, n := range removeIdx {
+		if err := a.deleteIndexES(ctx, n); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// deleteIndexES deletes an index and drops it from aliases and streams.
+func (a *esAPI) deleteIndexES(ctx context.Context, name string) error {
+	err := a.n.DeleteIndex(ctx, name)
+	if errors.Is(err, ErrNotFound) {
+		return indexNotFound(name)
+	}
+	if err != nil {
+		return err
+	}
+	a.esUpdate(ctx, esAliases, func(cur []byte) ([]byte, error) {
+		set := aliasSet{}
+		if cur != nil {
+			decodeJSONNumber(cur, &set)
+		}
+		changed := false
+		for al, idx := range set {
+			if idx[name] != nil {
+				delete(idx, name)
+				changed = true
+				if len(idx) == 0 {
+					delete(set, al)
+				}
+			}
+		}
+		if !changed {
+			return cur, nil
+		}
+		return json.Marshal(set)
+	})
+	return nil
+}
+
+// ---------------- templates ----------------
+
+// matchTemplate returns the composed (settings, mappings, aliases,
+// data_stream) for a new index name from the highest-priority composable
+// template, or nil.
+func (a *esAPI) matchTemplate(ctx context.Context, name string) (map[string]any, string, error) {
+	tpls, err := a.esList(ctx, "index_template/")
+	if err != nil {
+		return nil, "", err
+	}
+	var best map[string]any
+	bestName, bestPri := "", -1<<62
+	for tname, b := range tpls {
+		var t map[string]any
+		if decodeJSONNumber(b, &t) != nil {
+			continue
+		}
+		matched := false
+		for _, p := range asList(t["index_patterns"]) {
+			if s, ok := p.(string); ok && esGlob(s, name) {
+				matched = true
+			}
+		}
+		if !matched {
+			continue
+		}
+		pri, _ := strconv.Atoi(scalarString(t["priority"]))
+		if pri > bestPri || pri == bestPri && tname < bestName {
+			best, bestName, bestPri = t, tname, pri
+		}
+	}
+	if best == nil {
+		return nil, "", nil
+	}
+	resolved, err := a.composeTemplate(ctx, best)
+	return resolved, bestName, err
+}
+
+// composeTemplate merges component templates (in order) and the
+// template's own "template" section.
+func (a *esAPI) composeTemplate(ctx context.Context, t map[string]any) (map[string]any, error) {
+	out := map[string]any{"settings": map[string]any{}, "mappings": map[string]any{}, "aliases": map[string]any{}}
+	merge := func(tpl map[string]any) error {
+		if s, ok := tpl["settings"].(map[string]any); ok {
+			fs := flattenSettings(out["settings"].(map[string]any))
+			for k, v := range flattenSettings(s) {
+				fs[k] = v
+			}
+			m := map[string]any{}
+			for k, v := range fs {
+				m[k] = v
+			}
+			out["settings"] = m
+		}
+		if mp, ok := tpl["mappings"].(map[string]any); ok {
+			merged, err := mergeMappings(out["mappings"].(map[string]any), mp)
+			if err != nil {
+				return err
+			}
+			out["mappings"] = merged
+		}
+		if al, ok := tpl["aliases"].(map[string]any); ok {
+			for k, v := range al {
+				out["aliases"].(map[string]any)[k] = v
+			}
+		}
+		return nil
+	}
+	for _, c := range asList(t["composed_of"]) {
+		name, _ := c.(string)
+		if name == "" {
+			continue
+		}
+		b, _, err := a.esGetRaw(ctx, "component_template/"+name)
+		if err != nil {
+			return nil, err
+		}
+		var ct map[string]any
+		if b != nil && decodeJSONNumber(b, &ct) == nil {
+			if tpl, ok := ct["template"].(map[string]any); ok {
+				if err := merge(tpl); err != nil {
+					return nil, err
+				}
+			}
+		}
+	}
+	if tpl, ok := t["template"].(map[string]any); ok {
+		if err := merge(tpl); err != nil {
+			return nil, err
+		}
+	}
+	if ds, ok := t["data_stream"]; ok && ds != nil {
+		out["data_stream"] = ds
+	}
+	return out, nil
+}
+
+// autoCreate creates a missing write target: a data stream when a
+// data_stream template matches, else an index shaped by any matching
+// template (dynamic mapping otherwise). It returns the concrete index.
+func (a *esAPI) autoCreate(ctx context.Context, name string) (string, error) {
+	if e := validESIndexName(name); e != nil {
+		return "", e
+	}
+	tpl, tname, err := a.matchTemplate(ctx, name)
+	if err != nil {
+		return "", err
+	}
+	if tpl != nil && tpl["data_stream"] != nil {
+		if err := a.createDataStream(ctx, name); err != nil {
+			var ee *esError
+			if !errors.As(err, &ee) || ee.Type != "resource_already_exists_exception" {
+				return "", err
+			}
+		}
+		st, err := a.state(ctx)
+		if err != nil {
+			return "", err
+		}
+		t, _, err := st.writeTarget(name, false)
+		return t, err
+	}
+	def := &esIndexDef{Mappings: map[string]any{}, Settings: map[string]string{}}
+	var aliases map[string]any
+	if tpl != nil {
+		def.Mappings, _ = tpl["mappings"].(map[string]any)
+		if s, ok := tpl["settings"].(map[string]any); ok {
+			def.Settings = flattenSettings(s)
+		}
+		aliases, _ = tpl["aliases"].(map[string]any)
+		_ = tname
+	}
+	if def.Mappings == nil {
+		def.Mappings = map[string]any{}
+	}
+	err = a.createIndex(ctx, name, def, aliases)
+	var ee *esError
+	if errors.As(err, &ee) && ee.Type == "resource_already_exists_exception" {
+		err = nil // a racing writer created it
+	}
+	return name, err
+}
+
+// createDataStream creates data stream name and its first backing index.
+func (a *esAPI) createDataStream(ctx context.Context, name string) error {
+	tpl, tname, err := a.matchTemplate(ctx, name)
+	if err != nil {
+		return err
+	}
+	if tpl == nil || tpl["data_stream"] == nil {
+		return esErr(400, "illegal_argument_exception", "no matching index template with a data stream template found for data stream [%s]", name)
+	}
+	if b, _, _ := a.esGetRaw(ctx, "data_stream/"+name); b != nil {
+		return esErr(400, "resource_already_exists_exception", "data_stream [%s] already exists", name)
+	}
+	backing := fmt.Sprintf(".ds-%s-%s-000001", name, time.Now().UTC().Format("2006.01.02"))
+	def := &esIndexDef{Mappings: map[string]any{}, Settings: map[string]string{}, DataStream: name}
+	def.Mappings, _ = tpl["mappings"].(map[string]any)
+	if def.Mappings == nil {
+		def.Mappings = map[string]any{}
+	}
+	if s, ok := tpl["settings"].(map[string]any); ok {
+		def.Settings = flattenSettings(s)
+	}
+	def.Settings["index.hidden"] = "true"
+	props, _ := def.Mappings["properties"].(map[string]any)
+	if props == nil {
+		props = map[string]any{}
+		def.Mappings["properties"] = props
+	}
+	if props["@timestamp"] == nil {
+		props["@timestamp"] = map[string]any{"type": "date"}
+	}
+	if err := a.createIndex(ctx, backing, def, nil); err != nil {
+		var ee *esError
+		if !errors.As(err, &ee) || ee.Type != "resource_already_exists_exception" {
+			return err
+		}
+	}
+	hidden := false
+	if dsm, ok := tpl["data_stream"].(map[string]any); ok && dsm["hidden"] == true {
+		hidden = true
+	}
+	ds := &esDataStream{Name: name, Indices: []string{backing}, Generation: 1, Template: tname, Created: time.Now().UnixMilli(), Hidden: hidden}
+	created := false
+	err = a.esUpdate(ctx, "data_stream/"+name, func(cur []byte) ([]byte, error) {
+		if cur != nil {
+			return nil, esErr(400, "resource_already_exists_exception", "data_stream [%s] already exists", name)
+		}
+		created = true
+		return json.Marshal(ds)
+	})
+	if err != nil {
+		return err
+	}
+	_ = created
+	return nil
+}

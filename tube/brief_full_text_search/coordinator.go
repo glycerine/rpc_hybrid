@@ -19,6 +19,7 @@ type IndexSpec struct {
 	Name    string `json:"name"`
 	Shards  int    `json:"shards"`
 	Mapping []byte `json:"mapping,omitempty"` // bleve IndexMapping JSON
+	ES      []byte `json:"es,omitempty"`      // Elasticsearch definition (esIndexDef JSON)
 }
 
 // SearchOptions tune a distributed search.
@@ -412,7 +413,7 @@ func (n *Node) CreateIndex(ctx context.Context, spec IndexSpec) error {
 		return fmt.Errorf("%w: mapping: %v", ErrInvalid, err)
 	}
 	meta := &IndexMeta{Name: spec.Name, UUID: randomHex(16), Shards: spec.Shards, Replicas: n.cfg.Planner.R,
-		Mapping: spec.Mapping, State: IndexCreating, Created: time.Now()}
+		Mapping: spec.Mapping, State: IndexCreating, Created: time.Now(), ES: spec.ES}
 	if err := meta.Validate(); err != nil {
 		return fmt.Errorf("%w: %v", ErrInvalid, err)
 	}

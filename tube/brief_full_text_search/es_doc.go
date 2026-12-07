@@ -1,0 +1,1277 @@
+package brief
+
+import (
+	"bufio"
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"strconv"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"time"
+)
+
+// Document APIs (KIBANA_SPEC §4): index, create, get, delete, update,
+// mget, bulk, the by-query APIs and their tasks.
+
+// ---------------- the write block (DETAILED_DESIGN §20.6) ----------------
+
+// SetWriteBlock sets or clears the write block on every shard of index:
+// CAS each shard config (Blocked, term+1); when blocking, wait until each
+// shard's primary confirms that it admits nothing more and that every
+// write it admitted has committed or failed. The catalog (the coordinator
+// fast path) is the caller's to update first.
+func (n *Node) SetWriteBlock(ctx context.Context, index string, on bool) error {
+	meta, err := n.indexMeta(ctx, index)
+	if err != nil {
+		return err
+	}
+	env := &nodeEnv{n: n}
+	terms := make([]int64, meta.Shards)
+	for s := 0; s < meta.Shards; s++ {
+		k := ShardKey{index, s}
+		for {
+			nc, err := env.UpdateShardCfg(ctx, k, func(cur *ShardCfg) (*ShardCfg, error) {
+				nc, changed := cur.WithBlocked(on)
+				if !changed {
+					return nil, ErrNoChange
+				}
+				return nc, nil
+			})
+			if errors.Is(err, ErrNoChange) {
+				_, cfg := n.curView().shardCfg(k)
+				if fresh, e := loadView(ctx, n.cfg.CP); e == nil {
+					_, cfg = fresh.shardCfg(k)
+				}
+				if cfg != nil {
+					terms[s] = cfg.Term
+				}
+				break
+			}
+			if errors.Is(err, ErrShardFrozen) {
+				// a move is flipping this shard: its finish copies the
+				// config, Blocked included; retry until it settles
+				select {
+				case <-ctx.Done():
+					return ctx.Err()
+				case <-time.After(n.cfg.Poll):
+				}
+				n.reload(ctx)
+				continue
+			}
+			if err != nil {
+				return err
+			}
+			terms[s] = nc.Term
+			break
+		}
+	}
+	if !on {
+		return nil
+	}
+	var wg sync.WaitGroup
+	errs := make([]error, meta.Shards)
+	for s := 0; s < meta.Shards; s++ {
+		wg.Add(1)
+		go func(s int) {
+			defer wg.Done()
+			k := ShardKey{index, s}
+			errs[s] = n.withRetry(ctx, func(v *view) error {
+				p, err := primaryOf(v, k)
+				if err != nil {
+					return err
+				}
+				var out BlockWaitResp
+				err = n.call(ctx, p, "blockwait", &BlockWaitRPC{Shard: k, Term: terms[s]}, &out)
+				if err != nil && strings.Contains(err.Error(), errNotBlockedYet.Error()) {
+					return ErrUnavailable // retryable: the primary has not seen the config yet
+				}
+				return err
+			})
+		}(s)
+	}
+	wg.Wait()
+	return errors.Join(errs...)
+}
+
+// ---------------- write items ----------------
+
+// esWriteItem is one document write of any API (single, bulk, by-query).
+type esWriteItem struct {
+	op           string // index, create, update, delete
+	target       string // the name in the request: index, alias or data stream
+	id           string
+	source       map[string]any // index/create: the doc; update: unused
+	update       map[string]any // update: the request body (doc, upsert, script, ...)
+	ifSeq        *uint64
+	ifTerm       *int64
+	requireAlias bool
+	autoID       bool
+	retries      int // update: retry_on_conflict
+
+	// outputs
+	index  string // concrete index
+	res    WriteResult
+	err    *esError
+	getSrc []byte // update with _source: the new source
+}
+
+// esBlockReason is ES's message for the write block.
+func esBlockErr(index string) *esError {
+	return esErr(403, "cluster_block_exception", "index [%s] blocked by: [FORBIDDEN/8/index write (api)];", index)
+}
+
+// resultError turns a failed WriteResult into the ES error.
+func resultError(it *esWriteItem) *esError {
+	r := &it.res
+	switch r.Status {
+	case 409:
+		if r.Error == "document_already_exists" {
+			return esErr(409, "version_conflict_engine_exception", "[%s]: version conflict, document already exists (current version [%d])", it.id, max(r.Version, 1)).
+				with("index", it.index).with("index_uuid", "_na_").with("shard", "0")
+		}
+		seq, term := "", ""
+		if it.ifSeq != nil {
+			seq = strconv.FormatUint(*it.ifSeq, 10)
+		}
+		if it.ifTerm != nil {
+			term = strconv.FormatInt(*it.ifTerm, 10)
+		}
+		return esErr(409, "version_conflict_engine_exception", "[%s]: version conflict, required seqNo [%s], primary term [%s]. current document has a different seqNo or primary term, or is missing", it.id, seq, term).
+			with("index", it.index).with("index_uuid", "_na_").with("shard", "0")
+	case 404:
+		if r.Error == "document_missing" {
+			return esErr(404, "document_missing_exception", "[%s]: document missing", it.id).with("index", it.index).with("index_uuid", "_na_").with("shard", "0")
+		}
+		return nil
+	case 403:
+		return esBlockErr(it.index)
+	case 400:
+		return esErr(400, "document_parsing_exception", "%s", r.Error).with("index", it.index)
+	case 503:
+		return esErr(503, "unavailable_shards_exception", "%s", r.Error).with("index", it.index)
+	}
+	if r.Status >= 300 {
+		return esErr(r.Status, "exception", "%s", r.Error)
+	}
+	return nil
+}
+
+// itemBody is the ES response object for one write.
+func (a *esAPI) itemBody(it *esWriteItem, shards int) map[string]any {
+	if it.err != nil {
+		return map[string]any{"_index": it.index, "_id": it.id, "status": it.err.Status, "error": it.err.object()}
+	}
+	r := &it.res
+	m := map[string]any{"_index": it.index, "_id": it.id, "_version": r.Version, "result": r.Result,
+		"_shards": map[string]any{"total": shards, "successful": shards, "failed": 0},
+		"_seq_no": r.Seq, "_primary_term": r.Term, "status": r.Status}
+	if r.Result == ResultNoop || r.Result == ResultNotFound {
+		m["_shards"] = map[string]any{"total": 0, "successful": 0, "failed": 0}
+	}
+	if r.Result == ResultNotFound {
+		delete(m, "_seq_no")
+		delete(m, "_primary_term")
+		m["_version"] = 1
+	}
+	return m
+}
+
+// prepare resolves an item's concrete index (auto-creating it when
+// allowed) and checks the block. It returns false with it.err set.
+func (a *esAPI) prepare(ctx context.Context, st **esState, it *esWriteItem) bool {
+	target, ds, err := (*st).writeTarget(it.target, it.requireAlias)
+	if err != nil {
+		it.err = toESError(err)
+		return false
+	}
+	if target == "" {
+		if it.op == OpDelete {
+			it.err = indexNotFound(it.target)
+			return false
+		}
+		if _, err := a.autoCreate(ctx, it.target); err != nil {
+			it.err = toESError(err)
+			return false
+		}
+		ns, err := a.state(ctx)
+		if err != nil {
+			it.err = toESError(err)
+			return false
+		}
+		*st = ns
+		if target, ds, err = ns.writeTarget(it.target, false); err != nil || target == "" {
+			if err == nil {
+				err = indexNotFound(it.target)
+			}
+			it.err = toESError(err)
+			return false
+		}
+	}
+	it.index = target
+	if ds && it.op != OpCreate {
+		it.err = esErr(400, "illegal_argument_exception", "only write ops with an op_type of create are allowed in data streams")
+		return false
+	}
+	if (*st).defs[target].blocked() {
+		it.err = esBlockErr(target)
+		return false
+	}
+	if it.ifSeq != nil && it.ifTerm == nil || it.ifSeq == nil && it.ifTerm != nil {
+		it.err = esErr(400, "action_request_validation_exception", "Validation Failed: 1: ifSeqNo is set, but primary term is [0];")
+		if it.ifSeq == nil {
+			it.err = esErr(400, "action_request_validation_exception", "Validation Failed: 1: ifSeqNo is unassigned, but primary term is [%d];", *it.ifTerm)
+		}
+		return false
+	}
+	return true
+}
+
+// mapDocs applies dynamic mapping for docs about to be written to index,
+// CASing the mapping once if they add fields. errs[i] is set for a doc
+// that does not fit.
+func (a *esAPI) mapDocs(ctx context.Context, st *esState, index string, docs []map[string]any) []*esError {
+	errs := make([]*esError, len(docs))
+	def := st.defs[index]
+	cur := def.Mappings
+	changed := false
+	for i, d := range docs {
+		m, ch, err := applyDynamic(cur, d)
+		if err != nil {
+			errs[i] = toESError(err)
+			errs[i].with("index", index)
+			continue
+		}
+		if ch {
+			cur, changed = m, true
+		}
+	}
+	if !changed {
+		return errs
+	}
+	err := a.updateIndexDef(ctx, index, func(d *esIndexDef) error {
+		m := d.Mappings
+		for i, doc := range docs {
+			if errs[i] != nil {
+				continue
+			}
+			nm, _, err := applyDynamic(m, doc)
+			if err != nil {
+				errs[i] = toESError(err)
+				continue
+			}
+			m = nm
+		}
+		d.Mappings = m
+		return nil
+	})
+	if err != nil {
+		e := toESError(err)
+		for i := range errs {
+			if errs[i] == nil {
+				errs[i] = e
+			}
+		}
+	}
+	return errs
+}
+
+// writeItems performs items in order. Items for the same document keep
+// their order: consecutive index/create/delete items are batched per
+// index; an update is a read-modify-write of its own.
+func (a *esAPI) writeItems(ctx context.Context, items []*esWriteItem) error {
+	st, err := a.state(ctx)
+	if err != nil {
+		return err
+	}
+	var batch []*esWriteItem
+	flush := func() {
+		if len(batch) > 0 {
+			a.writeBatch(ctx, st, batch)
+			batch = nil
+		}
+	}
+	for _, it := range items {
+		if !a.prepare(ctx, &st, it) {
+			continue
+		}
+		if it.op == OpUpdate {
+			flush()
+			a.updateOne(ctx, st, it)
+			continue
+		}
+		batch = append(batch, it)
+	}
+	flush()
+	return nil
+}
+
+func (a *esAPI) writeBatch(ctx context.Context, st *esState, batch []*esWriteItem) {
+	byIndex := map[string][]*esWriteItem{}
+	var order []string
+	for _, it := range batch {
+		if byIndex[it.index] == nil {
+			order = append(order, it.index)
+		}
+		byIndex[it.index] = append(byIndex[it.index], it)
+	}
+	var wg sync.WaitGroup
+	for _, index := range order {
+		its := byIndex[index]
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			var docs []map[string]any
+			var di []int
+			for i, it := range its {
+				if it.op != OpDelete {
+					docs = append(docs, it.source)
+					di = append(di, i)
+				}
+			}
+			for j, e := range a.mapDocs(ctx, st, index, docs) {
+				if e != nil {
+					its[di[j]].err = e
+				}
+			}
+			var reqs []WriteReq
+			var live []*esWriteItem
+			for _, it := range its {
+				if it.err != nil {
+					continue
+				}
+				r := WriteReq{Op: it.op, ID: it.id, IfSeq: it.ifSeq, IfTerm: it.ifTerm}
+				if it.source != nil {
+					b, err := json.Marshal(it.source)
+					if err != nil {
+						it.err = esErr(400, "document_parsing_exception", "%v", err)
+						continue
+					}
+					r.Source = b
+				}
+				reqs = append(reqs, r)
+				live = append(live, it)
+			}
+			if len(reqs) == 0 {
+				return
+			}
+			res, err := a.n.Bulk(ctx, index, reqs)
+			for i, it := range live {
+				if res != nil && i < len(res) && res[i].Status != 0 {
+					it.res = res[i]
+					it.id = res[i].ID
+					it.err = resultError(it)
+					continue
+				}
+				if err != nil {
+					it.err = toESError(err)
+				}
+			}
+		}()
+	}
+	wg.Wait()
+}
+
+// updateOne is _update: read the current doc on the primary, compute the
+// new source (partial doc, upsert, or script), then write it with OCC on
+// the read version, retrying a conflict up to retry_on_conflict times.
+func (a *esAPI) updateOne(ctx context.Context, st *esState, it *esWriteItem) {
+	body := it.update
+	for attempt := 0; ; attempt++ {
+		cur, err := a.n.Get(ctx, it.index, it.id)
+		if err != nil {
+			it.err = toESError(err)
+			return
+		}
+		if it.ifSeq != nil && (cur == nil || cur.Seq != *it.ifSeq || cur.Term != *it.ifTerm) {
+			it.res = WriteResult{ID: it.id, Status: 409, Error: "version_conflict"}
+			it.err = resultError(it)
+			return
+		}
+		newSrc, op, noop, e := computeUpdate(cur, body, it)
+		if e != nil {
+			it.err = e
+			return
+		}
+		if noop {
+			it.res = WriteResult{ID: it.id, Result: ResultNoop, Status: 200, Seq: cur.Seq, Term: cur.Term, Version: cur.Version}
+			it.getSrc = cur.Source
+			return
+		}
+		if op == OpDelete {
+			w := &esWriteItem{op: OpDelete, id: it.id, index: it.index, target: it.target}
+			if cur != nil {
+				s, t := cur.Seq, cur.Term
+				w.ifSeq, w.ifTerm = &s, &t
+			}
+			a.writeBatch(ctx, st, []*esWriteItem{w})
+			it.res, it.err = w.res, w.err
+			return
+		}
+		w := &esWriteItem{op: OpIndex, id: it.id, index: it.index, target: it.target, source: newSrc}
+		if cur == nil {
+			w.op = OpCreate
+		} else {
+			s, t := cur.Seq, cur.Term
+			w.ifSeq, w.ifTerm = &s, &t
+		}
+		a.writeBatch(ctx, st, []*esWriteItem{w})
+		conflict := w.err != nil && w.err.Status == 409
+		if conflict && attempt < it.retries {
+			continue
+		}
+		it.res, it.err = w.res, w.err
+		if conflict {
+			it.err = esErr(409, "version_conflict_engine_exception", "[%s]: version conflict, document was changed concurrently", it.id).with("index", it.index)
+		}
+		if it.err == nil {
+			it.getSrc, _ = json.Marshal(newSrc)
+		}
+		return
+	}
+}
+
+// computeUpdate returns the new source of an update, or noop, or (for a
+// script that sets ctx.op = "delete") OpDelete.
+func computeUpdate(cur *DocRec, body map[string]any, it *esWriteItem) (map[string]any, string, bool, *esError) {
+	doc, hasDoc := body["doc"].(map[string]any)
+	upsert, hasUpsert := body["upsert"].(map[string]any)
+	script, hasScript := body["script"]
+	docAsUpsert := body["doc_as_upsert"] == true
+	scriptedUpsert := body["scripted_upsert"] == true
+	if !hasDoc && !hasScript {
+		return nil, "", false, esErr(400, "action_request_validation_exception", "Validation Failed: 1: script or doc is missing;")
+	}
+	if cur == nil {
+		switch {
+		case hasScript && scriptedUpsert:
+			src := map[string]any{}
+			if hasUpsert {
+				src = deepCopyMap(upsert)
+			}
+			out, op, err := runUpdateScript(script, src, nil, true)
+			if err != nil {
+				return nil, "", false, err
+			}
+			if op == "none" {
+				return nil, "", false, esErr(404, "document_missing_exception", "[%s]: document missing", it.id).with("index", it.index)
+			}
+			return out, OpIndex, false, nil
+		case hasUpsert:
+			return upsert, OpIndex, false, nil
+		case hasDoc && docAsUpsert:
+			return doc, OpIndex, false, nil
+		}
+		return nil, "", false, esErr(404, "document_missing_exception", "[%s]: document missing", it.id).
+			with("index", it.index).with("index_uuid", "_na_").with("shard", "0")
+	}
+	var src map[string]any
+	if err := decodeJSONNumber(cur.Source, &src); err != nil {
+		return nil, "", false, esErr(500, "exception", "stored source: %v", err)
+	}
+	if hasScript {
+		out, op, err := runUpdateScript(script, src, cur, false)
+		if err != nil {
+			return nil, "", false, err
+		}
+		switch op {
+		case "none", "noop":
+			return nil, "", true, nil
+		case "delete":
+			return nil, OpDelete, false, nil
+		}
+		return out, OpIndex, false, nil
+	}
+	before, _ := json.Marshal(src)
+	mergeMaps(src, doc)
+	after, _ := json.Marshal(src)
+	if bytes.Equal(before, after) && body["detect_noop"] != false {
+		return nil, "", true, nil
+	}
+	return src, OpIndex, false, nil
+}
+
+// ---------------- single-document handlers ----------------
+
+func seqTermParams(q *esReq) (*uint64, *int64, error) {
+	var s *uint64
+	var t *int64
+	if v := q.param("if_seq_no"); v != "" {
+		x, err := strconv.ParseUint(v, 10, 64)
+		if err != nil {
+			return nil, nil, esErr(400, "illegal_argument_exception", "Failed to parse long parameter [if_seq_no] with value [%s]", v)
+		}
+		s = &x
+	}
+	if v := q.param("if_primary_term"); v != "" {
+		x, err := strconv.ParseInt(v, 10, 64)
+		if err != nil {
+			return nil, nil, esErr(400, "illegal_argument_exception", "Failed to parse long parameter [if_primary_term] with value [%s]", v)
+		}
+		t = &x
+	}
+	return s, t, nil
+}
+
+func (q *esReq) docBody() (map[string]any, error) {
+	var m map[string]any
+	if len(bytes.TrimSpace(q.body)) == 0 {
+		return nil, esErr(400, "action_request_validation_exception", "Validation Failed: 1: source is missing;")
+	}
+	if err := decodeJSONNumber(q.body, &m); err != nil || m == nil {
+		return nil, esErr(400, "document_parsing_exception", "[1:1] failed to parse: not a JSON object")
+	}
+	return m, nil
+}
+
+func (a *esAPI) shardsOf(index string) int {
+	if m := a.n.curView().catalog[index]; m != nil && m.Replicas > 0 {
+		return m.Replicas
+	}
+	return 1
+}
+
+func (a *esAPI) writeOneAndRespond(q *esReq, it *esWriteItem) error {
+	if err := a.writeItems(q.ctx, []*esWriteItem{it}); err != nil {
+		return err
+	}
+	if it.err != nil {
+		return it.err
+	}
+	body := a.itemBody(it, a.shardsOf(it.index))
+	status := it.res.Status
+	delete(body, "status")
+	if it.op == OpUpdate {
+		if sf := sourceFilterOf(q, nil); sf != nil && it.getSrc != nil && it.res.Result != ResultNotFound {
+			g := map[string]any{"_seq_no": it.res.Seq, "_primary_term": it.res.Term, "found": true}
+			g["_source"] = sf.apply(it.getSrc)
+			body["get"] = g
+		}
+	}
+	if q.r.Method == "PUT" || q.r.Method == "POST" {
+		q.w.Header().Set("Location", "/"+it.index+"/_doc/"+it.id)
+	}
+	return q.json(status, body)
+}
+
+func (a *esAPI) indexDoc(q *esReq) error {
+	src, err := q.docBody()
+	if err != nil {
+		return err
+	}
+	s, t, err := seqTermParams(q)
+	if err != nil {
+		return err
+	}
+	it := &esWriteItem{op: OpIndex, target: q.vars["index"], id: q.vars["id"], source: src, ifSeq: s, ifTerm: t,
+		requireAlias: q.boolParam("require_alias", false)}
+	switch q.param("op_type") {
+	case "create":
+		it.op = OpCreate
+	case "", "index":
+	default:
+		return esErr(400, "illegal_argument_exception", "opType must be 'create' or 'index', found: [%s]", q.param("op_type"))
+	}
+	if it.id == "" {
+		it.id, it.op, it.autoID = esAutoID(), OpCreate, true
+	}
+	return a.writeOneAndRespond(q, it)
+}
+
+func (a *esAPI) createDoc(q *esReq) error {
+	src, err := q.docBody()
+	if err != nil {
+		return err
+	}
+	it := &esWriteItem{op: OpCreate, target: q.vars["index"], id: q.vars["id"], source: src, requireAlias: q.boolParam("require_alias", false)}
+	return a.writeOneAndRespond(q, it)
+}
+
+func (a *esAPI) deleteDoc(q *esReq) error {
+	s, t, err := seqTermParams(q)
+	if err != nil {
+		return err
+	}
+	it := &esWriteItem{op: OpDelete, target: q.vars["index"], id: q.vars["id"], ifSeq: s, ifTerm: t}
+	return a.writeOneAndRespond(q, it)
+}
+
+func (a *esAPI) updateDoc(q *esReq) error {
+	body, err := q.bodyMap()
+	if err != nil {
+		return err
+	}
+	s, t, err := seqTermParams(q)
+	if err != nil {
+		return err
+	}
+	retries, err := q.intParam("retry_on_conflict", 0)
+	if err != nil {
+		return err
+	}
+	it := &esWriteItem{op: OpUpdate, target: q.vars["index"], id: q.vars["id"], update: body, ifSeq: s, ifTerm: t,
+		retries: retries, requireAlias: q.boolParam("require_alias", false)}
+	if src, ok := body["_source"]; ok && q.params.Get("_source") == "" {
+		q.params.Set("_source", scalarString(src))
+		if l, ok := src.([]any); ok {
+			var parts []string
+			for _, x := range l {
+				parts = append(parts, scalarString(x))
+			}
+			q.params.Set("_source", strings.Join(parts, ","))
+		}
+	}
+	return a.writeOneAndRespond(q, it)
+}
+
+var autoIDCounter atomic.Uint64
+
+// esAutoID makes a 20-character time-ordered id, like ES's.
+func esAutoID() string {
+	return fmt.Sprintf("%011x%09x", time.Now().UnixMicro(), autoIDCounter.Add(1)&0xfffffffff)
+}
+
+// ---------------- get / mget ----------------
+
+// sourceFilter is _source filtering: off, or includes/excludes globs.
+type sourceFilter struct {
+	off      bool
+	includes []string
+	excludes []string
+}
+
+// sourceFilterOf reads _source, _source_includes and _source_excludes;
+// spec (from a body) overrides the parameters. nil means "whole source".
+func sourceFilterOf(q *esReq, spec any) *sourceFilter {
+	sf := &sourceFilter{}
+	set := false
+	if q != nil {
+		if v, ok := q.params["_source"]; ok {
+			set = true
+			switch s := strings.Join(v, ","); s {
+			case "false":
+				sf.off = true
+			case "true", "":
+			default:
+				sf.includes = strings.Split(s, ",")
+			}
+		}
+		for _, p := range []string{"_source_includes", "_source_include"} {
+			if v := q.param(p); v != "" {
+				set = true
+				sf.includes = append(sf.includes, strings.Split(v, ",")...)
+			}
+		}
+		for _, p := range []string{"_source_excludes", "_source_exclude"} {
+			if v := q.param(p); v != "" {
+				set = true
+				sf.excludes = append(sf.excludes, strings.Split(v, ",")...)
+			}
+		}
+	}
+	if spec != nil {
+		set = true
+		*sf = sourceFilter{}
+		switch x := spec.(type) {
+		case bool:
+			sf.off = !x
+		case string:
+			sf.includes = []string{x}
+		case []any:
+			for _, e := range x {
+				sf.includes = append(sf.includes, scalarString(e))
+			}
+		case map[string]any:
+			for _, k := range []string{"includes", "include"} {
+				for _, e := range asList(x[k]) {
+					if s, ok := e.(string); ok {
+						sf.includes = append(sf.includes, s)
+					}
+				}
+			}
+			for _, k := range []string{"excludes", "exclude"} {
+				for _, e := range asList(x[k]) {
+					if s, ok := e.(string); ok {
+						sf.excludes = append(sf.excludes, s)
+					}
+				}
+			}
+		}
+	}
+	if !set {
+		return &sourceFilter{}
+	}
+	return sf
+}
+
+// apply returns the filtered source (nil when off).
+func (sf *sourceFilter) apply(src []byte) any {
+	if sf != nil && sf.off {
+		return nil
+	}
+	var m map[string]any
+	if decodeJSONNumber(src, &m) != nil {
+		return json.RawMessage(src)
+	}
+	if sf == nil || len(sf.includes) == 0 && len(sf.excludes) == 0 {
+		return m
+	}
+	return filterSourceMap(m, "", sf.includes, sf.excludes)
+}
+
+func filterSourceMap(m map[string]any, prefix string, inc, exc []string) map[string]any {
+	out := map[string]any{}
+	for k, v := range m {
+		p := k
+		if prefix != "" {
+			p = prefix + "." + k
+		}
+		if matchAny(exc, p) {
+			continue
+		}
+		included := len(inc) == 0 || matchAny(inc, p) || matchAny(inc, p+".*") && false
+		for _, i := range inc {
+			if strings.HasSuffix(i, ".*") && esGlob(strings.TrimSuffix(i, ".*"), p) {
+				included = true
+			}
+		}
+		if included && !hasDeeperExclude(exc, p) {
+			out[k] = v
+			continue
+		}
+		// a deeper include (o.p) or exclude below this key
+		if sub, ok := v.(map[string]any); ok && (included || prefixOfAny(inc, p)) {
+			subInc := inc
+			if included {
+				subInc = nil
+			}
+			if r := filterSourceMap(sub, p, subInc, exc); len(r) > 0 || included {
+				out[k] = r
+			}
+		} else if l, ok := v.([]any); ok && prefixOfAny(inc, p) {
+			var arr []any
+			for _, e := range l {
+				if sm, ok := e.(map[string]any); ok {
+					if r := filterSourceMap(sm, p, inc, exc); len(r) > 0 {
+						arr = append(arr, r)
+					}
+				}
+			}
+			if len(arr) > 0 {
+				out[k] = arr
+			}
+		}
+	}
+	return out
+}
+
+func prefixOfAny(pats []string, p string) bool {
+	for _, x := range pats {
+		if strings.HasPrefix(x, p+".") || strings.HasPrefix(x, "*") {
+			return true
+		}
+	}
+	return false
+}
+
+func hasDeeperExclude(exc []string, p string) bool {
+	for _, x := range exc {
+		if strings.HasPrefix(x, p+".") || strings.HasPrefix(x, "*") {
+			return true
+		}
+	}
+	return false
+}
+
+func docBody(index string, d *DocRec, sf *sourceFilter) map[string]any {
+	b := map[string]any{"_index": index, "_id": d.ID, "_version": d.Version, "_seq_no": d.Seq, "_primary_term": d.Term, "found": true}
+	if src := sf.apply(d.Source); src != nil || sf != nil && sf.off {
+		b["_source"] = src
+		if sf != nil && sf.off {
+			delete(b, "_source")
+		}
+	}
+	return b
+}
+
+// readIndex resolves a single index (or alias to one index) for a read.
+func (a *esAPI) readIndex(ctx context.Context, name string) (string, error) {
+	st, err := a.state(ctx)
+	if err != nil {
+		return "", err
+	}
+	names, err := st.resolve(name, resolveOpts{open: true, hidden: true})
+	if err != nil {
+		return "", err
+	}
+	if len(names) != 1 {
+		if t, _, err := st.writeTarget(name, false); err == nil && t != "" {
+			return t, nil
+		}
+		return "", esErr(400, "illegal_argument_exception", "alias [%s] has more than one index associated with it, can't execute a single index op", name)
+	}
+	return names[0], nil
+}
+
+func (a *esAPI) getDoc(q *esReq) error {
+	index, err := a.readIndex(q.ctx, q.vars["index"])
+	if err != nil {
+		return err
+	}
+	d, err := a.n.Get(q.ctx, index, q.vars["id"])
+	if err != nil {
+		return err
+	}
+	if d == nil {
+		return q.json(404, map[string]any{"_index": index, "_id": q.vars["id"], "found": false})
+	}
+	sf := sourceFilterOf(q, nil)
+	b := docBody(index, d, sf)
+	if sf.off {
+		b["_source"] = nil
+		delete(b, "_source")
+	}
+	return q.ok(b)
+}
+
+func (a *esAPI) getSource(q *esReq) error {
+	index, err := a.readIndex(q.ctx, q.vars["index"])
+	if err != nil {
+		return err
+	}
+	d, err := a.n.Get(q.ctx, index, q.vars["id"])
+	if err != nil {
+		return err
+	}
+	if d == nil {
+		return esErr(404, "resource_not_found_exception", "Document not found [%s]/[%s]", index, q.vars["id"])
+	}
+	return q.ok(sourceFilterOf(q, nil).apply(d.Source))
+}
+
+func (a *esAPI) mget(q *esReq) error {
+	body, err := q.bodyMap()
+	if err != nil {
+		return err
+	}
+	type want struct {
+		index, id string
+		sf        *sourceFilter
+	}
+	var ws []want
+	def := q.vars["index"]
+	if docs, ok := body["docs"].([]any); ok {
+		for _, x := range docs {
+			m, _ := x.(map[string]any)
+			idx, _ := m["_index"].(string)
+			if idx == "" {
+				idx = def
+			}
+			w := want{index: idx, id: scalarString(m["_id"]), sf: sourceFilterOf(q, nil)}
+			if s, ok := m["_source"]; ok {
+				w.sf = sourceFilterOf(nil, s)
+			}
+			ws = append(ws, w)
+		}
+	}
+	if ids, ok := body["ids"].([]any); ok {
+		for _, x := range ids {
+			ws = append(ws, want{index: def, id: scalarString(x), sf: sourceFilterOf(q, nil)})
+		}
+	}
+	if len(ws) == 0 {
+		return esErr(400, "action_request_validation_exception", "Validation Failed: 1: no documents to get;")
+	}
+	out := make([]any, len(ws))
+	var wg sync.WaitGroup
+	for i, w := range ws {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			if w.index == "" {
+				out[i] = map[string]any{"_index": nil, "_id": w.id, "error": esErr(400, "illegal_argument_exception", "index is missing").object()}
+				return
+			}
+			index, err := a.readIndex(q.ctx, w.index)
+			if err != nil {
+				out[i] = map[string]any{"_index": w.index, "_id": w.id, "error": toESError(err).object()}
+				return
+			}
+			d, err := a.n.Get(q.ctx, index, w.id)
+			switch {
+			case err != nil:
+				out[i] = map[string]any{"_index": index, "_id": w.id, "error": toESError(err).object()}
+			case d == nil:
+				out[i] = map[string]any{"_index": index, "_id": w.id, "found": false}
+			default:
+				b := docBody(index, d, w.sf)
+				out[i] = b
+			}
+		}()
+	}
+	wg.Wait()
+	return q.ok(map[string]any{"docs": out})
+}
+
+// ---------------- bulk ----------------
+
+func (a *esAPI) bulk(q *esReq) error {
+	defIndex := q.vars["index"]
+	requireAlias := q.boolParam("require_alias", false)
+	var items []*esWriteItem
+	var ops []string
+	sc := bufio.NewScanner(bytes.NewReader(q.body))
+	sc.Buffer(make([]byte, 1<<20), int(a.cfg.MaxBody)+1)
+	line := 0
+	next := func() ([]byte, bool) {
+		for sc.Scan() {
+			line++
+			b := bytes.TrimSpace(sc.Bytes())
+			if len(b) > 0 {
+				return b, true
+			}
+		}
+		return nil, false
+	}
+	for {
+		ab, ok := next()
+		if !ok {
+			break
+		}
+		var act map[string]map[string]any
+		if err := decodeJSONNumber(ab, &act); err != nil || len(act) != 1 {
+			return esErr(400, "illegal_argument_exception", "Malformed action/metadata line [%d], expected START_OBJECT or END_OBJECT but found [VALUE_STRING]", line)
+		}
+		var op string
+		var meta map[string]any
+		for k, v := range act {
+			op, meta = k, v
+		}
+		switch op {
+		case "index", "create", "update", "delete":
+		default:
+			return esErr(400, "illegal_argument_exception", "Malformed action/metadata line [%d], expected field [create], [delete], [index] or [update] but found [%s]", line, op)
+		}
+		it := &esWriteItem{op: op, target: defIndex, requireAlias: requireAlias}
+		if s, ok := meta["_index"].(string); ok {
+			it.target = s
+		}
+		if v, ok := meta["_id"]; ok {
+			it.id = scalarString(v)
+		}
+		if v, ok := meta["require_alias"].(bool); ok {
+			it.requireAlias = v
+		}
+		if v, ok := meta["if_seq_no"]; ok {
+			x, _ := strconv.ParseUint(scalarString(v), 10, 64)
+			it.ifSeq = &x
+		}
+		if v, ok := meta["if_primary_term"]; ok {
+			x, _ := strconv.ParseInt(scalarString(v), 10, 64)
+			it.ifTerm = &x
+		}
+		if v, ok := meta["retry_on_conflict"]; ok {
+			it.retries, _ = strconv.Atoi(scalarString(v))
+		}
+		if op != "delete" {
+			sb, ok := next()
+			if !ok {
+				return esErr(400, "illegal_argument_exception", "The bulk request must be terminated by a newline [\\n]")
+			}
+			var src map[string]any
+			if err := decodeJSONNumber(sb, &src); err != nil || src == nil {
+				it.err = esErr(400, "document_parsing_exception", "[1:1] failed to parse: %v", err)
+			}
+			if op == "update" {
+				it.update = src
+			} else {
+				it.source = src
+			}
+		}
+		if it.target == "" {
+			it.err = esErr(400, "action_request_validation_exception", "Validation Failed: 1: index is missing;")
+		}
+		if it.id == "" {
+			switch op {
+			case "index", "create":
+				it.id, it.autoID = esAutoID(), true
+				if op == "index" {
+					it.op = OpCreate
+				}
+			default:
+				it.err = esErr(400, "action_request_validation_exception", "Validation Failed: 1: id is missing;")
+			}
+		}
+		items = append(items, it)
+		ops = append(ops, op)
+	}
+	if len(items) == 0 {
+		return esErr(400, "action_request_validation_exception", "Validation Failed: 1: no requests added;")
+	}
+	var live []*esWriteItem
+	for _, it := range items {
+		if it.err == nil {
+			live = append(live, it)
+		}
+	}
+	start := time.Now()
+	if err := a.writeItems(q.ctx, live); err != nil {
+		return err
+	}
+	errs := false
+	out := make([]any, len(items))
+	for i, it := range items {
+		if it.index == "" {
+			it.index = it.target
+		}
+		b := a.itemBody(it, a.shardsOf(it.index))
+		if it.err != nil {
+			errs = true
+		}
+		if it.op == OpUpdate && it.err == nil && it.res.Result == ResultNotFound {
+			errs = true
+		}
+		out[i] = map[string]any{ops[i]: b}
+	}
+	return q.ok(map[string]any{"took": time.Since(start).Milliseconds(), "errors": errs, "items": out})
+}
+
+// ---------------- by query ----------------
+
+// byQuery runs delete_by_query or update_by_query (no script: re-index
+// in place) over the matching docs, with OCC per doc.
+func (a *esAPI) byQuery(ctx context.Context, expr string, o resolveOpts, body map[string]any, del bool, conflicts string, maxDocs int) (map[string]any, error) {
+	start := time.Now()
+	st, err := a.state(ctx)
+	if err != nil {
+		return nil, err
+	}
+	names, err := st.resolve(expr, o)
+	if err != nil {
+		return nil, err
+	}
+	sreq := map[string]any{"query": body["query"]}
+	if sreq["query"] == nil {
+		sreq["query"] = map[string]any{"match_all": map[string]any{}}
+	}
+	hits, err := a.scanAll(ctx, st, names, sreq)
+	if err != nil {
+		return nil, err
+	}
+	if maxDocs > 0 && len(hits) > maxDocs {
+		hits = hits[:maxDocs]
+	}
+	script, hasScript := body["script"]
+	var items []*esWriteItem
+	noops := 0
+	for _, h := range hits {
+		s, t := h.Doc.Seq, h.Doc.Term
+		it := &esWriteItem{op: OpDelete, target: h.index, id: h.Doc.ID, ifSeq: &s, ifTerm: &t}
+		if !del {
+			var src map[string]any
+			if err := decodeJSONNumber(h.Doc.Source, &src); err != nil {
+				continue
+			}
+			it.op = OpIndex
+			if hasScript {
+				out, op, e := runUpdateScript(script, src, &h.Doc, false)
+				if e != nil {
+					return nil, e
+				}
+				switch op {
+				case "none", "noop":
+					noops++
+					continue
+				case "delete":
+					it.op = OpDelete
+					out = nil
+				}
+				src = out
+			}
+			it.source = src
+		}
+		items = append(items, it)
+	}
+	if err := a.writeItems(ctx, items); err != nil {
+		return nil, err
+	}
+	done, conflictsN := 0, 0
+	var failures []any
+	for _, it := range items {
+		switch {
+		case it.err == nil:
+			done++
+		case it.err.Status == 409:
+			conflictsN++
+			if conflicts != "proceed" {
+				failures = append(failures, map[string]any{"index": it.index, "id": it.id, "cause": it.err.object(), "status": 409})
+			}
+		default:
+			failures = append(failures, map[string]any{"index": it.index, "id": it.id, "cause": it.err.object(), "status": it.err.Status})
+		}
+	}
+	if failures == nil {
+		failures = []any{}
+	}
+	res := map[string]any{"took": time.Since(start).Milliseconds(), "timed_out": false, "total": len(hits),
+		"deleted": 0, "updated": 0, "batches": 1, "version_conflicts": conflictsN, "noops": noops,
+		"retries": map[string]any{"bulk": 0, "search": 0}, "throttled_millis": 0, "requests_per_second": -1.0,
+		"throttled_until_millis": 0, "failures": failures}
+	if del {
+		res["deleted"] = done
+	} else {
+		res["updated"] = done
+	}
+	return res, nil
+}
+
+func (a *esAPI) byQueryHandler(q *esReq, del bool) error {
+	body, err := q.bodyMap()
+	if err != nil {
+		return err
+	}
+	conflicts := q.param("conflicts")
+	if c, ok := body["conflicts"].(string); ok {
+		conflicts = c
+	}
+	maxDocs, err := q.intParam("max_docs", 0)
+	if err != nil {
+		return err
+	}
+	if v, ok := body["max_docs"]; ok {
+		maxDocs, _ = strconv.Atoi(scalarString(v))
+	}
+	expr := q.vars["index"]
+	o := q.resolveOpts(false, true)
+	action := "indices:data/write/update/byquery"
+	if del {
+		action = "indices:data/write/delete/byquery"
+	}
+	run := func(ctx context.Context) (map[string]any, error) {
+		return a.byQuery(ctx, expr, o, body, del, conflicts, maxDocs)
+	}
+	if !q.boolParam("wait_for_completion", true) {
+		id := a.tasks.start(action, run)
+		return q.ok(map[string]any{"task": id})
+	}
+	res, err := run(q.ctx)
+	if err != nil {
+		return err
+	}
+	return q.ok(res)
+}
+
+func (a *esAPI) updateByQuery(q *esReq) error { return a.byQueryHandler(q, false) }
+func (a *esAPI) deleteByQuery(q *esReq) error { return a.byQueryHandler(q, true) }
+
+// ---------------- tasks ----------------
+
+type esTask struct {
+	id     string
+	action string
+	start  time.Time
+	done   chan struct{}
+	res    map[string]any
+	err    error
+	cancel context.CancelFunc
+}
+
+type esTaskStore struct {
+	n    *Node
+	mu   sync.Mutex
+	next int64
+	m    map[string]*esTask
+}
+
+func newESTaskStore(n *Node) *esTaskStore { return &esTaskStore{n: n, m: map[string]*esTask{}} }
+
+func (s *esTaskStore) start(action string, run func(ctx context.Context) (map[string]any, error)) string {
+	ctx, cancel := context.WithCancel(context.Background())
+	s.mu.Lock()
+	s.next++
+	id := fmt.Sprintf("%s:%d", esNodeID(s.n.ID()), s.next)
+	t := &esTask{id: id, action: action, start: time.Now(), done: make(chan struct{}), cancel: cancel}
+	s.m[id] = t
+	s.mu.Unlock()
+	go func() {
+		defer cancel()
+		t.res, t.err = run(ctx)
+		close(t.done)
+	}()
+	return id
+}
+
+func (s *esTaskStore) get(id string) *esTask {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.m[id]
+}
+
+func (t *esTask) info(node string) map[string]any {
+	parts := strings.SplitN(t.id, ":", 2)
+	num, _ := strconv.ParseInt(parts[1], 10, 64)
+	return map[string]any{"node": parts[0], "id": num, "type": "transport", "action": t.action,
+		"start_time_in_millis": t.start.UnixMilli(), "running_time_in_nanos": time.Since(t.start).Nanoseconds(),
+		"cancellable": true, "cancelled": false, "headers": map[string]any{},
+		"status": map[string]any{"total": 0, "updated": 0, "created": 0, "deleted": 0, "batches": 0, "version_conflicts": 0, "noops": 0}}
+}
+
+func (a *esAPI) getTask(q *esReq) error {
+	id := q.vars["task"]
+	t := a.tasks.get(id)
+	if t == nil {
+		return esErr(404, "resource_not_found_exception", "task [%s] isn't running and hasn't stored its results", id)
+	}
+	if q.boolParam("wait_for_completion", false) {
+		timeout, err := q.durParam("timeout", 30*time.Second)
+		if err != nil {
+			return err
+		}
+		select {
+		case <-t.done:
+		case <-time.After(timeout):
+			return esErr(408, "elasticsearch_timeout_exception", "Timed out waiting for completion of task [%s]", id)
+		case <-q.ctx.Done():
+			return q.ctx.Err()
+		}
+	}
+	out := map[string]any{"task": t.info(""), "completed": false}
+	select {
+	case <-t.done:
+		out["completed"] = true
+		if t.err != nil {
+			out["error"] = toESError(t.err).object()
+		} else {
+			out["response"] = t.res
+		}
+	default:
+	}
+	return q.ok(out)
+}
+
+func (a *esAPI) listTasks(q *esReq) error {
+	a.tasks.mu.Lock()
+	defer a.tasks.mu.Unlock()
+	tasks := map[string]any{}
+	for id, t := range a.tasks.m {
+		select {
+		case <-t.done:
+			continue
+		default:
+		}
+		tasks[id] = t.info("")
+	}
+	return q.ok(map[string]any{"nodes": map[string]any{esNodeID(a.n.ID()): map[string]any{"name": a.n.ID(), "tasks": tasks}}})
+}
+
+func (a *esAPI) cancelTask(q *esReq) error {
+	t := a.tasks.get(q.vars["task"])
+	if t == nil {
+		return esErr(404, "resource_not_found_exception", "task [%s] is not found", q.vars["task"])
+	}
+	t.cancel()
+	return q.ok(map[string]any{"nodes": map[string]any{}})
+}

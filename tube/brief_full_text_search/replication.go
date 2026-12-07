@@ -110,7 +110,8 @@ type ReplicaConfig struct {
 }
 
 type writeJob struct {
-	reqs []WriteReq
+	barrier int64 // > 0: a block barrier for this term (BlockWait), no writes
+	reqs    []WriteReq
 	res  []WriteResult
 	err  error
 	done chan struct{}
@@ -303,6 +304,43 @@ func (r *Replica) Write(ctx context.Context, reqs []WriteReq) ([]WriteResult, er
 	}
 }
 
+var (
+	errNotBlockedYet = errors.New("brief: shard config not blocked yet")
+	// ErrIndexBlocked is a write refused by the write block.
+	ErrIndexBlocked = errors.New("brief: index write block")
+)
+
+// WaitBlocked is the primary's half of the write block: it returns once
+// this replica, as primary, has seen its config blocked at term or later
+// and every write admitted before has committed or failed.
+func (r *Replica) WaitBlocked(ctx context.Context, term int64) (int64, error) {
+	r.mu.Lock()
+	if !r.primary {
+		r.mu.Unlock()
+		return 0, ErrNotPrimary{}
+	}
+	q, stop := r.queue, r.stop
+	r.mu.Unlock()
+	job := &writeJob{barrier: max(term, 1), done: make(chan struct{})}
+	select {
+	case q <- job:
+	case <-stop:
+		return 0, ErrNotPrimary{}
+	case <-ctx.Done():
+		return 0, ctx.Err()
+	}
+	select {
+	case <-job.done:
+	case <-ctx.Done():
+		return 0, ctx.Err()
+	}
+	if job.err != nil {
+		return 0, job.err
+	}
+	t, _ := r.currentTerm()
+	return t, nil
+}
+
 func (r *Replica) writerLoop(stop chan struct{}, q chan *writeJob, joins chan joinReq) {
 	defer r.wg.Done()
 	defer func() {
@@ -367,6 +405,37 @@ func (r *Replica) processBatch(stop chan struct{}, jobs []*writeJob) {
 	term, ok := r.currentTerm()
 	if !ok {
 		finish(jobs, ErrNotPrimary{})
+		return
+	}
+	// The write block (DETAILED_DESIGN §20.6): batches run one at a time
+	// on this goroutine, so once a batch sees the blocked config, every
+	// earlier batch has committed or failed, and no later one applies.
+	r.mu.Lock()
+	blocked, cfgTerm := r.cfg != nil && r.cfg.Blocked, int64(0)
+	if r.cfg != nil {
+		cfgTerm = r.cfg.Term
+	}
+	r.mu.Unlock()
+	var writes []*writeJob
+	for _, j := range jobs {
+		switch {
+		case j.barrier > 0:
+			if !blocked || cfgTerm < j.barrier {
+				j.err = errNotBlockedYet
+			}
+			close(j.done)
+		case blocked:
+			j.res = make([]WriteResult, len(j.reqs))
+			for i, q := range j.reqs {
+				j.res[i] = WriteResult{ID: q.ID, Result: ResultError, Status: 403, Error: ErrIndexBlocked.Error()}
+			}
+			close(j.done)
+		default:
+			writes = append(writes, j)
+		}
+	}
+	jobs = writes
+	if len(jobs) == 0 {
 		return
 	}
 	var reqs []WriteReq

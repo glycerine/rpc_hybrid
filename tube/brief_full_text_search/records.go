@@ -63,6 +63,20 @@ type ShardCfg struct {
 	UUID string `json:"uuid,omitempty" zid:"3"`
 	// Moving is set while the shard moves to another copyset (§19).
 	Moving *ShardMove `json:"moving,omitempty" zid:"4"`
+	// Blocked is the write block (DETAILED_DESIGN §20.6): the primary
+	// admits no write while its config is blocked.
+	Blocked bool `json:"blocked,omitempty" zid:"5"`
+}
+
+// WithBlocked sets or clears the write block, term+1 (TLA+ Block).
+func (c *ShardCfg) WithBlocked(on bool) (*ShardCfg, bool) {
+	if c.Blocked == on {
+		return c, false
+	}
+	r := c.clone()
+	r.Blocked = on
+	r.Term++
+	return r, true
 }
 
 // ShardMove describes a shard move in progress (DETAILED_DESIGN §19.1).
@@ -334,6 +348,10 @@ type IndexMeta struct {
 	Mapping  []byte     `json:"mapping,omitempty" zid:"4"` // bleve IndexMapping JSON; empty = default
 	State    IndexState `json:"state" zid:"5"`
 	Created  time.Time  `json:"created" zid:"6"`
+	// ES is the index's Elasticsearch definition (esIndexDef JSON):
+	// mappings, flat settings, blocks. Empty for indexes made by Brief's
+	// own API.
+	ES []byte `json:"es,omitempty" zid:"7"`
 }
 
 func (m *IndexMeta) Validate() error {
