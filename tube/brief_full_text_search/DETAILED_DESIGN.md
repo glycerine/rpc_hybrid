@@ -48,7 +48,7 @@ real rpc_hybrid sockets.
 | 13 | File-level shard copy via storesync/jsync (§15) | `filecopy.go` | `filecopy_test.go` | concurrent ingest, an injected push failure, a second-outage delta; a livelock found and FIXED (§15.3) | DONE |
 | 14 | Shard moves: rebalance onto new copysets, drain a node, `no_spare: shrink` (ARCHITECTURE §9.4-9.5) | `planner.go`, `controller.go`, `replication.go` | `move_test.go` and the planner tests (§19) | TLC `Move`, `MoveOverlap` complete with no error (§1) | DONE |
 | 15 | Shard split 2^k -> 2^(k+1) (`_split`, ARCHITECTURE §9.6) | — | — | — | TODO |
-| 16 | Snapshots and restore (`_snapshot`, ARCHITECTURE §10) | — | — | — | TODO |
+| 16 | Snapshots and restore (`_snapshot`, ARCHITECTURE §10, §21) | `snapshot.go`, `snapshot_http.go`, `snapshot_wire.go` | `snapshot_test.go` | TLC `BriefSnapshot` complete with no error; its five bug configs each violate their invariant (§21.8) | DONE |
 | 17 | Search: point-in-time + `search_after`, global-BM25 pre-search (DFS) | `es_scan.go`, `es_search.go`, `shard.go` (op-log pins) | `es_search2_test.go` (`TestES_PointInTime`) | PIT isolation under adds, deletes and updates; `_shard_doc` paging exactly once; close → 404; `TestES_DFS`: 4-shard DFS scores equal 1-shard scores | DONE |
 | 18 | Elasticsearch wire compatibility for Kibana (`KIBANA_SPEC.md`, §20) | `es_*.go` | `es_api_test.go`, `es_search_test.go`, `es_search2_test.go`, `es_replay_test.go`, `es_painless_test.go` | real Kibana 9.5.0 reaches `available` on `brief serve` and the drive matches real ES's golden line; boot compared route by route with the real-ES capture | DONE for T0-T4; ES\|QL (T5) out of scope, advertised disabled |
 | 19 | OpenSearch wire compatibility for OpenSearch-Dashboards (`OPENSEARCH_DASH_SPEC.md`, §20.10) | `es_*.go`, `os_*.go` | `os_*_test.go`, `testdata/replay/os_*.json` | real OSD (core and full image) reaches green on `brief serve`; boot compared with the real-OpenSearch capture | IN PROGRESS |
@@ -1499,7 +1499,7 @@ nothing) answers 200 without compiling them, as ES does.
   dfs_query_then_fetch`. A first round gathers per-shard term
   statistics for the query's terms; the scoring round uses the summed
   statistics.
-- **Snapshots** (row 16): designed in §21 when that row is started.
+- **Snapshots** (row 16): §21.
 
 ### 20.10 The OpenSearch dialect
 
@@ -1524,3 +1524,245 @@ is shared. Brief serves both dialects from one router:
   §6.1). OpenSearch plugin APIs (`/_plugins/...`) are implemented per
   plugin, by value. ISM and observability come first.
 
+---
+
+## 21. Sub-system 16: snapshots and restore (`snapshot*.go`)
+
+Status-board row 16. Files: `snapshot.go` (repository, shard
+capture, chunk store, run/finalize, restore), `snapshot_http.go` (REST
+routes in OpenSearch's shapes, registered through `esRouteHooks`),
+`snapshot_wire.go` (+ `_gen`), `snapshot_test.go`, `tla/BriefSnapshot.tla`.
+
+### 21.1 Evidence first
+
+The reference server (OpenSearch 3.10.1 at :9278) has no `path.repo`, so an
+`fs` repository is refused there. What it pins, and Brief copies:
+
+| Request | Answer |
+|---|---|
+| `PUT /_snapshot/r` without `type` | 400 `action_request_validation_exception` `Validation Failed: 1: type is missing;` |
+| `PUT /_snapshot/r` `type: zzz` | 500 `repository_exception` `[r] repository type [zzz] does not exist` |
+| `PUT /_snapshot/r` `fs`, no location | 500 `repository_exception` `[r] failed to create repository`, `caused_by` and `root_cause` `[r] missing location` |
+| `GET/DELETE /_snapshot/nope[...]`, `_cat/snapshots/nope`, `_verify` | 404 `repository_missing_exception` `[nope] missing` |
+| `GET /_snapshot/_status` with nothing running | `{"snapshots":[]}` |
+
+From the OpenSearch source (`SnapshotInfo.toXContent`, `RestoreInfo`,
+`SnapshotStatus`, `RestSnapshotAction`, `SnapshotsService`,
+`RestoreService`):
+- create/restore with `wait_for_completion=true` answer
+  `{"snapshot": SnapshotInfo | RestoreInfo}`; otherwise `{"accepted": true}`;
+- a snapshot is `SUCCESS` when no shard failed, `PARTIAL` when some did
+  (whatever `partial` said), `FAILED` only with a whole-snapshot reason;
+  `partial: false` refuses at start when a primary is missing
+  (`Indices don't have primary shards [x]`);
+- restore over an open index: `snapshot_restore_exception`
+  `[repo:snap/uuid] cannot restore index [x] because an open index with same
+  name already exists in the cluster. Either close or delete the existing
+  index or restore the index under a different name by providing a rename
+  pattern and replacement name`. OpenSearch answers **500** (the exception
+  sets no status). Brief answers 500 in the OpenSearch dialect and 400 in the
+  Elasticsearch dialect;
+- restore of a partly failed index without `partial: true`:
+  `index [x] wasn't fully snapshotted - cannot restore`; of a `FAILED`
+  snapshot: `unsupported snapshot state [FAILED]`;
+- a second operation while one runs: 409
+  `concurrent_snapshot_execution_exception` `Cannot start another operation,
+  already running [1] operations and the current limit for concurrent
+  snapshot operations is set to [1]`;
+- a duplicate name: 400 `invalid_snapshot_name_exception`
+  `[repo:snap] Invalid snapshot name [snap], snapshot with the same name
+  already exists`; missing: 404 `snapshot_missing_exception`
+  `[repo:snap] is missing`.
+
+### 21.2 Repository
+
+A repository is a control-plane record `TableES` `snapshot_repo/<name>` =
+`{"type":"fs","settings":{...}}` (linearizable like all ES metadata, §20.3).
+Only `fs` exists. `settings.location` must be an absolute path (Brief has
+no `path.repo`; a relative one is refused with ES's path.repo message). As
+in ES, an `fs` location must be the *same shared filesystem* on every node
+that serves snapshot requests: the coordinating node reads and writes it.
+`PUT` verifies (unless `?verify=false`): it creates the directory and
+writes and removes a probe file; failure is 500
+`repository_verification_exception`. `_verify` does the same and lists the
+live nodes.
+
+Layout of a location:
+
+```
+index.json                 {"generation":N,"snapshots":[{name,uuid,state}]}
+snap-<uuid>.json           the snapshot's metadata (below)
+blobs/<h[:2]>/<h>          content-addressed chunks, h = sha256 of the bytes
+```
+
+`index.json` is written to a temporary file and renamed (atomic). Only
+the holder of the operation lock (§21.6) writes the repository.
+
+### 21.3 What a shard snapshot is
+
+A shard snapshot is the shard's documents **as of one sequence number S**,
+captured with the point-in-time machinery of `es_scan.go`, not with
+files. A file image (`SnapshotDocs`, §15) needs an on-disk shard and holds
+yogadb in snapshot mode for the whole upload, and the in-process
+clusters are in memory; the logical capture works for both and costs one
+op-log pin.
+
+On the shard's **primary** (RPC `snapshot_shard`, a `nodeRPCHooks` method):
+
+1. `open`: `PinOps(session, GCP)` (keeps every op above the GCP), then
+   `S = LCP`. The session remembers the shard's UUID, store generation
+   and the primary's term. It expires 60 s after its last use (a dead
+   coordinator cannot hold the log forever).
+2. `page(after)`: read a page of *current* docs with `DocPage`, **then**
+   read the ops `(S, LCP]`. The page covers the id range
+   `(after, last]` (`(after, ∞)` for the last page). In that range the
+   state at S is: every current doc no op above S touched, plus, for each
+   touched id, the before-image (`Prev`) of its *earliest* op above S
+   (absent if nil). After the reads the replica must still be primary in
+   the session's term, with the same UUID and generation; otherwise, or
+   with a truncated log, the shard fails.
+3. `close`: unpin.
+
+Why S is the primary's **LCP**, not its GCP: after a failover the new
+primary's GCP can lag ops the old primary already acked (it learns the
+GCP from the old primary's frames). Every acked op is in the new
+primary's log, so `S = LCP` contains every op acked before `open`
+(TLA+ `OpenAtGCP` is the counterexample for S = GCP). The ops in
+`(GCP, S]` are not yet committed; a snapshot may contain an op that is
+later rolled back, as an ES snapshot of a Lucene commit can. While the
+session runs they can only be rolled back if this replica leaves the
+term, which the term check catches.
+
+Why the page is consistent: a doc's current state visible in the page
+was written by an op that is in the log before the page was read, so the
+ops read *after* the page include every op above S that the page
+reflects; undoing them by the earliest before-image gives the state at
+S. Reading the ops *before* the page is wrong: a write between the two
+reads leaks into the snapshot (TLA+ `OpsBeforePage`; a test hook,
+`snapBetweenReads`, writes in exactly that window, and the mutant that
+swaps the reads fails `TestSnapshot_ShardPageAsOf`). A `Resync` rollback
+does not bump the store generation, so the term check is what catches
+one (TLA+ `NoGenCheck`).
+
+Different shards have different S (as in ES, a snapshot is per-shard
+consistent, not a cross-shard cut). The shard's S is in the manifest.
+
+### 21.4 Chunks: content-addressed, incremental
+
+The coordinator streams the pages, in id order, into chunks. A chunk ends
+after a doc whose `fnv64a(id) % 64 == 0`, or at 4 MiB: content-defined
+boundaries, so an unchanged run of ids produces the same bytes in the next
+snapshot. A chunk is gzip'd JSON lines of `{id, seq, term, version,
+source}`; its name is the sha256 of those bytes; it is written only if
+absent (write temp + rename). A second snapshot of an unchanged index
+writes no blobs; `_status` reports `incremental` vs `total` file counts.
+(The per-doc `seq` makes a chunk change when a doc in it is rewritten
+with the same source; that is the intended granularity.)
+
+### 21.5 Snapshot metadata (`snap-<uuid>.json`)
+
+`name, uuid, state, reason, start/end ms, include_global_state, partial,
+indices[], failures[], shards{total,failed,successful}` and, per index:
+`{name, uuid, shards, mapping (bleve), es (esIndexDef JSON: mappings,
+settings), aliases {alias: props}, shard[]: {shard, seq, docs, bytes,
+blobs[], node, failure}}`.
+
+Global state (`include_global_state`) is recorded as a flag only;
+templates and cluster settings are not captured (DEFERRED).
+
+### 21.6 Running one snapshot
+
+One snapshot operation at a time in the cluster (OpenSearch's limit set to
+1): a control-plane record `TableES` `snapshot/running` taken by CAS:
+`{op: snapshot|delete, repo, snapshot, uuid, node, start, shards{k: state}}`.
+
+- A request finding the record held by a **live** node (membership), or by
+  this process while its goroutine runs, gets 409.
+- A record whose node is dead is stale: the taker first finalizes it as
+  `FAILED` (reason `node [x] left while the snapshot was running`) in its
+  repository — unless `index.json` already lists it — then takes over.
+- Start: resolve `indices` (default all, hidden included;
+  `ignore_unavailable`), name checks, duplicate check, and with
+  `partial: false` every shard must have a primary.
+- Shards run in parallel (4 at a time). A shard whose primary dies, whose
+  session is lost, or whose generation changes is **failed**, not retried:
+  `failures[]` gets `{index, index_uuid, shard_id, reason, node_id,
+  status: INTERNAL_SERVER_ERROR}`, and the snapshot ends `PARTIAL`.
+- Finalize: write `snap-<uuid>.json`, then `index.json`, then delete the
+  running record. A crash between steps leaves an orphan file (ignored,
+  swept by the next delete) or a stale record (taken over as above).
+- `wait_for_completion=false` runs it in the background on the
+  coordinating node and answers `{"accepted":true}`.
+- Delete takes the same lock, removes the snapshot from `index.json`,
+  removes `snap-<uuid>.json`, then sweeps every blob no remaining snapshot
+  names (safe: no snapshot can be writing blobs meanwhile). Deleting a
+  snapshot while one runs is 409 (ES would abort the running one).
+
+### 21.7 Restore
+
+`POST /_snapshot/r/s/_restore {indices, ignore_unavailable, partial,
+rename_pattern, rename_replacement, include_aliases (true),
+index_settings, ignore_index_settings}`:
+
+1. Validate everything before changing anything: the snapshot exists and
+   is `SUCCESS` or `PARTIAL`; selected indices exist in it; each target
+   name (Go regexp `ReplaceAllString`, `$1` as in Java) is valid; an
+   index with a failed shard needs `partial: true`; a target that exists
+   and is **open** is refused (§21.1). Brief has no closed indices yet, so
+   "closed" is a hook (`snapshotIndexClosed`, false for now); a closed or
+   absent target is (re)created.
+2. Per target: delete a closed one, create it with the snapshot's
+   mapping and settings (overridden by `index_settings`, minus
+   `ignore_index_settings`, write blocks held back), then load every doc
+   of every successful shard through the normal bulk path, then apply any
+   held-back block settings and the aliases.
+
+Restore makes a **fresh** index; it never merges into existing docs.
+That is the "no resurrection" property: a doc deleted before S is absent
+from the snapshot, and nothing of the old target survives (TLA+
+`RestoreExact`; the bug config merges and fails).
+
+Divergences from ES: restored docs get new seq numbers and `_version` 1
+(they are written through the bulk path, not as files); the index is
+writable during the load.
+
+### 21.8 Model (`tla/BriefSnapshot.tla`)
+
+One shard: a store of keys, an op log with before-images (the full
+history is a ghost; `low` is the truncation floor the reader sees), the
+committed GCP and the primary's own view of it (`kgcp`, which lags after
+a failover), writes and commits interleaved with the snapshot's open /
+page / ops-read steps (one key per page), op-log truncation (respecting
+the pin unless the bug config drops it), a rollback of the uncommitted
+suffix (a term change: the generation moves, the new primary's GCP view
+may lag), and restore into a target that has leftover docs. Invariants:
+
+- `SnapshotIsStateAtS`: a finished snapshot equals the docs at S (a
+  ghost taken at open).
+- `AckedInSnapshot`: every op acked before `open` is ≤ S.
+- `RestoreExact`: after restore, the target equals the snapshot (no
+  resurrected doc, no leftover).
+
+| Config | Constants | Result |
+|---|---|---|
+| `TRUE` | NK=2 keys, NV=2 values, MaxOps=4, 1 rollback | no error: 48,387,454 distinct states (150.6 M generated), depth 24, 1 min 53 s on 8 workers |
+| `Reach` | NK=2, MaxOps=3; invariant `NeverDone` | violated, as it must be: a snapshot can finish |
+| `OpsBeforePage` | read the ops before the page | `SnapshotIsStateAtS` violated (depth 10) |
+| `NoPin` | truncation passes the pin; the reader reads what is left | `SnapshotIsStateAtS` violated (depth 12) |
+| `NoGenCheck` | no generation/term check | `SnapshotIsStateAtS` violated (depth 10) |
+| `MergeRestore` | restore writes over the target's docs | `RestoreExact` violated (depth 9) |
+| `OpenAtGCP` | S = the primary's own GCP | `AckedInSnapshot` violated (depth 7) |
+
+### 21.9 Tests (`snapshot_test.go`, written before the code)
+
+| Test | Checks |
+|---|---|
+| `TestSnapshot_RepositoryCRUDAndErrors` | PUT/GET/DELETE/_verify; the 21.1 shapes (type missing, unknown type, missing location, repository missing) |
+| `TestSnapshot_RestoreUnderNewName` | snapshot, `_cat/snapshots`, GET, `_status`; restore with rename; every doc equal; mapping and alias restored |
+| `TestSnapshot_ConcurrentWritesConsistentAtPoint` | writes (index, update, delete) injected between pages and a background writer; per shard the restored docs equal the model of acked ops with seq ≤ S |
+| `TestSnapshot_NodeKilledMidSnapshot` | the primary of one shard is killed between pages: `PARTIAL`, a failure for that shard; restore refused without `partial`, works with it; a new snapshot after failover is `SUCCESS` and complete |
+| `TestSnapshot_RestoreOverOpenIndexRefused` | 400 (ES dialect) / 500 (OpenSearch dialect) `snapshot_restore_exception`, exact reason; nothing changed |
+| `TestSnapshot_DeleteAndGC` | delete; 404 after; blobs only the remaining snapshot needs survive; that snapshot still restores; the second snapshot of unchanged data wrote no blobs (incremental) |
+| `TestSnapshot_MultiIndexMultiShard` | two indices, 4 and 2 shards, a pattern selection; restore all with rename; counts and docs per index |
+| `TestSnapshot_OneAtATime` | a held running record by a live node -> 409; by a dead node -> taken over, the stale one listed `FAILED` |
+| `TestSnapshot_ShardPageAsOf` | unit: the shard page RPC, with writes between pages and inside a page between its two reads (`snapBetweenReads`), equals the state at S; a closed session is lost. Mutants checked: no correction fails it and `ConcurrentWrites`; ops read before the page fails it |
