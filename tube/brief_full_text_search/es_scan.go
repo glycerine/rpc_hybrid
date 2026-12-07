@@ -23,6 +23,7 @@ type esLocalPit struct {
 	uuid   string
 	seq    uint64 // the snapshot: every op <= seq, none above
 	gen    uint64
+	stint  chan struct{} // the primary stint it was opened in
 	ttl    time.Duration
 	expiry time.Time
 }
@@ -56,11 +57,21 @@ func (n *Node) sweepPits() {
 func esPitShard(n *Node, lr *localReplica, q *ESPitRPC) (*ESPitResp, error) {
 	n.sweepPits()
 	if q.Open {
+		// The PIT is the primary's LCP, not its GCP: every acknowledged
+		// write is in the primary's log, but right after a failover its
+		// GCP lags the last ones the old primary acked
+		// (TestES_PitAfterFailoverSeesAckedWrite; BriefSnapshot
+		// OpenAtGCP). Ops above the GCP are the primary's own and stay
+		// while it stays primary; pitDocs checks that.
+		stint, prim := lr.rep.primaryStint()
+		if !prim {
+			return nil, ErrNotPrimary{}
+		}
 		m := lr.sh.Meta()
 		id := randomHex(12)
 		ttl := time.Duration(q.TTLms) * time.Millisecond
-		p := &esLocalPit{key: q.Shard, uuid: lr.uuid, seq: m.GCP, gen: lr.sh.Gen(), ttl: ttl, expiry: time.Now().Add(ttl)}
-		lr.sh.PinOps(id, p.seq)
+		p := &esLocalPit{key: q.Shard, uuid: lr.uuid, seq: m.LCP, gen: lr.sh.Gen(), stint: stint, ttl: ttl, expiry: time.Now().Add(ttl)}
+		lr.sh.PinOps(id, m.GCP)
 		n.pits.mu.Lock()
 		if n.pits.m == nil {
 			n.pits.m = map[string]*esLocalPit{}
@@ -107,6 +118,11 @@ func pitDocs(n *Node, lr *localReplica, id string) ([]DocRec, error) {
 	}
 	n.pits.mu.Unlock()
 	if p == nil || p.uuid != lr.uuid || p.gen != lr.sh.Gen() {
+		return nil, errPitMissing
+	}
+	// a resync after losing primaryship may roll back ops above the GCP
+	// that the PIT includes, without bumping the generation
+	if s, prim := lr.rep.primaryStint(); !prim || s != p.stint {
 		return nil, errPitMissing
 	}
 	cur, err := shardDocs(lr.sh)

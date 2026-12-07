@@ -398,6 +398,19 @@ func (r *Replica) currentTerm() (int64, bool) {
 	return r.term, r.primary
 }
 
+// primaryStint identifies the replica's current stint as primary: the
+// same value for as long as it stays primary, across term bumps from
+// in-sync changes; a new one once it steps down and comes back. Ops above
+// the GCP survive within a stint; a step-down's resync may roll them back.
+func (r *Replica) primaryStint() (chan struct{}, bool) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if !r.primary {
+		return nil, false
+	}
+	return r.stop, true
+}
+
 func (r *Replica) processBatch(stop chan struct{}, jobs []*writeJob) {
 	if !r.rc.Env.LeaseValid() {
 		finish(jobs, ErrNotPrimary{})
