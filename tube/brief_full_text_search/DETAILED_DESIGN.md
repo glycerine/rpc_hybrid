@@ -1358,13 +1358,19 @@ for candidate pruning, keeping the evaluator as the semantics.
 
 Point in time (shared with status-board row 17):
 
-- At open, the PIT records per shard (node, shard seq watermark S).
-- It pins that node's op-log truncation at S.
+- At open, on the shard's primary, the PIT records per shard (node,
+  S = the primary's LCP, store generation). S is the LCP, not the GCP:
+  right after a failover the new primary's GCP lags the last writes the
+  old one acknowledged, and a PIT at the GCP would leave them out
+  (`TestES_PitAfterFailoverSeesAckedWrite`; TLA+ BriefSnapshot
+  `OpenAtGCP`).
+- It pins that node's op-log truncation at its GCP (ops above the GCP
+  are needed to undo writes, and may be rolled back).
 - A PIT read scans the current docs and undoes every op above S, using
   the before-image (`OpRec.Prev`) of the earliest such op per doc.
 - PITs live on the node that opened them. If that node or its replica
-  goes away (restart, or the shard reset by a full copy, tracked by a
-  generation counter), a search with the PIT gets 404
+  goes away (restart; a full copy or a `Resync` rollback, both of which
+  move the shard's generation counter), a search with the PIT gets 404
   `search_context_missing_exception`, never a different snapshot.
 - `keep_alive` expiry is measured from the last use.
 - `_shard_doc` = `shardIndex<<32 | ordinal`, the ordinal being the
@@ -1630,8 +1636,10 @@ S. Reading the ops *before* the page is wrong: a write between the two
 reads leaks into the snapshot (TLA+ `OpsBeforePage`; a test hook,
 `snapBetweenReads`, writes in exactly that window, and the mutant that
 swaps the reads fails `TestSnapshot_ShardPageAsOf`). A `Resync` rollback
-does not bump the store generation, so the term check is what catches
-one (TLA+ `NoGenCheck`).
+bumps the store generation (`TestShard_ResyncMovesGeneration`), so the
+generation check catches one (TLA+ `NoGenCheck`); the term check is
+kept as well, so a term bump on the same primary (an in-sync change)
+also loses the session and the shard is reported failed.
 
 Different shards have different S (as in ES, a snapshot is per-shard
 consistent, not a cross-shard cut). The shard's S is in the manifest.
