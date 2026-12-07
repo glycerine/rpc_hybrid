@@ -532,8 +532,15 @@ func (n *Node) handle(ctx context.Context, from NodeID, method string, req []byt
 	case "status":
 		return encode(&StatusRPCResp{Node: n.ID(), Replicas: n.LocalStatus()})
 	}
+	if h := nodeRPCHooks[method]; h != nil {
+		return h(ctx, n, from, req)
+	}
 	return nil, fmt.Errorf("brief: unknown method %q", method)
 }
+
+// nodeRPCHooks serve more data-plane RPC methods; files add to it from
+// init, so that a new sub-system needs no edits to handle.
+var nodeRPCHooks = map[string]func(ctx context.Context, n *Node, from NodeID, req []byte) ([]byte, error){}
 
 // IsController reports whether this node holds the controller lease now.
 func (n *Node) IsController() bool { return n.ctl.IsLeader() }
