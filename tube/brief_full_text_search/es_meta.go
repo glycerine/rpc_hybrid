@@ -48,8 +48,10 @@ func esDef(m *IndexMeta) *esIndexDef {
 	return d
 }
 
-func (d *esIndexDef) hidden() bool  { return d.Settings["index.hidden"] == "true" }
-func (d *esIndexDef) blocked() bool { return d.Settings["index.blocks.write"] == "true" || d.Settings["index.blocks.read_only"] == "true" }
+func (d *esIndexDef) hidden() bool { return d.Settings["index.hidden"] == "true" }
+func (d *esIndexDef) blocked() bool {
+	return d.Settings["index.blocks.write"] == "true" || d.Settings["index.blocks.read_only"] == "true"
+}
 
 // ---------------- settings ----------------
 

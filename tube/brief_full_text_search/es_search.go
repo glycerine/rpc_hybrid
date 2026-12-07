@@ -970,7 +970,7 @@ func (a *esAPI) scrollNext(q *esReq) error {
 	}
 	return q.ok(map[string]any{"_scroll_id": id, "took": 0, "timed_out": false,
 		"_shards": map[string]any{"total": 1, "successful": 1, "skipped": 0, "failed": 0},
-		"hits": map[string]any{"total": total, "max_score": nil, "hits": page}})
+		"hits":    map[string]any{"total": total, "max_score": nil, "hits": page}})
 }
 
 func (a *esAPI) clearScroll(q *esReq) error {
@@ -1246,7 +1246,7 @@ func (a *esAPI) asyncBody(x *esAsync, withID bool) map[string]any {
 	if running {
 		b["response"] = map[string]any{"took": time.Since(x.start).Milliseconds(), "timed_out": false, "num_reduce_phases": 0,
 			"_shards": map[string]any{"total": 0, "successful": 0, "skipped": 0, "failed": 0},
-			"hits": map[string]any{"total": map[string]any{"value": 0, "relation": "gte"}, "max_score": nil, "hits": []any{}}}
+			"hits":    map[string]any{"total": map[string]any{"value": 0, "relation": "gte"}, "max_score": nil, "hits": []any{}}}
 		return b
 	}
 	b["completion_time_in_millis"] = x.endTime.UnixMilli()

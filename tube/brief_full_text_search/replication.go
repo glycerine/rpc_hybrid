@@ -113,9 +113,9 @@ type writeJob struct {
 	barrier int64 // > 0: a block barrier for this term (BlockWait), no writes
 	unblock bool  // the barrier waits for the block to be cleared instead
 	reqs    []WriteReq
-	res  []WriteResult
-	err  error
-	done chan struct{}
+	res     []WriteResult
+	err     error
+	done    chan struct{}
 }
 
 type pump struct {

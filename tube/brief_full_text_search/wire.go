@@ -118,7 +118,7 @@ type WriteRPCResp struct {
 // once its config is blocked at Term or later and every write it admitted
 // has committed or failed (method "blockwait", DETAILED_DESIGN §20.6).
 type BlockWaitRPC struct {
-	Shard ShardKey `json:"shard" zid:"0"`
+	Shard   ShardKey `json:"shard" zid:"0"`
 	Term    int64    `json:"term" zid:"1"`
 	Unblock bool     `json:"unblock,omitempty" zid:"2"` // wait for the block to be cleared
 }

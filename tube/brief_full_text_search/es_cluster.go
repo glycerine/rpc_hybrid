@@ -212,15 +212,15 @@ func (a *esAPI) nodeObj(ni NodeInfo) map[string]any {
 	return map[string]any{
 		"name": ni.ID, "transport_address": ni.Addr, "host": ip, "ip": ip, "version": a.cfg.Version,
 		"build_flavor": "default", "build_type": "tar", "build_hash": "0000000000000000000000000000000000000000",
-		"roles": []string{"data", "ingest", "master"},
+		"roles":      []string{"data", "ingest", "master"},
 		"attributes": map[string]any{"domain": ni.Domain},
-		"http":     map[string]any{"publish_address": pub, "bound_address": []string{pub}},
-		"settings": map[string]any{"node": map[string]any{"name": ni.ID}},
-		"os":       map[string]any{"name": "Linux", "available_processors": 1},
-		"process":  map[string]any{"id": 1},
-		"jvm":      map[string]any{"version": "21", "mem": map[string]any{"heap_max_in_bytes": 1 << 30}},
-		"plugins":  []any{}, "modules": []any{},
-		"ingest":   map[string]any{"processors": []any{}},
+		"http":       map[string]any{"publish_address": pub, "bound_address": []string{pub}},
+		"settings":   map[string]any{"node": map[string]any{"name": ni.ID}},
+		"os":         map[string]any{"name": "Linux", "available_processors": 1},
+		"process":    map[string]any{"id": 1},
+		"jvm":        map[string]any{"version": "21", "mem": map[string]any{"heap_max_in_bytes": 1 << 30}},
+		"plugins":    []any{}, "modules": []any{},
+		"ingest": map[string]any{"processors": []any{}},
 	}
 }
 
@@ -531,8 +531,8 @@ func (a *esAPI) clusterStats(q *esReq) error {
 	v := a.n.curView()
 	return q.ok(map[string]any{"cluster_name": a.cfg.ClusterName, "cluster_uuid": a.clusterUUID(), "status": h["status"],
 		"timestamp": time.Now().UnixMilli(),
-		"indices": map[string]any{"count": len(v.catalog), "docs": map[string]any{"count": 0}, "shards": map[string]any{"total": h["active_shards"]}},
-		"nodes":   map[string]any{"count": map[string]any{"total": h["number_of_nodes"]}, "versions": []string{a.cfg.Version}}})
+		"indices":   map[string]any{"count": len(v.catalog), "docs": map[string]any{"count": 0}, "shards": map[string]any{"total": h["active_shards"]}},
+		"nodes":     map[string]any{"count": map[string]any{"total": h["number_of_nodes"]}, "versions": []string{a.cfg.Version}}})
 }
 
 func (a *esAPI) clusterState(q *esReq) error {
