@@ -596,6 +596,11 @@ func compileDocScript(v any) (docScript, *esError) {
 			return nil
 		}, nil
 	}
+	// a single expression (arithmetic, doc values, date getters: OSD's
+	// scripted fields) runs on the expression evaluator (os_aggs_script.go)
+	if f, err := aggDocScript(v); err == nil {
+		return f, nil
+	}
 	// otherwise, the interpreted subset (es_painless.go)
 	if body, err := compilePainless(s.source); err == nil {
 		return painlessDocScript(body, p), nil

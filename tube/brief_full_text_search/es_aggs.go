@@ -20,8 +20,12 @@ type aggDoc struct {
 }
 
 type aggCtx struct {
-	now int64
-	all func() ([]aggDoc, error) // every doc of the search's targets
+	now     int64
+	all     func() ([]aggDoc, error) // every doc of the search's targets
+	allDocs []aggDoc                 // all's result, once asked for
+	// orderedBy names the sub-aggs the enclosing terms agg orders by, for
+	// the next aggs call (OpenSearch reads them on the shard).
+	orderedBy map[string]bool
 }
 
 func runAggs(spec map[string]any, docs []aggDoc, now int64, all func() ([]aggDoc, error)) (map[string]any, error) {
@@ -30,11 +34,25 @@ func runAggs(spec map[string]any, docs []aggDoc, now int64, all func() ([]aggDoc
 }
 
 func (c *aggCtx) aggs(spec map[string]any, docs []aggDoc) (map[string]any, error) {
+	ordered := c.orderedBy
+	c.orderedBy = nil
 	out := map[string]any{}
 	for name, v := range spec {
 		m, ok := v.(map[string]any)
 		if !ok {
 			return nil, esErr(400, "parsing_exception", "Expected [START_OBJECT] under [%s], but got a [VALUE_STRING]", name)
+		}
+		if isPipelineAgg(m) {
+			continue // after the others: siblings here, parents in their bucket agg
+		}
+		if ordered[name] {
+			if typ, body := aggTypeOf(m); typ == "percentiles" || typ == "percentile_ranks" {
+				nb := map[string]any{shardQueriedKey: true}
+				for k, v := range body {
+					nb[k] = v
+				}
+				m = map[string]any{typ: nb, "aggs": m["aggs"]}
+			}
 		}
 		r, err := c.agg(name, m, docs)
 		if err != nil {
@@ -43,6 +61,9 @@ func (c *aggCtx) aggs(spec map[string]any, docs []aggDoc) (map[string]any, error
 		if r != nil {
 			out[name] = r
 		}
+	}
+	if err := c.siblingPipelines(spec, out); err != nil {
+		return nil, err
 	}
 	return out, nil
 }
@@ -105,9 +126,26 @@ func (c *aggCtx) valuesFn(body map[string]any) (func(ad aggDoc) []any, *esField,
 	if s, ok := body["script"]; ok {
 		f, err := compileDocScript(s)
 		if err != nil {
-			return nil, nil, err
+			// the expression subset OSD's scripted fields use (os_aggs_script.go)
+			g, gerr := aggDocScript(s)
+			if gerr != nil {
+				return nil, nil, err
+			}
+			f, err = g, nil
 		}
 		script = f
+		if vt := scalarString(body["value_type"]); vt == "float" || vt == "double" {
+			inner := script
+			script = func(e *esEnv, d *esDoc) []any {
+				vals := inner(e, d)
+				for i, v := range vals {
+					if x, ok := numVal(v); ok {
+						vals[i] = x
+					}
+				}
+				return vals
+			}
+		}
 	}
 	missing, hasMissing := body["missing"]
 	var fieldDef *esField
@@ -192,23 +230,25 @@ func (c *aggCtx) aggOf(typ string, body, sub map[string]any, docs []aggDoc) (map
 		return c.termsAgg(body, sub, docs)
 	case "multi_terms":
 		return c.multiTerms(body, sub, docs)
-	case "significant_terms", "significant_text", "rare_terms":
+	case "significant_terms", "significant_text":
+		return c.significantTerms(body, sub, docs)
+	case "rare_terms":
 		r, err := c.termsAgg(body, sub, docs)
 		if err != nil {
 			return nil, err
 		}
-		if typ == "significant_terms" || typ == "significant_text" {
-			r["doc_count"], r["bg_count"] = len(docs), len(docs)
-			for _, b := range r["buckets"].([]any) {
-				bm := b.(map[string]any)
-				bm["score"], bm["bg_count"] = 0.0, bm["doc_count"]
-			}
-		}
 		delete(r, "sum_other_doc_count")
 		delete(r, "doc_count_error_upper_bound")
 		return r, nil
-	case "avg", "sum", "min", "max", "value_count", "stats", "extended_stats", "cardinality", "percentiles", "median_absolute_deviation":
+	case "avg", "sum", "min", "max", "value_count", "stats", "extended_stats", "cardinality", "percentiles",
+		"percentile_ranks", "median_absolute_deviation":
 		return c.metric(typ, body, docs)
+	case "ip_range":
+		return c.ipRange(body, sub, docs)
+	case "geohash_grid", "geotile_grid":
+		return c.geoGrid(typ, body, sub, docs)
+	case "geo_centroid", "geo_bounds":
+		return c.geoMetric(typ, body, docs)
 	case "weighted_avg":
 		vf, _ := body["value"].(map[string]any)
 		wf, _ := body["weight"].(map[string]any)
@@ -240,13 +280,13 @@ func (c *aggCtx) aggOf(typ string, body, sub map[string]any, docs []aggDoc) (map
 	case "top_metrics":
 		return c.topMetrics(body, docs)
 	case "filter":
-		q, err := compileQuery(any(body))
+		match, err := c.aggFilter(body)
 		if err != nil {
 			return nil, err
 		}
 		var in []aggDoc
 		for _, d := range docs {
-			if ok, _ := q.match(d.env, d.d); ok {
+			if match(d) {
 				in = append(in, d)
 			}
 		}
@@ -320,8 +360,9 @@ func (c *aggCtx) aggOf(typ string, body, sub map[string]any, docs []aggDoc) (map
 	case "composite":
 		return c.composite(body, sub, docs)
 	case "bucket_sort", "bucket_selector", "bucket_script", "cumulative_sum", "derivative", "max_bucket", "min_bucket",
-		"avg_bucket", "sum_bucket", "stats_bucket", "moving_fn", "serial_diff", "percentiles_bucket":
-		return nil, nil // pipeline aggregations: not computed (KIBANA_SPEC §6.3 lists them as unused by core)
+		"avg_bucket", "sum_bucket", "stats_bucket", "moving_fn", "serial_diff", "percentiles_bucket",
+		"moving_avg", "extended_stats_bucket", "cumulative_cardinality":
+		return nil, nil // pipeline aggregations: run by aggs and the bucket aggs (os_aggs_pipeline.go)
 	}
 	return nil, esErr(400, "parsing_exception", "Unknown aggregation type [%s]", typ).with("line", 1).with("col", 1)
 }
@@ -350,6 +391,9 @@ func (c *aggCtx) termsAgg(body, sub map[string]any, docs []aggDoc) (map[string]a
 		minCount, _ = strconv.Atoi(scalarString(v))
 	}
 	inc, exc := termFilter(body["include"]), termFilter(body["exclude"])
+	if _, ok := body["include"]; ok && inc == nil {
+		return nil, esErr(400, "illegal_argument_exception", "invalid [include] for terms aggregation")
+	}
 	groups := map[string]*bucketAcc{}
 	var order []string
 	for _, d := range docs {
@@ -375,6 +419,14 @@ func (c *aggCtx) termsAgg(body, sub map[string]any, docs []aggDoc) (map[string]a
 		b map[string]any
 	}
 	var bs []bk
+	orderAggs := map[string]bool{}
+	for _, o := range asList(body["order"]) {
+		if m, ok := o.(map[string]any); ok {
+			for k := range m {
+				orderAggs[pathHead(k)] = true
+			}
+		}
+	}
 	for _, k := range order {
 		g := groups[k]
 		if len(g.docs) < minCount {
@@ -382,6 +434,7 @@ func (c *aggCtx) termsAgg(body, sub map[string]any, docs []aggDoc) (map[string]a
 		}
 		b := map[string]any{"doc_count": len(g.docs)}
 		keyOut(f, g.key, b)
+		c.orderedBy = orderAggs
 		b, err := c.withSub(b, sub, g.docs)
 		if err != nil {
 			return nil, err
@@ -390,6 +443,18 @@ func (c *aggCtx) termsAgg(body, sub map[string]any, docs []aggDoc) (map[string]a
 	}
 	ord := bucketOrder(body["order"], f)
 	sort.SliceStable(bs, func(i, j int) bool { return ord(bs[i].b, bs[j].b) })
+	// OpenSearch's error bound for one shard: unbounded (-1) when the order
+	// is neither by key nor by count descending and the shard queue filled.
+	docCountErr := 0
+	shardSize := int(float64(size)*1.5 + 10)
+	if v, ok := body["shard_size"]; ok {
+		f, _ := numVal(v)
+		shardSize = int(f)
+	}
+	shardSize = max(shardSize, size)
+	if kind := termsOrderKind(body["order"]); kind == "other" && len(groups) > 0 && len(groups) >= shardSize {
+		docCountErr = -1
+	}
 	other := 0
 	if len(bs) > size {
 		for _, b := range bs[size:] {
@@ -401,14 +466,50 @@ func (c *aggCtx) termsAgg(body, sub map[string]any, docs []aggDoc) (map[string]a
 	for _, b := range bs {
 		buckets = append(buckets, b.b)
 	}
-	return map[string]any{"doc_count_error_upper_bound": 0, "sum_other_doc_count": other, "buckets": buckets}, nil
+	if err := checkParentPipelines(sub, "terms", minCount); err != nil {
+		return nil, err
+	}
+	buckets, err = c.parentPipelines(sub, buckets)
+	if err != nil {
+		return nil, err
+	}
+	return map[string]any{"doc_count_error_upper_bound": docCountErr, "sum_other_doc_count": other, "buckets": buckets}, nil
+}
+
+// termsOrderKind classifies a terms order: "key", "count_desc" (the
+// default) or "other".
+func termsOrderKind(v any) string {
+	kind := ""
+	for _, o := range asList(v) {
+		m, _ := o.(map[string]any)
+		for k, d := range m {
+			switch {
+			case k == "_key" || k == "_term":
+				if kind == "" {
+					kind = "key"
+				}
+			case k == "_count" && scalarString(d) != "asc":
+				if kind == "" {
+					kind = "count_desc"
+				}
+			default:
+				if kind == "" {
+					kind = "other"
+				}
+			}
+		}
+	}
+	if kind == "" {
+		return "count_desc"
+	}
+	return kind
 }
 
 // termFilter compiles include/exclude: a regexp string or a list of terms.
 func termFilter(v any) func(string) bool {
 	switch x := v.(type) {
 	case string:
-		re, err := regexp.Compile("^(?:" + x + ")$")
+		re, err := regexp.Compile("^(?:" + luceneRegexp(x) + ")$")
 		if err != nil {
 			return nil
 		}
@@ -447,23 +548,19 @@ func bucketOrder(v any, f *esField) func(a, b map[string]any) bool {
 		case "_count":
 			return float64(b["doc_count"].(int))
 		case "_key", "_term":
+			if f != nil && f.Type == "ip" {
+				return ipSortKey(scalarString(b["key"]))
+			}
 			if ks, ok := b["key_as_string"]; ok && !isNumeric(f) {
 				return ks
 			}
 			return normSortVal(toF(b["key"]))
 		}
-		path := strings.SplitN(k, ".", 2)
-		s, _ := b[path[0]].(map[string]any)
-		if s == nil {
-			return nil
+		// a sub-agg: "m", "m.prop", "m.99", "single>m" (os_aggs_pipeline.go)
+		if x, ok := resolveBucketPath(b, k); ok && !math.IsNaN(x) {
+			return x
 		}
-		if len(path) == 2 {
-			return toF(s[path[1]])
-		}
-		if x, ok := s["value"]; ok {
-			return toF(x)
-		}
-		return toF(s["doc_count"])
+		return nil
 	}
 	return func(a, b map[string]any) bool {
 		for _, cr := range cs {
@@ -594,7 +691,7 @@ func (c *aggCtx) metric(typ string, body map[string]any, docs []aggDoc) (map[str
 	for _, d := range docs {
 		for _, v := range fn(d) {
 			if x, ok := numVal(v); ok {
-				xs = append(xs, x)
+				xs = append(xs, fieldNum(f, x))
 			}
 		}
 	}
@@ -642,42 +739,83 @@ func (c *aggCtx) metric(typ string, body map[string]any, docs []aggDoc) (map[str
 			for _, x := range xs {
 				sq += x * x
 			}
-			out["sum_of_squares"] = sq
-			if n > 0 {
-				mean := sum / float64(n)
-				v := sq/float64(n) - mean*mean
-				out["variance"], out["variance_population"], out["std_deviation"] = v, v, math.Sqrt(v)
-				out["std_deviation_bounds"] = map[string]any{"upper": mean + 2*math.Sqrt(v), "lower": mean - 2*math.Sqrt(v)}
-			} else {
-				out["variance"], out["std_deviation"] = nil, nil
+			sigma := 2.0
+			if v, ok := body["sigma"]; ok {
+				sigma, _ = numVal(v)
+				if sigma < 0 {
+					return nil, esErr(400, "illegal_argument_exception", "[sigma] must be greater than or equal to 0. Found [%v] in [extended_stats]", sigma)
+				}
+			}
+			extendedStatsOut(out, n, sum, sq, sigma)
+		}
+	case "percentiles", "percentile_ranks":
+		// OpenSearch's t-digest (os_aggs_tdigest.go), so the numbers match
+		compression := 100.0
+		if td, ok := body["tdigest"].(map[string]any); ok {
+			if v, ok := numVal(td["compression"]); ok {
+				compression = v
 			}
 		}
-	case "percentiles":
-		pcts := []float64{1, 5, 25, 50, 75, 95, 99}
-		if l, ok := body["percents"].([]any); ok {
-			pcts = nil
+		if hdr, ok := body["hdr"]; ok && hdr != nil {
+			return nil, esErr(400, "illegal_argument_exception", "Brief does not support [hdr] percentiles")
+		}
+		pctKey, pctList := "percents", []float64{1, 5, 25, 50, 75, 95, 99}
+		if typ == "percentile_ranks" {
+			pctKey, pctList = "values", nil
+			if _, ok := body["values"].([]any); !ok {
+				return nil, esErr(400, "illegal_argument_exception", "[values] must not be null: [percentile_ranks]")
+			}
+		}
+		if l, ok := body[pctKey].([]any); ok {
+			pctList = nil
 			for _, p := range l {
 				x, _ := numVal(p)
-				pcts = append(pcts, x)
+				pctList = append(pctList, x)
 			}
 		}
-		sort.Float64s(xs)
-		vals := map[string]any{}
-		for _, p := range pcts {
-			k := strconv.FormatFloat(p, 'f', 1, 64)
+		sort.Float64s(pctList)
+		td := tdigestOf(xs, compression, body[shardQueriedKey] == true)
+		value := func(p float64) any {
 			if n == 0 {
-				vals[k] = nil
-				continue
+				return nil
 			}
-			vals[k] = percentile(xs, p)
+			var r float64
+			if typ == "percentiles" {
+				r = td.quantile(p / 100)
+			} else {
+				r = math.Max(0, math.Min(1, td.cdf(p))) * 100
+			}
+			if math.IsNaN(r) {
+				return nil
+			}
+			return r
 		}
 		if body["keyed"] == false {
-			var l []any
-			for _, p := range pcts {
-				l = append(l, map[string]any{"key": p, "value": vals[strconv.FormatFloat(p, 'f', 1, 64)]})
+			l := []any{}
+			for _, p := range pctList {
+				e := map[string]any{"key": p, "value": value(p)}
+				if s := asStr(p); s != "" && typ == "percentile_ranks" {
+					e["key_as_string"] = s
+				}
+				if v, ok := e["value"].(float64); ok && typ == "percentiles" {
+					if s := asStr(v); s != "" {
+						e["value_as_string"] = s
+					}
+				}
+				l = append(l, e)
 			}
 			out["values"] = l
 		} else {
+			vals := map[string]any{}
+			for _, p := range pctList {
+				k := javaDouble(p)
+				vals[k] = value(p)
+				if v, ok := vals[k].(float64); ok && typ == "percentiles" {
+					if s := asStr(v); s != "" {
+						vals[k+"_as_string"] = s
+					}
+				}
+			}
 			out["values"] = vals
 		}
 	case "median_absolute_deviation":
@@ -695,6 +833,55 @@ func (c *aggCtx) metric(typ string, body map[string]any, docs []aggDoc) (map[str
 		out["value"] = percentile(dev, 50)
 	}
 	return out, nil
+}
+
+// extendedStatsOut adds extended_stats' fields to out (InternalExtendedStats).
+func extendedStatsOut(out map[string]any, n int, sum, sq, sigma float64) {
+	if n == 0 {
+		for _, k := range []string{"sum_of_squares", "variance", "variance_population", "variance_sampling",
+			"std_deviation", "std_deviation_population", "std_deviation_sampling"} {
+			out[k] = nil
+		}
+		out["std_deviation_bounds"] = map[string]any{"upper": nil, "lower": nil, "upper_population": nil,
+			"lower_population": nil, "upper_sampling": nil, "lower_sampling": nil}
+		return
+	}
+	cnt := float64(n)
+	nonNeg := func(v float64) float64 {
+		if v < 0 {
+			return 0
+		}
+		return v
+	}
+	vp := nonNeg((sq - sum*sum/cnt) / cnt)
+	vs := nonNeg((sq - sum*sum/cnt) / (cnt - 1))
+	avg := sum / cnt
+	num := func(x float64) any {
+		if math.IsNaN(x) || math.IsInf(x, 0) {
+			return nil
+		}
+		return x
+	}
+	out["sum_of_squares"] = sq
+	out["variance"], out["variance_population"], out["variance_sampling"] = vp, vp, num(vs)
+	sp, ss := math.Sqrt(vp), math.Sqrt(vs)
+	out["std_deviation"], out["std_deviation_population"], out["std_deviation_sampling"] = sp, sp, num(ss)
+	out["std_deviation_bounds"] = map[string]any{
+		"upper": avg + sp*sigma, "lower": avg - sp*sigma,
+		"upper_population": avg + sp*sigma, "lower_population": avg - sp*sigma,
+		"upper_sampling": num(avg + ss*sigma), "lower_sampling": num(avg - ss*sigma)}
+}
+
+// shardQueriedKey marks a percentiles body whose digest the shard read.
+const shardQueriedKey = "\x00shard_queried"
+
+// fieldNum is x as OpenSearch's doc values hold it: float fields are
+// float32.
+func fieldNum(f *esField, x float64) float64 {
+	if f != nil && (f.Type == "float" || f.Type == "half_float") {
+		return float64(float32(x))
+	}
+	return x
 }
 
 func percentile(sorted []float64, p float64) float64 {
@@ -746,8 +933,16 @@ func (c *aggCtx) topHits(body map[string]any, docs []aggDoc) (map[string]any, er
 		if src := sf.apply(d.d.rec.Source); src != nil {
 			ho["_source"] = src
 		}
-		if fl, ok := body["fields"].([]any); ok {
+		var fl []any
+		if l, ok := body["fields"].([]any); ok {
+			fl = append(fl, l...)
+		}
+		if l, ok := body["docvalue_fields"].([]any); ok {
+			fl = append(fl, l...)
+		}
+		if len(fl) > 0 {
 			if f := fieldsOut(d.env, d.d, fl); len(f) > 0 {
+				float32Fields(d.env, f)
 				ho["fields"] = f
 			}
 		}
@@ -766,6 +961,23 @@ func (c *aggCtx) topHits(body map[string]any, docs []aggDoc) (map[string]any, er
 		maxScore = nil
 	}
 	return map[string]any{"hits": map[string]any{"total": map[string]any{"value": len(docs), "relation": "eq"}, "max_score": maxScore, "hits": out}}, nil
+}
+
+// float32Fields renders float and half_float doc values as OpenSearch reads
+// them: widened from float32.
+func float32Fields(env *esEnv, fields map[string]any) {
+	for name, vals := range fields {
+		f := env.field(name)
+		if f == nil || f.Type != "float" && f.Type != "half_float" {
+			continue
+		}
+		l, _ := vals.([]any)
+		for i, v := range l {
+			if x, ok := v.(float64); ok {
+				l[i] = float64(float32(x))
+			}
+		}
+	}
 }
 
 func (c *aggCtx) topMetrics(body map[string]any, docs []aggDoc) (map[string]any, error) {
@@ -945,6 +1157,12 @@ func (c *aggCtx) histogram(body, sub map[string]any, docs []aggDoc) (map[string]
 	if buckets == nil {
 		buckets = []any{}
 	}
+	if err := checkParentPipelines(sub, "histogram", minCount); err != nil {
+		return nil, err
+	}
+	if buckets, err = c.parentPipelines(sub, buckets); err != nil {
+		return nil, err
+	}
 	return map[string]any{"buckets": buckets}, nil
 }
 
@@ -1082,6 +1300,16 @@ func (c *aggCtx) dateHistogram(body, sub map[string]any, docs []aggDoc, auto boo
 		less := bucketOrder(order, &esField{Type: "date"})
 		sort.SliceStable(buckets, func(i, j int) bool { return less(buckets[i].(map[string]any), buckets[j].(map[string]any)) })
 	}
+	parent := "date_histogram"
+	if auto {
+		parent = "auto_date_histogram"
+	}
+	if err := checkParentPipelines(sub, parent, minCount); err != nil {
+		return nil, err
+	}
+	if buckets, err = c.parentPipelines(sub, buckets); err != nil {
+		return nil, err
+	}
 	out := map[string]any{"buckets": buckets}
 	if auto {
 		out["interval"] = "1d"
@@ -1121,11 +1349,40 @@ func (c *aggCtx) rangeAgg(typ string, body, sub map[string]any, docs []aggDoc) (
 	}
 	keyed := body["keyed"] == true
 	var buckets []any
-	km := map[string]any{}
+	type rng struct {
+		rm       map[string]any
+		from, to float64
+		hf, ht   bool
+	}
+	var rs []rng
 	for _, r := range asList(body["ranges"]) {
 		rm, _ := r.(map[string]any)
 		from, hasFrom := conv(rm["from"], false)
 		to, hasTo := conv(rm["to"], false)
+		rs = append(rs, rng{rm, from, to, hasFrom, hasTo})
+	}
+	// OpenSearch sorts the ranges by from, then to (AbstractRangeBuilder)
+	sort.SliceStable(rs, func(i, j int) bool {
+		fi, fj, ti, tj := math.Inf(-1), math.Inf(-1), math.Inf(1), math.Inf(1)
+		if rs[i].hf {
+			fi = rs[i].from
+		}
+		if rs[j].hf {
+			fj = rs[j].from
+		}
+		if rs[i].ht {
+			ti = rs[i].to
+		}
+		if rs[j].ht {
+			tj = rs[j].to
+		}
+		if fi != fj {
+			return fi < fj
+		}
+		return ti < tj
+	})
+	for _, r := range rs {
+		rm, from, hasFrom, to, hasTo := r.rm, r.from, r.hf, r.to, r.ht
 		var in []aggDoc
 		for _, d := range docs {
 			for _, v := range fn(d) {
@@ -1167,18 +1424,32 @@ func (c *aggCtx) rangeAgg(typ string, body, sub map[string]any, docs []aggDoc) (
 		if err != nil {
 			return nil, err
 		}
-		if keyed {
-			delete(b, "key")
-			km[key] = b
-		} else {
-			buckets = append(buckets, b)
-		}
+		buckets = append(buckets, b)
 	}
-	if keyed {
-		return map[string]any{"buckets": km}, nil
+	return c.rangeOut(sub, buckets, keyed)
+}
+
+// rangeOut runs the parent pipelines over range buckets, then keys them.
+func (c *aggCtx) rangeOut(sub map[string]any, buckets []any, keyed bool) (map[string]any, error) {
+	if err := checkParentPipelines(sub, "range", 0); err != nil {
+		return nil, err
 	}
 	if buckets == nil {
 		buckets = []any{}
+	}
+	buckets, err := c.parentPipelines(sub, buckets)
+	if err != nil {
+		return nil, err
+	}
+	if keyed {
+		km := map[string]any{}
+		for _, b := range buckets {
+			bm := b.(map[string]any)
+			key := scalarString(bm["key"])
+			delete(bm, "key")
+			km[key] = bm
+		}
+		return map[string]any{"buckets": km}, nil
 	}
 	return map[string]any{"buckets": buckets}, nil
 }

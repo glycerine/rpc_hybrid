@@ -270,7 +270,7 @@ func TestES_PainlessKnownScripts(t *testing.T) {
 	if !strings.Contains(js(er), "unsupported painless") {
 		t.Fatalf("unknown script error %v", er)
 	}
-	e.mustErr(400, "script_exception", "POST", "/tm/_search", `{"sort":[{"_script":{"type":"number","script":{"source":"doc['x'].value * 2"}}}]}`)
+	e.mustErr(400, "script_exception", "POST", "/tm/_search", `{"sort":[{"_script":{"type":"number","script":{"source":"def v = doc['x'].value; return v * Math.random()"}}}]}`)
 	e.mustErr(400, "script_exception", "POST", "/tm/_search", `{"runtime_mappings":{"r":{"type":"long","script":{"source":"emit(Math.random())"}}}}`)
 }
 
