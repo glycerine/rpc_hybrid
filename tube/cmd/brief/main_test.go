@@ -208,14 +208,37 @@ func TestWebdemoLocal(t *testing.T) {
 	defer cancel()
 	ready := make(chan string, 1)
 	done := make(chan int, 1)
+	var errb bytes.Buffer // written before ready is called, read after
 	go func() {
-		done <- webdemo(ctx, []string{"-local", "3", "-listen", "127.0.0.1:0"}, io.Discard, func(u string) { ready <- u })
+		done <- webdemo(ctx, []string{"-local", "3", "-listen", "127.0.0.1:0"}, &errb, func(u string) { ready <- u })
 	}()
 	var base string
 	select {
 	case base = <-ready:
 	case <-time.After(30 * time.Second):
 		t.Fatal("webdemo did not become ready")
+	}
+	// The startup line says where the cluster runs and lists every node,
+	// each of which answers.
+	first, _, _ := strings.Cut(errb.String(), "\n")
+	if !strings.Contains(first, "inside this process") || !strings.Contains(first, "no Tube") {
+		t.Fatalf("startup line does not say the cluster runs in this process without Tube: %q", first)
+	}
+	var nodes []string
+	for _, f := range strings.Fields(first) {
+		if f = strings.TrimRight(f, ";,"); strings.HasPrefix(f, "http://") {
+			nodes = append(nodes, f)
+		}
+	}
+	if len(nodes) != 3 {
+		t.Fatalf("startup line lists %d node URLs, want 3: %q", len(nodes), first)
+	}
+	for _, u := range nodes {
+		r, err := http.Get(u + "/")
+		if err != nil {
+			t.Fatalf("node %s listed but not answering: %v", u, err)
+		}
+		r.Body.Close()
 	}
 	resp, err := http.Get(base + "/api/search?q=copyset")
 	if err != nil {
