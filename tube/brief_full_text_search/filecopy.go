@@ -44,8 +44,15 @@ const docsDirName = "docs.yoga"
 // (Shard.update). Per-value fsyncs cost about 23 fsyncs per 10-document
 // commit, which on macOS (F_FULLFSYNC, ~4 ms each) made a commit take
 // ~80 ms and replication miss its deadlines.
+//
+// DisableBackgroundFlush: yogadb's flush worker would flush the memtable
+// and fsync on its own timer (every 5 s while there are writes). Brief
+// already syncs every commit (durable) or every sync interval (async),
+// so the worker only added fsyncs; with it off, the store fsyncs only
+// when Brief calls Sync or Close, or when a memtable reaches yogadb's
+// capacity. Unsynced writes stay in the MEMWAL, replayed on open.
 func yogaConfig() *yogadb.Config {
-	c := &yogadb.Config{AutoVacuumPct: 0.2, OmitMemWalFsync: true}
+	c := &yogadb.Config{AutoVacuumPct: 0.2, OmitMemWalFsync: true, DisableBackgroundFlush: true}
 	if yogaConfigHook != nil {
 		yogaConfigHook(c)
 	}
