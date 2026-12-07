@@ -409,6 +409,9 @@ func (n *Node) CreateIndex(ctx context.Context, spec IndexSpec) error {
 	if spec.Shards == 0 {
 		spec.Shards = 1
 	}
+	if len(spec.Mapping) == 0 {
+		spec.Mapping = DefaultNativeMapping()
+	}
 	if _, err := buildMapping(spec.Mapping); err != nil {
 		return fmt.Errorf("%w: mapping: %v", ErrInvalid, err)
 	}

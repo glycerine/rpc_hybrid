@@ -15,6 +15,7 @@ import (
 	"sync/atomic"
 
 	"github.com/blevesearch/bleve/v2"
+	"github.com/blevesearch/bleve/v2/analysis/lang/en"
 	"github.com/blevesearch/bleve/v2/index/scorch"
 	"github.com/blevesearch/bleve/v2/mapping"
 	"github.com/glycerine/greenpack/msgp"
@@ -132,6 +133,24 @@ func randomHex(n int) string {
 
 // bleveMapping is the bleve index mapping type.
 type bleveMapping = mapping.IndexMappingImpl
+
+// DefaultNativeMapping is the bleve mapping a native index gets when it
+// is created without one: bleve's English analyzer (lowercase, English
+// stop words, possessive removal, Porter stemming), so that "families"
+// finds "family" (STEMMING.md). It is recorded in the index's metadata,
+// so the analyzer an index was built with never changes under it; an
+// index stored with an empty mapping (created before this default) keeps
+// bleve's standard analyzer.
+func DefaultNativeMapping() []byte {
+	im := bleve.NewIndexMapping()
+	im.DefaultAnalyzer = en.AnalyzerName
+	im.StoreDynamic = false // _source lives in yogadb
+	b, err := json.Marshal(im)
+	if err != nil {
+		panic(err)
+	}
+	return b
+}
 
 func buildMapping(raw []byte) (*mapping.IndexMappingImpl, error) {
 	im := bleve.NewIndexMapping()
