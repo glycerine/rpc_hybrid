@@ -119,6 +119,7 @@ func (n *Node) withRetry(ctx context.Context, f func(v *view) error) error {
 
 // indexMeta returns a ready index, reloading placement once if unknown.
 func (n *Node) indexMeta(ctx context.Context, name string) (*IndexMeta, error) {
+	checkAt := time.Now().Add(shortfallGrace)
 	for attempt := 0; ; attempt++ {
 		v := n.curView()
 		m := v.catalog[name]
@@ -127,6 +128,15 @@ func (n *Node) indexMeta(ctx context.Context, name string) (*IndexMeta, error) {
 		}
 		if attempt > 0 && (m == nil || m.State == IndexDeleting) {
 			return nil, fmt.Errorf("brief: index %q: %w", name, ErrNotFound)
+		}
+		// an index recorded but not placed (a refused create keeps its
+		// record): if the cluster cannot place it at all, say so now
+		// rather than at the caller's deadline
+		if now := time.Now(); m != nil && m.State == IndexCreating && now.After(checkAt) {
+			checkAt = now.Add(time.Second)
+			if why := n.PlacementShortfall(ctx); why != "" {
+				return nil, fmt.Errorf("%w: index %q is not placed: %s", ErrUnavailable, name, why)
+			}
 		}
 		if attempt > 0 {
 			select {
