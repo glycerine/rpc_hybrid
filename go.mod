@@ -4,6 +4,7 @@ go 1.27.3
 
 require (
 	github.com/apoorvam/goterminal v0.0.0-20180523175556-614d345c47e5
+	github.com/blevesearch/bleve/v2 v2.6.4
 	github.com/caio/go-tdigest v3.1.0+incompatible
 	github.com/cloudflare/circl v1.6.1
 	github.com/cristalhq/base64 v0.1.2
@@ -43,7 +44,6 @@ require (
 require (
 	github.com/RoaringBitmap/roaring/v2 v2.14.5 // indirect
 	github.com/bits-and-blooms/bitset v1.24.2 // indirect
-	github.com/blevesearch/bleve/v2 v2.6.4 // indirect
 	github.com/blevesearch/bleve_index_api v1.4.1 // indirect
 	github.com/blevesearch/geo v0.2.8 // indirect
 	github.com/blevesearch/go-faiss v1.1.5 // indirect
