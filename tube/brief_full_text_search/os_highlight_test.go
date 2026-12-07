@@ -57,7 +57,18 @@ func TestOS_HighlightDifferential(t *testing.T) {
 				t.Fatalf("status %d, want %d: %s", r.status, want.Status, trunc(string(r.raw), 2000))
 			}
 			if want.Status != 200 {
-				if get(r.body, "error.type") != want.Error["type"] || get(r.body, "error.reason") != want.Error["reason"] {
+				// a parse error's [line:col] is where the key sits in the
+				// body: OpenSearch got Python's json.dumps, this test sends
+				// Go's (sorted keys, no spaces), so the column moves
+				reason, _ := want.Error["reason"].(string)
+				if strings.HasPrefix(reason, "[1:") {
+					if k := strings.LastIndex(reason, "["); k > 0 {
+						key := strings.TrimSuffix(reason[k+1:], "]")
+						col := strings.Index(string(b), `"`+key+`"`) + 1
+						reason = fmt.Sprintf("[1:%d]", col) + reason[strings.Index(reason, "]")+1:]
+					}
+				}
+				if get(r.body, "error.type") != want.Error["type"] || get(r.body, "error.reason") != reason {
 					t.Fatalf("error %v, want %v", r.body["error"], want.Error)
 				}
 				return
@@ -88,16 +99,16 @@ func TestNative_Highlight(t *testing.T) {
 	defer srv.Close()
 	nativeDo(t, srv, "PUT", "/_brief/nhl", `{"settings":{"shards":2}}`)
 	nativeDo(t, srv, "PUT", "/_brief/nhl/_doc/1", `{"title":"the quick brown fox","body":"jumps over the lazy dog. Then the fox sleeps."}`)
-	nativeDo(t, srv, "PUT", "/_brief/nhl/_doc/2", `{"title":"a slow green turtle","body":"no foxes here"}`)
+	nativeDo(t, srv, "PUT", "/_brief/nhl/_doc/2", `{"title":"a slow green turtle","body":"no wolves here"}`)
 	s, r := nativeDo(t, srv, "GET", "/_brief/nhl/_search?q=fox&highlight=1", "")
 	hits, _ := get(r, "hits.hits").([]any)
 	if s != 200 || len(hits) != 1 {
 		t.Fatalf("search: %d %v", s, r)
 	}
 	h := hits[0].(map[string]any)
-	got, _ := json.Marshal(h["highlight"])
+	got := rawJSON(h["highlight"])
 	want := `{"body":["Then the <mark>fox</mark> sleeps."],"title":["the quick brown <mark>fox</mark>"]}`
-	if string(got) != want {
+	if got != want {
 		t.Fatalf("highlight %s, want %s", got, want)
 	}
 	// a bleve highlight object limited to one field
@@ -106,11 +117,20 @@ func TestNative_Highlight(t *testing.T) {
 	if len(hits) != 1 {
 		t.Fatalf("search 2: %v", r)
 	}
-	got, _ = json.Marshal(hits[0].(map[string]any)["highlight"])
-	if want := `{"body":["jumps over the <mark>lazy</mark> dog. Then the <mark>fox</mark> sleeps."]}`; string(got) != want {
+	got = rawJSON(hits[0].(map[string]any)["highlight"])
+	if want := `{"body":["jumps over the <mark>lazy</mark> dog. Then the <mark>fox</mark> sleeps."]}`; got != want {
 		t.Fatalf("fields-limited highlight %s, want %s", got, want)
 	}
 	if strings.Contains(fmt.Sprint(r), "turtle") {
 		t.Fatalf("non-hit in results: %v", r)
 	}
+}
+
+// rawJSON marshals v without escaping <, > and &.
+func rawJSON(v any) string {
+	var b strings.Builder
+	enc := json.NewEncoder(&b)
+	enc.SetEscapeHTML(false)
+	enc.Encode(v)
+	return strings.TrimSuffix(b.String(), "\n")
 }

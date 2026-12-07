@@ -528,10 +528,19 @@ func (h *httpAPI) search(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	// Brief stores no fields in bleve, so bleve's highlighter has nothing
+	// to cut: ask for term locations and cut the fragments from _source
+	hl := req.Highlight
+	if hl != nil {
+		req.Highlight, req.IncludeLocations = nil, true
+	}
 	res, err := h.n.Search(ctx, index, req, opts)
 	if err != nil {
 		writeFailure(w, err)
 		return
+	}
+	if hl != nil {
+		nativeHighlight(res, hl.Fields)
 	}
 	writeJSON(w, 200, renderSearch(index, res))
 }

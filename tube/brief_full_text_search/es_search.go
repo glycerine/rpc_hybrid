@@ -45,6 +45,7 @@ type esSearchReq struct {
 	terminateAfter    int
 	collapse          string
 	highlight         any
+	hl                *hlSpec
 	now               int64
 	os                bool // the OpenSearch dialect (OPENSEARCH_DASH_SPEC §0.2)
 	phaseTook         bool // OpenSearch's ?phase_took=true
@@ -129,6 +130,11 @@ func parseSearchBody(q *esReq, body map[string]any, os bool) (*esSearchReq, erro
 			}
 		case "highlight":
 			r.highlight = v
+			hl, err := parseHighlight(q, v)
+			if err != nil {
+				return nil, err
+			}
+			r.hl = hl
 		case "stored_fields", "timeout", "explain", "profile", "suggest", "indices_boost", "rescore", "stats",
 			"script_fields", "_name", "ext", "knn", "rank", "retriever", "slice":
 		default:
@@ -629,6 +635,11 @@ func (a *esAPI) runSearch(ctx context.Context, expr string, o resolveOpts, r *es
 		if len(r.fields) > 0 || len(r.docvalueFields) > 0 {
 			if f := hitFields(compiledFor(h.index).env, toDoc(h), r.fields, r.docvalueFields); len(f) > 0 {
 				ho["fields"] = f
+			}
+		}
+		if r.hl != nil {
+			if hm := r.hl.highlightHit(compiledFor(h.index).env, r.query, toDoc(h)); hm != nil {
+				ho["highlight"] = hm
 			}
 		}
 		outHits = append(outHits, ho)

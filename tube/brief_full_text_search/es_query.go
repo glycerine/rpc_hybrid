@@ -35,6 +35,9 @@ type esEnv struct {
 	now     int64
 	stats   *esStats
 	gather  bool // DFS: evaluate every clause and touch every term's statistics
+	// hl, while highlighting a hit, records what each matching leaf
+	// matched (os_highlight.go); bool then evaluates every clause
+	hl *hlRecorder
 	// os: score as OpenSearch 3.x does (OPENSEARCH_DASH_SPEC §0.2): Lucene's
 	// BM25Similarity (no k1+1 factor) and constant-score keyword terms.
 	os bool
@@ -800,10 +803,11 @@ func compileBool(m map[string]any) (esQuery, error) {
 	return qFunc(func(e *esEnv, d *esDoc) (bool, float64) {
 		score := 0.0
 		fail := false
+		all := e.gather || e.hl != nil // evaluate every clause
 		for _, q := range must {
 			ok, s := q.match(e, d)
 			if !ok {
-				if !e.gather {
+				if !all {
 					return false, 0
 				}
 				fail = true
@@ -812,20 +816,23 @@ func compileBool(m map[string]any) (esQuery, error) {
 		}
 		for _, q := range filter {
 			if ok, _ := q.match(e, d); !ok {
-				if !e.gather {
+				if !all {
 					return false, 0
 				}
 				fail = true
 			}
 		}
+		e.hlMute(1) // a must_not clause's terms are never highlighted
 		for _, q := range mustNot {
 			if ok, _ := q.match(e, d); ok {
-				if !e.gather {
+				if !all {
+					e.hlMute(-1)
 					return false, 0
 				}
 				fail = true
 			}
 		}
+		e.hlMute(-1)
 		n := 0
 		for _, q := range should {
 			if ok, s := q.match(e, d); ok {
@@ -893,6 +900,11 @@ func termQuery(field string, vals []any, boost float64, ci, constant bool) esQue
 		}
 		if f == nil && e.unmapped(field) {
 			return false, 0
+		}
+		if isText(f) || isKeyword(f) {
+			for _, v := range vals {
+				e.hlEq(field, scalarString(v), false)
+			}
 		}
 		if isText(f) {
 			toks := e.tokens(d, field)
@@ -1290,6 +1302,7 @@ func patternQuery(kind, field, pat string, ci bool, boost float64) (esQuery, err
 				cands = append(cands, scalarString(v))
 			}
 		}
+		e.hlPred(field, re.MatchString)
 		for _, c := range cands {
 			if re.MatchString(c) {
 				return true, boost
@@ -1319,6 +1332,7 @@ func fuzzyQuery(field, val string, boost float64) esQuery {
 		} else if len(val) <= 5 {
 			maxEd = 1
 		}
+		e.hlPred(field, func(t string) bool { return editDistance(t, strings.ToLower(val)) <= maxEd })
 		for _, c := range cands {
 			if editDistance(c, strings.ToLower(val)) <= maxEd {
 				return true, boost
@@ -1399,6 +1413,7 @@ func matchQuery(kind string, fields []string, p map[string]any) (esQuery, error)
 					_ = lenient
 					return false, 0
 				}
+				e.hlEq(field, scalarString(want), kind == "match_phrase_prefix" || kind == "match_bool_prefix")
 				if kind == "match_phrase_prefix" || kind == "match_bool_prefix" {
 					for _, x := range e.docValues(d, field) {
 						if strings.HasPrefix(scalarString(x), text) {
@@ -1419,6 +1434,7 @@ func matchQuery(kind string, fields []string, p map[string]any) (esQuery, error)
 			if len(qt) == 0 {
 				return zeroAll, 0
 			}
+			e.hlText(field, kind, qt, slop)
 			toks := e.tokens(d, field)
 			dl := realLen(toks)
 			if e.gather {
@@ -1960,6 +1976,7 @@ func qsWildcard(fields []string, w string, sum bool) (esQuery, error) {
 			return hit
 		case f == nil:
 		case isText(f):
+			e.hlPred(path, lower.MatchString)
 			for _, t := range e.tokens(d, path) {
 				if lower.MatchString(t) {
 					return true
@@ -1970,6 +1987,7 @@ func qsWildcard(fields []string, w string, sum bool) (esQuery, error) {
 			if f.Normalizer != "" {
 				re = lower
 			}
+			e.hlPred(path, re.MatchString)
 			for _, v := range e.docValues(d, path) {
 				if re.MatchString(scalarString(v)) {
 					return true

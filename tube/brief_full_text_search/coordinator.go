@@ -43,6 +43,9 @@ type SearchHit struct {
 	Score     float64             `json:"_score"`
 	Sort      []string            `json:"sort,omitempty"`
 	Fragments map[string][]string `json:"highlight,omitempty"`
+	// Locations are the matched terms' positions (with IncludeLocations),
+	// from which the native API cuts its highlight fragments.
+	Locations bsearch.FieldTermLocationMap `json:"-"`
 	Fields    map[string]any      `json:"fields,omitempty"`
 	Source    json.RawMessage     `json:"_source,omitempty"`
 }
@@ -376,7 +379,7 @@ func (n *Node) Search(ctx context.Context, index string, req *bleve.SearchReques
 	}
 	byShard := map[int][]int{}
 	for i, h := range sr.Hits {
-		resp.Hits = append(resp.Hits, SearchHit{ID: h.ID, Score: h.Score, Sort: h.Sort, Fragments: h.Fragments, Fields: h.Fields})
+		resp.Hits = append(resp.Hits, SearchHit{ID: h.ID, Score: h.Score, Sort: h.Sort, Fragments: h.Fragments, Fields: h.Fields, Locations: h.Locations})
 		s := ShardOf(h.ID, meta.Shards)
 		byShard[s] = append(byShard[s], i)
 	}
