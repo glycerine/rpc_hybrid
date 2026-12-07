@@ -77,6 +77,7 @@ type ReplicateReq struct {
 	Ops     []OpRec  `json:"ops,omitempty" zid:"6"`
 	Docs    []DocRec `json:"docs,omitempty" zid:"7"`
 	CopyLCP uint64   `json:"copy_lcp,omitempty" zid:"8"`
+	UUID    string   `json:"uuid,omitempty" zid:"9"` // index incarnation; replicas reject a mismatch
 }
 
 // ReplicateResp is the replica's answer.
@@ -99,4 +100,63 @@ type WireErr struct {
 type Envelope struct {
 	Err  *WireErr        `json:"err,omitempty" zid:"0"`
 	Body []byte `json:"body,omitempty" zid:"1"`
+}
+
+// WriteRPC asks a shard primary to apply writes (method "write").
+type WriteRPC struct {
+	Shard ShardKey   `json:"shard" zid:"0"`
+	Reqs  []WriteReq `json:"reqs" zid:"1"`
+}
+
+type WriteRPCResp struct {
+	Results []WriteResult `json:"results" zid:"0"`
+}
+
+// GetRPC fetches documents from one replica (method "get").
+type GetRPC struct {
+	Shard ShardKey `json:"shard" zid:"0"`
+	IDs   []string `json:"ids" zid:"1"`
+}
+
+type GetRPCResp struct {
+	Docs []DocRec `json:"docs" zid:"0"` // found docs only
+}
+
+// SearchRPC runs a bleve search on one replica (method "search").
+// Request is the bleve SearchRequest in its JSON form.
+type SearchRPC struct {
+	Shard       ShardKey `json:"shard" zid:"0"`
+	Request     []byte   `json:"request" zid:"1"`
+	WaitIndexed bool     `json:"wait_indexed" zid:"2"`
+	MinSeq      uint64   `json:"min_seq" zid:"3"`
+}
+
+type SearchRPCResp struct {
+	Result []byte `json:"result" zid:"0"` // bleve SearchResult JSON
+}
+
+// StatusRPC asks a node for its local replicas (method "status").
+type StatusRPC struct {
+	Verbose bool `json:"verbose" zid:"0"`
+}
+
+type StatusRPCResp struct {
+	Node     string          `json:"node" zid:"0"`
+	Replicas []ReplicaStatus `json:"replicas" zid:"1"`
+}
+
+// ReplicaStatus is a snapshot for admin and tests.
+type ReplicaStatus struct {
+	Node     string            `json:"node" zid:"0"`
+	Shard    string            `json:"shard" zid:"1"`
+	Role     string            `json:"role" zid:"2"`
+	Term     int64             `json:"term" zid:"3"`
+	Primary  string            `json:"primary" zid:"4"`
+	InSync   []string          `json:"in_sync" zid:"5"`
+	LCP      uint64            `json:"lcp" zid:"6"`
+	GCP      uint64            `json:"gcp" zid:"7"`
+	Indexed  uint64            `json:"indexed" zid:"8"`
+	OplogLow uint64            `json:"oplog_low" zid:"9"`
+	Matches  map[string]uint64 `json:"matches,omitempty" zid:"10"`
+	Docs     uint64            `json:"docs" zid:"11"`
 }

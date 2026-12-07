@@ -39,6 +39,7 @@ type MemControlPlane struct {
 	down     bool
 	writes   int64
 	reads    int64
+	keyW     map[string]int64
 }
 
 func NewMemControlPlane() *MemControlPlane {
@@ -53,6 +54,13 @@ func (m *MemControlPlane) SetDown(d bool) { m.mu.Lock(); m.down = d; m.mu.Unlock
 
 // Writes counts successful CAS and Delete calls.
 func (m *MemControlPlane) Writes() int64 { m.mu.Lock(); defer m.mu.Unlock(); return m.writes }
+
+// KeyWrites counts successful CAS writes of one key.
+func (m *MemControlPlane) KeyWrites(table, key string) int64 {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.keyW[table+"/"+key]
+}
 
 // Reads counts Get and List calls.
 func (m *MemControlPlane) Reads() int64 { m.mu.Lock(); defer m.mu.Unlock(); return m.reads }
@@ -101,6 +109,10 @@ func (m *MemControlPlane) CAS(ctx context.Context, table, key string, oldVersion
 	m.ver++
 	t[key] = Versioned{Key: key, Val: bytes.Clone(val), Version: m.ver}
 	m.writes++
+	if m.keyW == nil {
+		m.keyW = map[string]int64{}
+	}
+	m.keyW[table+"/"+key]++
 	return m.ver, nil
 }
 

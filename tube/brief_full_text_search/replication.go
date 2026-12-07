@@ -651,7 +651,7 @@ func (r *Replica) call(peer NodeID, req *ReplicateReq) (*ReplicateResp, error) {
 	if !ok {
 		return nil, ErrUnreachable
 	}
-	req.Shard, req.Primary = r.rc.Key, r.rc.Self
+	req.Shard, req.Primary, req.UUID = r.rc.Key, r.rc.Self, r.rc.Shard.Meta().UUID
 	ctx, cancel := context.WithTimeout(context.Background(), r.t.ReplicaTimeout)
 	defer cancel()
 	var resp ReplicateResp
@@ -802,6 +802,9 @@ func (r *Replica) HandleReplicate(ctx context.Context, req *ReplicateReq) (*Repl
 	defer r.hmu.Unlock()
 	sh := r.rc.Shard
 	m := sh.Meta()
+	if req.UUID != "" && req.UUID != m.UUID {
+		return nil, ErrNoReplica{Shard: req.Shard.String()}
+	}
 	if req.Term < m.KnownTerm {
 		return nil, ErrStaleTerm{Known: m.KnownTerm}
 	}
@@ -867,27 +870,13 @@ func (r *Replica) HandleReplicate(ctx context.Context, req *ReplicateReq) (*Repl
 	return &ReplicateResp{LCP: sh.Meta().LCP}, nil
 }
 
-// ReplicaStatus is a snapshot for admin and tests.
-type ReplicaStatus struct {
-	Shard    string            `json:"shard"`
-	Role     string            `json:"role"`
-	Term     int64             `json:"term"`
-	Primary  NodeID            `json:"primary"`
-	InSync   []NodeID          `json:"in_sync"`
-	LCP      uint64            `json:"lcp"`
-	GCP      uint64            `json:"gcp"`
-	Indexed  uint64            `json:"indexed"`
-	OplogLow uint64            `json:"oplog_low"`
-	Matches  map[NodeID]uint64 `json:"matches,omitempty"`
-	Docs     uint64            `json:"docs"`
-}
 
 func (r *Replica) Status() ReplicaStatus {
 	m := r.rc.Shard.Meta()
 	n, _ := r.rc.Shard.DocCount()
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	st := ReplicaStatus{Shard: r.rc.Key.String(), Role: "backup", LCP: m.LCP, GCP: m.GCP, Indexed: r.rc.Shard.Indexed(),
+	st := ReplicaStatus{Node: r.rc.Self, Shard: r.rc.Key.String(), Role: "backup", LCP: m.LCP, GCP: m.GCP, Indexed: r.rc.Shard.Indexed(),
 		OplogLow: m.OplogLow, Term: m.KnownTerm, Docs: n}
 	if r.cfg != nil {
 		st.Primary, st.InSync = r.cfg.Primary, slices.Clone(r.cfg.InSync)
@@ -901,6 +890,14 @@ func (r *Replica) Status() ReplicaStatus {
 		}
 	}
 	return st
+}
+
+// ServesReads reports whether this replica may answer reads: its latest
+// known config lists it as in sync.
+func (r *Replica) ServesReads() bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.cfg != nil && r.cfg.IsInSync(r.rc.Self)
 }
 
 // Close stops the replica (not the shard).

@@ -532,6 +532,38 @@ behavioral test file; names state the behavior.
 |---|---|
 | 2026-12-06 | Terms per shard inside the per-copyset Tube record (TLA §1.2). |
 | 2026-12-06 | Atomic resync (rollback + install in one yogadb tx) — FIXED the naive design's acked-write loss found by TLC. |
-| 2026-12-06 | Full copy is page-based over the data-plane transport, with the taker rebuilding bleve locally (ARCHITECTURE option `rebuild_index_locally`). File-level storesync/jsync copy is DEFERRED. |
+| 2026-12-06 | Full copy is page-based over the data-plane transport, with the taker rebuilding bleve locally (ARCHITECTURE option `rebuild_index_locally`). File-level storesync/jsync copy is PLANNED (user decision, 2026-12-06: do not defer) as a mid/late stage: sub-system 13 below, with its own behavioral tests and test drive. The page copy stays as the fallback and as the oracle the file copy is tested against. |
 | 2026-12-06 | Wire and record encoding: greenpack (user decision), replacing the first JSON draft. `Transport.Call` takes `msgp.Marshaler`/`msgp.Unmarshaler`; `UpdateRecord[T, *T Msg]`. |
 | 2026-12-06 | Search merge reuses `bleve.MultiSearch` over remote-shard adapters. |
+
+
+## 15. Sub-system 13: file-level shard copy via storesync/jsync (PLANNED)
+
+User decision (2026-12-06): integrate it; do not defer. It is scheduled
+after the node, controller and coordinator (sub-systems 6-8) are green and
+before the HTTP/CLI stages are finished.
+
+Design:
+- The donor (primary) takes a consistent snapshot of the shard
+  directory: it pauses truncation, records LCP and term, and checkpoints
+  yogadb (and bleve, whose segments are immutable) so the files on disk
+  hold every op up to LCP.
+- It pushes the shard directory with `storesync.PushStore`. jsync sends
+  only the chunks that differ from what the taker already has. A taker
+  with a stale copy (a restarted member) therefore sends few bytes.
+- The taker opens the copied shard, verifies meta (UUID, LCP) and then
+  catches up from LCP with the normal op stream (Hello, then Resync).
+- Only an in-memory test shard (`Dir == ""`) cannot be copied this way.
+  It falls back to the page copy.
+
+Tests (written first):
+- FileCopy_EquivalentToPageCopy: after a file copy, a doc-by-doc compare
+  and a search compare give the same answers as a page copy.
+- FileCopy_DeltaSendsFewBytes: a restarted member that was 1% behind
+  receives far fewer bytes than the shard size.
+- FileCopy_WritesDuringCopyNotLost: concurrent ingest during the copy;
+  every acked write is present after the taker joins.
+- FileCopy_DonorCrashMidCopy: the taker discards the partial copy, and a
+  later copy from the new primary succeeds.
+- FileCopy_CorruptChunkDetected: a corrupted chunk (blake3 mismatch) is
+  refetched; it is never installed.

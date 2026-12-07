@@ -1,0 +1,539 @@
+package brief
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"log"
+	"path/filepath"
+	"sort"
+	"strconv"
+	"sync"
+	"time"
+
+	"github.com/blevesearch/bleve/v2"
+)
+
+// NodeConfig configures one Brief node.
+type NodeConfig struct {
+	Info       NodeInfo
+	CP         ControlPlane
+	Transport  Transport
+	Membership Membership
+	Timing     Timing
+	Planner    PlannerConfig
+	// DataDir holds shard directories; "" keeps every shard in memory.
+	DataDir string
+	// Poll is how often the node checks the placement version.
+	Poll time.Duration
+	// CtlEvery is the controller tick; LeaseDur the controller lease.
+	CtlEvery time.Duration
+	LeaseDur time.Duration
+	// ClockDrift bounds clock skew; a lease is taken over only after
+	// Until+ClockDrift.
+	ClockDrift time.Duration
+	// KeepOps is the per-shard op-log retention once all replicas match.
+	KeepOps int
+}
+
+func (c *NodeConfig) fill() {
+	c.Timing.fill()
+	if c.Planner.R <= 0 {
+		c.Planner.R = 3
+	}
+	if c.Planner.DelayedReplacement <= 0 {
+		c.Planner.DelayedReplacement = time.Minute
+	}
+	if c.Poll <= 0 {
+		c.Poll = 100 * time.Millisecond
+	}
+	if c.CtlEvery <= 0 {
+		c.CtlEvery = 250 * time.Millisecond
+	}
+	if c.LeaseDur <= 0 {
+		c.LeaseDur = 5 * time.Second
+	}
+	if c.ClockDrift <= 0 {
+		c.ClockDrift = c.LeaseDur / 10
+	}
+}
+
+// view is a node's cached copy of the control-plane placement records.
+type view struct {
+	version  int64
+	nodes    map[NodeID]NodeInfo
+	catalog  map[string]*IndexMeta
+	maps     map[string]*ShardMap
+	copysets map[string]*CopysetRec
+}
+
+func emptyView() *view {
+	return &view{nodes: map[NodeID]NodeInfo{}, catalog: map[string]*IndexMeta{}, maps: map[string]*ShardMap{}, copysets: map[string]*CopysetRec{}}
+}
+
+// shardCfg returns the copyset id and config of a shard, if placed.
+func (v *view) shardCfg(k ShardKey) (*CopysetRec, *ShardCfg) {
+	sm := v.maps[k.Index]
+	if sm == nil || k.Shard < 0 || k.Shard >= len(sm.Copysets) {
+		return nil, nil
+	}
+	cs := v.copysets[sm.Copysets[k.Shard]]
+	if cs == nil {
+		return nil, nil
+	}
+	return cs, cs.Shards[k.String()]
+}
+
+func loadTable[T any, PT interface {
+	*T
+	Msg
+}](ctx context.Context, cp ControlPlane, table string) (map[string]*T, error) {
+	l, err := cp.List(ctx, table)
+	if err != nil {
+		return nil, err
+	}
+	r := make(map[string]*T, len(l))
+	for _, kv := range l {
+		v := new(T)
+		if err := unmarshalMsg(kv.Val, PT(v)); err != nil {
+			return nil, fmt.Errorf("brief: decode %s/%s: %w", table, kv.Key, err)
+		}
+		r[kv.Key] = v
+	}
+	return r, nil
+}
+
+// loadView reads all placement records. The version is read first, so a
+// view is never newer than the version it claims.
+func loadView(ctx context.Context, cp ControlPlane) (*view, error) {
+	ver, err := ReadVersion(ctx, cp)
+	if err != nil && !errors.Is(err, ErrNotFound) {
+		return nil, err
+	}
+	v := &view{version: ver}
+	nodes, err := loadTable[NodeRec](ctx, cp, TableNodes)
+	if err != nil {
+		return nil, err
+	}
+	v.nodes = map[NodeID]NodeInfo{}
+	for id, n := range nodes {
+		v.nodes[id] = n.Info
+	}
+	if v.catalog, err = loadTable[IndexMeta](ctx, cp, TableCatalog); err != nil {
+		return nil, err
+	}
+	if v.maps, err = loadTable[ShardMap](ctx, cp, TableShardMap); err != nil {
+		return nil, err
+	}
+	if v.copysets, err = loadTable[CopysetRec](ctx, cp, TableCopysets); err != nil {
+		return nil, err
+	}
+	return v, nil
+}
+
+type localReplica struct {
+	rep  *Replica
+	sh   *Shard
+	uuid string
+}
+
+// Node is one Brief server: it hosts shard replicas as placement says,
+// serves the data-plane RPCs, coordinates client requests, and runs the
+// controller when it holds the controller lease.
+type Node struct {
+	cfg NodeConfig
+	env *nodeEnv
+	ctl *controller
+
+	mu   sync.Mutex
+	view *view
+	reps map[ShardKey]*localReplica
+
+	// recMu serializes reload+reconcile: two concurrent reconciles could
+	// each open a replica of the same shard, leaving an orphan that keeps
+	// acting (even as primary) outside n.reps.
+	recMu sync.Mutex
+
+	refresh chan struct{}
+	done    chan struct{}
+	once    sync.Once
+	wg      sync.WaitGroup
+	rr      uint64 // read-replica rotation
+}
+
+// StartNode registers the node in the control plane and starts its loops.
+func StartNode(ctx context.Context, cfg NodeConfig) (*Node, error) {
+	cfg.fill()
+	if cfg.CP == nil || cfg.Transport == nil || cfg.Membership == nil || cfg.Info.ID == "" {
+		return nil, errors.New("brief: NodeConfig needs Info.ID, CP, Transport and Membership")
+	}
+	n := &Node{cfg: cfg, view: emptyView(), reps: map[ShardKey]*localReplica{},
+		refresh: make(chan struct{}, 1), done: make(chan struct{})}
+	n.env = &nodeEnv{n: n}
+	n.ctl = newController(n)
+	rec := &NodeRec{Info: cfg.Info, Started: time.Now()}
+	if _, err := UpdateRecord(ctx, cfg.CP, TableNodes, cfg.Info.ID, func(*NodeRec) (*NodeRec, error) { return rec, nil }); err != nil {
+		return nil, err
+	}
+	if _, err := BumpVersion(ctx, cfg.CP); err != nil {
+		return nil, err
+	}
+	cfg.Transport.Serve(n.handle)
+	if err := n.reload(ctx); err != nil {
+		log.Printf("brief %s: initial load: %v", cfg.Info.ID, err)
+	}
+	n.wg.Add(2)
+	go n.pollLoop()
+	go n.ctl.loop()
+	return n, nil
+}
+
+func (n *Node) ID() NodeID { return n.cfg.Info.ID }
+
+// RequestRefresh asks the poll loop to reload placement now.
+func (n *Node) RequestRefresh() { poke(n.refresh) }
+
+func (n *Node) curView() *view {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	return n.view
+}
+
+func (n *Node) closing() bool {
+	select {
+	case <-n.done:
+		return true
+	default:
+		return false
+	}
+}
+
+func (n *Node) pollLoop() {
+	defer n.wg.Done()
+	t := time.NewTicker(n.cfg.Poll)
+	defer t.Stop()
+	for {
+		force := false
+		select {
+		case <-n.done:
+			return
+		case <-t.C:
+		case <-n.refresh:
+			force = true
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		if !force {
+			ver, err := ReadVersion(ctx, n.cfg.CP)
+			if err != nil || ver == n.curView().version {
+				cancel()
+				continue
+			}
+		}
+		if err := n.reload(ctx); err != nil && !n.closing() {
+			log.Printf("brief %s: reload: %v", n.ID(), err)
+		}
+		cancel()
+	}
+}
+
+// reload reads placement and reconciles the local replicas with it.
+func (n *Node) reload(ctx context.Context) error {
+	n.recMu.Lock()
+	defer n.recMu.Unlock()
+	v, err := loadView(ctx, n.cfg.CP)
+	if err != nil {
+		return err
+	}
+	n.mu.Lock()
+	if n.closing() {
+		n.mu.Unlock()
+		return ErrClosed
+	}
+	if v.version < n.view.version {
+		n.mu.Unlock()
+		return nil
+	}
+	n.view = v
+	n.mu.Unlock()
+	n.reconcile(v)
+	return nil
+}
+
+type wantReplica struct {
+	cfg     *ShardCfg
+	members []NodeID
+	meta    *IndexMeta
+}
+
+// reconcile opens replicas this node should host, applies the current
+// shard configs, and closes (and destroys) replicas it should no longer
+// host. Callers hold recMu.
+func (n *Node) reconcile(v *view) {
+	self := n.ID()
+	want := map[ShardKey]wantReplica{}
+	for _, cs := range v.copysets {
+		if cs.State == CopysetRetired || !cs.HasMember(self) {
+			continue
+		}
+		for sk, cfg := range cs.Shards {
+			k, err := ParseShardKey(sk)
+			if err != nil {
+				continue
+			}
+			meta, sm := v.catalog[k.Index], v.maps[k.Index]
+			if meta == nil || sm == nil || sm.UUID != meta.UUID {
+				continue
+			}
+			want[k] = wantReplica{cfg: cfg, members: cs.Members, meta: meta}
+		}
+	}
+	var drop []*localReplica
+	n.mu.Lock()
+	for k, lr := range n.reps {
+		if w, ok := want[k]; !ok || w.meta.UUID != lr.uuid {
+			drop = append(drop, lr)
+			delete(n.reps, k)
+		}
+	}
+	n.mu.Unlock()
+	for _, lr := range drop {
+		lr.rep.Close()
+		if err := lr.sh.Destroy(); err != nil {
+			log.Printf("brief %s: destroy %s: %v", self, lr.sh.Key(), err)
+		}
+	}
+	keys := make([]ShardKey, 0, len(want))
+	for k := range want {
+		keys = append(keys, k)
+	}
+	sort.Slice(keys, func(i, j int) bool { return keys[i].String() < keys[j].String() })
+	for _, k := range keys {
+		w := want[k]
+		n.mu.Lock()
+		lr := n.reps[k]
+		n.mu.Unlock()
+		if lr == nil {
+			sh, err := OpenShard(ShardConfig{Key: k, UUID: w.meta.UUID, Dir: n.shardDir(k, w.meta.UUID), Mapping: w.meta.Mapping, KeepOps: n.cfg.KeepOps})
+			if err != nil {
+				log.Printf("brief %s: open %s: %v", self, k, err)
+				continue
+			}
+			lr = &localReplica{sh: sh, uuid: w.meta.UUID,
+				rep: NewReplica(ReplicaConfig{Key: k, Self: self, Shard: sh, Transport: n.cfg.Transport, Env: n.env, Timing: n.cfg.Timing})}
+			n.mu.Lock()
+			if n.closing() {
+				n.mu.Unlock()
+				lr.rep.Close()
+				sh.Close()
+				return
+			}
+			n.reps[k] = lr
+			n.mu.Unlock()
+		}
+		lr.rep.SetConfig(w.cfg, w.members)
+	}
+}
+
+func (n *Node) shardDir(k ShardKey, uuid string) string {
+	if n.cfg.DataDir == "" {
+		return ""
+	}
+	u := uuid
+	if len(u) > 12 {
+		u = u[:12]
+	}
+	return filepath.Join(n.cfg.DataDir, k.Index+"-"+u, strconv.Itoa(k.Shard))
+}
+
+func (n *Node) local(k ShardKey) *localReplica {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	return n.reps[k]
+}
+
+// Close stops the node. Shards stay on disk.
+func (n *Node) Close() {
+	n.once.Do(func() {
+		n.mu.Lock()
+		close(n.done)
+		reps := n.reps
+		n.reps = map[ShardKey]*localReplica{}
+		n.mu.Unlock()
+		n.wg.Wait()
+		n.cfg.Transport.Close()
+		for _, lr := range reps {
+			lr.rep.Close()
+			lr.sh.Close()
+		}
+	})
+}
+
+// handle serves the data-plane RPCs.
+func (n *Node) handle(ctx context.Context, from NodeID, method string, req []byte) ([]byte, error) {
+	switch method {
+	case "replicate":
+		var q ReplicateReq
+		if err := decode(req, &q); err != nil {
+			return nil, err
+		}
+		lr := n.local(q.Shard)
+		if lr == nil {
+			return nil, ErrNoReplica{Shard: q.Shard.String()}
+		}
+		resp, err := lr.rep.HandleReplicate(ctx, &q)
+		if err != nil {
+			return nil, err
+		}
+		return encode(resp)
+	case "write":
+		var q WriteRPC
+		if err := decode(req, &q); err != nil {
+			return nil, err
+		}
+		lr := n.local(q.Shard)
+		if lr == nil {
+			return nil, ErrNoReplica{Shard: q.Shard.String()}
+		}
+		res, err := lr.rep.Write(ctx, q.Reqs)
+		if err != nil {
+			return nil, err
+		}
+		return encode(&WriteRPCResp{Results: res})
+	case "get":
+		var q GetRPC
+		if err := decode(req, &q); err != nil {
+			return nil, err
+		}
+		lr := n.local(q.Shard)
+		if lr == nil {
+			return nil, ErrNoReplica{Shard: q.Shard.String()}
+		}
+		if !lr.rep.ServesReads() {
+			return nil, ErrNeedSync
+		}
+		var out GetRPCResp
+		for _, id := range q.IDs {
+			d, err := lr.sh.Get(id)
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				out.Docs = append(out.Docs, *d)
+			}
+		}
+		return encode(&out)
+	case "search":
+		var q SearchRPC
+		if err := decode(req, &q); err != nil {
+			return nil, err
+		}
+		lr := n.local(q.Shard)
+		if lr == nil {
+			return nil, ErrNoReplica{Shard: q.Shard.String()}
+		}
+		if !lr.rep.ServesReads() {
+			return nil, ErrNeedSync
+		}
+		var sreq bleve.SearchRequest
+		if err := json.Unmarshal(q.Request, &sreq); err != nil {
+			return nil, fmt.Errorf("brief: bad search request: %w", err)
+		}
+		if q.WaitIndexed || q.MinSeq > 0 {
+			seq := max(q.MinSeq, lr.sh.Meta().LCP)
+			if err := lr.sh.WaitIndexed(ctx, seq); err != nil {
+				return nil, err
+			}
+		}
+		res, err := lr.sh.Search(ctx, &sreq)
+		if err != nil {
+			return nil, err
+		}
+		b, err := json.Marshal(res)
+		if err != nil {
+			return nil, err
+		}
+		return encode(&SearchRPCResp{Result: b})
+	case "status":
+		return encode(&StatusRPCResp{Node: n.ID(), Replicas: n.LocalStatus()})
+	}
+	return nil, fmt.Errorf("brief: unknown method %q", method)
+}
+
+// LocalStatus reports this node's replicas, sorted by shard.
+func (n *Node) LocalStatus() []ReplicaStatus {
+	n.mu.Lock()
+	reps := make([]*localReplica, 0, len(n.reps))
+	for _, lr := range n.reps {
+		reps = append(reps, lr)
+	}
+	n.mu.Unlock()
+	out := make([]ReplicaStatus, 0, len(reps))
+	for _, lr := range reps {
+		out = append(out, lr.rep.Status())
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].Shard < out[j].Shard })
+	return out
+}
+
+// call sends an RPC to a node, short-circuiting calls to itself.
+func (n *Node) call(ctx context.Context, to NodeID, method string, req Msg, resp Msg) error {
+	if to == n.ID() {
+		b, err := encode(req)
+		if err != nil {
+			return err
+		}
+		out, err := n.handle(ctx, to, method, b)
+		if err != nil {
+			return err
+		}
+		return decode(out, resp)
+	}
+	info, ok := n.curView().nodes[to]
+	if !ok {
+		info = NodeInfo{ID: to}
+	}
+	return n.cfg.Transport.Call(ctx, info, method, req, resp)
+}
+
+// nodeEnv implements ReplEnv for the node's replicas.
+type nodeEnv struct{ n *Node }
+
+func (e *nodeEnv) Node(id NodeID) (NodeInfo, bool) {
+	info, ok := e.n.curView().nodes[id]
+	return info, ok
+}
+
+func (e *nodeEnv) LeaseValid() bool { return e.n.cfg.Membership.LeaseValid() }
+
+func (e *nodeEnv) RequestRefresh() { e.n.RequestRefresh() }
+
+func (e *nodeEnv) UpdateShardCfg(ctx context.Context, key ShardKey, mutate func(cur *ShardCfg) (*ShardCfg, error)) (*ShardCfg, error) {
+	cs, _ := e.n.curView().shardCfg(key)
+	if cs == nil {
+		return nil, ErrNotFound
+	}
+	sk := key.String()
+	var out *ShardCfg
+	_, err := UpdateRecord(ctx, e.n.cfg.CP, TableCopysets, cs.ID, func(old *CopysetRec) (*CopysetRec, error) {
+		if old == nil || old.Shards[sk] == nil {
+			return nil, ErrNotFound
+		}
+		nc, err := mutate(old.Shards[sk].clone())
+		if err != nil {
+			return nil, err
+		}
+		c := old.Clone()
+		c.Shards[sk] = nc
+		out = nc
+		return c, nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	if _, err := BumpVersion(ctx, e.n.cfg.CP); err != nil {
+		log.Printf("brief %s: bump version: %v", e.n.ID(), err)
+	}
+	e.n.RequestRefresh()
+	return out, nil
+}

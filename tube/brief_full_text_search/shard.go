@@ -124,6 +124,9 @@ func randomHex(n int) string {
 	return hex.EncodeToString(b)
 }
 
+// bleveMapping is the bleve index mapping type.
+type bleveMapping = mapping.IndexMappingImpl
+
 func buildMapping(raw []byte) (*mapping.IndexMappingImpl, error) {
 	im := bleve.NewIndexMapping()
 	if len(raw) > 0 {
