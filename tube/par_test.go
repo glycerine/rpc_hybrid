@@ -3570,6 +3570,14 @@ func parLiveClusterState(t *testing.T, faults [][]int, down, lagging map[int]boo
 				continue // Fixture commitment floor / shorter known prefix.
 			}
 			if (slot >= -9 && slot <= -7) || (slot >= -103 && slot <= -100) {
+				if slot == -7 || slot == -103 {
+					// the fixture's handle was closed above (one owner per
+					// directory): reopen the store to copy or damage it; the
+					// Close below releases it again before the node starts
+					if err := st.KVstore.Open(st.KVstore.path, false); err != nil {
+						t.Fatal(err)
+					}
+				}
 				if slot == -103 {
 					image := st.clone()
 					data, err := parEncodeState(image)
