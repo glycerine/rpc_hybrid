@@ -104,6 +104,9 @@ rollback floor), `PrimaryComplete`.
 | `BriefReplication_TRUE.cfg` at terms ≤ 4, ≤ 6 msgs | timed out (no verdict) |
 | `BriefReplication_TRUE.cfg` (3 nodes, 2 ops, terms ≤ 3, ≤ 5 msgs, lease fencing) | **No error.** 64,742,844 distinct states, complete, 7 min 58 s. FIXED: the atomic resync removes the acked-loss trace. |
 | `BriefReplication_StaleController.cfg` (atomic resync, lease fencing OFF: a stale controller may fail over while the old primary still runs) | **No error.** 93,125,120 distinct states, depth 25, complete, 11 min 25 s. Safety does not depend on leases. |
+| `BriefReplication_PageFloorBug.cfg` (truncation + file/page copy added after implementation; page copy sets the taker's floor at the copied LCP, as the code first did) | `FloorIsCommitted` violated at depth 7: a page-copied replica treats uncommitted ops as below its floor, keeps them across a failover and diverges. FIXED in `FinishCopy` (floor = GCP+1, ops above the GCP shipped in CopyEnd); Go regression `TestShard_PageCopyKeepsUncommittedOpsRollbackable`. |
+| `BriefReplication_FileCopy3.cfg` (fixed copy protocol, file + page copy, truncation, ≤ 3 msgs) | **No error.** 224,169,966 distinct states, depth 25, complete, 32 min 48 s. |
+| `BriefReplication_FileCopy.cfg` (same, ≤ 4 msgs) | No violation through depth 17 (513,075,798 distinct states, queue still growing at 303 M); stopped at the time limit, no complete verdict. |
 
 Run any config with `tla/run_tlc.sh <cfg>`.
 
