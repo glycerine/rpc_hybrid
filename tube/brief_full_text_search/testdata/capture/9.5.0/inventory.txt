@@ -7,7 +7,7 @@
     5 GET    /_component_template/{x}                      [404] 
     1 HEAD   /_component_template/{x}                      [404] 
    48 PUT    /_component_template/{x}                      [200] create
-   27 GET    /_data_stream/{x}                             [200, 404] expand_wildcards,filter_path
+   30 GET    /_data_stream/{x}                             [200, 404] expand_wildcards,filter_path
     8 PUT    /_data_stream/{x}                             [200, 400] 
     7 GET    /_ilm/{x}/{x}                                 [200, 404] 
     4 PUT    /_ilm/{x}/{x}                                 [200] 
@@ -18,44 +18,44 @@
     1 GET    /_inference                                   [200] 
     5 PUT    /_ingest/{x}/{x}                              [200] 
     5 GET    /_license                                     [200] local
-   37 POST   /_mget                                        [200] 
+   73 POST   /_mget                                        [200] 
     1 GET    /_ml/{x}/{x}                                  [200] 
-   11 POST   /_monitoring/{x}                              [200] interval,system_api_version,system_id
-   44 GET    /_nodes/_all/_none                            [200] filter_path
-   22 DELETE /_pit                                         [200] 
-   22 POST   /_query                                       [200] drop_null_columns
+   28 POST   /_monitoring/{x}                              [200] interval,system_api_version,system_id
+  110 GET    /_nodes/_all/_none                            [200] filter_path
+   28 DELETE /_pit                                         [200] 
+   55 POST   /_query                                       [200] drop_null_columns
     3 PUT    /_query/{x}/{x}                               [200] 
-   22 POST   /_search                                      [200] rest_total_hits_as_int
+   28 POST   /_search                                      [200] rest_total_hits_as_int
     2 POST   /_security/{x}/_has_privileges                [400] 
     1 GET    /_streams/{x}                                 [200] 
     2 POST   /_streams/{x}/_enable                         [200] 
     1 GET    /_template/{x}                                [404] 
-    9 GET    /_xpack                                       [200] 
+   21 GET    /_xpack                                       [200] 
     1 GET    /_xpack/{x}                                   [200] filter_path
    19 GET    /{index}                                      [200] allow_no_indices,expand_wildcards,ignore_unavailable
-   17 HEAD   /{index}                                      [200, 404] expand_wildcards
+   20 HEAD   /{index}                                      [200, 404] expand_wildcards
    40 PUT    /{index}                                      [200, 400] timeout,wait_for_active_shards
     2 GET    /{index}/_alias                               [200, 404] 
    15 GET    /{index}/_alias/{x}                           [404] expand_wildcards
     2 POST   /{index}/_async_search                        [200] batched_reduce_size,ccs_minimize_roundtrips,ignore_unavailable,keep_alive,keep_on_completion,wait_for_completion_timeout
-  112 POST   /{index}/_bulk                                [200] refresh,require_alias
+  241 POST   /{index}/_bulk                                [200] refresh,require_alias
     2 POST   /{index}/_count                               [200] ignore_unavailable
    80 PUT    /{index}/_create/{x}                          [201] refresh,require_alias
     1 POST   /{index}/_delete_by_query                     [200] 
     1 DELETE /{index}/_doc/{x}                             [200] refresh
-   63 GET    /{index}/_doc/{x}                             [200, 404] 
-   18 PUT    /{index}/_doc/{x}                             [200, 201] if_primary_term,if_seq_no,refresh,require_alias
+  102 GET    /{index}/_doc/{x}                             [200, 404] 
+   35 PUT    /{index}/_doc/{x}                             [200, 201] if_primary_term,if_seq_no,refresh,require_alias
     4 POST   /{index}/_field_caps                          [200] allow_no_indices,expand_wildcards,ignore_unavailable,include_empty_fields
     8 GET    /{index}/_mapping                             [200, 404] allow_no_indices
     1 PUT    /{index}/_mapping                             [200] 
-   30 POST   /{index}/_mget                                [200] _source
-   54 POST   /{index}/_msearch                             [200] ignore_unavailable
-   22 POST   /{index}/_pit                                 [200] ignore_unavailable,keep_alive
-  285 POST   /{index}/_search                              [200, 404] _source_includes,allow_no_indices,expand_wildcards,filter_path,ignore_unavailable,q,rest_total_hits_as_int,scroll
+   66 POST   /{index}/_mget                                [200] _source
+  109 POST   /{index}/_msearch                             [200] ignore_unavailable
+   28 POST   /{index}/_pit                                 [200] ignore_unavailable,keep_alive
+  361 POST   /{index}/_search                              [200, 404] _source_includes,allow_no_indices,expand_wildcards,filter_path,ignore_unavailable,q,rest_total_hits_as_int,scroll
     1 GET    /{index}/_settings                            [200] 
    19 GET    /{index}/_stats                               [200] expand_wildcards,filter_path
     1 GET    /{index}/_stats/{x}                           [404] 
-   17 POST   /{index}/_update/{x}                          [200, 201] refresh,require_alias
+   18 POST   /{index}/_update/{x}                          [200, 201] refresh,require_alias
     2 POST   /{index}/_update/{x}/{x}                      [200, 201] 
     1 POST   /{index}/_update/{x}/{x}/{x}/_find:deprecated_api_call:total:server:20261207 [201] refresh,require_alias
     3 POST   /{index}/_update/{x}/{x}/{x}/{x}              [200, 201] refresh,require_alias
