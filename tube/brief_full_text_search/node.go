@@ -306,6 +306,9 @@ func (n *Node) reconcile(v *view) {
 			if !slices.Contains(members, self) {
 				continue
 			}
+			// a primary must not re-join a draining member that the
+			// controller dropped from the in-sync set (§19.4)
+			members = slices.DeleteFunc(members, func(m NodeID) bool { return m != self && v.drain[m] })
 			want[k] = wantReplica{cfg: cfg, members: members, meta: meta}
 		}
 	}
@@ -568,5 +571,35 @@ func (e *nodeEnv) UpdateShardCfg(ctx context.Context, key ShardKey, mutate func(
 // Drain asks the controller to replace live node id with a spare (on), or
 // cancels that (DETAILED_DESIGN §19.4).
 func (n *Node) Drain(ctx context.Context, id NodeID, on bool) error {
-	return errors.New("brief: drain not implemented")
+	if on {
+		b, err := (&DrainRec{Node: id, Since: time.Now()}).MarshalMsg(nil)
+		if err != nil {
+			return err
+		}
+		ver := int64(0)
+		if cur, err := n.cfg.CP.Get(ctx, TableDrain, id); err == nil {
+			ver = cur.Version
+		} else if !errors.Is(err, ErrNotFound) {
+			return err
+		}
+		if _, err := n.cfg.CP.CAS(ctx, TableDrain, id, ver, b); err != nil {
+			return err
+		}
+	} else {
+		cur, err := n.cfg.CP.Get(ctx, TableDrain, id)
+		if errors.Is(err, ErrNotFound) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		if err := n.cfg.CP.Delete(ctx, TableDrain, id, cur.Version); err != nil && !errors.Is(err, ErrNotFound) {
+			return err
+		}
+	}
+	if _, err := BumpVersion(ctx, n.cfg.CP); err != nil {
+		return err
+	}
+	n.RequestRefresh()
+	return nil
 }
