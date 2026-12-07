@@ -618,7 +618,7 @@ Brief's PIT machinery (ES `_pit`) carries over unchanged; only the routes and sh
 
 ### 4.7 Other OpenSearch search differences
 
-- **No `runtime_mappings`**, and **no `_async_search`**: async search is the asynchronous-search plugin at `/_plugins/_asynchronous_search`, which is T4. **No `_terms_enum`.**
+- **No `runtime_mappings`**, and **no `_async_search`**: async search is the asynchronous-search plugin at `/_plugins/_asynchronous_search`, which Brief serves (§6, item 7). **No `_terms_enum`.**
   - In the OpenSearch dialect a body with `runtime_mappings` is a 400 `parsing_exception` (`Unknown key for a START_OBJECT in [runtime_mappings]`) [os: `search/builder/SearchSourceBuilder.java`] [infer: the exact reason text; pin with a golden].
   - Brief keeps serving `runtime_mappings` in the ES dialect.
 - **Derived fields** replace runtime fields: the body key `"derived":{"<name>":{"type","script"}}` and the mapping type `derived` [os: `SearchSourceBuilder.java:118`, `index/mapper/DerivedFieldMapper.java`]. They are a natural fit for Brief's runtime-field code. T3, because no OSD core path sends them.
@@ -755,20 +755,36 @@ Each one is a UI for an OpenSearch server plugin of the same family, reached und
 
 The boot traffic of the full image is in `test_vectors/capture/os3.10.1/osd_full_boot.jsonl`; §6.1 lists it.
 
-**Policy.** Brief implements a plugin's server API only when the plugin's dashboards are wanted. Until then:
+**Policy.** Brief implements a plugin's server API only when the plugin's dashboards are wanted. Each served engine registers itself with `osRegisterPlugin` (`os_cat.go`) and is then listed by `_cat/plugins`, one row per node, version `3.10.1.0` as OpenSearch prints plugin versions. Until a plugin is served:
 - `_cat/plugins` does not list the plugin;
 - its routes return OpenSearch's real no-handler 400;
 - the OSD plugin shows its own "plugin not installed" state.
 
 That is the same thing a user sees running these dashboards against an OpenSearch without the server plugin. **Booting to green does not depend on any `/_plugins/*` route** (§6.1).
 
-The ranked candidates, by how much of OSD they unlock and how well they fit Brief:
-1. **index-management (ISM)**: `/_plugins/_ism/*`, the Index Management app. It is OpenSearch's counterpart of Elasticsearch's ILM. Brief has the index operations it needs (rollover, delete, read-only, replica count).
-2. **query-workbench / SQL and PPL**: `/_plugins/_sql` and `/_plugins/_ppl`. It is also used by query_enhancements in core OSD when a user switches Discover to PPL or SQL. A PPL subset over Brief's query engine is a large project: T4.
-3. **observability**: `/_plugins/_observability/object` stores notebooks and saved queries in an index; it is cheap.
-4. **notifications, alerting, reports-scheduler**: these depend on a job scheduler. Out of scope until Brief has a scheduler.
-5. **ml, knn, neural-search, flow-framework, skills, assistant**: these need vectors and models. Out of scope.
-6. **security**: `/_plugins/_security/*`. Brief has no authentication yet. It accepts any `Authorization` header, and `_cat/plugins` does not list security, so OSD core runs without a login page. Out of scope; run the full image with `DISABLE_SECURITY_DASHBOARDS_PLUGIN=true`. Deploy Brief on an isolated network.
+The candidates, by how much of OSD they unlock and how well they fit Brief, and what Brief serves now. Every engine is pinned by goldens recorded from OpenSearch 3.10.1:
+1. **index-management (ISM)**: `/_plugins/_ism/*`, the Index Management app; OpenSearch's counterpart of ILM. **Served** (T3).
+2. **query-workbench: SQL and PPL.** Also used by query_enhancements in core OSD when Discover switches to PPL or SQL. **Served**:
+   - **SQL** (`os_sql*.go`, plugin `opensearch-sql`): the v2 engine at `POST /_plugins/_sql` (`query`, `fetch_size`, `parameters`, `filter`), `_explain`, `close`, `stats`, and `PUT /_plugins/_query/settings`. SELECT with expressions, DISTINCT, WHERE (pushed down to Brief's query evaluator where OpenSearch pushes down, scripts otherwise), GROUP BY in composite-bucket order, HAVING, ORDER BY, LIMIT/OFFSET, about 60 scalar functions, SHOW and DESCRIBE. The jdbc, csv and raw formats, with OpenSearch's types, Java number formatting and HashMap column order. Cursors are stateless (`n:` + hex(gzip(request))) and re-run the query per page. Errors are the plugin's pretty-printed text/plain bodies. Not reproduced: legacy-engine fallbacks (matched in error type and reason only) and `d:` cursors. There is no `/_opendistro/_sql`; 3.10.1 has none. Golden: `test_vectors/os_sql` (174 cases).
+   - **PPL** (`os_ppl*.go`): `POST /_plugins/_ppl` and `/_explain` as the Calcite engine answers. The commands are source/search, where, fields, eval, rename, sort, head, dedup, top, rare, parse, fillnull, stats with span, describe and show datasources. It has the string, math, date/time and condition functions and cast, and the jdbc, csv, raw and viz formats. Missing: `_grammar`, eventstats, timechart, lookup and join. Explain matches only its first logical line. Golden: `test_vectors/os_ppl` (311 cases).
+   - **`/_plugins/_async_query`** answers OpenSearch's errors for a cluster with no data sources: 400 DataSourceNotFound, 500 Unsupported for `@opensearch`, 400 AsyncQueryNotFound.
+3. **observability**: `/_plugins/_observability/object` stores notebooks and saved queries in an index. **Served** (T3).
+4. **notifications, alerting, reports-scheduler.** These depend on a job scheduler, which Brief now runs on the controller node. **Served**:
+   - **notifications** (`os_notify.go`, plugins `opensearch-notifications` and `-core`): channel configs (webhook, slack, chime, microsoft_teams, sns, ses_account, smtp_account, email, email_group) with OpenSearch's validation, plus features, channels and test sends. Webhook, Slack, Chime and Teams deliver over HTTP and email over SMTP. SNS and SES answer the reference's 424.
+   - **alerting** (`os_alerting*.go`, plugins `opensearch-alerting` and `opensearch-job-scheduler`): monitors under `_plugins` and `_opendistro`, with CRUD, search and `_execute`, for query-, bucket- and doc-level monitors. The stored search input is spelled out as OpenSearch stores it. Trigger conditions are Painless; actions are mustache templates with throttling. Alerts go through their lifecycle into the history write alias; there are alerts and acknowledge APIs. Period and cron monitors run on the controller node. Missing: workflows, findings, legacy destination writes, history rollover. Goldens: `test_vectors/os_alerting`, `os_notifications`.
+   - **reports-scheduler** (`os_reports*.go`, plugin `opensearch-reports-scheduler`): report definitions and instances in `.opendistro-reports-definitions` and `-instances`. An enabled Cron or Interval definition is a job, and each firing stores a Success instance. As in OpenSearch the plugin only stores; reportsDashboards renders the content. Golden: `test_vectors/os_reports` (113 calls).
+5. **ml, knn.** neural-search, flow-framework, skills and assistant stay out of scope. **Served**:
+   - **k-NN** (`os_knn*.go`, plugin `opensearch-knn`): the `knn_vector` mapping and the `knn` query, with exact (brute-force) scoring per space type and OpenSearch's score translations. Also the `_plugins/_knn` stats, warmup, clear_cache and model APIs. Gaps: `matched_queries`, nested `score_mode` (the first child is used), k-NN with DFS or in `post_filter`, inner_hits.
+   - **ML Commons** (`os_ml*.go`, plugin `opensearch-ml`): the connector-based (remote model) part. That covers model groups and connectors; credentials are AES-GCM under a master key in `.plugins-ml-config` and are never returned. Remote models are registered, deployed and undeployed through tasks. Predict substitutes parameters and credentials into the connector's request and has the built-in embedding post-process functions. Tasks, profile and stats are served too. State is in the five `.plugins-ml-*` indices with ML Commons' mappings, so any node predicts. Brief runs no local model files and answers as OpenSearch does with `plugins.ml_commons.local_model.enabled=false`. Agents and memory are not built. Golden: `test_vectors/os_ml` (134 steps, including the outbound requests).
+6. **security**: `/_plugins/_security/*` (and `/_opendistro/_security`), in `os_security*.go`. **Off by default**: any `Authorization` is accepted and `_cat/plugins` does not list it, so OSD core runs without a login page.
+   - `brief serve -security <bootstrap.json>` (`ESConfig.Security`) turns it on. It brings HTTP Basic against internal users (bcrypt) and the 401 `text/plain` `Unauthorized` with `WWW-Authenticate: Basic realm="OpenSearch Security"`; `health` needs no authentication.
+   - The REST API is served: authinfo, whoami, dashboardsinfo, account, permissionsinfo; internalusers, roles, rolesmapping, actiongroups and tenants with PUT, GET, DELETE and PATCH; securityconfig; tenancy/config. It is seeded with 3.10.1's demo roles and action groups.
+   - Config is stored in `.opendistro_security` and is live across nodes within `reload` (1s).
+   - Every route maps to its OpenSearch action. Cluster and index permissions are enforced with 3.10.1's `security_exception` bodies, including per-item bulk, mget and msearch errors.
+   - Multi-tenancy rewrites `.kibana` to `.kibana_<hash>_<tenant>` from the `securitytenant` header. `/_brief/` needs `cluster:admin/brief/native`.
+   - Not served: TLS (put a TLS proxy in front), FLS/DLS, audit. Golden: `test_vectors/os_security` (211 cases, recorded with security on).
+7. **asynchronous-search** (`os_async*.go`, plugin `opensearch-asynchronous-search`): submit, get, delete and stats under `_plugins` and `_opendistro`. Defaults: `wait_for_completion_timeout` 1s (max 1m), `keep_alive` 1d (min 1m, max 5d). States are RUNNING, CLOSED, PERSISTING and STORE_RESIDENT; failures are never stored, and a stored result stays readable past expiry until the 30m cleanup. Runs `runSearch` in a goroutine on the receiving node; the `brief_running` document records the owner, and a dead owner's search is not found.
+8. **search pipelines** (`os_search_pipeline.go`, core OpenSearch, not a plugin): `/_search/pipeline/{id}`, request and response processors, `search_pipeline=` and `index.search.default_pipeline`. Gaps: ML processors are an invalid processor type, stored scripts in the script processor are unsupported, and scroll response processors apply to the whole set.
 
 ### 6.1 Captured full-image boot
 
@@ -804,7 +820,12 @@ They are OpenSearch API surface and belong in "OpenSearch-compatible", but they 
 - **Data streams:** `GET /_data_stream` gives `{"data_streams":[{"name","timestamp_field":{"name"},"indices":[...],"generation","status","template"}]}`, with no `hidden`, `system`, `ilm_policy` or `_meta` [os: `action/admin/indices/datastream/GetDataStreamAction.java`].
 - **Index settings:** `index.version.created` is the OpenSearch version id (3.11.0 → `"137327827"`). `index.replication.type` is `"DOCUMENT"` [os: `cluster/metadata/MetadataCreateIndexService.java`, `IndexMetadata.java`].
 - **`_cluster/state`** carries both `master_node` and `cluster_manager_node`.
-- OpenSearch-only APIs, all T4: `/_list/indices`, `/_list/shards` (paginated cat), `/_search/pipeline/{id}`, `/_cat/pit_segments`, `/_cat/segment_replication`.
+- OpenSearch-only APIs (T4), all served:
+  - `/_list/indices` and `/_list/shards`: paginated cat. Page size is 1–5000 for indices (default 500) and 2000–20000 for shards (default 2000), sorted asc or desc. `next_token` is base64 of `<creation ms>|<index>`, or `<shard>|<creation ms>|<index>` for shards. A bad token is a 400 `parse_exception` ("…has been tainted…"). The shards token format is not recorded, since it needs at least 2000 shards.
+  - `/_search/pipeline/{id}` (§6, item 8).
+  - `/_cat/pit_segments` (and `/_all`).
+  - `/_cat/segment_replication`, always empty: Brief replicates documents, not segments.
+  - Also served with OpenSearch's columns and help: `_cat/count`, `segments`, `allocation`, `thread_pool`, `fielddata`, `pending_tasks`, `repositories`, `tasks` and `nodeattrs`.
 
 ---
 
@@ -871,7 +892,7 @@ Status: ✅ Brief serves it with the OpenSearch shape; 🟡 served, but the shap
 |---|---|---|
 | T0 | `GET /`, `HEAD /` (OpenSearch identity) | ✅ distribution `opensearch`, 3.11.0 |
 | T0 | `GET /_nodes` (filtered) | ✅ version 3.11.0, bare `host:port` publish_address |
-| T0 | `GET /_cat/plugins` | ✅ an empty list (real OpenSearch lists its 26 bundled plugins; OSD only reads it) |
+| T0 | `GET /_cat/plugins` | ✅ the engines Brief serves (§6), one row per node; security only when on (real OpenSearch lists its 26 bundled plugins; OSD only reads it) |
 | T0 | `X-OpenSearch-Version`; no `X-Elastic-Product` | ✅ |
 | T0 | no-handler 400 without `status`; 405 with `allowed:` | ✅ |
 | T0 | 406 for an unsupported or missing Content-Type | ✅ |
@@ -904,8 +925,18 @@ Status: ✅ Brief serves it with the OpenSearch shape; 🟡 served, but the shap
 | T3 | `/_plugins/_observability/object` | ✅ |
 | T3 | `_cluster/health` with `discovered_cluster_manager` | ✅ |
 | T3 | `_snapshot` (fs repositories), `_split` | ✅ |
-| T4 | `/_plugins/_sql`, `/_plugins/_ppl`, `/_plugins/_async_query` | ❌ out of scope (no-handler 400) |
-| T4 | security, ml, knn, alerting, notifications, reports | ❌ out of scope |
+| T3 | `/_plugins/_reports/*` | ✅ golden `os_reports` (113 calls) |
+| T3 | `/_search/pipeline/*`, `search_pipeline=` | ✅ request and response processors; ML processors ❌ |
+| T4 | `/_list/indices`, `/_list/shards` | ✅ paginated, `next_token` |
+| T4 | `_cat/pit_segments`, `segment_replication`, `segments`, `count`, `allocation`, `thread_pool`, `fielddata`, `pending_tasks`, `repositories`, `tasks`, `nodeattrs` | ✅ OpenSearch's columns and help |
+| T4 | `/_plugins/_sql` (jdbc/csv/raw, cursors, close, `_explain`, stats, query settings) | ✅ golden `os_sql` (174 cases); legacy-engine fallbacks: error type and reason only |
+| T4 | `/_plugins/_ppl`, `/_explain` | ✅ golden `os_ppl` (311 cases); `_grammar`, eventstats, timechart ❌ |
+| T4 | `/_plugins/_async_query` | ✅ OpenSearch's errors with no data sources |
+| T4 | `/_plugins/_asynchronous_search/*` | ✅ |
+| T4 | `knn_vector`, `knn` query, `/_plugins/_knn/*` | ✅ exact scoring; `matched_queries`, nested `score_mode` ❌ |
+| T4 | `/_plugins/_ml/*` (model groups, connectors, remote models, predict, tasks, profile, stats) | ✅ remote models, golden `os_ml` (134 steps); local models: OpenSearch's local_model.enabled=false 400; agents and memory ❌ |
+| T4 | `/_plugins/_alerting/*`, `/_plugins/_notifications/*` | ✅ query, bucket and doc-level monitors with a scheduler; workflows and findings ❌ |
+| T4 | `/_plugins/_security/*` (authn, REST API, authz, tenants) | ✅ when `-security` is set, golden `os_security` (211 cases); TLS, FLS/DLS, audit ❌ |
 
 Boot: OSD 3.10.1, core-only and the full official image with all 16
 plugins, reaches `dashboards overall: green` on Brief with the same calls
