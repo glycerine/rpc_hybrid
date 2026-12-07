@@ -1131,11 +1131,7 @@ func (a *esAPI) composeTemplate(ctx context.Context, t map[string]any) (map[stri
 			out["settings"] = m
 		}
 		if mp, ok := tpl["mappings"].(map[string]any); ok {
-			merged, err := mergeMappings(out["mappings"].(map[string]any), mp)
-			if err != nil {
-				return err
-			}
-			out["mappings"] = merged
+			out["mappings"] = overlayMappings(out["mappings"].(map[string]any), mp)
 		}
 		if al, ok := tpl["aliases"].(map[string]any); ok {
 			for k, v := range al {
@@ -1312,4 +1308,46 @@ func canonicalMappings(m map[string]any) map[string]any {
 		return out
 	}
 	return walk(m, false)
+}
+
+// overlayMappings composes template mappings as ES does (capture: the
+// data-quality templates): a later template's field replaces an earlier
+// one of another type outright; objects present in both merge field by
+// field; other top-level keys are replaced.
+func overlayMappings(cur, upd map[string]any) map[string]any {
+	out := make(map[string]any, len(cur)+len(upd))
+	for k, v := range cur {
+		out[k] = v
+	}
+	for k, v := range upd {
+		if k == "properties" {
+			cp, _ := out[k].(map[string]any)
+			up, _ := v.(map[string]any)
+			out[k] = overlayProps(cp, up)
+			continue
+		}
+		out[k] = v
+	}
+	return out
+}
+
+func overlayProps(cur, upd map[string]any) map[string]any {
+	out := make(map[string]any, len(cur)+len(upd))
+	for k, v := range cur {
+		out[k] = v
+	}
+	isObject := func(f map[string]any) bool {
+		t, _ := f["type"].(string)
+		return f["properties"] != nil && (t == "" || t == "object")
+	}
+	for k, v := range upd {
+		nf, _ := v.(map[string]any)
+		of, _ := out[k].(map[string]any)
+		if nf != nil && of != nil && isObject(nf) && isObject(of) {
+			out[k] = overlayMappings(of, nf)
+			continue
+		}
+		out[k] = v
+	}
+	return out
 }
