@@ -1,0 +1,600 @@
+{"index": {"_index": "weblogs", "_id": "0"}}
+{"@timestamp": "2026-12-06T00:00:00Z", "host": "web-01", "status": 500, "bytes": 1133, "message": "GET /images/logo.png"}
+{"index": {"_index": "weblogs", "_id": "1"}}
+{"@timestamp": "2026-12-06T00:05:00Z", "host": "web-01", "status": 404, "bytes": 7464, "message": "timeout talking to db"}
+{"index": {"_index": "weblogs", "_id": "2"}}
+{"@timestamp": "2026-12-06T00:10:00Z", "host": "db-01", "status": 404, "bytes": 3539, "message": "GET /index.html"}
+{"index": {"_index": "weblogs", "_id": "3"}}
+{"@timestamp": "2026-12-06T00:15:00Z", "host": "web-02", "status": 200, "bytes": 6486, "message": "timeout talking to db"}
+{"index": {"_index": "weblogs", "_id": "4"}}
+{"@timestamp": "2026-12-06T00:20:00Z", "host": "db-01", "status": 200, "bytes": 7397, "message": "GET /images/logo.png"}
+{"index": {"_index": "weblogs", "_id": "5"}}
+{"@timestamp": "2026-12-06T00:25:00Z", "host": "db-01", "status": 200, "bytes": 1774, "message": "GET /images/logo.png"}
+{"index": {"_index": "weblogs", "_id": "6"}}
+{"@timestamp": "2026-12-06T00:30:00Z", "host": "web-01", "status": 200, "bytes": 516, "message": "GET /index.html"}
+{"index": {"_index": "weblogs", "_id": "7"}}
+{"@timestamp": "2026-12-06T00:35:00Z", "host": "web-02", "status": 200, "bytes": 7015, "message": "GET /index.html"}
+{"index": {"_index": "weblogs", "_id": "8"}}
+{"@timestamp": "2026-12-06T00:40:00Z", "host": "db-01", "status": 200, "bytes": 7274, "message": "timeout talking to db"}
+{"index": {"_index": "weblogs", "_id": "9"}}
+{"@timestamp": "2026-12-06T00:45:00Z", "host": "db-01", "status": 200, "bytes": 5763, "message": "POST /api/login failed"}
+{"index": {"_index": "weblogs", "_id": "10"}}
+{"@timestamp": "2026-12-06T00:50:00Z", "host": "db-01", "status": 200, "bytes": 7630, "message": "GET /images/logo.png"}
+{"index": {"_index": "weblogs", "_id": "11"}}
+{"@timestamp": "2026-12-06T00:55:00Z", "host": "web-01", "status": 404, "bytes": 1738, "message": "POST /api/login failed"}
+{"index": {"_index": "weblogs", "_id": "12"}}
+{"@timestamp": "2026-12-06T01:00:00Z", "host": "db-01", "status": 200, "bytes": 2080, "message": "GET /images/logo.png"}
+{"index": {"_index": "weblogs", "_id": "13"}}
+{"@timestamp": "2026-12-06T01:05:00Z", "host": "db-01", "status": 500, "bytes": 7015, "message": "POST /api/login failed"}
+{"index": {"_index": "weblogs", "_id": "14"}}
+{"@timestamp": "2026-12-06T01:10:00Z", "host": "web-02", "status": 200, "bytes": 8281, "message": "timeout talking to db"}
+{"index": {"_index": "weblogs", "_id": "15"}}
+{"@timestamp": "2026-12-06T01:15:00Z", "host": "db-01", "status": 200, "bytes": 7968, "message": "POST /api/login failed"}
+{"index": {"_index": "weblogs", "_id": "16"}}
+{"@timestamp": "2026-12-06T01:20:00Z", "host": "db-01", "status": 404, "bytes": 6888, "message": "POST /api/login failed"}
+{"index": {"_index": "weblogs", "_id": "17"}}
+{"@timestamp": "2026-12-06T01:25:00Z", "host": "web-02", "status": 500, "bytes": 6239, "message": "GET /index.html"}
+{"index": {"_index": "weblogs", "_id": "18"}}
+{"@timestamp": "2026-12-06T01:30:00Z", "host": "web-02", "status": 500, "bytes": 1868, "message": "POST /api/login failed"}
+{"index": {"_index": "weblogs", "_id": "19"}}
+{"@timestamp": "2026-12-06T01:35:00Z", "host": "db-01", "status": 404, "bytes": 6170, "message": "timeout talking to db"}
+{"index": {"_index": "weblogs", "_id": "20"}}
+{"@timestamp": "2026-12-06T01:40:00Z", "host": "db-01", "status": 200, "bytes": 7789, "message": "GET /index.html"}
+{"index": {"_index": "weblogs", "_id": "21"}}
+{"@timestamp": "2026-12-06T01:45:00Z", "host": "web-02", "status": 500, "bytes": 6548, "message": "POST /api/login failed"}
+{"index": {"_index": "weblogs", "_id": "22"}}
+{"@timestamp": "2026-12-06T01:50:00Z", "host": "web-01", "status": 500, "bytes": 3818, "message": "GET /index.html"}
+{"index": {"_index": "weblogs", "_id": "23"}}
+{"@timestamp": "2026-12-06T01:55:00Z", "host": "web-01", "status": 500, "bytes": 3903, "message": "timeout talking to db"}
+{"index": {"_index": "weblogs", "_id": "24"}}
+{"@timestamp": "2026-12-06T02:00:00Z", "host": "db-01", "status": 200, "bytes": 5888, "message": "timeout talking to db"}
+{"index": {"_index": "weblogs", "_id": "25"}}
+{"@timestamp": "2026-12-06T02:05:00Z", "host": "web-02", "status": 500, "bytes": 193, "message": "timeout talking to db"}
+{"index": {"_index": "weblogs", "_id": "26"}}
+{"@timestamp": "2026-12-06T02:10:00Z", "host": "db-01", "status": 500, "bytes": 2217, "message": "POST /api/login failed"}
+{"index": {"_index": "weblogs", "_id": "27"}}
+{"@timestamp": "2026-12-06T02:15:00Z", "host": "web-02", "status": 200, "bytes": 7982, "message": "GET /images/logo.png"}
+{"index": {"_index": "weblogs", "_id": "28"}}
+{"@timestamp": "2026-12-06T02:20:00Z", "host": "db-01", "status": 500, "bytes": 3374, "message": "timeout talking to db"}
+{"index": {"_index": "weblogs", "_id": "29"}}
+{"@timestamp": "2026-12-06T02:25:00Z", "host": "web-02", "status": 200, "bytes": 6889, "message": "GET /images/logo.png"}
+{"index": {"_index": "weblogs", "_id": "30"}}
+{"@timestamp": "2026-12-06T02:30:00Z", "host": "web-01", "status": 500, "bytes": 8949, "message": "GET /images/logo.png"}
+{"index": {"_index": "weblogs", "_id": "31"}}
+{"@timestamp": "2026-12-06T02:35:00Z", "host": "web-02", "status": 500, "bytes": 558, "message": "POST /api/login failed"}
+{"index": {"_index": "weblogs", "_id": "32"}}
+{"@timestamp": "2026-12-06T02:40:00Z", "host": "db-01", "status": 200, "bytes": 3061, "message": "GET /index.html"}
+{"index": {"_index": "weblogs", "_id": "33"}}
+{"@timestamp": "2026-12-06T02:45:00Z", "host": "db-01", "status": 200, "bytes": 631, "message": "GET /index.html"}
+{"index": {"_index": "weblogs", "_id": "34"}}
+{"@timestamp": "2026-12-06T02:50:00Z", "host": "web-01", "status": 200, "bytes": 7521, "message": "GET /index.html"}
+{"index": {"_index": "weblogs", "_id": "35"}}
+{"@timestamp": "2026-12-06T02:55:00Z", "host": "web-02", "status": 200, "bytes": 4501, "message": "GET /index.html"}
+{"index": {"_index": "weblogs", "_id": "36"}}
+{"@timestamp": "2026-12-06T03:00:00Z", "host": "db-01", "status": 200, "bytes": 5743, "message": "GET /images/logo.png"}
+{"index": {"_index": "weblogs", "_id": "37"}}
+{"@timestamp": "2026-12-06T03:05:00Z", "host": "web-01", "status": 200, "bytes": 2715, "message": "GET /images/logo.png"}
+{"index": {"_index": "weblogs", "_id": "38"}}
+{"@timestamp": "2026-12-06T03:10:00Z", "host": "db-01", "status": 200, "bytes": 4571, "message": "GET /images/logo.png"}
+{"index": {"_index": "weblogs", "_id": "39"}}
+{"@timestamp": "2026-12-06T03:15:00Z", "host": "web-02", "status": 200, "bytes": 8234, "message": "timeout talking to db"}
+{"index": {"_index": "weblogs", "_id": "40"}}
+{"@timestamp": "2026-12-06T03:20:00Z", "host": "web-01", "status": 200, "bytes": 5211, "message": "timeout talking to db"}
+{"index": {"_index": "weblogs", "_id": "41"}}
+{"@timestamp": "2026-12-06T03:25:00Z", "host": "web-02", "status": 404, "bytes": 3180, "message": "GET /images/logo.png"}
+{"index": {"_index": "weblogs", "_id": "42"}}
+{"@timestamp": "2026-12-06T03:30:00Z", "host": "web-01", "status": 200, "bytes": 8457, "message": "POST /api/login failed"}
+{"index": {"_index": "weblogs", "_id": "43"}}
+{"@timestamp": "2026-12-06T03:35:00Z", "host": "db-01", "status": 404, "bytes": 441, "message": "POST /api/login failed"}
+{"index": {"_index": "weblogs", "_id": "44"}}
+{"@timestamp": "2026-12-06T03:40:00Z", "host": "web-01", "status": 404, "bytes": 2499, "message": "GET /index.html"}
+{"index": {"_index": "weblogs", "_id": "45"}}
+{"@timestamp": "2026-12-06T03:45:00Z", "host": "db-01", "status": 200, "bytes": 7401, "message": "timeout talking to db"}
+{"index": {"_index": "weblogs", "_id": "46"}}
+{"@timestamp": "2026-12-06T03:50:00Z", "host": "db-01", "status": 200, "bytes": 8563, "message": "timeout talking to db"}
+{"index": {"_index": "weblogs", "_id": "47"}}
+{"@timestamp": "2026-12-06T03:55:00Z", "host": "web-01", "status": 500, "bytes": 602, "message": "timeout talking to db"}
+{"index": {"_index": "weblogs", "_id": "48"}}
+{"@timestamp": "2026-12-06T04:00:00Z", "host": "db-01", "status": 500, "bytes": 5363, "message": "timeout talking to db"}
+{"index": {"_index": "weblogs", "_id": "49"}}
+{"@timestamp": "2026-12-06T04:05:00Z", "host": "web-01", "status": 200, "bytes": 2159, "message": "POST /api/login failed"}
+{"index": {"_index": "weblogs", "_id": "50"}}
+{"@timestamp": "2026-12-06T04:10:00Z", "host": "web-01", "status": 200, "bytes": 1258, "message": "GET /index.html"}
+{"index": {"_index": "weblogs", "_id": "51"}}
+{"@timestamp": "2026-12-06T04:15:00Z", "host": "web-02", "status": 200, "bytes": 2692, "message": "timeout talking to db"}
+{"index": {"_index": "weblogs", "_id": "52"}}
+{"@timestamp": "2026-12-06T04:20:00Z", "host": "db-01", "status": 200, "bytes": 2236, "message": "GET /index.html"}
+{"index": {"_index": "weblogs", "_id": "53"}}
+{"@timestamp": "2026-12-06T04:25:00Z", "host": "db-01", "status": 200, "bytes": 3665, "message": "timeout talking to db"}
+{"index": {"_index": "weblogs", "_id": "54"}}
+{"@timestamp": "2026-12-06T04:30:00Z", "host": "web-01", "status": 500, "bytes": 8437, "message": "GET /index.html"}
+{"index": {"_index": "weblogs", "_id": "55"}}
+{"@timestamp": "2026-12-06T04:35:00Z", "host": "web-02", "status": 200, "bytes": 5784, "message": "GET /index.html"}
+{"index": {"_index": "weblogs", "_id": "56"}}
+{"@timestamp": "2026-12-06T04:40:00Z", "host": "web-01", "status": 500, "bytes": 7193, "message": "POST /api/login failed"}
+{"index": {"_index": "weblogs", "_id": "57"}}
+{"@timestamp": "2026-12-06T04:45:00Z", "host": "web-02", "status": 200, "bytes": 6490, "message": "GET /images/logo.png"}
+{"index": {"_index": "weblogs", "_id": "58"}}
+{"@timestamp": "2026-12-06T04:50:00Z", "host": "db-01", "status": 404, "bytes": 381, "message": "GET /images/logo.png"}
+{"index": {"_index": "weblogs", "_id": "59"}}
+{"@timestamp": "2026-12-06T04:55:00Z", "host": "db-01", "status": 404, "bytes": 4709, "message": "GET /index.html"}
+{"index": {"_index": "weblogs", "_id": "60"}}
+{"@timestamp": "2026-12-06T05:00:00Z", "host": "web-01", "status": 200, "bytes": 5469, "message": "POST /api/login failed"}
+{"index": {"_index": "weblogs", "_id": "61"}}
+{"@timestamp": "2026-12-06T05:05:00Z", "host": "web-02", "status": 404, "bytes": 3590, "message": "GET /images/logo.png"}
+{"index": {"_index": "weblogs", "_id": "62"}}
+{"@timestamp": "2026-12-06T05:10:00Z", "host": "db-01", "status": 200, "bytes": 6313, "message": "GET /images/logo.png"}
+{"index": {"_index": "weblogs", "_id": "63"}}
+{"@timestamp": "2026-12-06T05:15:00Z", "host": "db-01", "status": 500, "bytes": 8038, "message": "POST /api/login failed"}
+{"index": {"_index": "weblogs", "_id": "64"}}
+{"@timestamp": "2026-12-06T05:20:00Z", "host": "web-01", "status": 200, "bytes": 1487, "message": "POST /api/login failed"}
+{"index": {"_index": "weblogs", "_id": "65"}}
+{"@timestamp": "2026-12-06T05:25:00Z", "host": "web-01", "status": 200, "bytes": 8918, "message": "POST /api/login failed"}
+{"index": {"_index": "weblogs", "_id": "66"}}
+{"@timestamp": "2026-12-06T05:30:00Z", "host": "web-02", "status": 200, "bytes": 8388, "message": "GET /images/logo.png"}
+{"index": {"_index": "weblogs", "_id": "67"}}
+{"@timestamp": "2026-12-06T05:35:00Z", "host": "web-02", "status": 200, "bytes": 5675, "message": "GET /index.html"}
+{"index": {"_index": "weblogs", "_id": "68"}}
+{"@timestamp": "2026-12-06T05:40:00Z", "host": "web-02", "status": 200, "bytes": 8108, "message": "POST /api/login failed"}
+{"index": {"_index": "weblogs", "_id": "69"}}
+{"@timestamp": "2026-12-06T05:45:00Z", "host": "db-01", "status": 500, "bytes": 1808, "message": "GET /images/logo.png"}
+{"index": {"_index": "weblogs", "_id": "70"}}
+{"@timestamp": "2026-12-06T05:50:00Z", "host": "web-01", "status": 404, "bytes": 1299, "message": "timeout talking to db"}
+{"index": {"_index": "weblogs", "_id": "71"}}
+{"@timestamp": "2026-12-06T05:55:00Z", "host": "web-01", "status": 200, "bytes": 5685, "message": "GET /index.html"}
+{"index": {"_index": "weblogs", "_id": "72"}}
+{"@timestamp": "2026-12-06T06:00:00Z", "host": "db-01", "status": 500, "bytes": 6293, "message": "GET /index.html"}
+{"index": {"_index": "weblogs", "_id": "73"}}
+{"@timestamp": "2026-12-06T06:05:00Z", "host": "db-01", "status": 500, "bytes": 3765, "message": "GET /index.html"}
+{"index": {"_index": "weblogs", "_id": "74"}}
+{"@timestamp": "2026-12-06T06:10:00Z", "host": "web-02", "status": 200, "bytes": 4942, "message": "GET /index.html"}
+{"index": {"_index": "weblogs", "_id": "75"}}
+{"@timestamp": "2026-12-06T06:15:00Z", "host": "web-02", "status": 200, "bytes": 1865, "message": "GET /index.html"}
+{"index": {"_index": "weblogs", "_id": "76"}}
+{"@timestamp": "2026-12-06T06:20:00Z", "host": "web-02", "status": 200, "bytes": 338, "message": "GET /index.html"}
+{"index": {"_index": "weblogs", "_id": "77"}}
+{"@timestamp": "2026-12-06T06:25:00Z", "host": "web-02", "status": 200, "bytes": 755, "message": "POST /api/login failed"}
+{"index": {"_index": "weblogs", "_id": "78"}}
+{"@timestamp": "2026-12-06T06:30:00Z", "host": "web-01", "status": 500, "bytes": 6997, "message": "POST /api/login failed"}
+{"index": {"_index": "weblogs", "_id": "79"}}
+{"@timestamp": "2026-12-06T06:35:00Z", "host": "web-01", "status": 404, "bytes": 2842, "message": "POST /api/login failed"}
+{"index": {"_index": "weblogs", "_id": "80"}}
+{"@timestamp": "2026-12-06T06:40:00Z", "host": "web-01", "status": 200, "bytes": 7228, "message": "timeout talking to db"}
+{"index": {"_index": "weblogs", "_id": "81"}}
+{"@timestamp": "2026-12-06T06:45:00Z", "host": "db-01", "status": 200, "bytes": 4251, "message": "timeout talking to db"}
+{"index": {"_index": "weblogs", "_id": "82"}}
+{"@timestamp": "2026-12-06T06:50:00Z", "host": "web-02", "status": 200, "bytes": 3501, "message": "GET /images/logo.png"}
+{"index": {"_index": "weblogs", "_id": "83"}}
+{"@timestamp": "2026-12-06T06:55:00Z", "host": "web-01", "status": 200, "bytes": 272, "message": "GET /images/logo.png"}
+{"index": {"_index": "weblogs", "_id": "84"}}
+{"@timestamp": "2026-12-06T07:00:00Z", "host": "db-01", "status": 500, "bytes": 5346, "message": "timeout talking to db"}
+{"index": {"_index": "weblogs", "_id": "85"}}
+{"@timestamp": "2026-12-06T07:05:00Z", "host": "web-02", "status": 200, "bytes": 6629, "message": "GET /index.html"}
+{"index": {"_index": "weblogs", "_id": "86"}}
+{"@timestamp": "2026-12-06T07:10:00Z", "host": "web-01", "status": 200, "bytes": 7568, "message": "GET /index.html"}
+{"index": {"_index": "weblogs", "_id": "87"}}
+{"@timestamp": "2026-12-06T07:15:00Z", "host": "web-02", "status": 200, "bytes": 8995, "message": "timeout talking to db"}
+{"index": {"_index": "weblogs", "_id": "88"}}
+{"@timestamp": "2026-12-06T07:20:00Z", "host": "db-01", "status": 200, "bytes": 4344, "message": "POST /api/login failed"}
+{"index": {"_index": "weblogs", "_id": "89"}}
+{"@timestamp": "2026-12-06T07:25:00Z", "host": "db-01", "status": 200, "bytes": 5135, "message": "POST /api/login failed"}
+{"index": {"_index": "weblogs", "_id": "90"}}
+{"@timestamp": "2026-12-06T07:30:00Z", "host": "web-01", "status": 200, "bytes": 1433, "message": "GET /images/logo.png"}
+{"index": {"_index": "weblogs", "_id": "91"}}
+{"@timestamp": "2026-12-06T07:35:00Z", "host": "web-01", "status": 404, "bytes": 1582, "message": "GET /images/logo.png"}
+{"index": {"_index": "weblogs", "_id": "92"}}
+{"@timestamp": "2026-12-06T07:40:00Z", "host": "web-01", "status": 404, "bytes": 5126, "message": "GET /index.html"}
+{"index": {"_index": "weblogs", "_id": "93"}}
+{"@timestamp": "2026-12-06T07:45:00Z", "host": "web-02", "status": 200, "bytes": 5289, "message": "GET /images/logo.png"}
+{"index": {"_index": "weblogs", "_id": "94"}}
+{"@timestamp": "2026-12-06T07:50:00Z", "host": "web-01", "status": 200, "bytes": 1753, "message": "GET /index.html"}
+{"index": {"_index": "weblogs", "_id": "95"}}
+{"@timestamp": "2026-12-06T07:55:00Z", "host": "web-01", "status": 200, "bytes": 433, "message": "POST /api/login failed"}
+{"index": {"_index": "weblogs", "_id": "96"}}
+{"@timestamp": "2026-12-06T08:00:00Z", "host": "web-02", "status": 200, "bytes": 4491, "message": "GET /index.html"}
+{"index": {"_index": "weblogs", "_id": "97"}}
+{"@timestamp": "2026-12-06T08:05:00Z", "host": "db-01", "status": 200, "bytes": 452, "message": "GET /index.html"}
+{"index": {"_index": "weblogs", "_id": "98"}}
+{"@timestamp": "2026-12-06T08:10:00Z", "host": "web-02", "status": 200, "bytes": 8181, "message": "timeout talking to db"}
+{"index": {"_index": "weblogs", "_id": "99"}}
+{"@timestamp": "2026-12-06T08:15:00Z", "host": "web-01", "status": 200, "bytes": 8315, "message": "GET /images/logo.png"}
+{"index": {"_index": "weblogs", "_id": "100"}}
+{"@timestamp": "2026-12-06T08:20:00Z", "host": "web-01", "status": 500, "bytes": 2938, "message": "POST /api/login failed"}
+{"index": {"_index": "weblogs", "_id": "101"}}
+{"@timestamp": "2026-12-06T08:25:00Z", "host": "web-01", "status": 200, "bytes": 5339, "message": "GET /images/logo.png"}
+{"index": {"_index": "weblogs", "_id": "102"}}
+{"@timestamp": "2026-12-06T08:30:00Z", "host": "web-01", "status": 500, "bytes": 4908, "message": "POST /api/login failed"}
+{"index": {"_index": "weblogs", "_id": "103"}}
+{"@timestamp": "2026-12-06T08:35:00Z", "host": "web-01", "status": 200, "bytes": 620, "message": "GET /images/logo.png"}
+{"index": {"_index": "weblogs", "_id": "104"}}
+{"@timestamp": "2026-12-06T08:40:00Z", "host": "db-01", "status": 500, "bytes": 3465, "message": "POST /api/login failed"}
+{"index": {"_index": "weblogs", "_id": "105"}}
+{"@timestamp": "2026-12-06T08:45:00Z", "host": "web-02", "status": 404, "bytes": 8906, "message": "POST /api/login failed"}
+{"index": {"_index": "weblogs", "_id": "106"}}
+{"@timestamp": "2026-12-06T08:50:00Z", "host": "web-01", "status": 200, "bytes": 4238, "message": "GET /index.html"}
+{"index": {"_index": "weblogs", "_id": "107"}}
+{"@timestamp": "2026-12-06T08:55:00Z", "host": "db-01", "status": 404, "bytes": 7147, "message": "GET /images/logo.png"}
+{"index": {"_index": "weblogs", "_id": "108"}}
+{"@timestamp": "2026-12-06T09:00:00Z", "host": "db-01", "status": 404, "bytes": 8915, "message": "timeout talking to db"}
+{"index": {"_index": "weblogs", "_id": "109"}}
+{"@timestamp": "2026-12-06T09:05:00Z", "host": "web-01", "status": 404, "bytes": 5648, "message": "POST /api/login failed"}
+{"index": {"_index": "weblogs", "_id": "110"}}
+{"@timestamp": "2026-12-06T09:10:00Z", "host": "web-02", "status": 404, "bytes": 499, "message": "timeout talking to db"}
+{"index": {"_index": "weblogs", "_id": "111"}}
+{"@timestamp": "2026-12-06T09:15:00Z", "host": "db-01", "status": 200, "bytes": 1121, "message": "GET /images/logo.png"}
+{"index": {"_index": "weblogs", "_id": "112"}}
+{"@timestamp": "2026-12-06T09:20:00Z", "host": "db-01", "status": 200, "bytes": 2150, "message": "POST /api/login failed"}
+{"index": {"_index": "weblogs", "_id": "113"}}
+{"@timestamp": "2026-12-06T09:25:00Z", "host": "web-02", "status": 200, "bytes": 6617, "message": "timeout talking to db"}
+{"index": {"_index": "weblogs", "_id": "114"}}
+{"@timestamp": "2026-12-06T09:30:00Z", "host": "web-01", "status": 500, "bytes": 1562, "message": "POST /api/login failed"}
+{"index": {"_index": "weblogs", "_id": "115"}}
+{"@timestamp": "2026-12-06T09:35:00Z", "host": "web-02", "status": 200, "bytes": 3009, "message": "GET /images/logo.png"}
+{"index": {"_index": "weblogs", "_id": "116"}}
+{"@timestamp": "2026-12-06T09:40:00Z", "host": "db-01", "status": 404, "bytes": 3798, "message": "POST /api/login failed"}
+{"index": {"_index": "weblogs", "_id": "117"}}
+{"@timestamp": "2026-12-06T09:45:00Z", "host": "web-02", "status": 404, "bytes": 7945, "message": "POST /api/login failed"}
+{"index": {"_index": "weblogs", "_id": "118"}}
+{"@timestamp": "2026-12-06T09:50:00Z", "host": "db-01", "status": 404, "bytes": 5620, "message": "GET /images/logo.png"}
+{"index": {"_index": "weblogs", "_id": "119"}}
+{"@timestamp": "2026-12-06T09:55:00Z", "host": "db-01", "status": 200, "bytes": 889, "message": "GET /index.html"}
+{"index": {"_index": "weblogs", "_id": "120"}}
+{"@timestamp": "2026-12-06T10:00:00Z", "host": "db-01", "status": 200, "bytes": 2712, "message": "POST /api/login failed"}
+{"index": {"_index": "weblogs", "_id": "121"}}
+{"@timestamp": "2026-12-06T10:05:00Z", "host": "web-02", "status": 200, "bytes": 5008, "message": "GET /images/logo.png"}
+{"index": {"_index": "weblogs", "_id": "122"}}
+{"@timestamp": "2026-12-06T10:10:00Z", "host": "web-01", "status": 404, "bytes": 1492, "message": "GET /index.html"}
+{"index": {"_index": "weblogs", "_id": "123"}}
+{"@timestamp": "2026-12-06T10:15:00Z", "host": "db-01", "status": 500, "bytes": 6280, "message": "POST /api/login failed"}
+{"index": {"_index": "weblogs", "_id": "124"}}
+{"@timestamp": "2026-12-06T10:20:00Z", "host": "web-01", "status": 200, "bytes": 7091, "message": "POST /api/login failed"}
+{"index": {"_index": "weblogs", "_id": "125"}}
+{"@timestamp": "2026-12-06T10:25:00Z", "host": "db-01", "status": 200, "bytes": 8210, "message": "timeout talking to db"}
+{"index": {"_index": "weblogs", "_id": "126"}}
+{"@timestamp": "2026-12-06T10:30:00Z", "host": "db-01", "status": 200, "bytes": 6391, "message": "POST /api/login failed"}
+{"index": {"_index": "weblogs", "_id": "127"}}
+{"@timestamp": "2026-12-06T10:35:00Z", "host": "db-01", "status": 200, "bytes": 8688, "message": "GET /index.html"}
+{"index": {"_index": "weblogs", "_id": "128"}}
+{"@timestamp": "2026-12-06T10:40:00Z", "host": "web-02", "status": 200, "bytes": 4483, "message": "GET /index.html"}
+{"index": {"_index": "weblogs", "_id": "129"}}
+{"@timestamp": "2026-12-06T10:45:00Z", "host": "web-01", "status": 500, "bytes": 1443, "message": "timeout talking to db"}
+{"index": {"_index": "weblogs", "_id": "130"}}
+{"@timestamp": "2026-12-06T10:50:00Z", "host": "web-01", "status": 404, "bytes": 7192, "message": "timeout talking to db"}
+{"index": {"_index": "weblogs", "_id": "131"}}
+{"@timestamp": "2026-12-06T10:55:00Z", "host": "web-01", "status": 200, "bytes": 7278, "message": "POST /api/login failed"}
+{"index": {"_index": "weblogs", "_id": "132"}}
+{"@timestamp": "2026-12-06T11:00:00Z", "host": "db-01", "status": 404, "bytes": 3573, "message": "GET /index.html"}
+{"index": {"_index": "weblogs", "_id": "133"}}
+{"@timestamp": "2026-12-06T11:05:00Z", "host": "web-02", "status": 500, "bytes": 8849, "message": "timeout talking to db"}
+{"index": {"_index": "weblogs", "_id": "134"}}
+{"@timestamp": "2026-12-06T11:10:00Z", "host": "web-01", "status": 200, "bytes": 4649, "message": "POST /api/login failed"}
+{"index": {"_index": "weblogs", "_id": "135"}}
+{"@timestamp": "2026-12-06T11:15:00Z", "host": "web-02", "status": 500, "bytes": 165, "message": "POST /api/login failed"}
+{"index": {"_index": "weblogs", "_id": "136"}}
+{"@timestamp": "2026-12-06T11:20:00Z", "host": "db-01", "status": 404, "bytes": 444, "message": "GET /index.html"}
+{"index": {"_index": "weblogs", "_id": "137"}}
+{"@timestamp": "2026-12-06T11:25:00Z", "host": "db-01", "status": 500, "bytes": 4068, "message": "GET /images/logo.png"}
+{"index": {"_index": "weblogs", "_id": "138"}}
+{"@timestamp": "2026-12-06T11:30:00Z", "host": "web-01", "status": 200, "bytes": 4765, "message": "POST /api/login failed"}
+{"index": {"_index": "weblogs", "_id": "139"}}
+{"@timestamp": "2026-12-06T11:35:00Z", "host": "db-01", "status": 200, "bytes": 4576, "message": "GET /images/logo.png"}
+{"index": {"_index": "weblogs", "_id": "140"}}
+{"@timestamp": "2026-12-06T11:40:00Z", "host": "db-01", "status": 200, "bytes": 7413, "message": "POST /api/login failed"}
+{"index": {"_index": "weblogs", "_id": "141"}}
+{"@timestamp": "2026-12-06T11:45:00Z", "host": "db-01", "status": 200, "bytes": 8141, "message": "timeout talking to db"}
+{"index": {"_index": "weblogs", "_id": "142"}}
+{"@timestamp": "2026-12-06T11:50:00Z", "host": "web-01", "status": 200, "bytes": 6379, "message": "POST /api/login failed"}
+{"index": {"_index": "weblogs", "_id": "143"}}
+{"@timestamp": "2026-12-06T11:55:00Z", "host": "web-02", "status": 200, "bytes": 495, "message": "GET /index.html"}
+{"index": {"_index": "weblogs", "_id": "144"}}
+{"@timestamp": "2026-12-06T12:00:00Z", "host": "db-01", "status": 200, "bytes": 4956, "message": "POST /api/login failed"}
+{"index": {"_index": "weblogs", "_id": "145"}}
+{"@timestamp": "2026-12-06T12:05:00Z", "host": "web-01", "status": 500, "bytes": 6223, "message": "GET /images/logo.png"}
+{"index": {"_index": "weblogs", "_id": "146"}}
+{"@timestamp": "2026-12-06T12:10:00Z", "host": "web-02", "status": 500, "bytes": 5946, "message": "GET /images/logo.png"}
+{"index": {"_index": "weblogs", "_id": "147"}}
+{"@timestamp": "2026-12-06T12:15:00Z", "host": "web-01", "status": 200, "bytes": 7346, "message": "timeout talking to db"}
+{"index": {"_index": "weblogs", "_id": "148"}}
+{"@timestamp": "2026-12-06T12:20:00Z", "host": "web-02", "status": 200, "bytes": 8935, "message": "timeout talking to db"}
+{"index": {"_index": "weblogs", "_id": "149"}}
+{"@timestamp": "2026-12-06T12:25:00Z", "host": "web-02", "status": 500, "bytes": 8165, "message": "GET /index.html"}
+{"index": {"_index": "weblogs", "_id": "150"}}
+{"@timestamp": "2026-12-06T12:30:00Z", "host": "db-01", "status": 404, "bytes": 6365, "message": "POST /api/login failed"}
+{"index": {"_index": "weblogs", "_id": "151"}}
+{"@timestamp": "2026-12-06T12:35:00Z", "host": "db-01", "status": 200, "bytes": 4648, "message": "POST /api/login failed"}
+{"index": {"_index": "weblogs", "_id": "152"}}
+{"@timestamp": "2026-12-06T12:40:00Z", "host": "web-02", "status": 500, "bytes": 8569, "message": "timeout talking to db"}
+{"index": {"_index": "weblogs", "_id": "153"}}
+{"@timestamp": "2026-12-06T12:45:00Z", "host": "db-01", "status": 200, "bytes": 2890, "message": "timeout talking to db"}
+{"index": {"_index": "weblogs", "_id": "154"}}
+{"@timestamp": "2026-12-06T12:50:00Z", "host": "db-01", "status": 500, "bytes": 3333, "message": "GET /images/logo.png"}
+{"index": {"_index": "weblogs", "_id": "155"}}
+{"@timestamp": "2026-12-06T12:55:00Z", "host": "db-01", "status": 200, "bytes": 6476, "message": "timeout talking to db"}
+{"index": {"_index": "weblogs", "_id": "156"}}
+{"@timestamp": "2026-12-06T13:00:00Z", "host": "web-02", "status": 200, "bytes": 1209, "message": "timeout talking to db"}
+{"index": {"_index": "weblogs", "_id": "157"}}
+{"@timestamp": "2026-12-06T13:05:00Z", "host": "db-01", "status": 200, "bytes": 4865, "message": "GET /index.html"}
+{"index": {"_index": "weblogs", "_id": "158"}}
+{"@timestamp": "2026-12-06T13:10:00Z", "host": "web-02", "status": 200, "bytes": 6609, "message": "GET /images/logo.png"}
+{"index": {"_index": "weblogs", "_id": "159"}}
+{"@timestamp": "2026-12-06T13:15:00Z", "host": "web-01", "status": 200, "bytes": 265, "message": "GET /images/logo.png"}
+{"index": {"_index": "weblogs", "_id": "160"}}
+{"@timestamp": "2026-12-06T13:20:00Z", "host": "web-02", "status": 404, "bytes": 5075, "message": "POST /api/login failed"}
+{"index": {"_index": "weblogs", "_id": "161"}}
+{"@timestamp": "2026-12-06T13:25:00Z", "host": "web-02", "status": 200, "bytes": 8038, "message": "POST /api/login failed"}
+{"index": {"_index": "weblogs", "_id": "162"}}
+{"@timestamp": "2026-12-06T13:30:00Z", "host": "web-02", "status": 500, "bytes": 843, "message": "GET /images/logo.png"}
+{"index": {"_index": "weblogs", "_id": "163"}}
+{"@timestamp": "2026-12-06T13:35:00Z", "host": "db-01", "status": 200, "bytes": 7023, "message": "GET /index.html"}
+{"index": {"_index": "weblogs", "_id": "164"}}
+{"@timestamp": "2026-12-06T13:40:00Z", "host": "web-02", "status": 200, "bytes": 7349, "message": "GET /index.html"}
+{"index": {"_index": "weblogs", "_id": "165"}}
+{"@timestamp": "2026-12-06T13:45:00Z", "host": "web-01", "status": 500, "bytes": 2748, "message": "GET /index.html"}
+{"index": {"_index": "weblogs", "_id": "166"}}
+{"@timestamp": "2026-12-06T13:50:00Z", "host": "web-02", "status": 200, "bytes": 5087, "message": "POST /api/login failed"}
+{"index": {"_index": "weblogs", "_id": "167"}}
+{"@timestamp": "2026-12-06T13:55:00Z", "host": "db-01", "status": 200, "bytes": 3986, "message": "GET /images/logo.png"}
+{"index": {"_index": "weblogs", "_id": "168"}}
+{"@timestamp": "2026-12-06T14:00:00Z", "host": "web-02", "status": 200, "bytes": 1326, "message": "GET /images/logo.png"}
+{"index": {"_index": "weblogs", "_id": "169"}}
+{"@timestamp": "2026-12-06T14:05:00Z", "host": "web-02", "status": 500, "bytes": 914, "message": "POST /api/login failed"}
+{"index": {"_index": "weblogs", "_id": "170"}}
+{"@timestamp": "2026-12-06T14:10:00Z", "host": "web-02", "status": 500, "bytes": 4519, "message": "GET /images/logo.png"}
+{"index": {"_index": "weblogs", "_id": "171"}}
+{"@timestamp": "2026-12-06T14:15:00Z", "host": "db-01", "status": 200, "bytes": 6531, "message": "timeout talking to db"}
+{"index": {"_index": "weblogs", "_id": "172"}}
+{"@timestamp": "2026-12-06T14:20:00Z", "host": "web-01", "status": 404, "bytes": 4352, "message": "GET /images/logo.png"}
+{"index": {"_index": "weblogs", "_id": "173"}}
+{"@timestamp": "2026-12-06T14:25:00Z", "host": "db-01", "status": 200, "bytes": 4339, "message": "POST /api/login failed"}
+{"index": {"_index": "weblogs", "_id": "174"}}
+{"@timestamp": "2026-12-06T14:30:00Z", "host": "db-01", "status": 200, "bytes": 6696, "message": "GET /images/logo.png"}
+{"index": {"_index": "weblogs", "_id": "175"}}
+{"@timestamp": "2026-12-06T14:35:00Z", "host": "web-02", "status": 200, "bytes": 4508, "message": "POST /api/login failed"}
+{"index": {"_index": "weblogs", "_id": "176"}}
+{"@timestamp": "2026-12-06T14:40:00Z", "host": "web-01", "status": 200, "bytes": 7367, "message": "POST /api/login failed"}
+{"index": {"_index": "weblogs", "_id": "177"}}
+{"@timestamp": "2026-12-06T14:45:00Z", "host": "db-01", "status": 200, "bytes": 7626, "message": "POST /api/login failed"}
+{"index": {"_index": "weblogs", "_id": "178"}}
+{"@timestamp": "2026-12-06T14:50:00Z", "host": "web-01", "status": 200, "bytes": 7320, "message": "GET /images/logo.png"}
+{"index": {"_index": "weblogs", "_id": "179"}}
+{"@timestamp": "2026-12-06T14:55:00Z", "host": "web-02", "status": 404, "bytes": 4040, "message": "GET /index.html"}
+{"index": {"_index": "weblogs", "_id": "180"}}
+{"@timestamp": "2026-12-06T15:00:00Z", "host": "db-01", "status": 200, "bytes": 5105, "message": "GET /index.html"}
+{"index": {"_index": "weblogs", "_id": "181"}}
+{"@timestamp": "2026-12-06T15:05:00Z", "host": "web-01", "status": 200, "bytes": 6604, "message": "GET /images/logo.png"}
+{"index": {"_index": "weblogs", "_id": "182"}}
+{"@timestamp": "2026-12-06T15:10:00Z", "host": "web-02", "status": 200, "bytes": 3159, "message": "GET /index.html"}
+{"index": {"_index": "weblogs", "_id": "183"}}
+{"@timestamp": "2026-12-06T15:15:00Z", "host": "web-01", "status": 500, "bytes": 481, "message": "POST /api/login failed"}
+{"index": {"_index": "weblogs", "_id": "184"}}
+{"@timestamp": "2026-12-06T15:20:00Z", "host": "db-01", "status": 200, "bytes": 8201, "message": "timeout talking to db"}
+{"index": {"_index": "weblogs", "_id": "185"}}
+{"@timestamp": "2026-12-06T15:25:00Z", "host": "web-02", "status": 200, "bytes": 2034, "message": "POST /api/login failed"}
+{"index": {"_index": "weblogs", "_id": "186"}}
+{"@timestamp": "2026-12-06T15:30:00Z", "host": "web-01", "status": 200, "bytes": 6648, "message": "POST /api/login failed"}
+{"index": {"_index": "weblogs", "_id": "187"}}
+{"@timestamp": "2026-12-06T15:35:00Z", "host": "web-02", "status": 404, "bytes": 6291, "message": "POST /api/login failed"}
+{"index": {"_index": "weblogs", "_id": "188"}}
+{"@timestamp": "2026-12-06T15:40:00Z", "host": "web-01", "status": 200, "bytes": 4747, "message": "timeout talking to db"}
+{"index": {"_index": "weblogs", "_id": "189"}}
+{"@timestamp": "2026-12-06T15:45:00Z", "host": "db-01", "status": 500, "bytes": 6483, "message": "POST /api/login failed"}
+{"index": {"_index": "weblogs", "_id": "190"}}
+{"@timestamp": "2026-12-06T15:50:00Z", "host": "web-02", "status": 200, "bytes": 5508, "message": "timeout talking to db"}
+{"index": {"_index": "weblogs", "_id": "191"}}
+{"@timestamp": "2026-12-06T15:55:00Z", "host": "db-01", "status": 200, "bytes": 3603, "message": "GET /index.html"}
+{"index": {"_index": "weblogs", "_id": "192"}}
+{"@timestamp": "2026-12-06T16:00:00Z", "host": "web-01", "status": 200, "bytes": 185, "message": "timeout talking to db"}
+{"index": {"_index": "weblogs", "_id": "193"}}
+{"@timestamp": "2026-12-06T16:05:00Z", "host": "web-02", "status": 404, "bytes": 4805, "message": "POST /api/login failed"}
+{"index": {"_index": "weblogs", "_id": "194"}}
+{"@timestamp": "2026-12-06T16:10:00Z", "host": "web-02", "status": 200, "bytes": 2594, "message": "GET /index.html"}
+{"index": {"_index": "weblogs", "_id": "195"}}
+{"@timestamp": "2026-12-06T16:15:00Z", "host": "web-01", "status": 404, "bytes": 2478, "message": "GET /index.html"}
+{"index": {"_index": "weblogs", "_id": "196"}}
+{"@timestamp": "2026-12-06T16:20:00Z", "host": "db-01", "status": 404, "bytes": 4264, "message": "POST /api/login failed"}
+{"index": {"_index": "weblogs", "_id": "197"}}
+{"@timestamp": "2026-12-06T16:25:00Z", "host": "web-01", "status": 404, "bytes": 5070, "message": "GET /index.html"}
+{"index": {"_index": "weblogs", "_id": "198"}}
+{"@timestamp": "2026-12-06T16:30:00Z", "host": "web-01", "status": 500, "bytes": 1096, "message": "POST /api/login failed"}
+{"index": {"_index": "weblogs", "_id": "199"}}
+{"@timestamp": "2026-12-06T16:35:00Z", "host": "web-01", "status": 200, "bytes": 2024, "message": "timeout talking to db"}
+{"index": {"_index": "weblogs", "_id": "200"}}
+{"@timestamp": "2026-12-06T16:40:00Z", "host": "web-01", "status": 200, "bytes": 552, "message": "timeout talking to db"}
+{"index": {"_index": "weblogs", "_id": "201"}}
+{"@timestamp": "2026-12-06T16:45:00Z", "host": "db-01", "status": 200, "bytes": 4675, "message": "POST /api/login failed"}
+{"index": {"_index": "weblogs", "_id": "202"}}
+{"@timestamp": "2026-12-06T16:50:00Z", "host": "db-01", "status": 404, "bytes": 6484, "message": "GET /images/logo.png"}
+{"index": {"_index": "weblogs", "_id": "203"}}
+{"@timestamp": "2026-12-06T16:55:00Z", "host": "db-01", "status": 200, "bytes": 4357, "message": "POST /api/login failed"}
+{"index": {"_index": "weblogs", "_id": "204"}}
+{"@timestamp": "2026-12-06T17:00:00Z", "host": "web-01", "status": 200, "bytes": 2971, "message": "GET /images/logo.png"}
+{"index": {"_index": "weblogs", "_id": "205"}}
+{"@timestamp": "2026-12-06T17:05:00Z", "host": "web-02", "status": 500, "bytes": 8655, "message": "GET /index.html"}
+{"index": {"_index": "weblogs", "_id": "206"}}
+{"@timestamp": "2026-12-06T17:10:00Z", "host": "web-02", "status": 500, "bytes": 6860, "message": "POST /api/login failed"}
+{"index": {"_index": "weblogs", "_id": "207"}}
+{"@timestamp": "2026-12-06T17:15:00Z", "host": "db-01", "status": 500, "bytes": 7048, "message": "GET /index.html"}
+{"index": {"_index": "weblogs", "_id": "208"}}
+{"@timestamp": "2026-12-06T17:20:00Z", "host": "db-01", "status": 200, "bytes": 1284, "message": "GET /images/logo.png"}
+{"index": {"_index": "weblogs", "_id": "209"}}
+{"@timestamp": "2026-12-06T17:25:00Z", "host": "web-01", "status": 200, "bytes": 2574, "message": "GET /index.html"}
+{"index": {"_index": "weblogs", "_id": "210"}}
+{"@timestamp": "2026-12-06T17:30:00Z", "host": "web-01", "status": 404, "bytes": 835, "message": "GET /index.html"}
+{"index": {"_index": "weblogs", "_id": "211"}}
+{"@timestamp": "2026-12-06T17:35:00Z", "host": "db-01", "status": 200, "bytes": 8502, "message": "timeout talking to db"}
+{"index": {"_index": "weblogs", "_id": "212"}}
+{"@timestamp": "2026-12-06T17:40:00Z", "host": "db-01", "status": 200, "bytes": 1726, "message": "GET /images/logo.png"}
+{"index": {"_index": "weblogs", "_id": "213"}}
+{"@timestamp": "2026-12-06T17:45:00Z", "host": "web-01", "status": 200, "bytes": 8807, "message": "GET /index.html"}
+{"index": {"_index": "weblogs", "_id": "214"}}
+{"@timestamp": "2026-12-06T17:50:00Z", "host": "web-02", "status": 200, "bytes": 6574, "message": "timeout talking to db"}
+{"index": {"_index": "weblogs", "_id": "215"}}
+{"@timestamp": "2026-12-06T17:55:00Z", "host": "web-01", "status": 500, "bytes": 4523, "message": "GET /index.html"}
+{"index": {"_index": "weblogs", "_id": "216"}}
+{"@timestamp": "2026-12-06T18:00:00Z", "host": "web-02", "status": 200, "bytes": 1505, "message": "GET /images/logo.png"}
+{"index": {"_index": "weblogs", "_id": "217"}}
+{"@timestamp": "2026-12-06T18:05:00Z", "host": "web-01", "status": 404, "bytes": 1052, "message": "GET /images/logo.png"}
+{"index": {"_index": "weblogs", "_id": "218"}}
+{"@timestamp": "2026-12-06T18:10:00Z", "host": "web-02", "status": 200, "bytes": 4364, "message": "timeout talking to db"}
+{"index": {"_index": "weblogs", "_id": "219"}}
+{"@timestamp": "2026-12-06T18:15:00Z", "host": "web-01", "status": 200, "bytes": 1641, "message": "timeout talking to db"}
+{"index": {"_index": "weblogs", "_id": "220"}}
+{"@timestamp": "2026-12-06T18:20:00Z", "host": "web-01", "status": 500, "bytes": 3465, "message": "GET /images/logo.png"}
+{"index": {"_index": "weblogs", "_id": "221"}}
+{"@timestamp": "2026-12-06T18:25:00Z", "host": "web-02", "status": 500, "bytes": 6507, "message": "timeout talking to db"}
+{"index": {"_index": "weblogs", "_id": "222"}}
+{"@timestamp": "2026-12-06T18:30:00Z", "host": "web-01", "status": 200, "bytes": 7450, "message": "GET /index.html"}
+{"index": {"_index": "weblogs", "_id": "223"}}
+{"@timestamp": "2026-12-06T18:35:00Z", "host": "web-02", "status": 200, "bytes": 3376, "message": "GET /images/logo.png"}
+{"index": {"_index": "weblogs", "_id": "224"}}
+{"@timestamp": "2026-12-06T18:40:00Z", "host": "web-02", "status": 500, "bytes": 5412, "message": "GET /index.html"}
+{"index": {"_index": "weblogs", "_id": "225"}}
+{"@timestamp": "2026-12-06T18:45:00Z", "host": "web-02", "status": 200, "bytes": 2170, "message": "GET /index.html"}
+{"index": {"_index": "weblogs", "_id": "226"}}
+{"@timestamp": "2026-12-06T18:50:00Z", "host": "web-01", "status": 200, "bytes": 8843, "message": "GET /images/logo.png"}
+{"index": {"_index": "weblogs", "_id": "227"}}
+{"@timestamp": "2026-12-06T18:55:00Z", "host": "web-02", "status": 200, "bytes": 5323, "message": "GET /images/logo.png"}
+{"index": {"_index": "weblogs", "_id": "228"}}
+{"@timestamp": "2026-12-06T19:00:00Z", "host": "web-02", "status": 200, "bytes": 8621, "message": "GET /index.html"}
+{"index": {"_index": "weblogs", "_id": "229"}}
+{"@timestamp": "2026-12-06T19:05:00Z", "host": "db-01", "status": 200, "bytes": 2537, "message": "GET /images/logo.png"}
+{"index": {"_index": "weblogs", "_id": "230"}}
+{"@timestamp": "2026-12-06T19:10:00Z", "host": "db-01", "status": 200, "bytes": 5466, "message": "GET /index.html"}
+{"index": {"_index": "weblogs", "_id": "231"}}
+{"@timestamp": "2026-12-06T19:15:00Z", "host": "web-02", "status": 200, "bytes": 7959, "message": "timeout talking to db"}
+{"index": {"_index": "weblogs", "_id": "232"}}
+{"@timestamp": "2026-12-06T19:20:00Z", "host": "web-02", "status": 404, "bytes": 1380, "message": "GET /index.html"}
+{"index": {"_index": "weblogs", "_id": "233"}}
+{"@timestamp": "2026-12-06T19:25:00Z", "host": "web-01", "status": 200, "bytes": 8680, "message": "timeout talking to db"}
+{"index": {"_index": "weblogs", "_id": "234"}}
+{"@timestamp": "2026-12-06T19:30:00Z", "host": "db-01", "status": 200, "bytes": 4120, "message": "GET /images/logo.png"}
+{"index": {"_index": "weblogs", "_id": "235"}}
+{"@timestamp": "2026-12-06T19:35:00Z", "host": "web-02", "status": 200, "bytes": 6695, "message": "GET /images/logo.png"}
+{"index": {"_index": "weblogs", "_id": "236"}}
+{"@timestamp": "2026-12-06T19:40:00Z", "host": "web-02", "status": 500, "bytes": 5677, "message": "POST /api/login failed"}
+{"index": {"_index": "weblogs", "_id": "237"}}
+{"@timestamp": "2026-12-06T19:45:00Z", "host": "web-01", "status": 200, "bytes": 4198, "message": "POST /api/login failed"}
+{"index": {"_index": "weblogs", "_id": "238"}}
+{"@timestamp": "2026-12-06T19:50:00Z", "host": "db-01", "status": 200, "bytes": 1947, "message": "POST /api/login failed"}
+{"index": {"_index": "weblogs", "_id": "239"}}
+{"@timestamp": "2026-12-06T19:55:00Z", "host": "web-02", "status": 500, "bytes": 920, "message": "GET /index.html"}
+{"index": {"_index": "weblogs", "_id": "240"}}
+{"@timestamp": "2026-12-06T20:00:00Z", "host": "db-01", "status": 200, "bytes": 1852, "message": "POST /api/login failed"}
+{"index": {"_index": "weblogs", "_id": "241"}}
+{"@timestamp": "2026-12-06T20:05:00Z", "host": "web-02", "status": 200, "bytes": 8724, "message": "GET /index.html"}
+{"index": {"_index": "weblogs", "_id": "242"}}
+{"@timestamp": "2026-12-06T20:10:00Z", "host": "web-01", "status": 200, "bytes": 2940, "message": "timeout talking to db"}
+{"index": {"_index": "weblogs", "_id": "243"}}
+{"@timestamp": "2026-12-06T20:15:00Z", "host": "web-01", "status": 500, "bytes": 6131, "message": "timeout talking to db"}
+{"index": {"_index": "weblogs", "_id": "244"}}
+{"@timestamp": "2026-12-06T20:20:00Z", "host": "db-01", "status": 200, "bytes": 3703, "message": "POST /api/login failed"}
+{"index": {"_index": "weblogs", "_id": "245"}}
+{"@timestamp": "2026-12-06T20:25:00Z", "host": "db-01", "status": 404, "bytes": 3953, "message": "timeout talking to db"}
+{"index": {"_index": "weblogs", "_id": "246"}}
+{"@timestamp": "2026-12-06T20:30:00Z", "host": "web-02", "status": 200, "bytes": 3193, "message": "timeout talking to db"}
+{"index": {"_index": "weblogs", "_id": "247"}}
+{"@timestamp": "2026-12-06T20:35:00Z", "host": "db-01", "status": 200, "bytes": 4303, "message": "timeout talking to db"}
+{"index": {"_index": "weblogs", "_id": "248"}}
+{"@timestamp": "2026-12-06T20:40:00Z", "host": "web-01", "status": 200, "bytes": 8816, "message": "timeout talking to db"}
+{"index": {"_index": "weblogs", "_id": "249"}}
+{"@timestamp": "2026-12-06T20:45:00Z", "host": "db-01", "status": 404, "bytes": 1351, "message": "timeout talking to db"}
+{"index": {"_index": "weblogs", "_id": "250"}}
+{"@timestamp": "2026-12-06T20:50:00Z", "host": "db-01", "status": 500, "bytes": 7072, "message": "GET /index.html"}
+{"index": {"_index": "weblogs", "_id": "251"}}
+{"@timestamp": "2026-12-06T20:55:00Z", "host": "web-02", "status": 404, "bytes": 204, "message": "POST /api/login failed"}
+{"index": {"_index": "weblogs", "_id": "252"}}
+{"@timestamp": "2026-12-06T21:00:00Z", "host": "web-02", "status": 200, "bytes": 8960, "message": "GET /index.html"}
+{"index": {"_index": "weblogs", "_id": "253"}}
+{"@timestamp": "2026-12-06T21:05:00Z", "host": "web-02", "status": 500, "bytes": 5270, "message": "GET /images/logo.png"}
+{"index": {"_index": "weblogs", "_id": "254"}}
+{"@timestamp": "2026-12-06T21:10:00Z", "host": "db-01", "status": 404, "bytes": 8980, "message": "timeout talking to db"}
+{"index": {"_index": "weblogs", "_id": "255"}}
+{"@timestamp": "2026-12-06T21:15:00Z", "host": "db-01", "status": 500, "bytes": 5142, "message": "timeout talking to db"}
+{"index": {"_index": "weblogs", "_id": "256"}}
+{"@timestamp": "2026-12-06T21:20:00Z", "host": "web-02", "status": 200, "bytes": 8395, "message": "timeout talking to db"}
+{"index": {"_index": "weblogs", "_id": "257"}}
+{"@timestamp": "2026-12-06T21:25:00Z", "host": "db-01", "status": 200, "bytes": 2770, "message": "GET /images/logo.png"}
+{"index": {"_index": "weblogs", "_id": "258"}}
+{"@timestamp": "2026-12-06T21:30:00Z", "host": "db-01", "status": 200, "bytes": 7049, "message": "GET /index.html"}
+{"index": {"_index": "weblogs", "_id": "259"}}
+{"@timestamp": "2026-12-06T21:35:00Z", "host": "web-02", "status": 404, "bytes": 6688, "message": "GET /images/logo.png"}
+{"index": {"_index": "weblogs", "_id": "260"}}
+{"@timestamp": "2026-12-06T21:40:00Z", "host": "db-01", "status": 200, "bytes": 1582, "message": "GET /index.html"}
+{"index": {"_index": "weblogs", "_id": "261"}}
+{"@timestamp": "2026-12-06T21:45:00Z", "host": "web-01", "status": 404, "bytes": 4505, "message": "timeout talking to db"}
+{"index": {"_index": "weblogs", "_id": "262"}}
+{"@timestamp": "2026-12-06T21:50:00Z", "host": "web-02", "status": 200, "bytes": 7987, "message": "GET /images/logo.png"}
+{"index": {"_index": "weblogs", "_id": "263"}}
+{"@timestamp": "2026-12-06T21:55:00Z", "host": "web-02", "status": 404, "bytes": 2008, "message": "timeout talking to db"}
+{"index": {"_index": "weblogs", "_id": "264"}}
+{"@timestamp": "2026-12-06T22:00:00Z", "host": "web-02", "status": 200, "bytes": 6902, "message": "POST /api/login failed"}
+{"index": {"_index": "weblogs", "_id": "265"}}
+{"@timestamp": "2026-12-06T22:05:00Z", "host": "web-01", "status": 200, "bytes": 4363, "message": "GET /images/logo.png"}
+{"index": {"_index": "weblogs", "_id": "266"}}
+{"@timestamp": "2026-12-06T22:10:00Z", "host": "web-01", "status": 500, "bytes": 4804, "message": "timeout talking to db"}
+{"index": {"_index": "weblogs", "_id": "267"}}
+{"@timestamp": "2026-12-06T22:15:00Z", "host": "web-02", "status": 500, "bytes": 4806, "message": "timeout talking to db"}
+{"index": {"_index": "weblogs", "_id": "268"}}
+{"@timestamp": "2026-12-06T22:20:00Z", "host": "db-01", "status": 200, "bytes": 7202, "message": "GET /images/logo.png"}
+{"index": {"_index": "weblogs", "_id": "269"}}
+{"@timestamp": "2026-12-06T22:25:00Z", "host": "web-02", "status": 200, "bytes": 8150, "message": "timeout talking to db"}
+{"index": {"_index": "weblogs", "_id": "270"}}
+{"@timestamp": "2026-12-06T22:30:00Z", "host": "db-01", "status": 404, "bytes": 1597, "message": "GET /index.html"}
+{"index": {"_index": "weblogs", "_id": "271"}}
+{"@timestamp": "2026-12-06T22:35:00Z", "host": "web-01", "status": 200, "bytes": 2551, "message": "POST /api/login failed"}
+{"index": {"_index": "weblogs", "_id": "272"}}
+{"@timestamp": "2026-12-06T22:40:00Z", "host": "db-01", "status": 200, "bytes": 1791, "message": "GET /images/logo.png"}
+{"index": {"_index": "weblogs", "_id": "273"}}
+{"@timestamp": "2026-12-06T22:45:00Z", "host": "web-01", "status": 404, "bytes": 1721, "message": "timeout talking to db"}
+{"index": {"_index": "weblogs", "_id": "274"}}
+{"@timestamp": "2026-12-06T22:50:00Z", "host": "db-01", "status": 200, "bytes": 149, "message": "GET /index.html"}
+{"index": {"_index": "weblogs", "_id": "275"}}
+{"@timestamp": "2026-12-06T22:55:00Z", "host": "web-02", "status": 500, "bytes": 933, "message": "POST /api/login failed"}
+{"index": {"_index": "weblogs", "_id": "276"}}
+{"@timestamp": "2026-12-06T23:00:00Z", "host": "db-01", "status": 404, "bytes": 5780, "message": "GET /index.html"}
+{"index": {"_index": "weblogs", "_id": "277"}}
+{"@timestamp": "2026-12-06T23:05:00Z", "host": "db-01", "status": 200, "bytes": 6975, "message": "GET /index.html"}
+{"index": {"_index": "weblogs", "_id": "278"}}
+{"@timestamp": "2026-12-06T23:10:00Z", "host": "web-02", "status": 200, "bytes": 3033, "message": "timeout talking to db"}
+{"index": {"_index": "weblogs", "_id": "279"}}
+{"@timestamp": "2026-12-06T23:15:00Z", "host": "db-01", "status": 200, "bytes": 3609, "message": "GET /index.html"}
+{"index": {"_index": "weblogs", "_id": "280"}}
+{"@timestamp": "2026-12-06T23:20:00Z", "host": "web-02", "status": 200, "bytes": 7428, "message": "GET /images/logo.png"}
+{"index": {"_index": "weblogs", "_id": "281"}}
+{"@timestamp": "2026-12-06T23:25:00Z", "host": "db-01", "status": 500, "bytes": 8258, "message": "timeout talking to db"}
+{"index": {"_index": "weblogs", "_id": "282"}}
+{"@timestamp": "2026-12-06T23:30:00Z", "host": "web-01", "status": 500, "bytes": 7951, "message": "GET /index.html"}
+{"index": {"_index": "weblogs", "_id": "283"}}
+{"@timestamp": "2026-12-06T23:35:00Z", "host": "web-01", "status": 404, "bytes": 3396, "message": "POST /api/login failed"}
+{"index": {"_index": "weblogs", "_id": "284"}}
+{"@timestamp": "2026-12-06T23:40:00Z", "host": "db-01", "status": 200, "bytes": 6925, "message": "GET /images/logo.png"}
+{"index": {"_index": "weblogs", "_id": "285"}}
+{"@timestamp": "2026-12-06T23:45:00Z", "host": "web-02", "status": 500, "bytes": 3616, "message": "GET /images/logo.png"}
+{"index": {"_index": "weblogs", "_id": "286"}}
+{"@timestamp": "2026-12-06T23:50:00Z", "host": "web-02", "status": 200, "bytes": 240, "message": "GET /images/logo.png"}
+{"index": {"_index": "weblogs", "_id": "287"}}
+{"@timestamp": "2026-12-06T23:55:00Z", "host": "db-01", "status": 200, "bytes": 1024, "message": "timeout talking to db"}
+{"index": {"_index": "weblogs", "_id": "288"}}
+{"@timestamp": "2026-12-07T00:00:00Z", "host": "web-02", "status": 200, "bytes": 3844, "message": "GET /images/logo.png"}
+{"index": {"_index": "weblogs", "_id": "289"}}
+{"@timestamp": "2026-12-07T00:05:00Z", "host": "web-02", "status": 200, "bytes": 6844, "message": "POST /api/login failed"}
+{"index": {"_index": "weblogs", "_id": "290"}}
+{"@timestamp": "2026-12-07T00:10:00Z", "host": "web-01", "status": 200, "bytes": 3299, "message": "timeout talking to db"}
+{"index": {"_index": "weblogs", "_id": "291"}}
+{"@timestamp": "2026-12-07T00:15:00Z", "host": "db-01", "status": 500, "bytes": 1057, "message": "POST /api/login failed"}
+{"index": {"_index": "weblogs", "_id": "292"}}
+{"@timestamp": "2026-12-07T00:20:00Z", "host": "web-02", "status": 200, "bytes": 4684, "message": "timeout talking to db"}
+{"index": {"_index": "weblogs", "_id": "293"}}
+{"@timestamp": "2026-12-07T00:25:00Z", "host": "db-01", "status": 200, "bytes": 4475, "message": "timeout talking to db"}
+{"index": {"_index": "weblogs", "_id": "294"}}
+{"@timestamp": "2026-12-07T00:30:00Z", "host": "web-01", "status": 404, "bytes": 6124, "message": "timeout talking to db"}
+{"index": {"_index": "weblogs", "_id": "295"}}
+{"@timestamp": "2026-12-07T00:35:00Z", "host": "web-01", "status": 200, "bytes": 2986, "message": "POST /api/login failed"}
+{"index": {"_index": "weblogs", "_id": "296"}}
+{"@timestamp": "2026-12-07T00:40:00Z", "host": "db-01", "status": 500, "bytes": 7491, "message": "POST /api/login failed"}
+{"index": {"_index": "weblogs", "_id": "297"}}
+{"@timestamp": "2026-12-07T00:45:00Z", "host": "web-01", "status": 500, "bytes": 5441, "message": "POST /api/login failed"}
+{"index": {"_index": "weblogs", "_id": "298"}}
+{"@timestamp": "2026-12-07T00:50:00Z", "host": "db-01", "status": 200, "bytes": 5266, "message": "timeout talking to db"}
+{"index": {"_index": "weblogs", "_id": "299"}}
+{"@timestamp": "2026-12-07T00:55:00Z", "host": "web-02", "status": 200, "bytes": 2039, "message": "POST /api/login failed"}

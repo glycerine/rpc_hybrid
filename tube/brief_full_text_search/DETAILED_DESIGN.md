@@ -1150,3 +1150,311 @@ unchanged.
 ### 19.7 Results
 
 (filled in as the work completes)
+
+---
+
+## 20. Sub-system 18: Elasticsearch wire compatibility for Kibana
+
+### 20.1 Evidence first
+
+KIBANA_SPEC.md plans the work. The **capture** is the source of truth
+(§11.2 there). Kibana 9.7.0 has no image yet, so the target is **Kibana
+9.5.0** (the newest image published). Brief reports version 9.5.0, and
+the version is configurable.
+
+The tooling:
+
+- `tools/esproxy` logs every exchange between Kibana and a real ES 9.5.0
+  (docker, single node, security off) as JSON lines.
+- `testdata/capture/9.5.0/fresh_boot.jsonl` is a fresh boot plus a
+  Discover-style session.
+- `tools/inventory.py` turns it into `inventory.txt`: 62 distinct
+  (method, path shape) pairs.
+- `tools/kibana/drive.sh` is the test drive:
+  - it waits for Kibana `available`;
+  - bulk-loads `testdata/weblogs.ndjson`;
+  - creates a data view;
+  - runs a Discover search through Kibana's own `/internal/search/ese`
+    (a time range, `multi_match` free text, `date_histogram`, `terms` on
+    `host.keyword`).
+
+  Against real ES it prints `testdata/kibana_drive_golden_es.json`. The
+  same script against Brief must print the same line.
+
+What the capture says Kibana's own traffic needs:
+
+- **Queries:**
+  - `bool` 2185, `term` 1098, `exists` 383, `range` 382, `terms` 262;
+  - `match` 58;
+  - `simple_query_string`, `match_phrase`, `prefix` 7 each;
+  - `nested` 3, `wildcard` 2;
+  - `match_all`, `match_none`.
+- **Aggregations:**
+  - `terms` 421, `cardinality` 61, `filter` 56, `histogram` 48, `nested`
+    37, `avg` 19;
+  - `max_bucket`, `sum`, `date_range`, `min`, `percentiles`, `filters`,
+    `value_count`, `missing`, `reverse_nested`, `multi_terms`, `max`,
+    `date_histogram`, `range`, `stats`, `composite`, `top_metrics`,
+    `percentiles_bucket`.
+- **Body keys:**
+  - `size`, `query`, `seq_no_primary_term`, `sort`, `from`, `aggs`,
+    `track_total_hits`, `timeout`;
+  - `runtime_mappings` 34;
+  - `_source`, `pit` 22, `fields`, `terminate_after`, `post_filter`.
+- **Sorts:**
+  - a Painless `_script` sort (task claiming, 112);
+  - plain field sorts with `unmapped_type`;
+  - `_shard_doc` (PIT reads).
+- **Resource APIs at boot:**
+  - index templates (53 `PUT`), component templates (48), simulate (26);
+  - data streams (34), ILM, ingest pipelines;
+  - `_query` (ES|QL), `_streams`, `_inference`, `_ml`, `_monitoring`.
+
+### 20.2 Shape
+
+The ES API is a **second HTTP handler** on the same node:
+`NewESHandler(n, ESConfig)`, served by `brief serve -es :9200`. Brief's
+own API (§12) is unchanged. Files:
+
+| file | contents |
+|---|---|
+| `es_http.go` | router, `X-Elastic-Product` on every response, the error shape (§1.4 there), unknown-parameter 400s, `filter_path`, NDJSON, gzip |
+| `es_meta.go` | ES index metadata, ES mappings, dynamic mapping, aliases, generic resource store, index-expression resolution |
+| `es_cluster.go` | T0: `/`, `_nodes`, `_xpack`, `_license`, `_cluster/*`, `_stats`, `_cat` |
+| `es_doc.go` | single-doc APIs, `_bulk`, `_mget`, `_update` (incl. scripts), by-query, `_tasks` |
+| `es_query.go` | query-DSL parser and evaluator, date math, analysis |
+| `es_search.go` | `_search`, `_count`, `_msearch`, PIT, sort, `search_after`, `_source`/`fields` |
+| `es_aggs.go` | aggregations |
+| `es_script.go` | the known-Painless-script registry (§8 there) |
+| `esapi_test.go`, `es_*_test.go` | behavioural tests (§20.8) |
+
+### 20.3 Metadata: linearizable, in the control plane
+
+`KIBANA_SPEC` §10.1 requires index creation, aliases, mappings,
+settings and blocks to be linearizable. They all live in Tube via CAS.
+
+- **`IndexMeta.ES`** holds the index's ES definition: mappings (with
+  `_meta`, verbatim), flat settings, and creation date. Changes are made
+  by CAS on the catalog record.
+  - Names follow ES rules: lowercase; may start with `.`; must not start
+    with `_`, `-` or `+`; none of `\ / * ? " < > | , #` or space; not
+    `.` or `..`; at most 255 bytes. `ValidIndexName` widens to that.
+  - `.kibana_9.5.0_001` is an ordinary index. The name never appears in
+    a file path; shard directories use the UUID.
+- **Aliases: one record, `brief-es/aliases`.** `POST /_aliases` is one
+  CAS of that record, so all its actions apply atomically or not at all
+  (KIBANA_SPEC §3.4, the upgrade's linearization point). `must_exist`
+  and `remove_index` are validated against the same read.
+  `remove_index` marks the index deleting in the catalog first, then CASes
+  the aliases record. A crash between the two leaves an alias to a
+  deleting index, which the resolver skips.
+- **Other resources** (index and component templates, legacy templates,
+  ILM policies, ingest pipelines, data streams, cluster settings) are
+  stored verbatim in table `brief-es`, keyed `<kind>/<name>`, with
+  faithful GET round trips (KIBANA_SPEC §7).
+  - Composable templates take effect when an index is **auto-created**:
+    the highest-priority match is merged with its component templates.
+  - `data_stream: {}` makes a matching name a data stream: a backing
+    index `.ds-<name>-<yyyy.MM.dd>-000001` plus a record. Writes go to
+    the backing index and searches fan out to it.
+  - Ingest pipelines are stored, never run. A write naming one with
+    `pipeline=` gets a 400, never a silent skip.
+
+### 20.4 Documents
+
+Brief already has what §1.5 there asks for:
+
+- per-doc `_seq_no` (the shard op seq), `_primary_term` (the shard term),
+  `_version`;
+- OCC via `if_seq_no`/`if_primary_term`.
+
+The ES layer adds:
+
+- **Dynamic mapping.** Before a write is forwarded, the coordinator
+  checks the doc against the index's ES mapping.
+  - `dynamic: strict` → 400 `strict_dynamic_mapping_exception`, with the
+    reason string from §1.4 there.
+  - `dynamic: true` adds the new fields by CAS on `IndexMeta.ES` before
+    the write is acknowledged. A JSON string becomes `text` plus
+    `.keyword`, or `date` if it parses as one. An integer becomes `long`,
+    a float `float`, a boolean `boolean`.
+
+  A new field is in the mapping before any doc that uses it is visible,
+  so `_mapping` and `_field_caps` never lag the data.
+- **Auto-create** on a write to a missing name, unless `require_alias`
+  is set. A matching template applies.
+- **`_update`:**
+  - partial doc merge (objects recurse, arrays replace);
+  - `upsert`, `doc_as_upsert`, `detect_noop`;
+  - `retry_on_conflict`;
+  - scripts from the registry (§20.7).
+
+  It runs as a read, then a conditional write with
+  `if_seq_no`/`if_primary_term`, retried. That is OCC, so it is atomic
+  per document.
+- **Write blocks:** see §20.6.
+
+### 20.5 Search executor
+
+Kibana needs exact ES semantics over a small, mostly keyword-typed
+corpus. Each kind of field must behave per its mapping:
+
+- `term` on `text` compares against analysed tokens;
+- `term` on `keyword` is exact;
+- dates go through date math;
+- an unmapped field matches nothing.
+
+Brief's bleve index was built for Brief's own API with bleve mappings,
+not ES ones. So the ES layer has its **own exact evaluator**: a pure Go
+function of (document `_source`, ES mapping, query). The same code runs
+on the shard (filtering) and the coordinator (sorting, aggregating).
+Steps:
+
+1. **Shard phase:** an RPC per shard, sent to the primary, or to the
+   node pinned by a PIT.
+   1. Scan the shard's documents (`DocPage`, under a PIT view if given).
+   2. Evaluate the query. BM25 for `match`-family clauses uses
+      shard-local statistics gathered in the same scan (ES's default
+      `query_then_fetch`).
+   3. Return the count. With no aggregations, also return the shard's
+      top `from+size` by the sort, after `search_after`. With
+      aggregations, return every matching doc's `_source`.
+2. **Coordinator phase:** merge, sort and page, compute aggregations
+   over the matched docs (exact, as with one shard), then shape the
+   response (`hits.total` modes, `_source` filtering, `fields`,
+   `seq_no_primary_term`, `version`, `sort` values, `pit_id`).
+
+Visibility: the scan reads the document store, which is updated at
+commit. Every acknowledged write is therefore searchable at once.
+`refresh` and `_refresh` are trivially satisfied; §1.8 there allows
+this.
+
+Cost: a search reads every document of the shards it targets. That is
+right for Kibana's system indices and for moderate data. **TODO
+(performance):** derive bleve fields from ES mappings and use bleve
+for candidate pruning, keeping the evaluator as the semantics.
+
+Point in time (shared with status-board row 17):
+
+- At open, the PIT records per shard (node, shard seq watermark S).
+- It pins that node's op-log truncation at S.
+- A PIT read scans the current docs and undoes every op above S, using
+  the before-image (`OpRec.Prev`) of the earliest such op per doc.
+- PITs live on the node that opened them. If that node or its replica
+  goes away (restart, or the shard reset by a full copy, tracked by a
+  generation counter), a search with the PIT gets 404
+  `search_context_missing_exception`, never a different snapshot.
+- `keep_alive` expiry is measured from the last use.
+- `_shard_doc` = `shardIndex<<32 | ordinal`, the ordinal being the
+  doc's position in id order within the snapshot.
+
+### 20.6 Write blocks and their linearization
+
+`index.blocks.write=true` must hold "after the call returns, no further
+write succeeds" (KIBANA_SPEC §3.6). Writes are admitted by shard
+primaries, so a flag in the catalog is not enough: a primary with a
+stale view would keep admitting writes. Protocol:
+
+1. CAS `IndexMeta.ES` with the block set. From now on coordinators
+   refuse writes with 403 `cluster_block_exception`.
+2. For every shard, CAS the shard config: `Blocked = true`, term+1.
+3. Each shard's primary, on its writer goroutine, observes the blocked
+   config. It stops admitting ops, then waits until GCP = LCP: every op
+   it admitted has committed or failed. It then answers the
+   coordinator's `blockWait` RPC.
+4. The settings request returns `acknowledged` only when every shard
+   has answered.
+
+Why no write succeeds afterwards:
+
+- A deposed primary at an older term cannot commit. Its in-sync set
+  includes the current primary, which has observed the newer term and
+  rejects older frames. This is the lease-free argument of §1.2.
+- The current primary admits nothing after step 3.
+
+Unblocking is the reverse: catalog first, then the configs. While a
+config is blocked, a write to it fails with 403.
+
+TLA+: `BriefReplication` gains `Block` (CAS term+1 with blocked),
+`BlockConfirm` and the invariant `NoAckAfterBlock`: an op appended
+after the confirm is never acked (§20.9).
+
+### 20.7 Painless
+
+Painless scripts use the known-script registry (§8 there). A script's
+source is normalised (comments stripped, whitespace collapsed) and
+looked up. Registered:
+
+1. The task manager's claim `_script` sort (priority with
+   `priority_map`), and its `runAt`/`retryAt` sort.
+2. Saved objects' increment counter, `remove_references_to`, and
+   `delete_by_namespace`.
+3. Every other script seen in the capture.
+
+An unknown script gets 400 `script_exception` (`yogadb: unsupported
+painless script` in `caused_by`). The plugin that sent it degrades;
+Brief never guesses. `runtime_mappings` with an unknown script are the
+same.
+
+### 20.8 Tests (written before the code)
+
+1. **T0** (`es_cluster_test.go`), per KIBANA_SPEC §2.8 items 1-3 and 5-11:
+   - product header on every route, including 400s and 404s;
+   - `filter_path` table;
+   - `_nodes` with the filter;
+   - clock skew;
+   - `_xpack`;
+   - `_cluster/health` green, yellow and red, and `wait_for_status`
+     timing out to 408;
+   - flat settings;
+   - an unknown parameter → 400.
+2. **T1** (`es_doc_test.go`, `es_meta_test.go`), the §3.12 matrix rows
+   for:
+   - `PUT /{index}`, including a 16-goroutine race in which exactly one
+     wins;
+   - `GET /{index}`, aliases, including an atomicity case where action
+     3 of 3 fails and nothing changes;
+   - mapping merge, strict mapping, write blocks;
+   - doc CRUD, `_update`, `_mget`, `_bulk`;
+   - ubq/dbq with `_tasks`;
+   - PIT.
+3. **Write-block linearizability.** A writer hammers an index. After
+   `PUT _settings {blocks.write}` returns, no write succeeds.
+4. **Search** (`es_query_test.go`): per query type and option, a table
+   from query to expected `_id` set over a fixture corpus. Expected
+   sets for the boot-critical clauses come from the real ES 9.5.0, via
+   the same table run against it.
+5. **Aggregations:** table tests per aggregation. `date_histogram`
+   buckets on the weblogs fixture must equal the golden.
+6. **Capture replay** (`es_replay_test.go`): replay the capture's
+   requests against a 3-node Brief cluster. Masking volatile fields:
+   - each request gets the same status as real ES (with an allow-list
+     of declared differences);
+   - the response shape matches the parts Kibana reads.
+7. **Test drive:** real Kibana 9.5.0 against `brief serve -es`.
+   `tools/kibana/drive.sh` must reach `available` and print the golden
+   line.
+
+### 20.9 Phases 5 and 6 items that ride on this
+
+- **Shard split** (status-board row 15) follows ES: `POST
+  /{source}/_split/{target}` with `index.number_of_shards = f × n` (f a
+  power of two).
+  - It requires the source to be write-blocked (§20.6), as ES does.
+  - It creates the target with child shard t placed on the copyset of
+    parent `t / f`. Routing's top-bits rule sends parent s's keys only
+    to `s·f … s·f+f-1`.
+  - Each child is seeded locally on the parent primary's node by
+    copying the parent's docs that route to it. The child's config
+    starts with InSync = {that node}, and the other members recover
+    through the ordinary copy and join (sub-system 13).
+  - The parent is blocked, so the parent primary holds every
+    acknowledged write.
+  - The operator then swaps an alias (one atomic `_aliases`), exactly
+    as with ES.
+- **PIT and `search_after`** (row 17): §20.5.
+- **Global-BM25 pre-search (DFS)** (row 17): `search_type=
+  dfs_query_then_fetch`. A first round gathers per-shard term
+  statistics for the query's terms; the scoring round uses the summed
+  statistics.
+- **Snapshots** (row 16): designed in §21 when that row is started.
