@@ -41,7 +41,7 @@ real rpc_hybrid sockets.
 | 7 | Controller: lease, planner (pure), reconcile loop | `controller.go`, `planner.go` | DONE |
 | 8 | Coordinator: routing, bulk, get, scatter-gather search, fetch | `coordinator.go`, `search.go` | DONE |
 | 9 | HTTP API + web demo page | `httpapi.go`, `webdemo.go`, `webdemo.html` | DONE |
-| 10 | Tube bindings: control plane over Tube KV, membership from RMember | `tubectl.go`, `tubemember.go` | TODO |
+| 10 | Tube bindings: control plane over Tube KV, membership from RMember | `tubectl.go`, `tubemember.go` | DONE |
 | 11 | `tube/cmd/brief`: `serve`, `admin`, `webdemo` | `tube/cmd/brief/` | TODO |
 | 13 | File-level shard copy via storesync/jsync (§15) | `filecopy.go` | PLANNED |
 
@@ -411,6 +411,27 @@ bumped.
 - `TubeMembership` turns `RMember.UpcallMembershipChangeCh` rosters into
   `View{Version, Live}` (node ids = member names) and
   `OperatingLeaseRenewCh` into `LeaseValid(now) = now < until - drift`.
+
+Implementation notes (DONE):
+- Create-if-absent needed a Tube extension: `oldVersionCAS =
+  tube.CASKeyMustNotExist` (-1). Added to Tube with the user's OK
+  (commit 904b869e). `CAS(oldVersion 0)` maps to it. Without it, two
+  concurrent creates could both succeed.
+- Versions are Tube leaf versions (create = 1, +1 per write), so a CAS
+  from v returns v+1 without another read.
+- Tube's DeleteKey is unconditional. `Delete` reads the version, then
+  deletes. That is safe for Brief because nothing moves a record out of
+  the state it is deleted in.
+- Requests go through `TubeNode.Read/CAS/DeleteKey/ReadKeyRange` with a
+  nil session, as the czar does. Version CAS makes retries safe without
+  session dedup.
+- Tests: `controlPlaneConformance` runs the same behavioral suite on
+  `MemControlPlane` and on a three-node Tube cluster through a follower.
+  The Tube run is skipped under `-short`; the fast inner loop is
+  `go test -short`. `TubeMembership` is tested from its two input
+  channels with an injected clock: roster to live set, lease discounted
+  by drift, older grants never shortening newer ones, malformed upcalls
+  ignored.
 
 ## 11. Coordinator and search (`coordinator.go`, `search.go`)
 
