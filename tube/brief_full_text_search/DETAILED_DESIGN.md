@@ -35,7 +35,7 @@ real rpc_hybrid sockets.
 | 1 | Routing and copyset placement (pure) | `routing.go`, `copyset.go` | DONE |
 | 2 | Control-plane records and store | `records.go`, `ctlplane.go`, `memctl.go` | DONE |
 | 3 | Shard storage: yogadb doc store + oplog + bleve indexer | `shard.go`, `oplog.go`, `indexer.go` | DONE |
-| 4 | Transport | `transport.go`, `memtransport.go`, `rpctransport.go` | DONE (mem; RPC transport TODO) |
+| 4 | Transport | `transport.go`, `rpctransport.go` | DONE (mem and rpc_hybrid) |
 | 5 | Replication: primary pumps, backup apply, resync, copy, shrink/join | `replication.go` | DONE |
 | 6 | Node: replica lifecycle, placement cache, RPC handlers | `node.go` | DONE |
 | 7 | Controller: lease, planner (pure), reconcile loop | `controller.go`, `planner.go` | DONE |
@@ -590,3 +590,9 @@ Tests (written first):
   stale view still listed as in sync. Get now reads the primary only, and
   a replica whose own config lists it out of sync refuses reads with
   `ErrNeedSync` (retryable).
+- WORKAROUND (rpc_hybrid, not fixed there): `Client.SendAndGetReply` with
+  a cancel channel copies `req.HDR` on cancel while the client send loop
+  may still be writing `HDR.Seqno` (`cli.go` ~2377 vs ~833): a data race
+  under `-race`. `RPCTransport` never passes a cancel channel. It sets
+  `HDR.Deadline`, waits in a goroutine (bounded by rpc_hybrid's 20 s
+  default), and returns early to the caller on context end.

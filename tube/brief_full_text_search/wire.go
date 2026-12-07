@@ -160,3 +160,11 @@ type ReplicaStatus struct {
 	Matches  map[string]uint64 `json:"matches,omitempty" zid:"10"`
 	Docs     uint64            `json:"docs" zid:"11"`
 }
+
+// RPCFrame is the request framing of RPCTransport inside an rpc_hybrid
+// Message's JobSerz.
+type RPCFrame struct {
+	From   string `json:"from" zid:"0"`
+	Method string `json:"method" zid:"1"`
+	Body   []byte `json:"body" zid:"2"`
+}
