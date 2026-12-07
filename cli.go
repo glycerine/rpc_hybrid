@@ -829,8 +829,7 @@ func (c *Client) runSendLoop(conn net.Conn, cpair *cliPairState) {
 
 		case msg := <-c.roundTripCh:
 
-			seqno := c.nextSeqno()
-			msg.HDR.Seqno = seqno
+			seqno := msg.HDR.Seqno
 
 			//vv("cli %v has had a round trip requested: GetOneRead is registering for seqno=%v: '%v'; part '%v'", c.name, seqno, msg, msg.HDR.StreamPart)
 			c.GetOneRead(seqno, msg.DoneCh)
@@ -2325,7 +2324,9 @@ func (c *Client) SendAndGetReply(req *Message, cancelJobCh <-chan struct{}, errW
 		// let loop assign Seqno.
 	}
 
-	reqHDR := req.HDR // copy to avoid race if cancelled. See use of reqHDR below.
+	// do this before c.roundTripCh <- req to avoid a read/write race on Seqno during cancellation.
+	seqno := c.nextSeqno()
+	req.HDR.Seqno = seqno
 
 	//vv("Client '%v' SendAndGetReply(req='%v') (ignore req.Seqno:0 not yet assigned)", c.name, req)
 	select {
@@ -2376,7 +2377,7 @@ func (c *Client) SendAndGetReply(req *Message, cancelJobCh <-chan struct{}, errW
 		// we've enlarged the DoneCh channel buffer
 		// to be size 2 now, in the NewMessage() implementation.
 		cancelReq := &Message{DoneCh: req.DoneCh}
-		cancelReq.HDR = reqHDR // not req.HDR, to avoid race with cli.go:833 where req.HDR.Seqno is assigned c.nextSeqno()
+		cancelReq.HDR = req.HDR // Seqno assigned above on this goro to avoid creating a data race here.
 		cancelReq.HDR.Typ = CallCancelPrevious
 		c.oneWaySendHelper(cancelReq, nil, errWriteDur)
 		return nil, ErrCancelReqSent
