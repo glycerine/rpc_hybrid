@@ -560,7 +560,7 @@ func (n *Node) splitSeedShard(ctx context.Context, q *SplitSeedRPC) (*SplitSeedR
 	var docs int64
 	after := ""
 	for page := 1; ; page++ {
-		ds, more, err := splitDocPage(sh, after, splitPageBytes)
+		ds, more, err := sh.DocPage(after, splitPageBytes) // ErrClosed if the replica closes mid-seed
 		if err != nil {
 			return nil, err
 		}
@@ -597,21 +597,4 @@ func (n *Node) splitSeedShard(ctx context.Context, q *SplitSeedRPC) (*SplitSeedR
 		return nil, fmt.Errorf("%w: %s LCP %d -> %d", errSplitSourceChanged, k, m.LCP, m2.LCP)
 	}
 	return &SplitSeedResp{Docs: docs, LCP: m.LCP}, nil
-}
-
-// splitDocPage is DocPage that a concurrent Close waits for: Close shuts
-// the store only after the shard's wait group drains, and the page joins
-// that group under the shard mutex, before Close marks the shard closed.
-// (A node that loses its replica mid-seed then gets ErrClosed, not a read
-// of a closed store.)
-func splitDocPage(sh *Shard, after string, maxBytes int) ([]DocRec, bool, error) {
-	sh.mu.Lock()
-	if sh.isClosed() {
-		sh.mu.Unlock()
-		return nil, false, ErrClosed
-	}
-	sh.wg.Add(1)
-	sh.mu.Unlock()
-	defer sh.wg.Done()
-	return sh.DocPage(after, maxBytes)
 }

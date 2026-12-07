@@ -320,6 +320,28 @@ func (s *Shard) Key() ShardKey { return s.cfg.Key }
 // Indexed is the highest seq reflected in the bleve index.
 func (s *Shard) Indexed() uint64 { return s.indexed.Load() }
 
+// rlockDB takes dbmu shared for a read of the store, unless the shard is
+// closed: then it returns false holding nothing. Close takes dbmu
+// exclusively around db.Close, so a reader that got true reads an open
+// store until it releases dbmu.
+func (s *Shard) rlockDB() bool {
+	s.dbmu.RLock()
+	if s.isClosed() {
+		s.dbmu.RUnlock()
+		return false
+	}
+	return true
+}
+
+// getLive is getDoc under rlockDB.
+func (s *Shard) getLive(id string) (*DocRec, error) {
+	if !s.rlockDB() {
+		return nil, ErrClosed
+	}
+	defer s.dbmu.RUnlock()
+	return getDoc(s.db, id)
+}
+
 func (s *Shard) isClosed() bool {
 	select {
 	case <-s.closed:
@@ -701,7 +723,9 @@ func (s *Shard) OpsFrom(from uint64, maxOps, maxBytes int) ([]OpRec, error) {
 	var out []OpRec
 	var err error
 	size := 0
-	s.dbmu.RLock()
+	if !s.rlockDB() {
+		return nil, ErrClosed
+	}
 	s.db.View(func(tx *yogadb.ReadOnlyTx) error {
 		tx.AscendRange(opKey(from), "o0", func(k string, v []byte, _ uint64, _ yogadb.HLC) bool {
 			var op OpRec
@@ -763,12 +787,7 @@ func (s *Shard) Truncate(target uint64) error {
 
 // Get returns the stored doc, or nil.
 func (s *Shard) Get(id string) (*DocRec, error) {
-	if s.isClosed() {
-		return nil, ErrClosed
-	}
-	s.dbmu.RLock()
-	defer s.dbmu.RUnlock()
-	return getDoc(s.db, id)
+	return s.getLive(id)
 }
 
 // DocPage returns docs with id > after, up to about maxBytes (at least one).
@@ -778,7 +797,9 @@ func (s *Shard) DocPage(after string, maxBytes int) (docs []DocRec, more bool, e
 		start = docKey(after) + "\x00"
 	}
 	size := 0
-	s.dbmu.RLock()
+	if !s.rlockDB() {
+		return nil, false, ErrClosed
+	}
 	s.db.View(func(tx *yogadb.ReadOnlyTx) error {
 		tx.AscendRange(start, "d0", func(k string, v []byte, _ uint64, _ yogadb.HLC) bool {
 			if len(docs) > 0 && size+len(v) > maxBytes {
@@ -934,9 +955,7 @@ func (s *Shard) reindexAfterRewrite(affected map[string]bool, r uint64) {
 	}
 	b := s.idx.NewBatch()
 	for id := range affected {
-		s.dbmu.RLock()
-		d, err := getDoc(s.db, id)
-		s.dbmu.RUnlock()
+		d, err := s.getLive(id)
 		if err != nil {
 			continue
 		}
@@ -1015,9 +1034,7 @@ func (s *Shard) indexOnce() (bool, error) {
 			continue
 		}
 		seen[id] = true
-		s.dbmu.RLock()
-		d, err := getDoc(s.db, id)
-		s.dbmu.RUnlock()
+		d, err := s.getLive(id)
 		if err != nil {
 			return false, err
 		}
@@ -1088,7 +1105,11 @@ func (s *Shard) Close() error {
 		s.imu.Lock()
 		s.idx.Close()
 		s.imu.Unlock()
+		// readers outside the wait group hold dbmu shared and check
+		// isClosed under it (rlockDB), so none is inside the store now
+		s.dbmu.Lock()
 		s.db.Close()
+		s.dbmu.Unlock()
 	})
 	return err
 }
