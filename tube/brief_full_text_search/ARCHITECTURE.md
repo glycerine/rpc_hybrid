@@ -1,6 +1,8 @@
 # Brief: distributed full text search on Tube, Bleve and YogaDB
 
-Status: design, 2026-12-06. No code yet.
+Status: phases 1-4 built and tested (2026-12-06); phases 5-6 and the
+Kibana-compatible API (`KIBANA_SPEC.md`) are TODO. Progress markers live
+in DETAILED_DESIGN.md's status board.
 
 Brief is a distributed, fault-tolerant full text search engine in the
 spirit of Elasticsearch and Quickwit. It is assembled from parts that
@@ -45,15 +47,17 @@ Goals
 - Horizontal scaling of storage, ingest and query by adding nodes; no
   global bottleneck on the write or read path.
 - Deterministic simulation testing with `synctest` and the simnet, as for
-  hermes and zeusdb.
+  hermes and zeusdb. TODO: not done; the chaos drive (DETAILED_DESIGN
+  §13.8) covers the same faults on the real clock, and porcupine
+  linearizability checking is not used yet.
+- An Elasticsearch wire-compatible HTTP API, to the extent that Kibana
+  needs it: `KIBANA_SPEC.md` (was a non-goal in the first version). TODO.
 
 Non-goals (first version)
 
 - Multi-document transactions. The unit of atomicity is one document in
   one shard.
 - Cross-cluster replication, multi-region active-active.
-- An Elasticsearch wire-compatible API. We offer a small JSON API with the
-  same concepts; compatibility shims can come later.
 - Storing indexes on object storage like Quickwit does. We borrow Quickwit's
   ideas (immutable segments, stateless query roots, rendezvous hashing for
   cache affinity, a control plane that schedules rather than carries data)
@@ -707,37 +711,52 @@ GET    /_cluster/health | /_cat/copysets | /_cat/shards | /_cat/recovery
 POST   /_snapshot/<repo>/<name>
 ```
 
+Built: index create/delete, `_doc`, `_create`, `_update`, `_bulk`,
+`_search` (query string and bleve DSL, from/size, sort, facets),
+`if_seq_no`/`if_primary_term`, `/_cluster/health`, `/_cat/copysets`,
+`/_cat/shards`. TODO: `_split`, `_snapshot`, `_cat/recovery`,
+`search_after`/PIT, `min_seqno`, the `durability` setting, and
+aggregations beyond bleve facets. Highlighting is wired but untested.
+The Kibana work (`KIBANA_SPEC.md`) supersedes this sketch where they
+overlap.
+
 Query syntax is bleve's query DSL (query strings, match, phrase, bool,
 range, prefix, fuzzy, geo, numeric), so we do not invent a parser.
 
 ---
 
-## 14. Package layout (proposed)
+## 14. Package layout (as built)
 
 ```
 tube/brief_full_text_search/
-  ARCHITECTURE.md      this file
-  catalog.go           index catalog records in Tube; mapping validation; size limits
-  placement.go         copyset/shardmap records, CAS helpers, placement cache + version
-  copyset.go           copyset construction (failure-domain aware), spares, loss-probability calc
-  controller.go        controller lease, reconcile loop, failover, replacement, rebalance
-  membership.go        RMember upcall glue (as in hermes/zeusdb membership.go)
-  shard.go             shard replica: yogadb + bleve directory, open/close/recover
-  oplog.go             d/ o/ m/ key layout, checkpoints, retention leases, truncation
-  indexer.go           o/* -> bleve batches, brief-seq checkpoint, refresh cadence
-  primary.go           seqno assignment, replication streams, GCP, in-sync shrink
-  backup.go            apply stream, durability modes, term fencing
-  resync.go            primary-replica resync after promotion
-  recovery.go          ops-based and file-based (storesync/jsync) recovery
-  coordinator.go       routing, bulk fan-out, retries on stale placement
-  search.go            root/leaf query, remoteShard for bleve IndexAlias, fetch phase, PIT
-  snapshot.go          incremental snapshots/restores
-  http.go              JSON API
-  wire.go / wire_gen.go greenpack message types
-  cmd/brief/           node binary
-  cmd/briefctl/        admin CLI (cat copysets, drain, split, snapshot)
-  *_test.go            synctest + simnet DST, porcupine, chaos, Tube-quietness test
+  ARCHITECTURE.md, DETAILED_DESIGN.md, KIBANA_SPEC.md
+  routing.go           doc id -> shard (2^k shards), shard keys
+  copyset.go           copyset construction (failure-domain aware), spares, replacement
+  records.go           control-plane records (catalog, shard maps, copysets, nodes, lease)
+  ctlplane.go          ControlPlane interface, UpdateRecord CAS loop, Mem and File stores
+  tubectl.go           ControlPlane over Tube KV
+  membership.go        Membership interface, in-memory membership
+  tubemember.go        membership from Tube's RMember
+  shard.go             shard replica: yogadb doc store + op log + bleve indexer
+  replication.go       primary pumps, backup apply, resync, page copy, shrink/join, GCP
+  filecopy.go          file-level shard copy via storesync/jsync
+  transport.go         data-plane transport interface, in-memory network
+  rpctransport.go      data-plane transport over rpc_hybrid
+  wire.go, codec.go    greenpack wire messages
+  planner.go           pure controller planner
+  controller.go        controller lease, CAS appliers
+  node.go              node: placement view, replica lifecycle, RPC handlers
+  coordinator.go       routing, bulk, get, scatter-gather search
+  httpapi.go           JSON HTTP API
+  webdemo.go           search demo page
+  local.go, sample.go  local clusters and sample data for the CLI
+  tla/                 BriefReplication.tla, BriefPlacement.tla (TLC configs)
+  *_test.go            behavioral tests and test drives
+tube/cmd/brief/        brief serve | admin | webdemo
 ```
+
+TODO (phases 5-6, Kibana): snapshot.go, rebalance/split in the planner,
+and the Elasticsearch-compatible API.
 
 ---
 
@@ -753,8 +772,11 @@ tube/brief_full_text_search/
    yogadb snapshot mode, spares and replacement, delayed replacement.
    (Phases 1-4 are DONE as of 2026-12-06, along with the HTTP API, the
    `brief` CLI and the web demo; see DETAILED_DESIGN's status board.)
-5. Elasticity: new copysets, rebalance, drain, shard split.
-6. Snapshots and restore; global-BM25 pre-search; PIT/search_after.
+5. Elasticity: new copysets, rebalance, drain, shard split. TODO (new
+   copysets from spares are DONE; the rest is not built).
+6. Snapshots and restore; global-BM25 pre-search; PIT/search_after. TODO.
+7. Elasticsearch wire compatibility for Kibana (`KIBANA_SPEC.md`). TODO;
+   PIT/search_after and aggregations are shared with phase 6.
 
 ---
 

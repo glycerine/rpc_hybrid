@@ -46,6 +46,13 @@ real rpc_hybrid sockets.
 | 11 | `tube/cmd/brief`: `serve`, `admin`, `webdemo` | `tube/cmd/brief/`, `local.go`, `sample.go` | `cmd/brief/main_test.go`, `local_test.go` | every command against live local clusters; an on-disk restart; a live run on a real Tube cluster with kill -9 failover and rejoin (§17) | DONE |
 | 12 | Cluster chaos test drive (cross-cutting: 5, 6, 8, 13) | `chaos_test.go` | — | `TestChaos_NoAckedWriteLost`: 12/12 soak runs under `-race`; validated by a mutant (§13.8) | DONE |
 | 13 | File-level shard copy via storesync/jsync (§15) | `filecopy.go` | `filecopy_test.go` | concurrent ingest, an injected push failure, a second-outage delta; a livelock found and FIXED (§15.3) | DONE |
+| 14 | Shard moves: rebalance onto new copysets, drain a node, `no_spare: shrink` (ARCHITECTURE §9.4-9.5) | — | — | — | TODO |
+| 15 | Shard split 2^k -> 2^(k+1) (`_split`, ARCHITECTURE §9.6) | — | — | — | TODO |
+| 16 | Snapshots and restore (`_snapshot`, ARCHITECTURE §10) | — | — | — | TODO |
+| 17 | Search: point-in-time + `search_after`, global-BM25 pre-search (DFS) | — | — | — | TODO (shared with Kibana §3.11) |
+| 18 | Elasticsearch wire compatibility for Kibana (`KIBANA_SPEC.md`) | — | — | — | TODO |
+| — | API sketch leftovers: `_cat/recovery`, `min_seqno`, `durability` setting, aggregations beyond facets, highlight tests | — | — | — | TODO (aggregations under 18) |
+| — | Deterministic simulation (`synctest` + simnet) and porcupine linearizability (ARCHITECTURE §1) | — | — | — | DEFERRED: the chaos drive covers the faults on the real clock |
 
 Sub-system 12 had no row until now: the numbering jumped from 11 to 13.
 It is the cluster-level chaos drive, which tests sub-systems 5, 6, 8 and
