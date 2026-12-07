@@ -53,7 +53,7 @@ real rpc_hybrid sockets.
 | 18 | Elasticsearch dialect, built for Kibana 9.5.0; **no longer a goal**, superseded by row 19 | `es_*.go` (shared with row 19) | `es_*_test.go`, `test_vectors/search/`, Kibana replays | kept green as regression for the ES dialect and the shared code (§20.8, §20.10) | RETIRED (was DONE for T0-T4) |
 | 19 | OpenSearch wire compatibility for OpenSearch-Dashboards (`OPENSEARCH_DASH_SPEC.md`, §20) | `es_*.go`, `os_*.go` | `os_*_test.go`, `test_vectors/replay/os_*.json` | real OSD (core and full image) reaches green on `brief serve`; boot compared with the real-OpenSearch capture; spec §9 all T0-T3 rows served; known differences in §20.10 | DONE |
 | — | API sketch leftovers: `_cat/recovery`, `min_seqno`, `durability` setting, aggregations beyond facets, highlighting | `os_recovery.go`, `httpapi.go`, `shard.go` (`syncLoop`), `highlight.go`, `os_highlight.go` | `os_recovery_test.go`, `minseqno_test.go`, `durability_test.go`, `os_highlight_test.go` | `_cat/recovery` and translog settings as OpenSearch 3.10.1; read-your-writes by shard seqno; async durability syncs later; 27 highlight cases equal OpenSearch's unified highlighter; native `<mark>` fragments | DONE (aggregations under 18) |
-| — | Deterministic simulation (`synctest` + simnet) and porcupine linearizability (ARCHITECTURE §1) | — | — | — | DEFERRED: the chaos drive covers the faults on the real clock |
+| — | Deterministic simulation (`synctest` + simnet) and porcupine linearizability (ARCHITECTURE §1) | `replication.go` (`ReadCommitted`, `ServesPrimaryReads`, `ErrOutcomeUnknown`), `node.go` (`get`) | `dst_test.go` | 3 nodes, 4 clients, get/index/create/update/delete/CAS under crash/restart, primary failover, zombies, link cuts and drops; porcupine per-document model with versions; min_seqno read-your-writes; `BRIEF_DST_SEED`/`BRIEF_DST_SECS`; passes with and without `-tags synctest` and with `-race` | DONE |
 
 Sub-system 12 had no row until now: the numbering jumped from 11 to 13.
 It is the cluster-level chaos drive, which tests sub-systems 5, 6, 8 and
@@ -917,6 +917,25 @@ test-drive phase.
     index's map (`TestPlacement_StaleAssignNeverReplacesALiveMap`).
   - Leftovers are never served and are pruned
     (`TestPlacement_LeftoversAreNotServedAndArePruned`).
+- FIXED (node, found by the DST): a realtime get was served by any
+  replica its own config listed in sync, so a zombie old primary served
+  stale values. Only the primary of its config, holding its lease,
+  answers (`TestDST_DeposedPrimaryRefusesRealtimeGet`).
+- FIXED (replication, found by the DST): a write the primary applied but
+  could not commit failed with ErrNotPrimary, and the coordinator
+  retried it on the next primary, applying it twice (an old value over
+  newer acked writes; one delete removing two documents). It now fails
+  with ErrOutcomeUnknown, which is not retried
+  (`TestDST_AppliedUncommittedWriteIsNotRetried`). The cost: a write
+  caught by a planned primary handoff can now end with an unknown
+  outcome (a 503) where it was retried before; safe retries would need
+  write-id deduplication.
+- FIXED (node, found by the DST under -race): a realtime get read writes
+  the primary had applied but not yet replicated, which a failover could
+  lose. Gets now run on the writer goroutine once everything applied is
+  on every in-sync backup (`ReadCommitted`,
+  `TestDST_RealtimeGetSeesOnlyCommittedWrites`); a realtime get now
+  waits behind the current batch's replication.
 
 ---
 
@@ -1267,6 +1286,18 @@ Files:
 | `es_aggs.go`, `os_aggs_*.go` | aggregations, including pipelines, t-digest and HDR percentiles, geo |
 | `es_script.go`, `es_painless.go` | Painless (§20.7) |
 | `os_ism.go`, `os_ism_run.go`, `os_obs.go` | the ISM and observability plugin APIs |
+| `highlight.go`, `os_highlight.go` | highlighting (the unified highlighter's passages and scoring; native `<mark>`) |
+| `es_corpus.go` | the per-replica corpus cache: decoded docs, postings, candidate pruning |
+| `os_list.go`, `os_cat_more.go`, `os_cat_more_cols.go` | `_list/*` and the further `_cat` APIs |
+| `os_search_pipeline.go` | search pipelines |
+| `os_reports.go`, `os_reports_run.go` | the reports-scheduler plugin |
+| `os_async.go`, `os_async_query.go` | asynchronous search; `_async_query` errors |
+| `os_knn.go`, `os_knn_query.go` | `knn_vector`, the `knn` query, the k-NN plugin API |
+| `os_sql*.go` | the SQL plugin (v2 engine) |
+| `os_ppl*.go` | PPL |
+| `os_ml.go`, `os_ml_predict.go` | ML Commons: connectors, remote models, predict, tasks, profile, stats |
+| `os_alerting*.go`, `os_notify.go` | alerting (monitors, triggers, actions, scheduler) and notifications |
+| `os_security.go`, `os_security_api.go`, `os_security_authz.go` | the security plugin: authentication, REST API, authorization, tenants |
 | `os_*_test.go`, `es_*_test.go` | behavioural and differential tests (§20.8) |
 
 ### 20.3 Metadata: linearizable, in the control plane

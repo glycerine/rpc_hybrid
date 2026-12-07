@@ -48,9 +48,15 @@ Goals
 - Horizontal scaling of storage, ingest and query by adding nodes; no
   global bottleneck on the write or read path.
 - Deterministic simulation testing with `synctest` and the simnet, as for
-  hermes and zeusdb. TODO: not done; the chaos drive (DETAILED_DESIGN
-  §13.8) covers the same faults on the real clock, and porcupine
-  linearizability checking is not used yet.
+  hermes and zeusdb. DONE: `dst_test.go` (`TestDST_PerDocLinearizable`)
+  runs three in-memory nodes in a synctest bubble under `-tags synctest`
+  (on the real clock otherwise). Clients do get/index/create/update/
+  delete/CAS on shared keys while a nemesis crashes and restarts nodes,
+  fails over primaries, makes zombies, cuts links and drops calls;
+  porcupine checks per-document linearizability (invariant 7) and
+  min_seqno searches are checked for read-your-writes. It found three
+  bugs (DETAILED_DESIGN §16). The on-disk chaos drive (§13.8) still
+  covers file copies.
 - An OpenSearch wire-compatible HTTP API, to the extent that
   OpenSearch-Dashboards needs it: `OPENSEARCH_DASH_SPEC.md` (was a
   non-goal in the first version). DONE (DETAILED_DESIGN §20).
@@ -694,8 +700,9 @@ These are what tests, porcupine histories and (eventually) TLA+ check.
    docs of `d/*` up to its `brief-seq`; never a doc version that yogadb
    does not hold.
 7. **Per-document linearizability** for get-by-id / index / delete with
-   `realtime=true` against the primary (checked with porcupine, like
-   tube's `porc_test.go`).
+   `realtime=true` against the primary, checked with porcupine in
+   `dst_test.go`. A realtime get is answered only by the leased primary,
+   and only from committed writes.
 
 ---
 
