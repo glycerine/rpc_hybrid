@@ -346,3 +346,68 @@ func TestES_NoHandler(t *testing.T) {
 		t.Fatalf("%d %s", r.status, r.raw)
 	}
 }
+
+// TestES_ZeroShardSearch: a search that reaches no shard (a missing index
+// with ignore_unavailable) never compiles its scripts in ES: Kibana's
+// Fleet probes answer 200 with this exact shape (capture), whatever
+// scripts they carry; no aggregations key, max_score 0.
+func TestES_ZeroShardSearch(t *testing.T) {
+	e := newES(t)
+	var req map[string]any
+	readJSON(t, "testdata/kibana_fleet_agent_status.json", &req)
+	req["runtime_mappings"].(map[string]any)["other"] = map[string]any{"type": "keyword", "script": map[string]any{"source": "emit(Math.random())"}}
+	b := e.must(200, "POST", "/.fleet-agents/_search?ignore_unavailable=true", js(req))
+	want := `{"_shards":{"failed":0,"skipped":0,"successful":0,"total":0},"hits":{"hits":[],"max_score":0,"total":{"relation":"eq","value":0}},"timed_out":false}`
+	if got := js(scrubTook(b)); got != want {
+		t.Fatalf("\n got %s\nwant %s", got, want)
+	}
+	// with a shard to run on, the unsupported script is refused
+	e.must(200, "PUT", "/.fleet-agents", `{}`)
+	e.mustErr(400, "script_exception", "POST", "/.fleet-agents/_search", js(req))
+}
+
+func scrubTook(b map[string]any) map[string]any {
+	delete(b, "took")
+	return b
+}
+
+// TestES_PainlessFleetAgentStatus: Fleet's agent status runtime field,
+// verbatim (testdata/kibana_fleet_agent_status.json; its offline cutoff is
+// 1796615066586 ms), aggregated by terms.
+func TestES_PainlessFleetAgentStatus(t *testing.T) {
+	e := newES(t)
+	var req map[string]any
+	readJSON(t, "testdata/kibana_fleet_agent_status.json", &req)
+	e.must(200, "PUT", "/.fleet-agents", `{"mappings":{"dynamic":false,"properties":{"active":{"type":"boolean"},"last_checkin":{"type":"date"},"enrolled_at":{"type":"date"},"last_checkin_status":{"type":"keyword"},"audit_unenrolled_reason":{"type":"keyword"},"policy_revision_idx":{"type":"integer"},"upgrade_started_at":{"type":"date"},"upgraded_at":{"type":"date"},"unenrollment_started_at":{"type":"date"}}}}`)
+	late := "2026-12-07T04:00:00Z" // after the cutoff (2026-12-07T03:44:26Z)
+	early := "2026-12-07T03:00:00Z"
+	docs := []string{
+		`{"active":false}`, // unenrolled
+		`{}`,               // unenrolled: no active field
+		`{"active":true,"audit_unenrolled_reason":"uninstall","last_checkin":"` + late + `"}`,                            // uninstalled
+		`{"active":true,"audit_unenrolled_reason":"orphaned","last_checkin":"` + late + `"}`,                             // orphaned
+		`{"active":true,"last_checkin":"` + early + `","policy_revision_idx":1}`,                                         // offline (stale)
+		`{"active":true,"last_checkin":"` + late + `","last_checkin_status":"DISCONNECTED","policy_revision_idx":1}`,     // offline
+		`{"active":true,"last_checkin":"` + late + `"}`,                                                                  // updating: no policy revision
+		`{"active":true,"enrolled_at":"` + late + `","policy_revision_idx":1}`,                                           // enrolling
+		`{"active":true,"last_checkin":"` + late + `","policy_revision_idx":1,"unenrollment_started_at":"` + late + `"}`, // unenrolling
+		`{"active":true,"last_checkin":"` + late + `","policy_revision_idx":1,"last_checkin_status":"error"}`,            // error
+		`{"active":true,"last_checkin":"` + late + `","policy_revision_idx":1,"last_checkin_status":"degraded"}`,         // degraded
+		`{"active":true,"last_checkin":"` + late + `","policy_revision_idx":1,"last_checkin_status":"online"}`,           // online
+		`{"active":true,"last_checkin":"` + late + `","policy_revision_idx":2}`,                                          // online
+	}
+	var nd strings.Builder
+	for i, d := range docs {
+		fmt.Fprintf(&nd, "{\"index\":{\"_id\":\"a%02d\"}}\n%s\n", i, d)
+	}
+	e.must(200, "POST", "/.fleet-agents/_bulk?refresh=true", nd.String())
+	b := e.must(200, "POST", "/.fleet-agents/_search", js(req))
+	got := map[string]float64{}
+	for _, bk := range get(b, "aggregations.status.buckets").([]any) {
+		got[get(bk, "key").(string)] = get(bk, "doc_count").(float64)
+	}
+	want := map[string]float64{"unenrolled": 2, "uninstalled": 1, "orphaned": 1, "offline": 2, "updating": 1, "enrolling": 1, "unenrolling": 1, "error": 1, "degraded": 1, "online": 2}
+	if js(got) != js(want) {
+		t.Fatalf("statuses\n got %v\nwant %v", got, want)
+	}
+}
