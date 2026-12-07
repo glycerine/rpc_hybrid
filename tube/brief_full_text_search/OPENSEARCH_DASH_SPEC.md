@@ -75,7 +75,7 @@ OpenSearch also routes `GET` for several "write-ish" actions that ES 9 rejects:
 | Response | `Content-Type: application/json; charset=UTF-8` | OpenSearch includes the charset [os: `XContentType.java:69`; cap]. |
 | Response | `X-Opaque-Id`, `X-Request-Id` | Echoed if sent [os: `DefaultRestChannel.java:150-156`]. OSD sends `x-opaque-id` on user-scoped requests [osd: `client/cluster_client.ts:138-160`]. Two distinct values of either header give 400 `multiple values for single-valued header [X].` [os: `RestController.java:433-439`]. |
 | Response | `Warning: 299 OpenSearch-<ver>-<hash> "<msg>"` | Deprecation warnings, for example `master_timeout` [os: `common/logging/HeaderWarning.java`]. Optional. |
-| Request | `Content-Type` | `application/json`, `application/x-ndjson` (treated as JSON; bulk and msearch bodies are split on newlines), `application/vnd.opensearch+json[;compatible-with=N]`. An unknown media type with a body gives **406** `{"error":"Content-Type header [<v>] is not supported","status":406}`; a body without a Content-Type gives 406 `Content-Type header is missing` [os: `RestController.java:331-335,416-425`]. In the ES dialect the ES media types stay accepted as now. |
+| Request | `Content-Type` | `application/json`, `application/x-ndjson` (treated as JSON; bulk and msearch bodies are split on newlines), `application/vnd.opensearch+json[;compatible-with=N]`. An unknown media type with a body gives **406** `{"error":"Content-Type header [<v>] is not supported","status":406}`; a body without a Content-Type gives the same 406 with an empty value, `Content-Type header [] is not supported` (measured on OpenSearch 3.10.1; Brief matches) [os: `RestController.java:331-335,416-425`]. In the ES dialect the ES media types stay accepted as now. |
 | Request | `Accept` | An unknown value is ignored and the response is JSON [os: `AbstractRestChannel.java:118-136`]. |
 | Request | `x-opensearch-product-origin: opensearch-dashboards` | Sent by OSD on every request [osd: `default_headers.ts`]. In OpenSearch it only silences system-index deprecation warnings; Brief may ignore it. |
 
@@ -637,39 +637,48 @@ Status: ✅ Brief serves it with the OpenSearch shape; 🟡 served, but the shap
 
 | Tier | Endpoint | Status |
 |---|---|---|
-| T0 | `GET /`, `HEAD /` (OpenSearch identity) | 🟡 ES identity only |
-| T0 | `GET /_nodes` (filtered) | 🟡 version 9.5.0, `http://` in publish_address |
-| T0 | `GET /_cat/plugins` | ❌ |
-| T0 | `X-OpenSearch-Version`; no `X-Elastic-Product` | ❌ |
-| T0 | no-handler 400 without `status`; 405 with `Allow` | 🟡 |
-| T1 | `GET /{index}` (mapping round-trip) | ✅ (pin with a golden) |
-| T1 | `GET /_cat/templates[/{name}]` | ❌ |
-| T1 | `GET|POST /{index}/_refresh`, `GET /_refresh` | 🟡 POST only |
+| T0 | `GET /`, `HEAD /` (OpenSearch identity) | ✅ distribution `opensearch`, 3.11.0 |
+| T0 | `GET /_nodes` (filtered) | ✅ version 3.11.0, bare `host:port` publish_address |
+| T0 | `GET /_cat/plugins` | ✅ an empty list (real OpenSearch lists its 26 bundled plugins; OSD only reads it) |
+| T0 | `X-OpenSearch-Version`; no `X-Elastic-Product` | ✅ |
+| T0 | no-handler 400 without `status`; 405 with `allowed:` | ✅ |
+| T0 | 406 for an unsupported or missing Content-Type | ✅ |
+| T1 | `GET /{index}` (mapping round-trip) | ✅ golden `os_saved_objects` |
+| T1 | `GET /_cat/templates[/{name}]` | ✅ |
+| T1 | `GET|POST /{index}/_refresh`, `GET /_refresh` | ✅ |
 | T1 | `GET /_alias/{name}` (plain 404) | ✅ |
-| T1 | `POST /_aliases` (add/remove/remove_index) | ✅ |
-| T1 | `PUT /{index}` with `auto_expand_replicas` | ✅ (pin) |
+| T1 | `POST /_aliases` (add/remove/remove_index) | ✅ `{"acknowledged":true}` without `errors` |
+| T1 | `PUT /{index}` with `auto_expand_replicas` | ✅ golden |
 | T1 | `_count`, `_search?scroll`, `_search/scroll`, clear scroll | ✅ |
-| T1 | `_bulk`, `_mget`, doc CRUD with `if_seq_no` | ✅ |
-| T1 | `_update` with `_source_includes` → `get._source` | ❓ verify |
-| T1 | `_bulk` update items with `get._source` | ❓ verify |
-| T1 | `_update_by_query` with the namespace scripts | 🟡 interpreter subset |
-| T1 | update with the incrementCounter script | 🟡 registry? verify |
-| T1 | `_reindex?wait_for_completion=false`, `GET /_tasks/{id}` | ✅ (pin) |
+| T1 | `_bulk`, `_mget`, doc CRUD with `if_seq_no` | ✅ OpenSearch's conflict messages |
+| T1 | `_update` with `_source_includes` → `get._source` | ✅ |
+| T1 | `_bulk` update items with `get._source` | ✅ |
+| T1 | `_update_by_query` with the namespace scripts | ✅ (`os_painless_test.go`) |
+| T1 | update with the incrementCounter script | ✅ |
+| T1 | `_reindex?wait_for_completion=false`, `GET /_tasks/{id}` | ✅ |
 | T1 | `DELETE /_template/{name}` | ✅ |
-| T2 | `_search` with numeric `preference`, `timeout`, `ignore_unavailable` | ✅ (pin) |
-| T2 | `_msearch` with `ignore_throttled` | ❓ |
-| T2 | `_field_caps` without `metadata_field` | 🟡 |
+| T2 | `_search` with numeric `preference`, `timeout`, `ignore_unavailable` | ✅ |
+| T2 | `_msearch` with `ignore_throttled` | ✅ |
+| T2 | `_field_caps` without `metadata_field` | ✅ |
 | T2 | `_resolve/index` | ✅ |
-| T2 | `terms` aggregation with an `include` regex, `execution_hint`, `terminate_after` | ❓ |
-| T2 | OSD 7.10 aggregation set (§4.5) | ✅ mostly; capture closes the gaps |
-| T2 | OpenSearch PIT routes (§4.6) | ❌ |
-| T2 | `runtime_mappings` → 400 in the OpenSearch dialect | ❌ |
-| T3 | `derived` fields | ❌ |
-| T3 | `/_plugins/_ism/*` | ❌ |
-| T3 | `/_plugins/_observability/object` | ❌ |
-| T3 | `_cluster/health` with `discovered_cluster_manager` | 🟡 |
-| T4 | `/_plugins/_sql`, `/_plugins/_ppl`, `/_plugins/_async_query` | ❌ out of scope |
+| T2 | `terms` aggregation with an `include` regex, `execution_hint`, `terminate_after` | ✅ Lucene regexp syntax translated |
+| T2 | OSD 7.10 aggregation set (§4.5) | ✅ 74 bodies match OpenSearch (`TestOS_AggsDifferential`); `holt_winters`, `cumulative_cardinality`, `hdr` percentiles are 400s |
+| T2 | `geo_bounding_box` query (coordinate map) | ✅ constant score; an unmapped field matches nothing instead of a 400 |
+| T2 | OpenSearch PIT routes (§4.6) | ✅ opens at the primary's LCP |
+| T2 | `runtime_mappings` → 400 in the OpenSearch dialect | ✅ |
+| T2 | `search_type=dfs_query_then_fetch` | ✅ global statistics; OpenSearch BM25 without the k1+1 factor |
+| T3 | `derived` fields | ✅ the script subset Brief runs |
+| T3 | `/_plugins/_ism/*` | ✅ policies, add/remove/change/retry, explain, a runner; actions Brief cannot run fail visibly |
+| T3 | `/_plugins/_observability/object` | ✅ |
+| T3 | `_cluster/health` with `discovered_cluster_manager` | ✅ |
+| T3 | `_snapshot` (fs repositories), `_split` | ✅ |
+| T4 | `/_plugins/_sql`, `/_plugins/_ppl`, `/_plugins/_async_query` | ❌ out of scope (no-handler 400) |
 | T4 | security, ml, knn, alerting, notifications, reports | ❌ out of scope |
+
+Boot: OSD 3.10.1, core-only and the full official image with all 16
+plugins, reaches `dashboards overall: green` on Brief with the same calls
+and statuses as on OpenSearch (`testdata/capture/os3.10.1/osd_*_on_brief.jsonl`).
+Checked by probing a Brief build on 2026-12-06 with OSD's headers.
 
 ---
 
