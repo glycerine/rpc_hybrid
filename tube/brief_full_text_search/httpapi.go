@@ -45,6 +45,8 @@ func NewHTTPHandler(n *Node) http.Handler {
 	mux.HandleFunc("GET /_cat/indices", h.catIndices)
 	mux.HandleFunc("GET /_cat/shards", h.catShards)
 	mux.HandleFunc("GET /_cat/copysets", h.catCopysets)
+	mux.HandleFunc("POST /_brief/drain/{node}", h.drain(true))
+	mux.HandleFunc("DELETE /_brief/drain/{node}", h.drain(false))
 	return mux
 }
 
@@ -491,6 +493,24 @@ func renderSearch(index string, res *SearchResponse) map[string]any {
 		out["facets"] = res.Facets
 	}
 	return out
+}
+
+// drain starts (on) or cancels a node drain (DETAILED_DESIGN §19.4).
+func (h *httpAPI) drain(on bool) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		ctx, cancel := reqCtx(r)
+		defer cancel()
+		id := r.PathValue("node")
+		if _, ok := h.n.curView().nodes[id]; on && !ok {
+			writeErr(w, 400, "illegal_argument_exception", "unknown node ["+id+"]")
+			return
+		}
+		if err := h.n.Drain(ctx, id, on); err != nil {
+			writeFailure(w, err)
+			return
+		}
+		writeJSON(w, 200, map[string]any{"acknowledged": true, "node": id, "draining": on})
+	}
 }
 
 func (h *httpAPI) health(w http.ResponseWriter, r *http.Request) {

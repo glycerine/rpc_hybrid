@@ -21,6 +21,7 @@ const adminUsage = `usage: brief admin [-url http://host:9200] <command> [args]
 
 cluster:
   health | nodes | indices | shards | copysets
+  drain <node> | undrain <node>         replace a live node with a spare, or cancel
 indexes:
   create <index> [-shards N] [-mapping file.json]
   delete <index>
@@ -101,6 +102,15 @@ func adminCmd(ctx context.Context, args []string, stdin io.Reader, stdout, stder
 		}
 		b, _ := json.Marshal(body)
 		err = a.show(ctx, "PUT", "/"+url.PathEscape(pos[1]), b)
+	case "drain", "undrain":
+		if !need(1) {
+			return 2
+		}
+		m := "POST"
+		if pos[0] == "undrain" {
+			m = "DELETE"
+		}
+		err = a.show(ctx, m, "/_brief/drain/"+url.PathEscape(pos[1]), nil)
 	case "delete":
 		if !need(1) {
 			return 2

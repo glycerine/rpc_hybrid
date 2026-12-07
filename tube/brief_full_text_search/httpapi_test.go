@@ -2,6 +2,7 @@ package brief
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"io"
 	"net/http"
@@ -264,4 +265,19 @@ func TestHTTP_ErrorBodyShape(t *testing.T) {
 		t.Fatalf("%v", m)
 	}
 	_ = bytes.MinRead
+}
+
+// POST /_brief/drain/{node} starts a drain, DELETE cancels it (§19.4).
+func TestHTTP_Drain(t *testing.T) {
+	c := newTestCluster(t, "a", "b", "c")
+	api := newAPI(t, c)
+	api.must(400, "POST", "/_brief/drain/zz", "") // not a known node
+	api.must(200, "POST", "/_brief/drain/a", "")
+	if v, _ := loadView(context.Background(), c.cp); !v.drain["a"] {
+		t.Fatal("drain record not written")
+	}
+	api.must(200, "DELETE", "/_brief/drain/a", "")
+	if v, _ := loadView(context.Background(), c.cp); v.drain["a"] {
+		t.Fatal("drain record not removed")
+	}
 }
