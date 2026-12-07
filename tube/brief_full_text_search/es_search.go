@@ -1110,6 +1110,9 @@ func (a *esAPI) msearch(q *esReq) error {
 			}
 			var res map[string]any
 			if err == nil {
+				expr, err = a.secItem(q, "indices:data/read/search", expr)
+			}
+			if err == nil {
 				res, err = a.runSearch(q.ctx, expr, o, r)
 			}
 			if err != nil {

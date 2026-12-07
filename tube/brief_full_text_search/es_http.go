@@ -28,6 +28,10 @@ type ESConfig struct {
 	Version     string // reported ES version; default 9.5.0
 	ClusterName string // default "brief"
 	MaxBody     int64  // request body limit; default 100 MB (413 above)
+
+	// Security, when set, turns on the Security plugin: authentication,
+	// the /_plugins/_security API and authorization (os_security.go).
+	Security *SecurityConfig
 }
 
 // ESDefaultVersion is the Elasticsearch version Brief reports: the newest
@@ -44,6 +48,8 @@ type esAPI struct {
 
 	asyncMu sync.Mutex
 	async   map[string]*esAsync
+
+	sec *osSecurity // the Security plugin, when ESConfig.Security is set
 }
 
 // NewESHandler serves the Elasticsearch REST API subset Kibana uses, with
@@ -60,6 +66,9 @@ func NewESHandler(n *Node, cfg ESConfig) http.Handler {
 	}
 	a := &esAPI{n: n, cfg: cfg, tasks: newESTaskStore(n), pits: newESPitTable(), scroll: newESScrollTable(),
 		async: map[string]*esAsync{}}
+	if cfg.Security != nil {
+		a.sec = newOSSecurity(a, cfg.Security)
+	}
 	a.register()
 	return a
 }
@@ -351,6 +360,11 @@ func (a *esAPI) serve(q *esReq) error {
 	}
 	if s := q.params.Get("source"); s != "" && len(q.body) == 0 { // ?source= with source_content_type
 		q.body = []byte(s)
+	}
+	if a.sec != nil { // authentication and authorization (os_security.go)
+		if done, err := a.sec.gate(q, best); done || err != nil {
+			return err
+		}
 	}
 	return best.h(q)
 }

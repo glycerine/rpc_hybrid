@@ -22,7 +22,8 @@ type LocalClusterConfig struct {
 	HTTPHost string // "" = no HTTP servers
 	HTTPPort int    // first node's port; node i uses HTTPPort+i; 0 = any free port
 	Timing   Timing
-	KeepOps  int // ops each shard keeps below its truncation floor (0 = the default)
+	KeepOps  int      // ops each shard keeps below its truncation floor (0 = the default)
+	ES       ESConfig // the OpenSearch API's configuration (e.g. Security)
 }
 
 // LocalCluster is a running in-process cluster.
@@ -100,7 +101,7 @@ func StartLocalCluster(ctx context.Context, cfg LocalClusterConfig) (*LocalClust
 				return nil, err
 			}
 			lc.Nodes = append(lc.Nodes, n)
-			srv := &http.Server{Handler: NewHTTPHandler(n), ReadHeaderTimeout: 10 * time.Second}
+			srv := &http.Server{Handler: NewHTTPHandlerES(n, cfg.ES), ReadHeaderTimeout: 10 * time.Second}
 			lc.servers = append(lc.servers, srv)
 			lc.URLs = append(lc.URLs, ncfg.Info.HTTP)
 			go srv.Serve(ln)

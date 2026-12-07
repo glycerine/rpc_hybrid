@@ -29,6 +29,8 @@ type serveOpts struct {
 	shards   int
 	sample   bool
 	load     string
+	security string
+	es       brief.ESConfig
 }
 
 // serve runs "brief serve". ready, if set, receives the HTTP base URLs once
@@ -49,8 +51,17 @@ func serve(ctx context.Context, args []string, stderr io.Writer, ready func([]st
 	fs.BoolVar(&o.sample, "sample", false, "index the built-in sample corpus into index \"docs\" (-local mode)")
 	fs.StringVar(&o.load, "load", "", "index the text files under this directory into index \"files\" (-local mode)")
 	fs.IntVar(&o.shards, "shards", 2, "shards for -sample/-load indexes")
+	fs.StringVar(&o.security, "security", "", "turn on the Security plugin (HTTP Basic auth, /_plugins/_security, roles): JSON bootstrap file with admin_password and/or internalusers, roles, rolesmapping, actiongroups, tenants; plain HTTP, no TLS")
 	if err := fs.Parse(args); err != nil {
 		return 2
+	}
+	if o.security != "" {
+		sc, err := brief.LoadSecurityConfig(o.security)
+		if err != nil {
+			fmt.Fprintln(stderr, "brief serve: -security:", err)
+			return 2
+		}
+		o.es.Security = sc
 	}
 	if o.local < 0 || o.replicas < 1 {
 		fmt.Fprintln(stderr, "brief serve: -local must be >= 0 and -replicas >= 1")
@@ -74,7 +85,7 @@ func serveLocal(ctx context.Context, o serveOpts, stderr io.Writer, ready func([
 	if err != nil {
 		return err
 	}
-	lc, err := brief.StartLocalCluster(ctx, brief.LocalClusterConfig{Nodes: o.local, DataDir: o.data, HTTPHost: host, HTTPPort: port})
+	lc, err := brief.StartLocalCluster(ctx, brief.LocalClusterConfig{Nodes: o.local, DataDir: o.data, HTTPHost: host, HTTPPort: port, ES: o.es})
 	if err != nil {
 		return err
 	}
@@ -190,7 +201,7 @@ func serveTube(ctx context.Context, o serveOpts, stderr io.Writer, ready func([]
 		return err
 	}
 	defer node.Close()
-	srv := &http.Server{Handler: brief.NewHTTPHandler(node), ReadHeaderTimeout: 10 * time.Second}
+	srv := &http.Server{Handler: brief.NewHTTPHandlerES(node, o.es), ReadHeaderTimeout: 10 * time.Second}
 	go srv.Serve(ln)
 	defer func() {
 		sctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)

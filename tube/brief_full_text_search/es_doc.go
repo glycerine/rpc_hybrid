@@ -971,6 +971,12 @@ func (a *esAPI) mget(q *esReq) error {
 				out[i] = map[string]any{"_index": nil, "_id": w.id, "error": esErr(400, "illegal_argument_exception", "index is missing").object()}
 				return
 			}
+			if target, err := a.secItem(q, "indices:data/read/mget[shard]", w.index); err != nil {
+				out[i] = map[string]any{"_index": w.index, "_id": w.id, "error": toESError(err).body()["error"]}
+				return
+			} else {
+				w.index = target
+			}
 			index, err := a.readIndex(q.ctx, w.index)
 			if err != nil {
 				out[i] = map[string]any{"_index": w.index, "_id": w.id, "error": toESError(err).object()}
@@ -1091,6 +1097,7 @@ func (a *esAPI) bulk(q *esReq) error {
 	if len(items) == 0 {
 		return esErr(400, "action_request_validation_exception", "Validation Failed: 1: no requests added;")
 	}
+	a.secBulk(q, items, ops) // per-index authorization (os_security_authz.go)
 	var live []*esWriteItem
 	for _, it := range items {
 		if it.err == nil {

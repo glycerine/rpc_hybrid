@@ -25,12 +25,21 @@ const NativePrefix = "/_brief"
 // NewHTTPHandler is a node's HTTP API: the Elasticsearch-compatible API
 // (DETAILED_DESIGN §20) at the root, always on, and Brief's own API
 // (§12: bleve mappings and queries, admin) under /_brief/.
-func NewHTTPHandler(n *Node) http.Handler {
-	es := NewESHandler(n, ESConfig{})
+func NewHTTPHandler(n *Node) http.Handler { return NewHTTPHandlerES(n, ESConfig{}) }
+
+// NewHTTPHandlerES is NewHTTPHandler with the OpenSearch API configured;
+// with security on, the native API needs an authenticated user with
+// cluster-wide rights too.
+func NewHTTPHandlerES(n *Node, cfg ESConfig) http.Handler {
+	es := NewESHandler(n, cfg)
+	sec := es.(*esAPI).sec
 	native := NewNativeHandler(n)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		p := r.URL.Path
 		if p == NativePrefix || strings.HasPrefix(p, NativePrefix+"/") {
+			if sec != nil && !sec.nativeGate(w, r) {
+				return
+			}
 			if !strings.HasPrefix(p, NativePrefix+"/drain/") {
 				r2 := r.Clone(r.Context())
 				r2.URL.Path = strings.TrimPrefix(p, NativePrefix)

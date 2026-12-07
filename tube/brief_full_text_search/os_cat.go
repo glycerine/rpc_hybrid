@@ -302,6 +302,7 @@ func (q *esReq) osCatHelp(t *osCatTable) error {
 type osPlugin struct {
 	Component   string // e.g. "opensearch-sql"
 	Description string
+	Enabled     func(a *esAPI) bool // nil: always; else listed only when it reports true
 }
 
 var osPlugins []osPlugin
@@ -323,6 +324,9 @@ func (a *esAPI) catPlugins(q *esReq) error {
 	slices.SortFunc(ps, func(x, y osPlugin) int { return strings.Compare(x.Component, y.Component) })
 	for _, ni := range a.liveNodes(q.ctx) {
 		for _, p := range ps {
+			if p.Enabled != nil && !p.Enabled(a) {
+				continue
+			}
 			t.rows = append(t.rows, []any{esNodeID(ni.ID), ni.ID, p.Component, OSVersion + ".0", p.Description})
 		}
 	}

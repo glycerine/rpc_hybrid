@@ -166,7 +166,7 @@ func TestOSCatPlugins(t *testing.T) {
 
 	// registered engines: one row per live node and engine, sorted by
 	// component, with OpenSearch's version as plugins print it (3.10.1.0)
-	osPlugins = []osPlugin{{"opensearch-zz", "z"}, {"opensearch-aa", "a"}}
+	osPlugins = []osPlugin{{Component: "opensearch-zz", Description: "z"}, {Component: "opensearch-aa", Description: "a"}}
 	v := osCatJSON(t, e, "/_cat/plugins?format=json&h=component,version")
 	if len(v) != 6 { // 3 nodes
 		t.Fatalf("%v", v)
