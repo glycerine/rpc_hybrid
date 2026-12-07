@@ -1,0 +1,517 @@
+[
+ {
+  "method": "PUT",
+  "path": "/_component_template/.kibana-siem-rule-migrations-rules",
+  "query": "",
+  "reqBody": {
+   "_meta": {
+    "managed": true
+   },
+   "template": {
+    "mappings": {
+     "dynamic": "strict",
+     "properties": {
+      "@timestamp": {
+       "ignore_malformed": false,
+       "type": "date"
+      },
+      "comments": {
+       "properties": {
+        "created_at": {
+         "type": "date"
+        },
+        "created_by": {
+         "type": "keyword"
+        },
+        "message": {
+         "type": "keyword"
+        }
+       },
+       "type": "object"
+      },
+      "created_by": {
+       "type": "keyword"
+      },
+      "elastic_rule": {
+       "properties": {
+        "description": {
+         "type": "text"
+        },
+        "id": {
+         "type": "keyword"
+        },
+        "integration_ids": {
+         "type": "keyword"
+        },
+        "prebuilt_rule_id": {
+         "type": "keyword"
+        },
+        "query": {
+         "type": "text"
+        },
+        "query_language": {
+         "type": "keyword"
+        },
+        "risk_score": {
+         "type": "short"
+        },
+        "severity": {
+         "type": "keyword"
+        },
+        "threat": {
+         "properties": {
+          "framework": {
+           "type": "keyword"
+          },
+          "tactic": {
+           "properties": {
+            "id": {
+             "type": "keyword"
+            },
+            "name": {
+             "type": "keyword"
+            },
+            "reference": {
+             "type": "keyword"
+            }
+           },
+           "type": "object"
+          },
+          "technique": {
+           "properties": {
+            "id": {
+             "type": "keyword"
+            },
+            "name": {
+             "type": "keyword"
+            },
+            "reference": {
+             "type": "keyword"
+            },
+            "subtechnique": {
+             "properties": {
+              "id": {
+               "type": "keyword"
+              },
+              "name": {
+               "type": "keyword"
+              },
+              "reference": {
+               "type": "keyword"
+              }
+             },
+             "type": "object"
+            }
+           },
+           "type": "object"
+          }
+         },
+         "type": "object"
+        },
+        "title": {
+         "fields": {
+          "keyword": {
+           "type": "keyword"
+          }
+         },
+         "type": "text"
+        }
+       },
+       "type": "object"
+      },
+      "migration_id": {
+       "type": "keyword"
+      },
+      "original_rule": {
+       "properties": {
+        "annotations": {
+         "properties": {
+          "mitre_attack": {
+           "type": "keyword"
+          }
+         },
+         "type": "object"
+        },
+        "description": {
+         "type": "text"
+        },
+        "id": {
+         "type": "keyword"
+        },
+        "query": {
+         "type": "text"
+        },
+        "query_language": {
+         "type": "keyword"
+        },
+        "severity": {
+         "type": "keyword"
+        },
+        "threat": {
+         "properties": {
+          "framework": {
+           "type": "keyword"
+          },
+          "tactic": {
+           "properties": {
+            "id": {
+             "type": "keyword"
+            },
+            "name": {
+             "type": "keyword"
+            },
+            "reference": {
+             "type": "keyword"
+            }
+           },
+           "type": "object"
+          },
+          "technique": {
+           "properties": {
+            "id": {
+             "type": "keyword"
+            },
+            "name": {
+             "type": "keyword"
+            },
+            "reference": {
+             "type": "keyword"
+            },
+            "subtechnique": {
+             "properties": {
+              "id": {
+               "type": "keyword"
+              },
+              "name": {
+               "type": "keyword"
+              },
+              "reference": {
+               "type": "keyword"
+              }
+             },
+             "type": "object"
+            }
+           },
+           "type": "object"
+          }
+         },
+         "type": "object"
+        },
+        "title": {
+         "fields": {
+          "keyword": {
+           "type": "keyword"
+          }
+         },
+         "type": "text"
+        },
+        "vendor": {
+         "type": "keyword"
+        }
+       },
+       "type": "object"
+      },
+      "status": {
+       "type": "keyword"
+      },
+      "translation_result": {
+       "type": "keyword"
+      },
+      "updated_at": {
+       "type": "date"
+      },
+      "updated_by": {
+       "type": "keyword"
+      }
+     }
+    },
+    "settings": {
+     "index.mapping.total_fields.limit": 1500,
+     "number_of_shards": 1
+    }
+   }
+  },
+  "respBody": {
+   "acknowledged": true
+  },
+  "status": 200
+ },
+ {
+  "method": "POST",
+  "path": "/_index_template/_simulate/.kibana-siem-rule-migrations-rules",
+  "query": "",
+  "reqBody": {
+   "_meta": {
+    "kibana": {
+     "version": "9.5.0"
+    },
+    "managed": true,
+    "namespace": "default"
+   },
+   "composed_of": [
+    ".kibana-siem-rule-migrations-rules"
+   ],
+   "index_patterns": [
+    ".kibana-siem-rule-migrations-rules-*"
+   ],
+   "priority": 7,
+   "template": {
+    "mappings": {
+     "_meta": {
+      "kibana": {
+       "version": "9.5.0"
+      },
+      "managed": true,
+      "namespace": "default"
+     },
+     "dynamic": false
+    },
+    "settings": {
+     "auto_expand_replicas": "0-1",
+     "hidden": true,
+     "index.mapping.ignore_malformed": true,
+     "index.mapping.total_fields.limit": 2500
+    }
+   }
+  },
+  "respBody": {
+   "overlapping": [],
+   "template": {
+    "aliases": {},
+    "mappings": {
+     "_meta": {
+      "kibana": {
+       "version": "9.5.0"
+      },
+      "managed": true,
+      "namespace": "default"
+     },
+     "dynamic": "false",
+     "properties": {
+      "@timestamp": {
+       "ignore_malformed": false,
+       "type": "date"
+      },
+      "comments": {
+       "properties": {
+        "created_at": {
+         "type": "date"
+        },
+        "created_by": {
+         "type": "keyword"
+        },
+        "message": {
+         "type": "keyword"
+        }
+       }
+      },
+      "created_by": {
+       "type": "keyword"
+      },
+      "elastic_rule": {
+       "properties": {
+        "description": {
+         "type": "text"
+        },
+        "id": {
+         "type": "keyword"
+        },
+        "integration_ids": {
+         "type": "keyword"
+        },
+        "prebuilt_rule_id": {
+         "type": "keyword"
+        },
+        "query": {
+         "type": "text"
+        },
+        "query_language": {
+         "type": "keyword"
+        },
+        "risk_score": {
+         "type": "short"
+        },
+        "severity": {
+         "type": "keyword"
+        },
+        "threat": {
+         "properties": {
+          "framework": {
+           "type": "keyword"
+          },
+          "tactic": {
+           "properties": {
+            "id": {
+             "type": "keyword"
+            },
+            "name": {
+             "type": "keyword"
+            },
+            "reference": {
+             "type": "keyword"
+            }
+           }
+          },
+          "technique": {
+           "properties": {
+            "id": {
+             "type": "keyword"
+            },
+            "name": {
+             "type": "keyword"
+            },
+            "reference": {
+             "type": "keyword"
+            },
+            "subtechnique": {
+             "properties": {
+              "id": {
+               "type": "keyword"
+              },
+              "name": {
+               "type": "keyword"
+              },
+              "reference": {
+               "type": "keyword"
+              }
+             }
+            }
+           }
+          }
+         }
+        },
+        "title": {
+         "fields": {
+          "keyword": {
+           "type": "keyword"
+          }
+         },
+         "type": "text"
+        }
+       }
+      },
+      "migration_id": {
+       "type": "keyword"
+      },
+      "original_rule": {
+       "properties": {
+        "annotations": {
+         "properties": {
+          "mitre_attack": {
+           "type": "keyword"
+          }
+         }
+        },
+        "description": {
+         "type": "text"
+        },
+        "id": {
+         "type": "keyword"
+        },
+        "query": {
+         "type": "text"
+        },
+        "query_language": {
+         "type": "keyword"
+        },
+        "severity": {
+         "type": "keyword"
+        },
+        "threat": {
+         "properties": {
+          "framework": {
+           "type": "keyword"
+          },
+          "tactic": {
+           "properties": {
+            "id": {
+             "type": "keyword"
+            },
+            "name": {
+             "type": "keyword"
+            },
+            "reference": {
+             "type": "keyword"
+            }
+           }
+          },
+          "technique": {
+           "properties": {
+            "id": {
+             "type": "keyword"
+            },
+            "name": {
+             "type": "keyword"
+            },
+            "reference": {
+             "type": "keyword"
+            },
+            "subtechnique": {
+             "properties": {
+              "id": {
+               "type": "keyword"
+              },
+              "name": {
+               "type": "keyword"
+              },
+              "reference": {
+               "type": "keyword"
+              }
+             }
+            }
+           }
+          }
+         }
+        },
+        "title": {
+         "fields": {
+          "keyword": {
+           "type": "keyword"
+          }
+         },
+         "type": "text"
+        },
+        "vendor": {
+         "type": "keyword"
+        }
+       }
+      },
+      "status": {
+       "type": "keyword"
+      },
+      "translation_result": {
+       "type": "keyword"
+      },
+      "updated_at": {
+       "type": "date"
+      },
+      "updated_by": {
+       "type": "keyword"
+      }
+     }
+    },
+    "settings": {
+     "index": {
+      "auto_expand_replicas": "0-1",
+      "hidden": "true",
+      "mapping": {
+       "ignore_malformed": "true",
+       "total_fields": {
+        "limit": "2500"
+       }
+      },
+      "number_of_shards": "1",
+      "routing": {
+       "allocation": {
+        "include": {
+         "_tier_preference": "data_content"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "status": 200
+ }
+]

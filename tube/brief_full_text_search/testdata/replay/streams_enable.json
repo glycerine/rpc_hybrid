@@ -1,0 +1,40 @@
+[
+ {
+  "method": "GET",
+  "path": "/_streams/status",
+  "query": "",
+  "reqBody": null,
+  "respBody": {
+   "logs": {
+    "enabled": false
+   },
+   "logs.ecs": {
+    "enabled": false
+   },
+   "logs.otel": {
+    "enabled": false
+   }
+  },
+  "status": 200
+ },
+ {
+  "method": "POST",
+  "path": "/_streams/logs.otel/_enable",
+  "query": "",
+  "reqBody": null,
+  "respBody": {
+   "acknowledged": true
+  },
+  "status": 200
+ },
+ {
+  "method": "POST",
+  "path": "/_streams/logs.ecs/_enable",
+  "query": "",
+  "reqBody": null,
+  "respBody": {
+   "acknowledged": true
+  },
+  "status": 200
+ }
+]

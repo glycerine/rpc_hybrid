@@ -1,0 +1,10 @@
+[
+ {
+  "method": "GET",
+  "path": "/_template/.kibana-event-log-*",
+  "query": "",
+  "reqBody": null,
+  "respBody": {},
+  "status": 404
+ }
+]

@@ -1,0 +1,407 @@
+[
+ {
+  "method": "PUT",
+  "path": "/_ingest/pipeline/.edr-workflow-insights-ingest-pipeline",
+  "query": "",
+  "reqBody": {
+   "_meta": {
+    "managed": true
+   },
+   "processors": []
+  },
+  "respBody": {
+   "acknowledged": true
+  },
+  "status": 200
+ },
+ {
+  "method": "PUT",
+  "path": "/_component_template/.edr-workflow-insights-component-template",
+  "query": "",
+  "reqBody": {
+   "_meta": {
+    "managed": true
+   },
+   "template": {
+    "mappings": {
+     "dynamic": "strict",
+     "properties": {
+      "@timestamp": {
+       "ignore_malformed": false,
+       "type": "date"
+      },
+      "action": {
+       "properties": {
+        "timestamp": {
+         "type": "date"
+        },
+        "type": {
+         "type": "keyword"
+        }
+       },
+       "type": "nested"
+      },
+      "category": {
+       "type": "keyword"
+      },
+      "message": {
+       "type": "text"
+      },
+      "metadata": {
+       "properties": {
+        "message_variables": {
+         "type": "text"
+        },
+        "notes": {
+         "type": "object"
+        }
+       },
+       "type": "object"
+      },
+      "remediation": {
+       "properties": {
+        "exception_list_items": {
+         "properties": {
+          "description": {
+           "type": "text"
+          },
+          "entries": {
+           "properties": {
+            "field": {
+             "type": "keyword"
+            },
+            "operator": {
+             "type": "keyword"
+            },
+            "type": {
+             "type": "keyword"
+            },
+            "value": {
+             "type": "text"
+            }
+           },
+           "type": "object"
+          },
+          "list_id": {
+           "type": "keyword"
+          },
+          "name": {
+           "type": "text"
+          },
+          "os_types": {
+           "type": "keyword"
+          },
+          "tags": {
+           "type": "keyword"
+          }
+         },
+         "type": "object"
+        }
+       },
+       "type": "object"
+      },
+      "source": {
+       "properties": {
+        "data_range_end": {
+         "type": "date"
+        },
+        "data_range_start": {
+         "type": "date"
+        },
+        "id": {
+         "type": "keyword"
+        },
+        "type": {
+         "type": "keyword"
+        }
+       },
+       "type": "nested"
+      },
+      "target": {
+       "properties": {
+        "ids": {
+         "type": "keyword"
+        },
+        "type": {
+         "type": "keyword"
+        }
+       },
+       "type": "nested"
+      },
+      "type": {
+       "type": "keyword"
+      },
+      "value": {
+       "type": "keyword"
+      }
+     }
+    },
+    "settings": {
+     "index.mapping.total_fields.limit": 1500,
+     "number_of_shards": 1
+    }
+   }
+  },
+  "respBody": {
+   "acknowledged": true
+  },
+  "status": 200
+ },
+ {
+  "method": "POST",
+  "path": "/_index_template/_simulate/.edr-workflow-insights-index-template",
+  "query": "",
+  "reqBody": {
+   "_meta": {
+    "kibana": {
+     "version": "9.5.0"
+    },
+    "managed": true,
+    "namespace": "default"
+   },
+   "composed_of": [
+    ".edr-workflow-insights-component-template"
+   ],
+   "data_stream": {
+    "hidden": true
+   },
+   "index_patterns": [
+    ".edr-workflow-insights-*"
+   ],
+   "priority": 7,
+   "template": {
+    "mappings": {
+     "_meta": {
+      "kibana": {
+       "version": "9.5.0"
+      },
+      "managed": true,
+      "namespace": "default"
+     },
+     "dynamic": false
+    },
+    "settings": {
+     "auto_expand_replicas": "0-1",
+     "default_pipeline": ".edr-workflow-insights-ingest-pipeline",
+     "hidden": true,
+     "index.mapping.ignore_malformed": true,
+     "index.mapping.total_fields.limit": 2000
+    }
+   }
+  },
+  "respBody": {
+   "overlapping": [],
+   "template": {
+    "aliases": {},
+    "mappings": {
+     "_data_stream_timestamp": {
+      "enabled": true
+     },
+     "_meta": {
+      "kibana": {
+       "version": "9.5.0"
+      },
+      "managed": true,
+      "namespace": "default"
+     },
+     "dynamic": "false",
+     "properties": {
+      "@timestamp": {
+       "ignore_malformed": false,
+       "type": "date"
+      },
+      "action": {
+       "properties": {
+        "timestamp": {
+         "type": "date"
+        },
+        "type": {
+         "type": "keyword"
+        }
+       },
+       "type": "nested"
+      },
+      "category": {
+       "type": "keyword"
+      },
+      "message": {
+       "type": "text"
+      },
+      "metadata": {
+       "properties": {
+        "message_variables": {
+         "type": "text"
+        },
+        "notes": {
+         "type": "object"
+        }
+       }
+      },
+      "remediation": {
+       "properties": {
+        "exception_list_items": {
+         "properties": {
+          "description": {
+           "type": "text"
+          },
+          "entries": {
+           "properties": {
+            "field": {
+             "type": "keyword"
+            },
+            "operator": {
+             "type": "keyword"
+            },
+            "type": {
+             "type": "keyword"
+            },
+            "value": {
+             "type": "text"
+            }
+           }
+          },
+          "list_id": {
+           "type": "keyword"
+          },
+          "name": {
+           "type": "text"
+          },
+          "os_types": {
+           "type": "keyword"
+          },
+          "tags": {
+           "type": "keyword"
+          }
+         }
+        }
+       }
+      },
+      "source": {
+       "properties": {
+        "data_range_end": {
+         "type": "date"
+        },
+        "data_range_start": {
+         "type": "date"
+        },
+        "id": {
+         "type": "keyword"
+        },
+        "type": {
+         "type": "keyword"
+        }
+       },
+       "type": "nested"
+      },
+      "target": {
+       "properties": {
+        "ids": {
+         "type": "keyword"
+        },
+        "type": {
+         "type": "keyword"
+        }
+       },
+       "type": "nested"
+      },
+      "type": {
+       "type": "keyword"
+      },
+      "value": {
+       "type": "keyword"
+      }
+     }
+    },
+    "settings": {
+     "index": {
+      "auto_expand_replicas": "0-1",
+      "default_pipeline": ".edr-workflow-insights-ingest-pipeline",
+      "hidden": "true",
+      "mapping": {
+       "ignore_malformed": "true",
+       "total_fields": {
+        "limit": "2000"
+       }
+      },
+      "number_of_shards": "1",
+      "routing": {
+       "allocation": {
+        "include": {
+         "_tier_preference": "data_hot"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "status": 200
+ },
+ {
+  "method": "PUT",
+  "path": "/_index_template/.edr-workflow-insights-index-template",
+  "query": "",
+  "reqBody": {
+   "_meta": {
+    "kibana": {
+     "version": "9.5.0"
+    },
+    "managed": true,
+    "namespace": "default"
+   },
+   "composed_of": [
+    ".edr-workflow-insights-component-template"
+   ],
+   "data_stream": {
+    "hidden": true
+   },
+   "index_patterns": [
+    ".edr-workflow-insights-*"
+   ],
+   "priority": 7,
+   "template": {
+    "mappings": {
+     "_meta": {
+      "kibana": {
+       "version": "9.5.0"
+      },
+      "managed": true,
+      "namespace": "default"
+     },
+     "dynamic": false
+    },
+    "settings": {
+     "auto_expand_replicas": "0-1",
+     "default_pipeline": ".edr-workflow-insights-ingest-pipeline",
+     "hidden": true,
+     "index.mapping.ignore_malformed": true,
+     "index.mapping.total_fields.limit": 2000
+    }
+   }
+  },
+  "respBody": {
+   "acknowledged": true
+  },
+  "status": 200
+ },
+ {
+  "method": "GET",
+  "path": "/_data_stream/.edr-workflow-insights-*",
+  "query": "expand_wildcards=all",
+  "reqBody": null,
+  "respBody": {
+   "data_streams": []
+  },
+  "status": 200
+ },
+ {
+  "method": "PUT",
+  "path": "/_data_stream/.edr-workflow-insights-default",
+  "query": "",
+  "reqBody": null,
+  "respBody": {
+   "acknowledged": true
+  },
+  "status": 200
+ }
+]
