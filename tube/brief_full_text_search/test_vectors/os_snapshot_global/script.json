@@ -1,0 +1,1421 @@
+{
+ "source": "OpenSearch 3.10.1 (opensearchproject/opensearch:latest, security off), recorded by record.py in this directory",
+ "steps": [
+  {
+   "method": "PUT",
+   "path": "/gs-idx",
+   "body": {
+    "settings": {
+     "number_of_shards": 1,
+     "number_of_replicas": 0
+    }
+   },
+   "check": "status",
+   "status": 200,
+   "response": {
+    "acknowledged": true,
+    "shards_acknowledged": true,
+    "index": "gs-idx"
+   }
+  },
+  {
+   "method": "PUT",
+   "path": "/_template/t1",
+   "body": {
+    "index_patterns": [
+     "t1-*"
+    ],
+    "order": 1,
+    "settings": {
+     "number_of_shards": 1
+    }
+   },
+   "check": "full",
+   "status": 200,
+   "response": {
+    "acknowledged": true
+   }
+  },
+  {
+   "method": "PUT",
+   "path": "/_component_template/ct1",
+   "body": {
+    "template": {
+     "settings": {
+      "number_of_replicas": 0
+     }
+    }
+   },
+   "check": "full",
+   "status": 200,
+   "response": {
+    "acknowledged": true
+   }
+  },
+  {
+   "method": "PUT",
+   "path": "/_index_template/it1",
+   "body": {
+    "index_patterns": [
+     "it1-*"
+    ],
+    "composed_of": [
+     "ct1"
+    ],
+    "priority": 5
+   },
+   "check": "full",
+   "status": 200,
+   "response": {
+    "acknowledged": true
+   }
+  },
+  {
+   "method": "PUT",
+   "path": "/_ingest/pipeline/p1",
+   "body": {
+    "description": "p1",
+    "processors": [
+     {
+      "set": {
+       "field": "a",
+       "value": "1"
+      }
+     }
+    ]
+   },
+   "check": "full",
+   "status": 200,
+   "response": {
+    "acknowledged": true
+   }
+  },
+  {
+   "method": "PUT",
+   "path": "/_cluster/settings",
+   "body": {
+    "persistent": {
+     "search.max_buckets": 20001,
+     "cluster.routing.allocation.enable": "all"
+    },
+    "transient": {
+     "search.default_search_timeout": "10s"
+    }
+   },
+   "check": "status",
+   "status": 200,
+   "response": {
+    "acknowledged": true,
+    "persistent": {
+     "cluster": {
+      "routing": {
+       "allocation": {
+        "enable": "all"
+       }
+      }
+     },
+     "search": {
+      "max_buckets": "20001"
+     }
+    },
+    "transient": {
+     "search": {
+      "default_search_timeout": "10s"
+     }
+    }
+   },
+   "note": "the real server echoes only this request's settings, Brief the whole state (outside the snapshot code)"
+  },
+  {
+   "method": "PUT",
+   "path": "/_snapshot/r1/g1?wait_for_completion=true",
+   "body": {
+    "indices": "gs-idx"
+   },
+   "check": "snap",
+   "status": 200,
+   "response": {
+    "snapshot": {
+     "snapshot": "g1",
+     "uuid": "8YT0sJBUQDemjLO3CMJL0Q",
+     "version_id": 137317927,
+     "version": "3.10.1",
+     "remote_store_index_shallow_copy": false,
+     "indices": [
+      "gs-idx"
+     ],
+     "data_streams": [],
+     "include_global_state": true,
+     "state": "SUCCESS",
+     "start_time": "2026-12-07T08:53:04.537Z",
+     "start_time_in_millis": 1796633584537,
+     "end_time": "2026-12-07T08:53:04.737Z",
+     "end_time_in_millis": 1796633584737,
+     "duration_in_millis": 200,
+     "failures": [],
+     "shards": {
+      "total": 1,
+      "failed": 0,
+      "successful": 1
+     }
+    }
+   }
+  },
+  {
+   "method": "PUT",
+   "path": "/_snapshot/r1/g2?wait_for_completion=true",
+   "body": {
+    "indices": "gs-idx",
+    "include_global_state": false
+   },
+   "check": "snap",
+   "status": 200,
+   "response": {
+    "snapshot": {
+     "snapshot": "g2",
+     "uuid": "ftARFh_MSqegNxLfKK8zhg",
+     "version_id": 137317927,
+     "version": "3.10.1",
+     "remote_store_index_shallow_copy": false,
+     "indices": [
+      "gs-idx"
+     ],
+     "data_streams": [],
+     "include_global_state": false,
+     "state": "SUCCESS",
+     "start_time": "2026-12-07T08:53:04.737Z",
+     "start_time_in_millis": 1796633584737,
+     "end_time": "2026-12-07T08:53:04.737Z",
+     "end_time_in_millis": 1796633584737,
+     "duration_in_millis": 0,
+     "failures": [],
+     "shards": {
+      "total": 1,
+      "failed": 0,
+      "successful": 1
+     }
+    }
+   }
+  },
+  {
+   "method": "PUT",
+   "path": "/_snapshot/r1/g3?wait_for_completion=true",
+   "body": {
+    "indices": "gs-idx",
+    "include_global_state": "false"
+   },
+   "check": "snap",
+   "status": 200,
+   "response": {
+    "snapshot": {
+     "snapshot": "g3",
+     "uuid": "XiAmZe2rQgKFaz9f5AfJXw",
+     "version_id": 137317927,
+     "version": "3.10.1",
+     "remote_store_index_shallow_copy": false,
+     "indices": [
+      "gs-idx"
+     ],
+     "data_streams": [],
+     "include_global_state": false,
+     "state": "SUCCESS",
+     "start_time": "2026-12-07T08:53:04.737Z",
+     "start_time_in_millis": 1796633584737,
+     "end_time": "2026-12-07T08:53:04.737Z",
+     "end_time_in_millis": 1796633584737,
+     "duration_in_millis": 0,
+     "failures": [],
+     "shards": {
+      "total": 1,
+      "failed": 0,
+      "successful": 1
+     }
+    }
+   }
+  },
+  {
+   "method": "PUT",
+   "path": "/_snapshot/r1/g4?wait_for_completion=true",
+   "body": {
+    "indices": "gs-idx",
+    "include_global_state": "bogus"
+   },
+   "check": "full",
+   "status": 400,
+   "response": {
+    "error": {
+     "root_cause": [
+      {
+       "type": "illegal_argument_exception",
+       "reason": "Could not convert [include_global_state] to boolean"
+      }
+     ],
+     "type": "illegal_argument_exception",
+     "reason": "Could not convert [include_global_state] to boolean",
+     "caused_by": {
+      "type": "illegal_argument_exception",
+      "reason": "Failed to parse value [bogus] as only [true] or [false] are allowed."
+     }
+    },
+    "status": 400
+   }
+  },
+  {
+   "method": "PUT",
+   "path": "/_snapshot/r1/g4?wait_for_completion=true",
+   "body": {
+    "indices": "gs-idx",
+    "include_global_state": 1
+   },
+   "check": "full",
+   "status": 400,
+   "response": {
+    "error": {
+     "root_cause": [
+      {
+       "type": "illegal_argument_exception",
+       "reason": "Could not convert [include_global_state] to boolean"
+      }
+     ],
+     "type": "illegal_argument_exception",
+     "reason": "Could not convert [include_global_state] to boolean",
+     "caused_by": {
+      "type": "illegal_argument_exception",
+      "reason": "Failed to parse value [1] as only [true] or [false] are allowed."
+     }
+    },
+    "status": 400
+   }
+  },
+  {
+   "method": "GET",
+   "path": "/_snapshot/r1/g1",
+   "body": null,
+   "check": "snap",
+   "status": 200,
+   "response": {
+    "snapshots": [
+     {
+      "snapshot": "g1",
+      "uuid": "8YT0sJBUQDemjLO3CMJL0Q",
+      "version_id": 137317927,
+      "version": "3.10.1",
+      "remote_store_index_shallow_copy": false,
+      "indices": [
+       "gs-idx"
+      ],
+      "data_streams": [],
+      "include_global_state": true,
+      "state": "SUCCESS",
+      "start_time": "2026-12-07T08:53:04.537Z",
+      "start_time_in_millis": 1796633584537,
+      "end_time": "2026-12-07T08:53:04.737Z",
+      "end_time_in_millis": 1796633584737,
+      "duration_in_millis": 200,
+      "failures": [],
+      "shards": {
+       "total": 1,
+       "failed": 0,
+       "successful": 1
+      }
+     }
+    ]
+   }
+  },
+  {
+   "method": "GET",
+   "path": "/_snapshot/r1/g2",
+   "body": null,
+   "check": "snap",
+   "status": 200,
+   "response": {
+    "snapshots": [
+     {
+      "snapshot": "g2",
+      "uuid": "ftARFh_MSqegNxLfKK8zhg",
+      "version_id": 137317927,
+      "version": "3.10.1",
+      "remote_store_index_shallow_copy": false,
+      "indices": [
+       "gs-idx"
+      ],
+      "data_streams": [],
+      "include_global_state": false,
+      "state": "SUCCESS",
+      "start_time": "2026-12-07T08:53:04.737Z",
+      "start_time_in_millis": 1796633584737,
+      "end_time": "2026-12-07T08:53:04.737Z",
+      "end_time_in_millis": 1796633584737,
+      "duration_in_millis": 0,
+      "failures": [],
+      "shards": {
+       "total": 1,
+       "failed": 0,
+       "successful": 1
+      }
+     }
+    ]
+   }
+  },
+  {
+   "method": "GET",
+   "path": "/_snapshot/r1/_all?verbose=false",
+   "body": null,
+   "check": "snap",
+   "status": 200,
+   "response": {
+    "snapshots": [
+     {
+      "snapshot": "g1",
+      "uuid": "8YT0sJBUQDemjLO3CMJL0Q",
+      "indices": [
+       "gs-idx"
+      ],
+      "data_streams": [],
+      "state": "SUCCESS"
+     },
+     {
+      "snapshot": "g2",
+      "uuid": "ftARFh_MSqegNxLfKK8zhg",
+      "indices": [
+       "gs-idx"
+      ],
+      "data_streams": [],
+      "state": "SUCCESS"
+     },
+     {
+      "snapshot": "g3",
+      "uuid": "XiAmZe2rQgKFaz9f5AfJXw",
+      "indices": [
+       "gs-idx"
+      ],
+      "data_streams": [],
+      "state": "SUCCESS"
+     }
+    ]
+   }
+  },
+  {
+   "method": "GET",
+   "path": "/_snapshot/r1/g1/_status",
+   "body": null,
+   "check": "paths:snapshots.0.snapshot,snapshots.0.repository,snapshots.0.state,snapshots.0.include_global_state,snapshots.0.shards_stats",
+   "status": 200,
+   "response": {
+    "snapshots": [
+     {
+      "snapshot": "g1",
+      "repository": "r1",
+      "uuid": "8YT0sJBUQDemjLO3CMJL0Q",
+      "state": "SUCCESS",
+      "include_global_state": true,
+      "shards_stats": {
+       "initializing": 0,
+       "started": 0,
+       "finalizing": 0,
+       "done": 1,
+       "failed": 0,
+       "total": 1
+      },
+      "stats": {
+       "incremental": {
+        "file_count": 1,
+        "size_in_bytes": 208
+       },
+       "total": {
+        "file_count": 1,
+        "size_in_bytes": 208
+       },
+       "start_time_in_millis": 1796633584537,
+       "time_in_millis": 200
+      },
+      "indices": {
+       "gs-idx": {
+        "shards_stats": {
+         "initializing": 0,
+         "started": 0,
+         "finalizing": 0,
+         "done": 1,
+         "failed": 0,
+         "total": 1
+        },
+        "stats": {
+         "incremental": {
+          "file_count": 1,
+          "size_in_bytes": 208
+         },
+         "total": {
+          "file_count": 1,
+          "size_in_bytes": 208
+         },
+         "start_time_in_millis": 1796633584537,
+         "time_in_millis": 0
+        },
+        "shards": {
+         "0": {
+          "stage": "DONE",
+          "stats": {
+           "incremental": {
+            "file_count": 1,
+            "size_in_bytes": 208
+           },
+           "total": {
+            "file_count": 1,
+            "size_in_bytes": 208
+           },
+           "start_time_in_millis": 1796633584537,
+           "time_in_millis": 0
+          }
+         }
+        }
+       }
+      }
+     }
+    ]
+   }
+  },
+  {
+   "method": "GET",
+   "path": "/_snapshot/r1/g2/_status",
+   "body": null,
+   "check": "paths:snapshots.0.snapshot,snapshots.0.state,snapshots.0.include_global_state",
+   "status": 200,
+   "response": {
+    "snapshots": [
+     {
+      "snapshot": "g2",
+      "repository": "r1",
+      "uuid": "ftARFh_MSqegNxLfKK8zhg",
+      "state": "SUCCESS",
+      "include_global_state": false,
+      "shards_stats": {
+       "initializing": 0,
+       "started": 0,
+       "finalizing": 0,
+       "done": 1,
+       "failed": 0,
+       "total": 1
+      },
+      "stats": {
+       "incremental": {
+        "file_count": 0,
+        "size_in_bytes": 0
+       },
+       "total": {
+        "file_count": 1,
+        "size_in_bytes": 208
+       },
+       "start_time_in_millis": 1796633584737,
+       "time_in_millis": 0
+      },
+      "indices": {
+       "gs-idx": {
+        "shards_stats": {
+         "initializing": 0,
+         "started": 0,
+         "finalizing": 0,
+         "done": 1,
+         "failed": 0,
+         "total": 1
+        },
+        "stats": {
+         "incremental": {
+          "file_count": 0,
+          "size_in_bytes": 0
+         },
+         "total": {
+          "file_count": 1,
+          "size_in_bytes": 208
+         },
+         "start_time_in_millis": 1796633584737,
+         "time_in_millis": 0
+        },
+        "shards": {
+         "0": {
+          "stage": "DONE",
+          "stats": {
+           "incremental": {
+            "file_count": 0,
+            "size_in_bytes": 0
+           },
+           "total": {
+            "file_count": 1,
+            "size_in_bytes": 208
+           },
+           "start_time_in_millis": 1796633584737,
+           "time_in_millis": 0
+          }
+         }
+        }
+       }
+      }
+     }
+    ]
+   }
+  },
+  {
+   "method": "DELETE",
+   "path": "/_template/t1",
+   "body": null,
+   "check": "full",
+   "status": 200,
+   "response": {
+    "acknowledged": true
+   }
+  },
+  {
+   "method": "PUT",
+   "path": "/_template/t2",
+   "body": {
+    "index_patterns": [
+     "t2-*"
+    ]
+   },
+   "check": "full",
+   "status": 200,
+   "response": {
+    "acknowledged": true
+   }
+  },
+  {
+   "method": "PUT",
+   "path": "/_component_template/ct2",
+   "body": {
+    "template": {
+     "settings": {
+      "number_of_replicas": 0
+     }
+    }
+   },
+   "check": "full",
+   "status": 200,
+   "response": {
+    "acknowledged": true
+   }
+  },
+  {
+   "method": "PUT",
+   "path": "/_index_template/it1",
+   "body": {
+    "index_patterns": [
+     "it1-*"
+    ],
+    "priority": 9
+   },
+   "check": "full",
+   "status": 200,
+   "response": {
+    "acknowledged": true
+   }
+  },
+  {
+   "method": "PUT",
+   "path": "/_index_template/it2",
+   "body": {
+    "index_patterns": [
+     "it2-*"
+    ],
+    "priority": 1
+   },
+   "check": "full",
+   "status": 200,
+   "response": {
+    "acknowledged": true
+   }
+  },
+  {
+   "method": "DELETE",
+   "path": "/_ingest/pipeline/p1",
+   "body": null,
+   "check": "full",
+   "status": 200,
+   "response": {
+    "acknowledged": true
+   }
+  },
+  {
+   "method": "PUT",
+   "path": "/_ingest/pipeline/p2",
+   "body": {
+    "description": "p2",
+    "processors": []
+   },
+   "check": "full",
+   "status": 200,
+   "response": {
+    "acknowledged": true
+   }
+  },
+  {
+   "method": "PUT",
+   "path": "/_cluster/settings",
+   "body": {
+    "persistent": {
+     "search.max_buckets": 30000,
+     "action.auto_create_index": "false",
+     "cluster.routing.allocation.enable": null
+    }
+   },
+   "check": "status",
+   "status": 200,
+   "response": {
+    "acknowledged": true,
+    "persistent": {
+     "action": {
+      "auto_create_index": "false"
+     },
+     "search": {
+      "max_buckets": "30000"
+     }
+    },
+    "transient": {}
+   },
+   "note": "the real server echoes only this request's settings, Brief the whole state (outside the snapshot code)"
+  },
+  {
+   "method": "POST",
+   "path": "/_snapshot/r1/g1/_restore?wait_for_completion=true",
+   "body": {
+    "indices": "gs-idx",
+    "rename_pattern": "(.+)",
+    "rename_replacement": "f-$1"
+   },
+   "check": "full",
+   "status": 200,
+   "response": {
+    "snapshot": {
+     "snapshot": "g1",
+     "indices": [
+      "f-gs-idx"
+     ],
+     "shards": {
+      "total": 1,
+      "failed": 0,
+      "successful": 1
+     }
+    }
+   }
+  },
+  {
+   "method": "GET",
+   "path": "/_template",
+   "body": null,
+   "check": "keys",
+   "status": 200,
+   "response": {
+    "t2": {
+     "order": 0,
+     "index_patterns": [
+      "t2-*"
+     ],
+     "settings": {},
+     "mappings": {},
+     "aliases": {}
+    }
+   }
+  },
+  {
+   "method": "GET",
+   "path": "/_component_template",
+   "body": null,
+   "check": "names:component_templates",
+   "status": 200,
+   "response": {
+    "component_templates": [
+     {
+      "name": "ct2",
+      "component_template": {
+       "template": {
+        "settings": {
+         "index": {
+          "number_of_replicas": "0"
+         }
+        }
+       }
+      }
+     },
+     {
+      "name": "ct1",
+      "component_template": {
+       "template": {
+        "settings": {
+         "index": {
+          "number_of_replicas": "0"
+         }
+        }
+       }
+      }
+     }
+    ]
+   }
+  },
+  {
+   "method": "GET",
+   "path": "/_index_template",
+   "body": null,
+   "check": "full",
+   "status": 200,
+   "response": {
+    "index_templates": [
+     {
+      "name": "it2",
+      "index_template": {
+       "index_patterns": [
+        "it2-*"
+       ],
+       "priority": 1
+      }
+     },
+     {
+      "name": "it1",
+      "index_template": {
+       "index_patterns": [
+        "it1-*"
+       ],
+       "priority": 9
+      }
+     }
+    ]
+   }
+  },
+  {
+   "method": "GET",
+   "path": "/_ingest/pipeline",
+   "body": null,
+   "check": "full",
+   "status": 200,
+   "response": {
+    "p2": {
+     "description": "p2",
+     "processors": []
+    }
+   }
+  },
+  {
+   "method": "GET",
+   "path": "/_cluster/settings",
+   "body": null,
+   "check": "full",
+   "status": 200,
+   "response": {
+    "persistent": {
+     "action": {
+      "auto_create_index": "false"
+     },
+     "search": {
+      "max_buckets": "30000"
+     }
+    },
+    "transient": {
+     "search": {
+      "default_search_timeout": "10s"
+     }
+    }
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/_snapshot/r1/g1/_restore?wait_for_completion=true",
+   "body": {
+    "indices": "gs-idx",
+    "include_global_state": "bogus"
+   },
+   "check": "full",
+   "status": 400,
+   "response": {
+    "error": {
+     "root_cause": [
+      {
+       "type": "illegal_argument_exception",
+       "reason": "Could not convert [include_global_state] to boolean"
+      }
+     ],
+     "type": "illegal_argument_exception",
+     "reason": "Could not convert [include_global_state] to boolean",
+     "caused_by": {
+      "type": "illegal_argument_exception",
+      "reason": "Failed to parse value [bogus] as only [true] or [false] are allowed."
+     }
+    },
+    "status": 400
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/_snapshot/r1/g1/_restore?wait_for_completion=true",
+   "body": {
+    "indices": "gs-idx",
+    "rename_pattern": "(.+)",
+    "rename_replacement": "t-$1",
+    "include_global_state": true
+   },
+   "check": "full",
+   "status": 200,
+   "response": {
+    "snapshot": {
+     "snapshot": "g1",
+     "indices": [
+      "t-gs-idx"
+     ],
+     "shards": {
+      "total": 1,
+      "failed": 0,
+      "successful": 1
+     }
+    }
+   }
+  },
+  {
+   "method": "GET",
+   "path": "/_template",
+   "body": null,
+   "check": "keys",
+   "status": 200,
+   "response": {
+    "t1": {
+     "order": 1,
+     "index_patterns": [
+      "t1-*"
+     ],
+     "settings": {
+      "index": {
+       "number_of_shards": "1"
+      }
+     },
+     "mappings": {},
+     "aliases": {}
+    },
+    "t2": {
+     "order": 0,
+     "index_patterns": [
+      "t2-*"
+     ],
+     "settings": {},
+     "mappings": {},
+     "aliases": {}
+    }
+   }
+  },
+  {
+   "method": "GET",
+   "path": "/_component_template",
+   "body": null,
+   "check": "names:component_templates",
+   "status": 200,
+   "response": {
+    "component_templates": [
+     {
+      "name": "ct1",
+      "component_template": {
+       "template": {
+        "settings": {
+         "index": {
+          "number_of_replicas": "0"
+         }
+        }
+       }
+      }
+     }
+    ]
+   }
+  },
+  {
+   "method": "GET",
+   "path": "/_index_template",
+   "body": null,
+   "check": "full",
+   "status": 200,
+   "response": {
+    "index_templates": [
+     {
+      "name": "it1",
+      "index_template": {
+       "index_patterns": [
+        "it1-*"
+       ],
+       "composed_of": [
+        "ct1"
+       ],
+       "priority": 5
+      }
+     }
+    ]
+   }
+  },
+  {
+   "method": "GET",
+   "path": "/_ingest/pipeline",
+   "body": null,
+   "check": "full",
+   "status": 200,
+   "response": {
+    "p1": {
+     "description": "p1",
+     "processors": [
+      {
+       "set": {
+        "field": "a",
+        "value": "1"
+       }
+      }
+     ]
+    }
+   }
+  },
+  {
+   "method": "GET",
+   "path": "/_cluster/settings",
+   "body": null,
+   "check": "full",
+   "status": 200,
+   "response": {
+    "persistent": {
+     "cluster": {
+      "routing": {
+       "allocation": {
+        "enable": "all"
+       }
+      }
+     },
+     "search": {
+      "max_buckets": "20001"
+     }
+    },
+    "transient": {
+     "search": {
+      "default_search_timeout": "10s"
+     }
+    }
+   }
+  },
+  {
+   "method": "PUT",
+   "path": "/_template/t3",
+   "body": {
+    "index_patterns": [
+     "t3-*"
+    ]
+   },
+   "check": "full",
+   "status": 200,
+   "response": {
+    "acknowledged": true
+   }
+  },
+  {
+   "method": "PUT",
+   "path": "/_ingest/pipeline/p3",
+   "body": {
+    "description": "p3",
+    "processors": []
+   },
+   "check": "full",
+   "status": 200,
+   "response": {
+    "acknowledged": true
+   }
+  },
+  {
+   "method": "PUT",
+   "path": "/_cluster/settings",
+   "body": {
+    "persistent": {
+     "search.max_buckets": 30003
+    }
+   },
+   "check": "status",
+   "status": 200,
+   "response": {
+    "acknowledged": true,
+    "persistent": {
+     "search": {
+      "max_buckets": "30003"
+     }
+    },
+    "transient": {}
+   },
+   "note": "the real server echoes only this request's settings, Brief the whole state (outside the snapshot code)"
+  },
+  {
+   "method": "POST",
+   "path": "/_snapshot/r1/g2/_restore?wait_for_completion=true",
+   "body": {
+    "indices": "gs-idx",
+    "rename_pattern": "(.+)",
+    "rename_replacement": "u-$1",
+    "include_global_state": true
+   },
+   "check": "full",
+   "status": 200,
+   "response": {
+    "snapshot": {
+     "snapshot": "g2",
+     "indices": [
+      "u-gs-idx"
+     ],
+     "shards": {
+      "total": 1,
+      "failed": 0,
+      "successful": 1
+     }
+    }
+   }
+  },
+  {
+   "method": "GET",
+   "path": "/_template",
+   "body": null,
+   "check": "keys",
+   "status": 200,
+   "response": {
+    "t1": {
+     "order": 1,
+     "index_patterns": [
+      "t1-*"
+     ],
+     "settings": {
+      "index": {
+       "number_of_shards": "1"
+      }
+     },
+     "mappings": {},
+     "aliases": {}
+    },
+    "t2": {
+     "order": 0,
+     "index_patterns": [
+      "t2-*"
+     ],
+     "settings": {},
+     "mappings": {},
+     "aliases": {}
+    },
+    "t3": {
+     "order": 0,
+     "index_patterns": [
+      "t3-*"
+     ],
+     "settings": {},
+     "mappings": {},
+     "aliases": {}
+    }
+   }
+  },
+  {
+   "method": "GET",
+   "path": "/_component_template",
+   "body": null,
+   "check": "names:component_templates",
+   "status": 200,
+   "response": {
+    "component_templates": [
+     {
+      "name": "ct1",
+      "component_template": {
+       "template": {
+        "settings": {
+         "index": {
+          "number_of_replicas": "0"
+         }
+        }
+       }
+      }
+     }
+    ]
+   }
+  },
+  {
+   "method": "GET",
+   "path": "/_index_template",
+   "body": null,
+   "check": "full",
+   "status": 200,
+   "response": {
+    "index_templates": [
+     {
+      "name": "it1",
+      "index_template": {
+       "index_patterns": [
+        "it1-*"
+       ],
+       "composed_of": [
+        "ct1"
+       ],
+       "priority": 5
+      }
+     }
+    ]
+   }
+  },
+  {
+   "method": "GET",
+   "path": "/_ingest/pipeline",
+   "body": null,
+   "check": "full",
+   "status": 200,
+   "response": {
+    "p1": {
+     "description": "p1",
+     "processors": [
+      {
+       "set": {
+        "field": "a",
+        "value": "1"
+       }
+      }
+     ]
+    },
+    "p3": {
+     "description": "p3",
+     "processors": []
+    }
+   }
+  },
+  {
+   "method": "GET",
+   "path": "/_cluster/settings",
+   "body": null,
+   "check": "full",
+   "status": 200,
+   "response": {
+    "persistent": {},
+    "transient": {
+     "search": {
+      "default_search_timeout": "10s"
+     }
+    }
+   }
+  },
+  {
+   "method": "DELETE",
+   "path": "/_ingest/pipeline/p1",
+   "body": null,
+   "check": "full",
+   "status": 200,
+   "response": {
+    "acknowledged": true
+   }
+  },
+  {
+   "method": "DELETE",
+   "path": "/_ingest/pipeline/p3",
+   "body": null,
+   "check": "full",
+   "status": 200,
+   "response": {
+    "acknowledged": true
+   }
+  },
+  {
+   "method": "DELETE",
+   "path": "/_index_template/it1",
+   "body": null,
+   "check": "full",
+   "status": 200,
+   "response": {
+    "acknowledged": true
+   }
+  },
+  {
+   "method": "PUT",
+   "path": "/_snapshot/r1/g5?wait_for_completion=true",
+   "body": {
+    "indices": "gs-idx"
+   },
+   "check": "snap",
+   "status": 200,
+   "response": {
+    "snapshot": {
+     "snapshot": "g5",
+     "uuid": "VQYx-97CQPu09gfGtFLbEw",
+     "version_id": 137317927,
+     "version": "3.10.1",
+     "remote_store_index_shallow_copy": false,
+     "indices": [
+      "gs-idx"
+     ],
+     "data_streams": [],
+     "include_global_state": true,
+     "state": "SUCCESS",
+     "start_time": "2026-12-07T08:53:05.739Z",
+     "start_time_in_millis": 1796633585739,
+     "end_time": "2026-12-07T08:53:05.739Z",
+     "end_time_in_millis": 1796633585739,
+     "duration_in_millis": 0,
+     "failures": [],
+     "shards": {
+      "total": 1,
+      "failed": 0,
+      "successful": 1
+     }
+    }
+   }
+  },
+  {
+   "method": "PUT",
+   "path": "/_ingest/pipeline/p9",
+   "body": {
+    "description": "p9",
+    "processors": []
+   },
+   "check": "full",
+   "status": 200,
+   "response": {
+    "acknowledged": true
+   }
+  },
+  {
+   "method": "PUT",
+   "path": "/_index_template/it9",
+   "body": {
+    "index_patterns": [
+     "it9-*"
+    ]
+   },
+   "check": "full",
+   "status": 200,
+   "response": {
+    "acknowledged": true
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/_snapshot/r1/g5/_restore?wait_for_completion=true",
+   "body": {
+    "indices": "-*",
+    "include_global_state": true
+   },
+   "check": "full",
+   "status": 200,
+   "response": {
+    "snapshot": {
+     "snapshot": "g5",
+     "indices": [],
+     "shards": {
+      "total": 0,
+      "failed": 0,
+      "successful": 0
+     }
+    }
+   }
+  },
+  {
+   "method": "GET",
+   "path": "/_template",
+   "body": null,
+   "check": "keys",
+   "status": 200,
+   "response": {
+    "t1": {
+     "order": 1,
+     "index_patterns": [
+      "t1-*"
+     ],
+     "settings": {
+      "index": {
+       "number_of_shards": "1"
+      }
+     },
+     "mappings": {},
+     "aliases": {}
+    },
+    "t2": {
+     "order": 0,
+     "index_patterns": [
+      "t2-*"
+     ],
+     "settings": {},
+     "mappings": {},
+     "aliases": {}
+    },
+    "t3": {
+     "order": 0,
+     "index_patterns": [
+      "t3-*"
+     ],
+     "settings": {},
+     "mappings": {},
+     "aliases": {}
+    }
+   }
+  },
+  {
+   "method": "GET",
+   "path": "/_component_template",
+   "body": null,
+   "check": "names:component_templates",
+   "status": 200,
+   "response": {
+    "component_templates": [
+     {
+      "name": "ct1",
+      "component_template": {
+       "template": {
+        "settings": {
+         "index": {
+          "number_of_replicas": "0"
+         }
+        }
+       }
+      }
+     }
+    ]
+   }
+  },
+  {
+   "method": "GET",
+   "path": "/_index_template",
+   "body": null,
+   "check": "full",
+   "status": 200,
+   "response": {
+    "index_templates": []
+   }
+  },
+  {
+   "method": "GET",
+   "path": "/_ingest/pipeline",
+   "body": null,
+   "check": "body",
+   "status": 404,
+   "response": {},
+   "note": "no pipelines at all: the real server answers 404 {}, Brief 200 {} (outside the snapshot code)"
+  },
+  {
+   "method": "GET",
+   "path": "/_cluster/settings",
+   "body": null,
+   "check": "full",
+   "status": 200,
+   "response": {
+    "persistent": {},
+    "transient": {
+     "search": {
+      "default_search_timeout": "10s"
+     }
+    }
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/_snapshot/r1/g5/_restore?wait_for_completion=true",
+   "body": {
+    "indices": "nomatch*",
+    "include_global_state": "true"
+   },
+   "check": "full",
+   "status": 200,
+   "response": {
+    "snapshot": {
+     "snapshot": "g5",
+     "indices": [],
+     "shards": {
+      "total": 0,
+      "failed": 0,
+      "successful": 0
+     }
+    }
+   }
+  }
+ ]
+}
