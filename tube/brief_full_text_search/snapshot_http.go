@@ -149,11 +149,17 @@ func (a *esAPI) createSnapshot(q *esReq) error {
 		case "indices":
 			r.indices = listOrString(v)
 		case "ignore_unavailable":
-			r.ignoreUnavailable = v == true || v == "true"
+			if r.ignoreUnavailable, err = snapBool(k, v); err != nil {
+				return err
+			}
 		case "include_global_state":
-			r.includeGlobalState = !(v == false || v == "false")
+			if r.includeGlobalState, err = snapBool(k, v); err != nil {
+				return err
+			}
 		case "partial":
-			r.partial = v == true || v == "true"
+			if r.partial, err = snapBool(k, v); err != nil {
+				return err
+			}
 		case "metadata", "feature_states", "expand_wildcards":
 		default:
 			return esErr(400, "illegal_argument_exception", "Unknown key for a VALUE_STRING in [%s].", k)
@@ -179,11 +185,29 @@ func esTime(ms int64) string {
 	return time.UnixMilli(ms).UTC().Format("2006-01-02T15:04:05.000Z")
 }
 
-// snapInfoJSON is SnapshotInfo.toXContent.
+// snapBool reads a boolean field of a snapshot or restore body as
+// OpenSearch's parser does: true, false or their strings.
+func snapBool(k string, v any) (bool, error) {
+	switch v {
+	case true, "true":
+		return true, nil
+	case false, "false":
+		return false, nil
+	}
+	e := esErr(400, "illegal_argument_exception", "Could not convert [%s] to boolean", k)
+	e.Cause = esErr(400, "illegal_argument_exception", "Failed to parse value [%s] as only [true] or [false] are allowed.", scalarString(v))
+	return false, e
+}
+
+// snapInfoJSON is SnapshotInfo.toXContent; verbose=false is its short
+// form (name, uuid, indices, data streams, state).
 func snapInfoJSON(si *snapInfo, verbose bool) map[string]any {
 	indices := si.Indices
 	if indices == nil {
 		indices = []string{}
+	}
+	if !verbose {
+		return map[string]any{"snapshot": si.Name, "uuid": si.UUID, "indices": indices, "data_streams": []any{}, "state": si.State}
 	}
 	o := map[string]any{"snapshot": si.Name, "uuid": si.UUID, "version_id": 137287827, "version": "3.10.1",
 		"remote_store_index_shallow_copy": false, "indices": indices, "data_streams": []any{},
@@ -398,15 +422,25 @@ func (a *esAPI) restoreSnapshot(q *esReq) error {
 		case "indices":
 			r.indices = listOrString(v)
 		case "ignore_unavailable":
-			r.ignoreUnavailable = v == true || v == "true"
+			if r.ignoreUnavailable, err = snapBool(k, v); err != nil {
+				return err
+			}
 		case "partial":
-			r.partial = v == true || v == "true"
+			if r.partial, err = snapBool(k, v); err != nil {
+				return err
+			}
+		case "include_global_state":
+			if r.includeGlobalState, err = snapBool(k, v); err != nil {
+				return err
+			}
 		case "rename_pattern":
 			r.renamePattern = scalarString(v)
 		case "rename_replacement":
 			r.renameReplacement = scalarString(v)
 		case "include_aliases":
-			r.includeAliases = !(v == false || v == "false")
+			if r.includeAliases, err = snapBool(k, v); err != nil {
+				return err
+			}
 		case "index_settings":
 			if m, ok := v.(map[string]any); ok {
 				r.indexSettings = flattenSettings(m)
@@ -417,7 +451,7 @@ func (a *esAPI) restoreSnapshot(q *esReq) error {
 					r.ignoreIndexSettings = append(r.ignoreIndexSettings, s)
 				}
 			}
-		case "include_global_state", "expand_wildcards", "feature_states", "storage_type", "source_remote_store_repository":
+		case "expand_wildcards", "feature_states", "storage_type", "source_remote_store_repository":
 		default:
 			return esErr(400, "illegal_argument_exception", "Unknown parameter %s", k)
 		}
@@ -425,6 +459,13 @@ func (a *esAPI) restoreSnapshot(q *esReq) error {
 	repo, si, plan, err := a.planRestore(q.ctx, r)
 	if err != nil {
 		return err
+	}
+	// OpenSearch puts the global state in the cluster state update that
+	// starts the restore, so it is in place when restore answers
+	if r.includeGlobalState {
+		if err := a.restoreGlobalState(q.ctx, si); err != nil {
+			return err
+		}
 	}
 	if !q.boolParam("wait_for_completion", false) {
 		go a.runRestore(context.Background(), r, repo, si, plan)

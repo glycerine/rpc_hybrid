@@ -284,6 +284,19 @@ type snapInfo struct {
 	Failed             int                   `json:"failed_shards"`
 	Successful         int                   `json:"successful_shards"`
 	Index              map[string]*snapIndex `json:"index"`
+	// Global is the cluster's global metadata at finalization, when
+	// IncludeGlobalState (nil in snapshots written before it was kept).
+	Global *snapGlobal `json:"global,omitempty"`
+}
+
+// snapGlobal is the global state a snapshot keeps: OpenSearch's
+// Metadata.persistentSettings, templates and customs, as Brief stores
+// them in TableES. Each map is the kind's whole content (empty when there
+// were none), because restore replaces a custom wholesale.
+type snapGlobal struct {
+	Persistent map[string]string `json:"persistent"`
+	// TableES prefix ("template/", "index_template/", ...) -> name -> body
+	Kinds map[string]map[string]json.RawMessage `json:"kinds"`
 }
 
 func repoMissing(name string) *esError {
@@ -801,7 +814,15 @@ func (a *esAPI) runSnapshot(ctx context.Context, repoName string, repo *snapRepo
 	if si.Failed > 0 {
 		si.State = "PARTIAL"
 	}
-	err := writeSnapInfo(dir, si)
+	var err error
+	if si.IncludeGlobalState {
+		// OpenSearch writes the global metadata of the cluster state the
+		// snapshot is finalized in
+		if si.Global, err = a.captureGlobalState(ctx); err != nil {
+			si.State, si.Reason, si.Global = "FAILED", "failed to read the global state: "+err.Error(), nil
+		}
+	}
+	err = writeSnapInfo(dir, si)
 	if err == nil {
 		var idx *snapIndexFile
 		if idx, err = readRepoIndex(dir); err == nil {
@@ -1035,6 +1056,7 @@ type snapRestoreReq struct {
 	renamePattern       string
 	renameReplacement   string
 	includeAliases      bool
+	includeGlobalState  bool // restore's default is false
 	indexSettings       map[string]string
 	ignoreIndexSettings []string
 	openStatus          int // the status of the restore-over-open-index error
@@ -1266,6 +1288,105 @@ func (a *esAPI) restoreIndex(ctx context.Context, r *snapRestoreReq, dir string,
 		}
 		if len(acts) > 0 {
 			if err := a.applyAliasActions(ctx, acts); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+// ---------------- global state ----------------
+
+// snapGlobalKinds are the TableES kinds a snapshot's global state keeps:
+// legacy templates (Metadata.templates), and the customs composable index
+// templates, component templates, ingest pipelines, search pipelines
+// (SearchPipelineMetadata) and ILM policies (ES only; OpenSearch has
+// none). Data streams go with their indices in OpenSearch, and Brief
+// keeps no stored scripts. A kind a snapshot lacks (one taken before the
+// kind existed) is left alone on restore.
+var snapGlobalKinds = []string{"template/", "index_template/", "component_template/", "pipeline/", spPrefix, "ilm/"}
+
+// snapLegacyTemplates is the one kind restore merges by name rather than
+// replaces (RestoreService puts each IndexTemplateMetadata; customs are
+// put whole).
+const snapLegacyTemplates = "template/"
+
+func (a *esAPI) captureGlobalState(ctx context.Context) (*snapGlobal, error) {
+	cs, err := a.loadClusterSettings(ctx)
+	if err != nil {
+		return nil, err
+	}
+	l, err := a.n.cfg.CP.List(ctx, TableES)
+	if err != nil {
+		return nil, err
+	}
+	g := &snapGlobal{Persistent: cs.Persistent, Kinds: map[string]map[string]json.RawMessage{}}
+	for _, k := range snapGlobalKinds {
+		g.Kinds[k] = map[string]json.RawMessage{}
+	}
+	for _, kv := range l {
+		for _, k := range snapGlobalKinds {
+			if name, ok := strings.CutPrefix(kv.Key, k); ok {
+				g.Kinds[k][name] = json.RawMessage(slices.Clone(kv.Val))
+			}
+		}
+	}
+	return g, nil
+}
+
+// restoreGlobalState is RestoreService.restoreGlobalStateIfRequested: the
+// persistent settings are replaced by the snapshot's (emptied when the
+// snapshot has no global state; transient ones are kept), legacy templates
+// are put by name, and each other kind the snapshot has replaces the
+// cluster's whole. A snapshot written before Brief kept global state
+// leaves the cluster's alone.
+func (a *esAPI) restoreGlobalState(ctx context.Context, si *snapInfo) error {
+	g := si.Global
+	if g == nil {
+		if si.IncludeGlobalState {
+			return nil // an old snapshot: its global state is unknown, not empty
+		}
+		g = &snapGlobal{} // OpenSearch wrote an empty global Metadata
+	}
+	persistent := g.Persistent
+	if persistent == nil {
+		persistent = map[string]string{}
+	}
+	err := a.esUpdate(ctx, "cluster/settings", func(cur []byte) ([]byte, error) {
+		r := &clusterSettingsRec{}
+		if cur != nil {
+			json.Unmarshal(cur, r)
+		}
+		if r.Transient == nil {
+			r.Transient = map[string]string{}
+		}
+		r.Persistent = persistent
+		return json.Marshal(r)
+	})
+	if err != nil {
+		return err
+	}
+	for _, k := range snapGlobalKinds {
+		want, ok := g.Kinds[k]
+		if !ok {
+			continue // the custom was absent: OpenSearch leaves the cluster's
+		}
+		if k != snapLegacyTemplates {
+			have, err := a.esList(ctx, k)
+			if err != nil {
+				return err
+			}
+			for name := range have {
+				if _, keep := want[name]; !keep {
+					if err := a.esUpdate(ctx, k+name, func([]byte) ([]byte, error) { return nil, nil }); err != nil {
+						return err
+					}
+				}
+			}
+		}
+		for _, name := range sortedKeysS(want) {
+			b := []byte(want[name])
+			if err := a.esUpdate(ctx, k+name, func([]byte) ([]byte, error) { return b, nil }); err != nil {
 				return err
 			}
 		}

@@ -175,3 +175,19 @@ func TestOS_SnapshotGlobalState_OldFormatLeftAlone(t *testing.T) {
 		t.Fatalf("pipeline gone: %v", b)
 	}
 }
+
+// TestOS_SnapshotGlobalSearchPipelines: search pipelines are global
+// metadata (SearchPipelineMetadata): a global-state snapshot keeps them
+// and a global restore puts them back, dropping ones made since.
+func TestOS_SnapshotGlobalSearchPipelines(t *testing.T) {
+	e := newOS(t)
+	repo := t.TempDir()
+	e.must(200, "PUT", "/_snapshot/r", `{"type":"fs","settings":{"location":"`+repo+`"}}`)
+	e.must(200, "PUT", "/_search/pipeline/keep", `{"request_processors":[{"filter_query":{"query":{"match_all":{}}}}]}`)
+	e.must(200, "PUT", "/_snapshot/r/s1?wait_for_completion=true", `{"indices":"-*"}`)
+	e.must(200, "DELETE", "/_search/pipeline/keep", "")
+	e.must(200, "PUT", "/_search/pipeline/later", `{"request_processors":[{"filter_query":{"query":{"match_all":{}}}}]}`)
+	e.must(200, "POST", "/_snapshot/r/s1/_restore?wait_for_completion=true", `{"indices":"-*","include_global_state":true}`)
+	e.must(200, "GET", "/_search/pipeline/keep", "")
+	e.must(404, "GET", "/_search/pipeline/later", "")
+}
