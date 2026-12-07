@@ -28,6 +28,11 @@ import (
 
 var ErrNeedNewSession = fmt.Errorf("need new session")
 
+// CASKeyMustNotExist, passed as oldVersionCAS, makes a CAS create the key
+// only if it is absent; if the key exists the CAS is rejected. Versions of
+// existing keys start at 1, so -1 never names a real version.
+const CASKeyMustNotExist int64 = -1
+
 // prepareCommand restores idle client sessions before submitting user work.
 // Like the Session action helpers, it must be called serially by the client.
 func (s *Session) prepareCommand(ctx context.Context) error {
@@ -168,6 +173,9 @@ func (s *TubeNode) Write(ctx context.Context, table, key Key, val Val, waitForDu
 // is specified the others are ignored. First we check for
 // oldVersionCAS, then oldLeaseEpochCAS, the simple oldval based CAS.
 //
+// oldVersionCAS == CASKeyMustNotExist (-1) is a create-only CAS: it
+// writes only if the key is absent.
+//
 // A zero in oldVersionCAS or a zero in oldLeaseEpochCAS
 // means that they are inactive. In inactive oldval is
 // passed with len(oldval) == 0.
@@ -193,6 +201,12 @@ func (s *TubeNode) CAS(ctx context.Context, table, key Key, oldval, newval Val, 
 	}
 	//vv("%v past top two CAS session checks", s.name) // not seen.
 
+	if oldVersionCAS < CASKeyMustNotExist {
+		return nil, fmt.Errorf("error in call to CAS: oldVersionCAS(%v) must be >= 0, or CASKeyMustNotExist (-1)", oldVersionCAS)
+	}
+	if oldVersionCAS == CASKeyMustNotExist && (oldLeaseEpochCAS != 0 || len(oldval) > 0) {
+		return nil, fmt.Errorf("error in call to CAS: CASKeyMustNotExist cannot be combined with oldval or oldLeaseEpochCAS")
+	}
 	if oldVersionCAS > 0 && oldLeaseEpochCAS > 0 {
 		return nil, fmt.Errorf("error in call to CAS: cannot have both oldVersionCAS and oldLeaseEpochCAS set.")
 	}
@@ -223,6 +237,9 @@ func (s *TubeNode) CAS(ctx context.Context, table, key Key, oldval, newval Val, 
 	}
 	if oldVersionCAS > 0 {
 		desc += fmt.Sprintf("; if oldVersionCAS == '%v'", oldVersionCAS)
+	}
+	if oldVersionCAS == CASKeyMustNotExist {
+		desc += "; if key does not exist"
 	}
 	if leaseDur > 0 {
 		desc += fmt.Sprintf("; leaseDur='%v' requested for Leasor '%v'", leaseDur, s.name)
@@ -979,6 +996,9 @@ func (s *TubeNode) doShowKeys(tkt *Ticket) {
 // are checked in this order, and if one
 // is specified the others are ignored. First we check for
 // oldVersionCAS, then oldLeaseEpochCAS, the simple oldval based CAS.
+//
+// oldVersionCAS == CASKeyMustNotExist (-1) is a create-only CAS: it
+// writes only if the key is absent.
 //
 // A zero in oldVersionCAS or a zero in oldLeaseEpochCAS
 // means that they are inactive. In inactive oldval is

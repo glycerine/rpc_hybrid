@@ -12428,6 +12428,11 @@ func (s *TubeNode) doCAS(tkt *Ticket) {
 	// They are checked in that priority order, and the first one found
 	// excludes the checks on the others.
 	switch {
+	case tkt.OldVersionCAS == CASKeyMustNotExist:
+		tkt.Err = fmt.Errorf(rejectedWritePrefix+" CAS: key exists (version '%v') but CASKeyMustNotExist was given", leaf.Version)
+		tkt.CASwapped = false
+		s.writeFailedSetCurrentVal(tkt, leaf, tkt.logClockDriftBound())
+		return
 	case tkt.OldVersionCAS > 0:
 		if tkt.OldVersionCAS != leaf.Version {
 			tkt.Err = fmt.Errorf(rejectedWritePrefix+" CAS on OldVersionCAS='%v' vs current Version='%v'", tkt.OldVersionCAS, leaf.Version)
