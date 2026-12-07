@@ -133,7 +133,7 @@ func splitHostPort(addr string) (string, int, error) {
 // serveTube runs one production node: Tube for membership and the control
 // plane, rpc_hybrid for the data plane, HTTP for clients.
 func serveTube(ctx context.Context, o serveOpts, stderr io.Writer, ready func([]string)) error {
-	cfg, err := tube.LoadFromDiskTubeConfig(o.config, false, false, false)
+	cfg, err := loadTubeConfig(o.config)
 	if err != nil {
 		return fmt.Errorf("loading Tube config %q: %w", o.config, err)
 	}
@@ -203,4 +203,15 @@ func serveTube(ctx context.Context, o serveOpts, stderr io.Writer, ready func([]
 	}
 	<-ctx.Done()
 	return nil
+}
+
+// loadTubeConfig loads the Tube client config, turning Tube's validation
+// panics (e.g. a missing ConfigName) into errors.
+func loadTubeConfig(name string) (cfg *tube.TubeConfig, err error) {
+	defer func() {
+		if r := recover(); r != nil {
+			cfg, err = nil, fmt.Errorf("invalid config: %v", r)
+		}
+	}()
+	return tube.LoadFromDiskTubeConfig(name, false, false, false)
 }

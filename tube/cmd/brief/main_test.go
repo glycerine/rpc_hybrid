@@ -231,3 +231,23 @@ func TestWebdemoLocal(t *testing.T) {
 		t.Fatalf("webdemo exit %d", code)
 	}
 }
+
+// A broken Tube client config is reported as an error, not a panic (seen
+// when several nodes started at once and one read another's half-written
+// config template).
+func TestServe_BadTubeConfigIsAnErrorNotAPanic(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("XDG_CONFIG_HOME", dir)
+	cfgDir := filepath.Join(dir, ".config", "tube")
+	if err := os.MkdirAll(cfgDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(cfgDir, "broken.default.config"), []byte("(tubeConfig MyName: \"x\")\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	var stderr bytes.Buffer
+	code := serve(context.Background(), []string{"-config", "broken"}, &stderr, nil)
+	if code != 1 || !strings.Contains(stderr.String(), "broken") {
+		t.Fatalf("exit %d, stderr %q", code, stderr.String())
+	}
+}
