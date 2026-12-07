@@ -9,20 +9,18 @@ import (
 	"path/filepath"
 	"strconv"
 	"sync/atomic"
-	"syscall"
 	"testing"
 	"time"
 
 	rpc "github.com/glycerine/rpc_hybrid"
 )
 
-// Run as root. The source account database assigns a different GID to a
-// group that exists on the receiver. Only the source lookup is simulated;
-// the transfer, receiver, filesystem ownership, and destination group are real.
-func TestRootTransferPreservesGroupNameAcrossDifferentGIDs(t *testing.T) {
-	if os.Geteuid() != 0 {
-		t.Skip("requires root to assign and restore file groups")
-	}
+// The source account database assigns a different GID to a group that
+// exists on the receiver. The source lookup and the owner records
+// (fakeOwners, so no root is needed) are simulated; the transfer, the
+// receiver and the destination group are real.
+func TestTransferPreservesGroupNameAcrossDifferentGIDs(t *testing.T) {
+	owners := installFakeOwners(t)
 	must := func(err error) {
 		t.Helper()
 		if err != nil {
@@ -52,11 +50,9 @@ func TestRootTransferPreservesGroupNameAcrossDifferentGIDs(t *testing.T) {
 	}
 	sourceRecords := newAccountDB(records.users, sourceGroups)
 
-	base := t.TempDir()
-	// Force new destinations to inherit the source numeric GID, so simply
+	// A file whose group is never restored reports unsetGID, so simply
 	// omitting group restoration cannot accidentally satisfy the assertion.
-	must(os.Chown(base, -1, sourceGID))
-	must(os.Chmod(base, 0700|os.ModeSetgid))
+	base := t.TempDir()
 	source := filepath.Join(base, "source")
 	destination := filepath.Join(base, "destination")
 	must(os.MkdirAll(filepath.Join(source, "nested"), 0700))
@@ -65,7 +61,7 @@ func TestRootTransferPreservesGroupNameAcrossDifferentGIDs(t *testing.T) {
 	must(os.Symlink("nested/data", filepath.Join(source, "link")))
 	paths := []string{"", "nested", "nested/data", "empty", "link"}
 	for _, path := range paths {
-		must(os.Lchown(filepath.Join(source, path), 0, sourceGID))
+		owners.set(t, filepath.Join(source, path), 0, sourceGID)
 	}
 	cfg := rpc.NewConfig()
 	cfg.TCPonly_no_TLS = true
@@ -91,9 +87,7 @@ func TestRootTransferPreservesGroupNameAcrossDifferentGIDs(t *testing.T) {
 
 	checkGroup := func(path string) {
 		t.Helper()
-		fi, err := os.Lstat(path)
-		must(err)
-		got := fi.Sys().(*syscall.Stat_t).Gid
+		_, got := owners.owner(t, path)
 		if got != uint32(destinationGID) {
 			t.Errorf("%s: destination GID = %d; want %d for group %q (source GID %d)", path, got, destinationGID, destinationGroup.Name, sourceGID)
 		}
@@ -110,7 +104,7 @@ func TestRootTransferPreservesGroupNameAcrossDifferentGIDs(t *testing.T) {
 		t.Fatalf("directory transfer loaded source account maps %d times; want once for all file circuits", n)
 	}
 	// Metadata-only copies must resolve groups even when the bytes match.
-	must(os.Chown(filepath.Join(destination, "nested/data"), -1, sourceGID))
+	owners.set(t, filepath.Join(destination, "nested/data"), -1, sourceGID)
 	_, err = client.PushFromTo(source+string(os.PathSeparator), destination+string(os.PathSeparator))
 	must(err)
 	checkGroup(filepath.Join(destination, "nested/data"))
@@ -126,14 +120,14 @@ func TestRootTransferPreservesGroupNameAcrossDifferentGIDs(t *testing.T) {
 	must(err)
 	checkGroup(single)
 	for pass := range 2 {
-		must(os.Chown(single, -1, sourceGID))
+		owners.set(t, single, -1, sourceGID)
 		if pass == 1 {
 			must(os.Chtimes(single, time.Time{}, time.Unix(1234567890, 0)))
 		}
 		_, err = client.PushFromTo(filepath.Join(source, "nested/data"), single)
 		must(err)
 		checkGroup(single)
-		must(os.Chown(single, -1, sourceGID))
+		owners.set(t, single, -1, sourceGID)
 		if pass == 1 {
 			must(os.Chtimes(single, time.Time{}, time.Unix(1234567890, 0)))
 		}
@@ -156,10 +150,8 @@ func TestOwnershipMapsGroupNamesAcrossHosts(t *testing.T) {
 	}
 }
 
-func TestRootMissingDestinationGroupClearsSetgid(t *testing.T) {
-	if os.Geteuid() != 0 {
-		t.Skip("requires a root receiver")
-	}
+func TestMissingDestinationGroupClearsSetgid(t *testing.T) {
+	owners := installFakeOwners(t)
 	path := filepath.Join(t.TempDir(), "file")
 	if err := os.WriteFile(path, []byte("test"), 0600); err != nil {
 		t.Fatal(err)
@@ -169,9 +161,7 @@ func TestRootMissingDestinationGroupClearsSetgid(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, name := range []string{"", "jsync-no-such-group-" + strconv.Itoa(os.Getpid())} {
-		if err := os.Chown(path, 0, 1); err != nil {
-			t.Fatal(err)
-		}
+		owners.set(t, path, 0, 1)
 		// A known root owner keeps its legitimate setuid bit; group fallback
 		// must clear setgid without losing the remaining permission bits.
 		mode := os.FileMode(0751) | os.ModeSetgid | os.ModeSetuid
@@ -183,7 +173,7 @@ func TestRootMissingDestinationGroupClearsSetgid(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if gid := fi.Sys().(*syscall.Stat_t).Gid; gid != 0 {
+		if _, gid := owners.owner(t, path); gid != 0 {
 			t.Fatalf("unknown group %q: GID %d, want 0", name, gid)
 		}
 		if fi.Mode()&os.ModeSetgid != 0 {

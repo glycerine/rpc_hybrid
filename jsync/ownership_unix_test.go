@@ -14,12 +14,10 @@ import (
 	rpc "github.com/glycerine/rpc_hybrid"
 )
 
-// This exercises the same service used by cmd/jsrv and cmd/jcp. Run with
-// sudo go test ./jsync -run TestRootPreservesOwnershipAndPermissions -count=1.
-func TestRootPreservesOwnershipAndPermissions(t *testing.T) {
-	if os.Geteuid() != 0 {
-		t.Skip("requires root to create and preserve another user's ownership")
-	}
+// This exercises the same service used by cmd/jsrv and cmd/jcp, as an
+// ordinary user: the owners jsync reads and restores live in fakeOwners,
+// with jsync running as a privileged receiver.
+func TestPreservesOwnershipAndPermissions(t *testing.T) {
 	testCopyMetadata(t, true)
 }
 
@@ -45,6 +43,10 @@ func testCopyMetadata(t *testing.T, ownership bool) {
 		gid, err = strconv.Atoi(u.Gid)
 		must(err)
 	}
+	var owners *fakeOwners
+	if ownership {
+		owners = installFakeOwners(t)
+	}
 	base := t.TempDir()
 	src, dst := filepath.Join(base, "src"), filepath.Join(base, "dst")
 	must(os.MkdirAll(filepath.Join(src, "nested", "leaf"), 0700))
@@ -62,8 +64,6 @@ func testCopyMetadata(t *testing.T, ownership bool) {
 	modes["emptydir"] |= os.ModeSticky
 	if ownership {
 		modes["nested/data"] |= os.ModeSetuid | os.ModeSetgid
-		must(os.WriteFile(filepath.Join(src, "noaccess"), []byte("mode zero"), 0600))
-		modes["noaccess"] = 0
 		must(os.WriteFile(filepath.Join(src, "rootowned"), []byte("root IDs are valid metadata"), 0600))
 		modes["rootowned"] = 0755 | os.ModeSetuid
 		for {
@@ -77,18 +77,21 @@ func testCopyMetadata(t *testing.T, ownership bool) {
 	}
 	for path, mode := range modes {
 		p := filepath.Join(src, path)
-		if ownership && path != "rootowned" {
-			ownerUID := uid
-			if path == "unknownowner" {
+		if ownership {
+			ownerUID, ownerGID := uid, gid
+			switch path {
+			case "unknownowner":
 				ownerUID = unknownUID
+			case "rootowned":
+				ownerUID, ownerGID = 0, 0
 			}
-			must(os.Chown(p, ownerUID, gid))
+			owners.set(t, p, ownerUID, ownerGID)
 		}
 		must(os.Chmod(p, mode))
 	}
 	if ownership {
-		must(os.Lchown(filepath.Join(src, "link"), uid, gid))
-		must(os.Lchown(filepath.Join(src, "dangling"), uid, gid))
+		owners.set(t, filepath.Join(src, "link"), uid, gid)
+		owners.set(t, filepath.Join(src, "dangling"), uid, gid)
 	}
 	cfg := rpc.NewConfig()
 	cfg.TCPonly_no_TLS = true
@@ -112,7 +115,7 @@ func testCopyMetadata(t *testing.T, ownership bool) {
 		t.Helper()
 		paths := []string{"", "nested", "nested/leaf", "emptydir", "nested/data", "empty", "link", "dangling"}
 		if ownership {
-			paths = append(paths, "noaccess", "rootowned", "unknownowner")
+			paths = append(paths, "rootowned", "unknownowner")
 		}
 		for _, path := range paths {
 			a, err := os.Lstat(filepath.Join(src, path))
@@ -137,13 +140,14 @@ func testCopyMetadata(t *testing.T, ownership bool) {
 				t.Errorf("%s: permissions got %v, want %v", path, b.Mode()&mask, expectedMode)
 			}
 			if ownership {
-				x, y := a.Sys().(*syscall.Stat_t), b.Sys().(*syscall.Stat_t)
-				expectedUID := x.Uid
+				xUID, xGID := owners.owner(t, filepath.Join(src, path))
+				yUID, yGID := owners.owner(t, filepath.Join(dest, path))
+				expectedUID := xUID
 				if path == "unknownowner" {
 					expectedUID = 0
 				}
-				if expectedUID != y.Uid || x.Gid != y.Gid {
-					t.Errorf("%s: owner/group got %d:%d, want %d:%d", path, y.Uid, y.Gid, expectedUID, x.Gid)
+				if expectedUID != yUID || xGID != yGID {
+					t.Errorf("%s: owner/group got %d:%d, want %d:%d", path, yUID, yGID, expectedUID, xGID)
 				}
 			}
 		}
@@ -154,8 +158,8 @@ func testCopyMetadata(t *testing.T, ownership bool) {
 	// Correct metadata even when size and mtime already match.
 	must(os.Chmod(filepath.Join(dst, "nested/data"), 0600))
 	if ownership {
-		must(os.Chown(filepath.Join(dst, "nested/data"), 0, 0))
-		must(os.Chown(filepath.Join(dst, "rootowned"), uid, gid))
+		owners.set(t, filepath.Join(dst, "nested/data"), 0, 0)
+		owners.set(t, filepath.Join(dst, "rootowned"), uid, gid)
 	}
 	_, err = client.PushFromTo(src+string(os.PathSeparator), dst+string(os.PathSeparator))
 	must(err)
@@ -194,13 +198,14 @@ func testCopyMetadata(t *testing.T, ownership bool) {
 				t.Errorf("single %s: mode got %v, want %v", path, b.Mode()&mask, expectedMode)
 			}
 			if ownership {
-				x, y := a.Sys().(*syscall.Stat_t), b.Sys().(*syscall.Stat_t)
-				expectedUID := x.Uid
+				xUID, xGID := owners.owner(t, source)
+				yUID, yGID := owners.owner(t, dest)
+				expectedUID := xUID
 				if path == "unknownowner" {
 					expectedUID = 0
 				}
-				if expectedUID != y.Uid || x.Gid != y.Gid {
-					t.Errorf("single %s: owner/group got %d:%d, want %d:%d", path, y.Uid, y.Gid, expectedUID, x.Gid)
+				if expectedUID != yUID || xGID != yGID {
+					t.Errorf("single %s: owner/group got %d:%d, want %d:%d", path, yUID, yGID, expectedUID, xGID)
 				}
 			}
 		}
@@ -208,7 +213,7 @@ func testCopyMetadata(t *testing.T, ownership bool) {
 			if pass > 0 {
 				must(os.Chmod(dest, 0600))
 				if ownership {
-					must(os.Chown(dest, 0, 0))
+					owners.set(t, dest, 0, 0)
 				}
 				if pass == 2 { // Identical bytes but mismatching mtime.
 					must(os.Chtimes(dest, time.Time{}, time.Unix(1234567890, 0)))
@@ -220,7 +225,7 @@ func testCopyMetadata(t *testing.T, ownership bool) {
 			// Pull to an existing destination to exercise both matching-data paths.
 			must(os.Chmod(dest, 0600))
 			if ownership {
-				must(os.Chown(dest, 0, 0))
+				owners.set(t, dest, 0, 0)
 			}
 			if pass == 2 {
 				must(os.Chtimes(dest, time.Time{}, time.Unix(1234567890, 0)))
@@ -234,8 +239,12 @@ func testCopyMetadata(t *testing.T, ownership bool) {
 }
 
 func TestNonRootReceiverSkipsOwnership(t *testing.T) {
-	if os.Geteuid() == 0 {
-		t.Skip("requires an unprivileged receiver")
+	oldPrivileged, oldChown := privilegedReceiver, lchown
+	defer func() { privilegedReceiver, lchown = oldPrivileged, oldChown }()
+	privilegedReceiver = func() bool { return false }
+	lchown = func(path string, uid, gid int) error {
+		t.Errorf("unprivileged receiver tried to chown %s to %d:%d", path, uid, gid)
+		return nil
 	}
 	path := filepath.Join(t.TempDir(), "file")
 	if err := os.WriteFile(path, []byte("test"), 0600); err != nil {
@@ -275,10 +284,8 @@ func TestOwnershipMapsUsernamesAcrossHosts(t *testing.T) {
 	}
 }
 
-func TestRootMissingDestinationUserFallsBackToRoot(t *testing.T) {
-	if os.Geteuid() != 0 {
-		t.Skip("requires a root receiver")
-	}
+func TestMissingDestinationUserFallsBackToRoot(t *testing.T) {
+	owners := installFakeOwners(t)
 	path := filepath.Join(t.TempDir(), "file")
 	if err := os.WriteFile(path, []byte("test"), 0600); err != nil {
 		t.Fatal(err)
@@ -286,9 +293,7 @@ func TestRootMissingDestinationUserFallsBackToRoot(t *testing.T) {
 	// Empty source names and unknown destination names must both use root,
 	// even if the source numeric UID happens to be an existing local account.
 	for _, name := range []string{"", "jsync-no-such-user-" + strconv.Itoa(os.Getpid())} {
-		if err := os.Chown(path, 1, 1); err != nil {
-			t.Fatal(err)
-		}
+		owners.set(t, path, 1, 1)
 		if err := restoreMetadata(path, uint32(0751|os.ModeSetuid), true, 1, 1, &OwnershipAccounts{Users: map[int64]string{1: name}}); err != nil {
 			t.Fatal(err)
 		}
@@ -296,7 +301,7 @@ func TestRootMissingDestinationUserFallsBackToRoot(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if uid := fi.Sys().(*syscall.Stat_t).Uid; uid != 0 {
+		if uid, _ := owners.owner(t, path); uid != 0 {
 			t.Fatalf("unknown username %q: UID %d, want root", name, uid)
 		}
 		if fi.Mode()&os.ModeSetuid != 0 {

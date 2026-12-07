@@ -39,15 +39,22 @@ func loadLocalAccountDB() (*accountDB, error) {
 	return newAccountDB(users, groups), nil
 }
 
+// fileOwnership, privilegedReceiver and lchown are variables so that
+// tests can stand in for the kernel's owner records and for root: no
+// test may need root to check that ownership is preserved.
+var (
+	fileOwnership      = statOwnership
+	privilegedReceiver = func() bool { return os.Geteuid() == 0 }
+	lchown             = os.Lchown
+)
+
 // Collect numeric IDs without per-file account lookups or allocations.
-func fileOwnership(fi os.FileInfo) (bool, uint32, uint32) {
+func statOwnership(fi os.FileInfo) (bool, uint32, uint32) {
 	if st, ok := fi.Sys().(*syscall.Stat_t); ok {
 		return true, st.Uid, st.Gid
 	}
 	return false, 0, 0
 }
-
-func privilegedReceiver() bool { return os.Geteuid() == 0 }
 
 // Return the special mode bits to clear when an unknown account falls back
 // to UID/GID zero. Never grant setuid/setgid through a fallback.
@@ -71,5 +78,5 @@ func restoreOwnership(path string, conveyed bool, sourceUID, sourceGID uint32, a
 	if !knownGroup {
 		clearBits |= os.ModeSetgid
 	}
-	return clearBits, os.Lchown(path, uid, gid)
+	return clearBits, lchown(path, uid, gid)
 }
