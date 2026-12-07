@@ -15,6 +15,7 @@ import (
 
 var reComment = regexp.MustCompile(`(?s)/\*.*?\*/|//[^\n]*`)
 var reSpace = regexp.MustCompile(`\s+`)
+var reFleetCutoff = regexp.MustCompile(`lastCheckinMillis > 0 && lastCheckinMillis < (\d+)L`)
 
 func normalizePainless(src string) string {
 	return strings.TrimSpace(reSpace.ReplaceAllString(reComment.ReplaceAllString(src, " "), " "))
@@ -376,6 +377,58 @@ func compileDocScript(v any) (docScript, *esError) {
 				return []any{1.0}
 			}
 			return []any{0.0}
+		}, nil
+	// fleet: agent status (the offline cutoff is a literal in the source)
+	case s.has("long lastCheckinMillis = doc.containsKey('last_checkin')", "emit('unenrolled');", "emit('online');"):
+		m := reFleetCutoff.FindStringSubmatch(s.source)
+		if m == nil {
+			break
+		}
+		cutoff, _ := strconv.ParseFloat(m[1], 64)
+		return func(e *esEnv, d *esDoc) []any {
+			mapped := func(f string) bool { return e.fields[f] != nil || e.runtime[f] != nil }
+			has := func(f string) bool { return len(e.docValues(d, f)) > 0 }
+			str := func(f string) string { v, _ := first(e, d, f); return strings.ToLower(scalarString(v)) }
+			millis := func(f string) float64 { v, _ := first(e, d, f); x, _ := v.(float64); return x }
+			last := -1.0
+			if mapped("last_checkin") && has("last_checkin") {
+				last = millis("last_checkin")
+			} else if has("enrolled_at") {
+				last = millis("enrolled_at")
+			}
+			reason := ""
+			if mapped("audit_unenrolled_reason") && has("audit_unenrolled_reason") {
+				v, _ := first(e, d, "audit_unenrolled_reason")
+				reason = scalarString(v)
+			}
+			active, _ := first(e, d, "active")
+			cs := str("last_checkin_status")
+			var st string
+			switch {
+			case !mapped("active") || (has("active") && active == false):
+				st = "unenrolled"
+			case reason == "uninstall":
+				st = "uninstalled"
+			case reason == "orphaned":
+				st = "orphaned"
+			case last > 0 && last < cutoff:
+				st = "offline"
+			case has("last_checkin_status") && cs == "disconnected":
+				st = "offline"
+			case !has("policy_revision_idx") || (has("upgrade_started_at") && !has("upgraded_at")):
+				st = "updating"
+			case !has("last_checkin"):
+				st = "enrolling"
+			case has("unenrollment_started_at"):
+				st = "unenrolling"
+			case has("last_checkin_status") && cs == "error":
+				st = "error"
+			case has("last_checkin_status") && cs == "degraded":
+				st = "degraded"
+			default:
+				st = "online"
+			}
+			return []any{st}
 		}, nil
 	// alerting telemetry: action policies (params._source runtime fields)
 	case s.has("def ap = params._source['alerting_action_policy'];", "emit("):

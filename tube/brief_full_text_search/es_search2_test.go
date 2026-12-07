@@ -383,7 +383,7 @@ func TestES_PainlessFleetAgentStatus(t *testing.T) {
 	early := "2026-12-07T03:00:00Z"
 	docs := []string{
 		`{"active":false}`, // unenrolled
-		`{}`,               // unenrolled: no active field
+		`{}`,               // updating: active is mapped (doc.containsKey) but absent, no policy revision
 		`{"active":true,"audit_unenrolled_reason":"uninstall","last_checkin":"` + late + `"}`,                            // uninstalled
 		`{"active":true,"audit_unenrolled_reason":"orphaned","last_checkin":"` + late + `"}`,                             // orphaned
 		`{"active":true,"last_checkin":"` + early + `","policy_revision_idx":1}`,                                         // offline (stale)
@@ -406,7 +406,7 @@ func TestES_PainlessFleetAgentStatus(t *testing.T) {
 	for _, bk := range get(b, "aggregations.status.buckets").([]any) {
 		got[get(bk, "key").(string)] = get(bk, "doc_count").(float64)
 	}
-	want := map[string]float64{"unenrolled": 2, "uninstalled": 1, "orphaned": 1, "offline": 2, "updating": 1, "enrolling": 1, "unenrolling": 1, "error": 1, "degraded": 1, "online": 2}
+	want := map[string]float64{"unenrolled": 1, "uninstalled": 1, "orphaned": 1, "offline": 2, "updating": 2, "enrolling": 1, "unenrolling": 1, "error": 1, "degraded": 1, "online": 2}
 	if js(got) != js(want) {
 		t.Fatalf("statuses\n got %v\nwant %v", got, want)
 	}

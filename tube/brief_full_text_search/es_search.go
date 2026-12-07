@@ -172,11 +172,6 @@ func parseSearchReq(q *esReq, body map[string]any) (*esSearchReq, error) {
 		return nil, err
 	}
 	for _, k := range r.sortKeys {
-		if k.field == "_script" {
-			if _, err := compileDocScript(k.script); err != nil {
-				return nil, err
-			}
-		}
 		if k.field == "_id" {
 			e := esErr(400, "illegal_argument_exception", "Fielddata access on the _id field is disallowed, you can re-enable it by updating the dynamic cluster setting: indices.id_field_data.enabled")
 			return nil, e
@@ -187,11 +182,6 @@ func parseSearchReq(q *esReq, body map[string]any) (*esSearchReq, error) {
 	}
 	if len(r.searchAfter) > 0 && len(r.searchAfter) != len(r.sortKeys) {
 		return nil, esErr(400, "illegal_argument_exception", "search_after has %d value(s) but sort has %d.", len(r.searchAfter), len(r.sortKeys))
-	}
-	if r.runtime != nil {
-		if _, _, err := runtimeFields(r.runtime); err != nil {
-			return nil, err
-		}
 	}
 	// validate the query and aggs up front: shards would fail one by one
 	if _, err := compileQuery(r.query); err != nil {
@@ -359,6 +349,25 @@ func (a *esAPI) runSearch(ctx context.Context, expr string, o resolveOpts, r *es
 	}
 	targets, _, err := a.targetsFor(ctx, st, expr, o, r)
 	if err != nil {
+		return nil, err
+	}
+	if len(targets) == 0 {
+		// ES compiles scripts and runs aggregations per shard: with no
+		// shard there is neither, only this (capture: Kibana's Fleet probes)
+		hitsObj := map[string]any{"max_score": 0, "hits": []any{}}
+		if r.totalAsInt {
+			hitsObj["total"] = 0
+		} else if tt, ok := r.trackTotal.(bool); !ok || tt {
+			hitsObj["total"] = map[string]any{"value": 0, "relation": "eq"}
+		}
+		resp := map[string]any{"took": time.Since(start).Milliseconds(), "timed_out": false,
+			"_shards": map[string]any{"total": 0, "successful": 0, "skipped": 0, "failed": 0}, "hits": hitsObj}
+		if r.pitID != "" {
+			resp["pit_id"] = r.pitID
+		}
+		return resp, nil
+	}
+	if err := checkScripts(r); err != nil {
 		return nil, err
 	}
 	needAll := len(r.aggs) > 0 || r.postFilter != nil || r.collapse != "" || r.minScore != nil
@@ -589,6 +598,24 @@ func (a *esAPI) runSearch(ctx context.Context, expr string, o resolveOpts, r *es
 		resp["pit_id"] = r.pitID
 	}
 	return resp, nil
+}
+
+// checkScripts refuses, before any shard runs, the scripts of r that
+// Brief does not know (each shard would fail the same way).
+func checkScripts(r *esSearchReq) error {
+	for _, k := range r.sortKeys {
+		if k.field == "_script" {
+			if _, err := compileDocScript(k.script); err != nil {
+				return err
+			}
+		}
+	}
+	if r.runtime != nil {
+		if _, _, err := runtimeFields(r.runtime); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // sortOut renders sort values as ES does: whole numbers as longs, and a
