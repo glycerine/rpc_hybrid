@@ -93,7 +93,13 @@ type ShardConfig struct {
 // Shard is one replica: yogadb (documents, op log, meta) plus bleve.
 type Shard struct {
 	cfg ShardConfig
-	mu  sync.Mutex // serializes mutations of db and meta
+	// corpus caches the decoded docs for the OpenSearch API's shard
+	// phase (es_corpus.go); docEpoch moves when docs change without an
+	// op (a copy installing them), so the cache reloads
+	corpusOnce sync.Once
+	corpus     *esCorpus
+	docEpoch   atomic.Uint64
+	mu         sync.Mutex // serializes mutations of db and meta
 
 	// images holds a token while a file-copy image exists, from
 	// SnapshotDocs until its End has finished (yogadb has one snapshot).
@@ -938,6 +944,7 @@ func (s *Shard) InstallDocs(docs []DocRec) error {
 	if s.isClosed() {
 		return ErrClosed
 	}
+	defer s.docEpoch.Add(1)
 	return s.update(func(tx *yogadb.WriteTx) error {
 		for i := range docs {
 			if err := setDoc(tx, docs[i].ID, &docs[i]); err != nil {

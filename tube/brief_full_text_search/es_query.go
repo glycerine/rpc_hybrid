@@ -38,6 +38,10 @@ type esEnv struct {
 	// hl, while highlighting a hit, records what each matching leaf
 	// matched (os_highlight.go); bool then evaluates every clause
 	hl *hlRecorder
+	// ix, in the shard phase, is the replica's cached corpus: the docs
+	// evaluated are its docs (esDoc.ord their position), and tokens and
+	// statistics come from its per-field indexes (es_corpus.go)
+	ix *esCorpusView
 	// os: score as OpenSearch 3.x does (OPENSEARCH_DASH_SPEC §0.2): Lucene's
 	// BM25Similarity (no k1+1 factor) and constant-score keyword terms.
 	os bool
@@ -323,6 +327,12 @@ func (e *esEnv) tokens(d *esDoc, path string) []string {
 	if t, ok := d.toks[path]; ok {
 		return t
 	}
+	if e.ixDoc(d) {
+		if fx := e.ix.field(e, path, true); fx != nil {
+			d.toks[path] = fx.toks[d.ord]
+			return fx.toks[d.ord]
+		}
+	}
 	var t []string
 	for _, v := range e.docValues(d, path) {
 		t = append(t, analyze(scalarString(v))...)
@@ -367,6 +377,16 @@ func (st *esStats) fieldStats(e *esEnv, field string, text bool) fieldStat {
 	if f, ok := st.fs[field]; ok {
 		return f
 	}
+	if e.ix != nil {
+		if fx := e.ix.field(e, field, text); fx != nil {
+			f := fieldStat{docCount: fx.docCount, avg: 1}
+			if fx.docCount > 0 {
+				f.avg = float64(fx.total) / float64(fx.docCount)
+			}
+			st.fs[field] = f
+			return f
+		}
+	}
 	total, n := 0, 0
 	for _, d := range st.docs {
 		var l int
@@ -405,6 +425,12 @@ func (e *esEnv) docFreq(field, term string, text bool) (int, int) {
 	N := st.fieldStats(e, field, text).docCount
 	if df, ok := st.df[key]; ok {
 		return df, N
+	}
+	if e.ix != nil {
+		if fx := e.ix.field(e, field, text); fx != nil {
+			st.df[key] = len(fx.post[term])
+			return len(fx.post[term]), N
+		}
 	}
 	df := 0
 	for _, d := range st.docs {
@@ -498,6 +524,15 @@ func (e *esEnv) bm25(field, term string, tf int, dl int, text bool) float64 {
 // prefixTerms lists the corpus terms of a text field starting with p (at
 // most 50, ES's max_expansions), for phrase-prefix idf.
 func (e *esEnv) prefixTerms(field, p string) []string {
+	if e.ix != nil {
+		if fx := e.ix.field(e, field, true); fx != nil {
+			out := fx.prefixed(p)
+			if len(out) > 50 {
+				out = out[:50]
+			}
+			return out
+		}
+	}
 	set := map[string]bool{}
 	if e.stats != nil {
 		for _, d := range e.stats.docs {
@@ -685,10 +720,10 @@ func compileNamed(name string, body any) (esQuery, error) {
 			return nil, err
 		}
 		b := boostOf(bm)
-		return qFunc(func(e *esEnv, d *esDoc) (bool, float64) {
+		return qPruned{qFunc(func(e *esEnv, d *esDoc) (bool, float64) {
 			ok, _ := inner.match(e, d)
 			return ok, b
-		}), nil
+		}), func(e *esEnv) ([]int32, bool) { return candsOf(inner, e) }}, nil
 	case "function_score", "script_score":
 		inner, err := compileQuery(bm["query"])
 		if err != nil {
@@ -800,7 +835,7 @@ func compileBool(m map[string]any) (esQuery, error) {
 		msm = minShouldMatch(scalarString(v), len(should))
 	}
 	b := boostOf(m)
-	return qFunc(func(e *esEnv, d *esDoc) (bool, float64) {
+	return qPruned{qFunc(func(e *esEnv, d *esDoc) (bool, float64) {
 		score := 0.0
 		fail := false
 		all := e.gather || e.hl != nil // evaluate every clause
@@ -847,7 +882,7 @@ func compileBool(m map[string]any) (esQuery, error) {
 			score = 0
 		}
 		return true, score * b
-	}), nil
+	}), boolCands(must, filter, should, msm)}, nil
 }
 
 // minShouldMatch interprets "2", "-1", "75%", "-25%", "3<90%".
@@ -880,6 +915,10 @@ func minShouldMatch(s string, n int) int {
 // case-insensitive term, are constant-score queries in ES); otherwise text
 // and keyword fields score BM25, other types are constant.
 func termQuery(field string, vals []any, boost float64, ci, constant bool) esQuery {
+	return qPruned{termQuery1(field, vals, boost, ci, constant), termCands(field, vals, ci)}
+}
+
+func termQuery1(field string, vals []any, boost float64, ci, constant bool) esQuery {
 	return qFunc(func(e *esEnv, d *esDoc) (bool, float64) {
 		f := e.field(field)
 		if field == "_id" {
@@ -1495,6 +1534,9 @@ func matchQuery(kind string, fields []string, p map[string]any) (esQuery, error)
 		}
 	}
 	if len(fields) == 1 {
+		if c := matchCands(kind, fields[0], p); c != nil {
+			return qPruned{one(fields[0]), c}, nil
+		}
 		return one(fields[0]), nil
 	}
 	qs := make([]qFunc, len(fields))

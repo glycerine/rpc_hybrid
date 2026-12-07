@@ -260,9 +260,41 @@ func (c *esCompiled) evalDocs(index string, recs []DocRec, shardIx int) []scored
 		}
 		docs = append(docs, &esDoc{index: index, rec: &recs[i], src: src, ord: i})
 	}
+	return c.evalOn(docs, shardIx)
+}
+
+// evalView runs a compiled request over a replica's cached corpus: only
+// the candidates its postings allow are evaluated (not in a DFS gather
+// pass, which must see every term the query names).
+func (c *esCompiled) evalView(index string, v *esCorpusView, shardIx int) []scoredDoc {
+	docs := make([]*esDoc, len(v.docs))
+	for i, cd := range v.docs {
+		docs[i] = &esDoc{index: index, rec: &cd.rec, src: cd.src, ord: i}
+	}
+	c.env.ix = v
+	if !c.env.gather {
+		if cand, ok := candsOf(c.query, c.env); ok {
+			if c.env.stats == nil {
+				c.env.stats = newESStats(docs)
+			}
+			sub := make([]*esDoc, len(cand))
+			for i, o := range cand {
+				sub[i] = docs[o]
+			}
+			return c.evalOn1(sub, shardIx)
+		}
+	}
+	return c.evalOn(docs, shardIx)
+}
+
+func (c *esCompiled) evalOn(docs []*esDoc, shardIx int) []scoredDoc {
 	if c.env.stats == nil {
 		c.env.stats = newESStats(docs)
 	}
+	return c.evalOn1(docs, shardIx)
+}
+
+func (c *esCompiled) evalOn1(docs []*esDoc, shardIx int) []scoredDoc {
 	var out []scoredDoc
 	for _, d := range docs {
 		if ok, s := c.query.match(c.env, d); ok {
@@ -293,24 +325,41 @@ func sortScored(keys []esSortKey, hs []scoredDoc) {
 func esScanShard(ctx context.Context, n *Node, lr *localReplica, q *ESScanRPC) (*ESScanResp, error) {
 	n.sweepPits()
 	var recs []DocRec
+	var view *esCorpusView
 	var err error
 	if q.PIT != "" {
 		recs, err = pitDocs(n, lr, q.PIT)
 	} else {
-		recs, err = shardDocs(lr.sh)
+		var release func()
+		view, release, err = corpusOf(lr.sh).view(lr.sh, q.Mapping)
+		if err == nil {
+			defer release()
+		}
 	}
 	if err != nil {
 		return nil, err
 	}
 	mapping := q.Mapping
 	if noMappings(mapping) {
+		if view != nil {
+			recs = view.recs()
+		}
 		mapping = inferMappings(recs)
+		if view != nil {
+			view.mapHash += string(mapping)
+		}
 	}
 	c, err := compileFor(mapping, q.Query, q.Sort, q.Runtime, q.Now)
 	if err != nil {
 		return nil, err
 	}
 	c.env.os = q.OS
+	eval := func() []scoredDoc {
+		if view != nil {
+			return c.evalView(q.Shard.Index, view, q.ShardIx)
+		}
+		return c.evalDocs(q.Shard.Index, recs, q.ShardIx)
+	}
 	if len(q.Stats) > 0 {
 		var g esGlobalStats
 		if json.Unmarshal(q.Stats, &g) == nil {
@@ -321,7 +370,7 @@ func esScanShard(ctx context.Context, n *Node, lr *localReplica, q *ESScanRPC) (
 		// the gather pass: evaluate everything, report the statistics
 		// of every term and field the query consulted
 		c.env.gather = true
-		c.evalDocs(q.Shard.Index, recs, q.ShardIx)
+		eval()
 		st := c.env.stats
 		g := esGlobalStats{DocCount: map[string]int{}, DF: map[string]int{}, AvgLen: map[string]float64{}}
 		for f, fs := range st.fs {
@@ -334,7 +383,7 @@ func esScanShard(ctx context.Context, n *Node, lr *localReplica, q *ESScanRPC) (
 		b, _ := json.Marshal(g)
 		return &ESScanResp{Stats: b}, nil
 	}
-	hits := c.evalDocs(q.Shard.Index, recs, q.ShardIx)
+	hits := eval()
 	resp := &ESScanResp{Total: int64(len(hits))}
 	if len(q.After) > 0 && len(c.sort) > 0 {
 		var after []any
