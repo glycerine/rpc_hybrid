@@ -26,6 +26,10 @@ type aggCtx struct {
 	// orderedBy names the sub-aggs the enclosing terms agg orders by, for
 	// the next aggs call (OpenSearch reads them on the shard).
 	orderedBy map[string]bool
+	// histNext is, while a histogram runs its parent pipelines, the key
+	// fields of the bucket after the one with key fields k (moving_avg's
+	// predictions).
+	histNext func(k map[string]any) map[string]any
 }
 
 func runAggs(spec map[string]any, docs []aggDoc, now int64, all func() ([]aggDoc, error)) (map[string]any, error) {
@@ -361,10 +365,12 @@ func (c *aggCtx) aggOf(typ string, body, sub map[string]any, docs []aggDoc) (map
 		return c.composite(body, sub, docs)
 	case "bucket_sort", "bucket_selector", "bucket_script", "cumulative_sum", "derivative", "max_bucket", "min_bucket",
 		"avg_bucket", "sum_bucket", "stats_bucket", "moving_fn", "serial_diff", "percentiles_bucket",
-		"moving_avg", "extended_stats_bucket", "cumulative_cardinality":
+		"moving_avg", "extended_stats_bucket":
 		return nil, nil // pipeline aggregations: run by aggs and the bucket aggs (os_aggs_pipeline.go)
 	}
-	return nil, esErr(400, "parsing_exception", "Unknown aggregation type [%s]", typ).with("line", 1).with("col", 1)
+	// (cumulative_cardinality too: an x-pack pipeline OpenSearch lacks)
+	return nil, causedBy(esErr(400, "parsing_exception", "Unknown aggregation type [%s]", typ).with("line", 1).with("col", 1),
+		esErr(400, "named_object_not_found_exception", "[1:1] unknown field [%s]", typ))
 }
 
 type bucketAcc struct {
@@ -663,6 +669,16 @@ func (c *aggCtx) multiTerms(body, sub map[string]any, docs []aggDoc) (map[string
 	for _, b := range bs {
 		buckets = append(buckets, b)
 	}
+	if err := checkParentPipelines(sub, "multi_terms", 0); err != nil {
+		return nil, err
+	}
+	buckets, err := c.parentPipelines(sub, buckets)
+	if err != nil {
+		return nil, err
+	}
+	if buckets == nil {
+		buckets = []any{}
+	}
 	return map[string]any{"doc_count_error_upper_bound": 0, "sum_other_doc_count": other, "buckets": buckets}, nil
 }
 
@@ -756,8 +772,10 @@ func (c *aggCtx) metric(typ string, body map[string]any, docs []aggDoc) (map[str
 				compression = v
 			}
 		}
-		if hdr, ok := body["hdr"]; ok && hdr != nil {
-			return nil, esErr(400, "illegal_argument_exception", "Brief does not support [hdr] percentiles")
+		// or HdrHistogram's DoubleHistogram (os_aggs_hdr.go)
+		hdr, err := hdrPercentiles(typ, body, xs)
+		if err != nil {
+			return nil, err
 		}
 		pctKey, pctList := "percents", []float64{1, 5, 25, 50, 75, 95, 99}
 		if typ == "percentile_ranks" {
@@ -774,10 +792,23 @@ func (c *aggCtx) metric(typ string, body map[string]any, docs []aggDoc) (map[str
 			}
 		}
 		sort.Float64s(pctList)
-		td := tdigestOf(xs, compression, body[shardQueriedKey] == true)
+		var td *tDigest
+		if hdr == nil {
+			td = tdigestOf(xs, compression, body[shardQueriedKey] == true)
+		} else {
+			for _, p := range pctList {
+				if _, err := hdr(p); err != nil {
+					return nil, err
+				}
+			}
+		}
 		value := func(p float64) any {
 			if n == 0 {
 				return nil
+			}
+			if hdr != nil {
+				v, _ := hdr(p)
+				return v
 			}
 			var r float64
 			if typ == "percentiles" {
@@ -1038,6 +1069,9 @@ func (c *aggCtx) filtersAgg(body, sub map[string]any, docs []aggDoc) (map[string
 	}
 	matchedAny := map[*esDoc]bool{}
 	var res map[string]any
+	if err := checkParentPipelines(sub, "filters", 0); err != nil {
+		return nil, err
+	}
 	switch f := body["filters"].(type) {
 	case map[string]any:
 		buckets := map[string]any{}
@@ -1051,6 +1085,9 @@ func (c *aggCtx) filtersAgg(body, sub map[string]any, docs []aggDoc) (map[string
 			}
 			buckets[k] = b
 		}
+		// the parent pipelines see the keyed filters sorted by key, then
+		// the other bucket
+		order := sortedKeys(buckets)
 		if body["other_bucket"] == true || body["other_bucket_key"] != nil {
 			var rest []aggDoc
 			for _, d := range docs {
@@ -1062,7 +1099,25 @@ func (c *aggCtx) filtersAgg(body, sub map[string]any, docs []aggDoc) (map[string
 			if err != nil {
 				return nil, err
 			}
-			buckets[orDefault(scalarString(body["other_bucket_key"]), "_other_")] = b
+			ok := orDefault(scalarString(body["other_bucket_key"]), "_other_")
+			buckets[ok] = b
+			order = append(order, ok)
+		}
+		var l []any
+		for _, k := range order {
+			b := buckets[k].(map[string]any)
+			b["key"] = k
+			l = append(l, b)
+		}
+		l, err := c.parentPipelines(sub, l)
+		if err != nil {
+			return nil, err
+		}
+		buckets = map[string]any{}
+		for _, b := range l {
+			bm := b.(map[string]any)
+			buckets[bm["key"].(string)] = bm
+			delete(bm, "key")
 		}
 		if body["keyed"] == false {
 			var l []any
@@ -1083,6 +1138,13 @@ func (c *aggCtx) filtersAgg(body, sub map[string]any, docs []aggDoc) (map[string
 				return nil, err
 			}
 			l = append(l, b)
+		}
+		l, err := c.parentPipelines(sub, l)
+		if err != nil {
+			return nil, err
+		}
+		if l == nil {
+			l = []any{}
 		}
 		res = map[string]any{"buckets": l}
 	default:
@@ -1154,7 +1216,13 @@ func (c *aggCtx) histogram(body, sub map[string]any, docs []aggDoc) (map[string]
 	if err := checkParentPipelines(sub, "histogram", minCount); err != nil {
 		return nil, err
 	}
-	if buckets, err = c.parentPipelines(sub, buckets); err != nil {
+	c.histNext = func(k map[string]any) map[string]any {
+		x, _ := numVal(k["key"])
+		return map[string]any{"key": x + interval}
+	}
+	buckets, err = c.parentPipelines(sub, buckets)
+	c.histNext = nil
+	if err != nil {
 		return nil, err
 	}
 	return map[string]any{"buckets": buckets}, nil
@@ -1301,7 +1369,14 @@ func (c *aggCtx) dateHistogram(body, sub map[string]any, docs []aggDoc, auto boo
 	if err := checkParentPipelines(sub, parent, minCount); err != nil {
 		return nil, err
 	}
-	if buckets, err = c.parentPipelines(sub, buckets); err != nil {
+	c.histNext = func(k map[string]any) map[string]any {
+		x, _ := metricF(k["key"])
+		n := nextBucket(int64(x), unit, fixed, loc)
+		return map[string]any{"key": n, "key_as_string": formatDateAs(n, format, loc)}
+	}
+	buckets, err = c.parentPipelines(sub, buckets)
+	c.histNext = nil
+	if err != nil {
 		return nil, err
 	}
 	out := map[string]any{"buckets": buckets}
@@ -1589,6 +1664,13 @@ func (c *aggCtx) composite(body, sub map[string]any, docs []aggDoc) (map[string]
 			return nil, err
 		}
 		buckets = append(buckets, b)
+	}
+	if err := checkParentPipelines(sub, "composite", 0); err != nil {
+		return nil, err
+	}
+	buckets, err := c.parentPipelines(sub, buckets)
+	if err != nil {
+		return nil, err
 	}
 	if buckets == nil {
 		buckets = []any{}

@@ -1,10 +1,12 @@
 package brief
 
 import (
+	"math"
 	"net/netip"
 	"regexp"
 	"sort"
 	"strings"
+	"unicode/utf16"
 )
 
 // Bucket aggregations OpenSearch-Dashboards sends that es_aggs.go's
@@ -31,14 +33,9 @@ func (c *aggCtx) significantTerms(body, sub map[string]any, docs []aggDoc) (map[
 	if v, ok := numVal(body["min_doc_count"]); ok {
 		minCount = int(v)
 	}
-	heuristic := "jlh"
-	for _, h := range []string{"jlh", "percentage", "chi_square", "gnd", "mutual_information", "script_heuristic"} {
-		if _, ok := body[h]; ok {
-			heuristic = h
-		}
-	}
-	if heuristic != "jlh" && heuristic != "percentage" {
-		return nil, esErr(400, "illegal_argument_exception", "Brief does not support the [%s] significance heuristic", heuristic)
+	heuristic, err := significanceHeuristicOf(body)
+	if err != nil {
+		return nil, err
 	}
 	inc, exc := termFilter(body["include"]), termFilter(body["exclude"])
 	bg, err := c.background(body)
@@ -73,45 +70,21 @@ func (c *aggCtx) significantTerms(body, sub map[string]any, docs []aggDoc) (map[
 			g.docs = append(g.docs, d)
 		}
 	}
-	subsetSize, supersetSize := float64(len(docs)), float64(len(bg))
-	score := func(subDF, superDF float64) float64 {
-		if subsetSize == 0 || supersetSize == 0 || superDF == 0 {
-			return 0
+	subsetSize, supersetSize := int64(len(docs)), int64(len(bg))
+	var cands []sigBucket
+	for _, k := range sortedKeys(groups) {
+		g := groups[k]
+		s, err := heuristic(int64(len(g.docs)), subsetSize, int64(bgCount[k]), supersetSize)
+		if err != nil {
+			return nil, err
 		}
-		if heuristic == "percentage" {
-			return subDF / superDF
-		}
-		sp, bp := subDF/subsetSize, superDF/supersetSize
-		if sp-bp <= 0 {
-			return 0
-		}
-		return (sp - bp) * (sp / bp)
+		cands = append(cands, sigBucket{k, g, s})
 	}
-	type sb struct {
-		k     string
-		g     *bucketAcc
-		score float64
+	shardSize := 2 * int(float64(size)*1.5+10)
+	if v, ok := numVal(body["shard_size"]); ok && v > 0 {
+		shardSize = int(v)
 	}
-	var bs []sb
-	for k, g := range groups {
-		s := score(float64(len(g.docs)), float64(bgCount[k]))
-		if s <= 0 || len(g.docs) < minCount {
-			continue
-		}
-		bs = append(bs, sb{k, g, s})
-	}
-	sort.Slice(bs, func(i, j int) bool {
-		if bs[i].score != bs[j].score {
-			return bs[i].score > bs[j].score
-		}
-		if len(bs[i].g.docs) != len(bs[j].g.docs) {
-			return len(bs[i].g.docs) > len(bs[j].g.docs)
-		}
-		return bs[i].k < bs[j].k
-	})
-	if len(bs) > size {
-		bs = bs[:size]
-	}
+	bs := significantOrder(cands, size, shardSize, minCount)
 	buckets := []any{}
 	for _, b := range bs {
 		bm := map[string]any{"doc_count": len(b.g.docs), "score": b.score, "bg_count": bgCount[b.k]}
@@ -392,4 +365,285 @@ func luceneRegexp(s string) string {
 		}
 	}
 	return b.String()
+}
+
+// significanceHeuristic scores a term from its subset and superset
+// frequencies (SignificanceHeuristic.getScore).
+type significanceHeuristic func(subsetFreq, subsetSize, supersetFreq, supersetSize int64) (float64, error)
+
+// significanceHeuristicOf is the heuristic a significant_terms body names
+// (OpenSearch's JLHScore, PercentageScore, ChiSquare, GND,
+// MutualInformation and ScriptHeuristic), JLH by default.
+func significanceHeuristicOf(body map[string]any) (significanceHeuristic, error) {
+	name, hb := "jlh", map[string]any{}
+	for _, h := range []string{"jlh", "percentage", "chi_square", "gnd", "mutual_information", "script_heuristic"} {
+		if v, ok := body[h]; ok {
+			name = h
+			hb, _ = v.(map[string]any)
+		}
+	}
+	scoreErr := func(format string, args ...any) error {
+		return shardFailure("query", esErr(400, "illegal_argument_exception", format, args...))
+	}
+	validity := func(subF, subS, supF, supS int64, fn string) error {
+		switch {
+		case subF < 0 || subS < 0 || supF < 0 || supS < 0:
+			return scoreErr("Frequencies of subset and superset must be positive in %s.getScore()", fn)
+		case subF > subS:
+			return scoreErr("subsetFreq > subsetSize, in %s", fn)
+		case supF > supS:
+			return scoreErr("supersetFreq > supersetSize, in %s", fn)
+		}
+		return nil
+	}
+	flag := func(k string, def bool) bool {
+		if b, ok := hb[k].(bool); ok {
+			return b
+		}
+		return def
+	}
+	switch name {
+	case "jlh":
+		return func(subF, subS, supF, supS int64) (float64, error) {
+			if err := validity(subF, subS, supF, supS, "JLHScore"); err != nil {
+				return 0, err
+			}
+			if subS == 0 || supS == 0 {
+				return 0, nil
+			}
+			if supF == 0 {
+				supF = 1
+			}
+			sp, bp := float64(subF)/float64(subS), float64(supF)/float64(supS)
+			if sp-bp <= 0 {
+				return 0, nil
+			}
+			return (sp - bp) * (sp / bp), nil
+		}, nil
+	case "percentage":
+		return func(subF, subS, supF, supS int64) (float64, error) {
+			if err := validity(subF, subS, supF, supS, "PercentageScore"); err != nil {
+				return 0, err
+			}
+			if supF == 0 {
+				return 0, nil
+			}
+			return float64(subF) / float64(supF), nil
+		}, nil
+	case "script_heuristic":
+		expr, params, err := compileAggScript(hb["script"])
+		if err != nil {
+			return nil, esErr(400, "script_exception", "compile error").with("caused_by", map[string]any{"type": "illegal_argument_exception", "reason": err.Error()})
+		}
+		return func(subF, subS, supF, supS int64) (float64, error) {
+			vars := map[string]any{"_subset_freq": subF, "_subset_size": subS, "_superset_freq": supF, "_superset_size": supS}
+			for k, v := range params {
+				vars[k] = v
+			}
+			r, err := expr(&aggScriptEnv{params: vars})
+			if err != nil {
+				return 0, shardFailure("query", esErr(400, "script_exception", "runtime error").
+					with("caused_by", map[string]any{"type": "illegal_argument_exception", "reason": err.Error()}))
+			}
+			f, ok := aggF(r)
+			if !ok {
+				return 0, shardFailure("query", esErr(400, "class_cast_exception", "Cannot cast %T to java.lang.Number", r))
+			}
+			return f, nil
+		}, nil
+	}
+	// the NXY heuristics (NXYSignificanceHeuristic)
+	superset := flag("background_is_superset", true)
+	negatives := name != "gnd" && flag("include_negatives", false)
+	fn := map[string]string{"chi_square": "ChiSquare", "gnd": "GND", "mutual_information": "MutualInformation"}[name]
+	const msg = `, does your background filter not include all documents in the bucket? If so and it is intentional, set "background_is_superset": false`
+	type nxy struct{ n00, n01, n10, n11, n0_, n1_, n_0, n_1, n float64 }
+	nxys := func(subF, subS, supF, supS int64) (nxy, error) {
+		if err := validity(subF, subS, supF, supS, fn); err != nil {
+			return nxy{}, err
+		}
+		if superset {
+			switch {
+			case subF > supF:
+				return nxy{}, scoreErr("subsetFreq > supersetFreq" + msg)
+			case subS > supS:
+				return nxy{}, scoreErr("subsetSize > supersetSize" + msg)
+			case supF-subF > supS-subS:
+				return nxy{}, scoreErr("supersetFreq - subsetFreq > supersetSize - subsetSize" + msg)
+			}
+			return nxy{
+				n00: float64(supS - supF - (subS - subF)), n01: float64(subS - subF), n10: float64(supF - subF), n11: float64(subF),
+				n0_: float64(supS - supF), n1_: float64(supF), n_0: float64(supS - subS), n_1: float64(subS), n: float64(supS),
+			}, nil
+		}
+		return nxy{
+			n00: float64(supS - supF), n01: float64(subS - subF), n10: float64(supF), n11: float64(subF),
+			n0_: float64(supS - supF + subS - subF), n1_: float64(supF + subF), n_0: float64(supS), n_1: float64(subS), n: float64(supS + subS),
+		}, nil
+	}
+	negative := func(f nxy) bool { return !negatives && f.n11/f.n_1 < f.n10/f.n_0 }
+	switch name {
+	case "chi_square":
+		return func(subF, subS, supF, supS int64) (float64, error) {
+			f, err := nxys(subF, subS, supF, supS)
+			if err != nil {
+				return 0, err
+			}
+			if negative(f) {
+				return math.Inf(-1), nil
+			}
+			d := f.n11*f.n00 - f.n01*f.n10
+			return f.n * math.Pow(d, 2.0) / (f.n_1 * f.n1_ * f.n0_ * f.n_0), nil
+		}, nil
+	case "gnd":
+		return func(subF, subS, supF, supS int64) (float64, error) {
+			f, err := nxys(subF, subS, supF, supS)
+			if err != nil {
+				return 0, err
+			}
+			fx, fy, fxy, n := f.n1_, f.n_1, f.n11, f.n
+			if fxy == 0 {
+				return 0, nil
+			}
+			if fx == fy && fx == fxy {
+				return 1, nil
+			}
+			s := (math.Max(math.Log(fx), math.Log(fy)) - math.Log(fxy)) / (math.Log(n) - math.Min(math.Log(fx), math.Log(fy)))
+			return math.Exp(-1.0 * s), nil
+		}, nil
+	}
+	miTerm := func(nxy, nx_, n_y, n float64) float64 {
+		num, den, factor := math.Abs(n*nxy), math.Abs(nx_*n_y), math.Abs(nxy/n)
+		if num < 1e-7 && factor < 1e-7 {
+			return 0
+		}
+		return factor * math.Log(num/den)
+	}
+	return func(subF, subS, supF, supS int64) (float64, error) {
+		f, err := nxys(subF, subS, supF, supS)
+		if err != nil {
+			return 0, err
+		}
+		s := (miTerm(f.n00, f.n0_, f.n_0, f.n) + miTerm(f.n01, f.n0_, f.n_1, f.n) +
+			miTerm(f.n10, f.n1_, f.n_0, f.n) + miTerm(f.n11, f.n1_, f.n_1, f.n)) / math.Log(2.0)
+		if math.IsNaN(s) {
+			s = math.Inf(-1)
+		}
+		if negative(f) {
+			s = math.Inf(-1)
+		}
+		return s, nil
+	}, nil
+}
+
+type sigBucket struct {
+	k     string
+	g     *bucketAcc
+	score float64
+}
+
+// significantOrder picks and orders the significant terms as
+// OpenSearch's single shard and reduce do, ties included: the shard keeps
+// its shardSize best scores; the reduce walks those in Java HashMap order
+// (by key) into a Lucene PriorityQueue of the size best that score above 0
+// with min_doc_count, and pops it into a list best first.
+func significantOrder(cands []sigBucket, size, shardSize, minCount int) []sigBucket {
+	sort.SliceStable(cands, func(i, j int) bool { return cands[i].score > cands[j].score })
+	if len(cands) > shardSize {
+		cands = cands[:shardSize]
+	}
+	n := len(cands)
+	capacity := 16
+	for n > capacity*3/4 {
+		capacity *= 2
+	}
+	slot := func(k string) int {
+		h := javaStringHash(k)
+		return int((h ^ int32(uint32(h)>>16)) & int32(capacity-1))
+	}
+	order := append([]sigBucket{}, cands...)
+	sort.SliceStable(order, func(i, j int) bool { return slot(order[i].k) < slot(order[j].k) })
+	pq := &lucenePQ{max: min(size, n), less: func(a, b sigBucket) bool { return a.score < b.score }}
+	for _, b := range order {
+		if len(b.g.docs) >= minCount && b.score > 0 {
+			pq.insertWithOverflow(b)
+		}
+	}
+	out := make([]sigBucket, pq.size)
+	for i := pq.size - 1; i >= 0; i-- {
+		out[i] = pq.pop()
+	}
+	return out
+}
+
+// javaStringHash is Java's String.hashCode (over UTF-16 code units).
+func javaStringHash(s string) int32 {
+	var h int32
+	for _, u := range utf16.Encode([]rune(s)) {
+		h = 31*h + int32(u)
+	}
+	return h
+}
+
+// lucenePQ is Lucene's PriorityQueue (a 1-based binary min-heap).
+type lucenePQ struct {
+	heap []sigBucket
+	size int
+	max  int
+	less func(a, b sigBucket) bool
+}
+
+func (q *lucenePQ) insertWithOverflow(e sigBucket) {
+	if q.heap == nil {
+		q.heap = make([]sigBucket, q.max+2)
+	}
+	if q.size < q.max {
+		q.size++
+		q.heap[q.size] = e
+		q.upHeap(q.size)
+		return
+	}
+	if q.size > 0 && q.less(q.heap[1], e) {
+		q.heap[1] = e
+		q.downHeap(1)
+	}
+}
+
+func (q *lucenePQ) pop() sigBucket {
+	r := q.heap[1]
+	q.heap[1] = q.heap[q.size]
+	q.heap[q.size] = sigBucket{}
+	q.size--
+	q.downHeap(1)
+	return r
+}
+
+func (q *lucenePQ) upHeap(i int) {
+	node := q.heap[i]
+	j := i >> 1
+	for j > 0 && q.less(node, q.heap[j]) {
+		q.heap[i] = q.heap[j]
+		i = j
+		j >>= 1
+	}
+	q.heap[i] = node
+}
+
+func (q *lucenePQ) downHeap(i int) {
+	node := q.heap[i]
+	j := i << 1
+	k := j + 1
+	if k <= q.size && q.less(q.heap[k], q.heap[j]) {
+		j = k
+	}
+	for j <= q.size && q.less(q.heap[j], node) {
+		q.heap[i] = q.heap[j]
+		i = j
+		j = i << 1
+		k = j + 1
+		if k <= q.size && q.less(q.heap[k], q.heap[j]) {
+			j = k
+		}
+	}
+	q.heap[i] = node
 }

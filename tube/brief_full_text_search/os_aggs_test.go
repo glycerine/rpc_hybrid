@@ -28,7 +28,8 @@ import (
 // sent with the search strategy's query parameters.
 //
 // Goldens: testdata/os_aggs/golden.json. To re-record them against a real
-// OpenSearch (it creates and deletes aggs-flights and aggs-logs there):
+// OpenSearch (it creates and deletes aggs-flights and aggs-logs there, or
+// <OS_AGGS_RECORD_PREFIX>flights and ...logs):
 //
 //	OS_AGGS_RECORD=http://127.0.0.1:9278 go test -count=1 -run TestOS_AggsDifferential .
 //
@@ -164,7 +165,14 @@ func osAggsBulk(t *testing.T, ix string) string {
 // osAggsRecord loads the corpus into a real OpenSearch at base and writes
 // its answers to testdata/os_aggs/golden.json.
 func osAggsRecord(t *testing.T, base string, cases []osAggsCase) {
+	// the indices' names there, mapped back in the answers
+	prefix := os.Getenv("OS_AGGS_RECORD_PREFIX")
+	if prefix == "" {
+		prefix = "aggs-"
+	}
 	call := func(method, path, ctype, body string) (int, map[string]any) {
+		path = strings.ReplaceAll(path, "aggs-", prefix)
+		body = strings.ReplaceAll(body, `"_index":"aggs-`, `"_index":"`+prefix)
 		req, err := http.NewRequest(method, base+path, strings.NewReader(body))
 		if err != nil {
 			t.Fatal(err)
@@ -178,6 +186,7 @@ func osAggsRecord(t *testing.T, base string, cases []osAggsCase) {
 		}
 		defer resp.Body.Close()
 		raw, _ := io.ReadAll(resp.Body)
+		raw = bytes.ReplaceAll(raw, []byte(prefix), []byte("aggs-"))
 		var m map[string]any
 		json.Unmarshal(raw, &m)
 		return resp.StatusCode, m

@@ -19,7 +19,7 @@ import (
 
 var parentPipelineTypes = map[string]bool{
 	"derivative": true, "cumulative_sum": true, "moving_fn": true, "moving_avg": true, "serial_diff": true,
-	"cumulative_cardinality": true, "bucket_script": true, "bucket_selector": true, "bucket_sort": true,
+	"bucket_script": true, "bucket_selector": true, "bucket_sort": true,
 }
 
 var siblingPipelineTypes = map[string]bool{
@@ -30,7 +30,6 @@ var siblingPipelineTypes = map[string]bool{
 // histogramPipelineTypes must have a histogram parent with min_doc_count 0.
 var histogramPipelineTypes = map[string]bool{
 	"derivative": true, "cumulative_sum": true, "moving_fn": true, "moving_avg": true, "serial_diff": true,
-	"cumulative_cardinality": true,
 }
 
 type pipelineDef struct {
@@ -391,7 +390,9 @@ func (c *aggCtx) parentPipeline(p pipelineDef, buckets []any) ([]any, error) {
 				window = window[1:]
 			}
 		}
-	case "moving_fn", "moving_avg":
+	case "moving_avg":
+		return c.movingAvg(p, buckets)
+	case "moving_fn":
 		window := 5
 		if v, ok := p.body["window"]; ok {
 			f, _ := numVal(v)
@@ -406,9 +407,6 @@ func (c *aggCtx) parentPipeline(p pipelineDef, buckets []any) ([]any, error) {
 			shift = int(f)
 		}
 		fn, err := movingFunction(p.body["script"])
-		if p.typ == "moving_avg" {
-			fn, err = movingFunction("MovingFunctions.unweightedAvg(values)")
-		}
 		if err != nil {
 			return nil, err
 		}
@@ -428,11 +426,13 @@ func (c *aggCtx) parentPipeline(p pipelineDef, buckets []any) ([]any, error) {
 			if from > to {
 				from = to
 			}
-			bm(b)[p.name] = simpleValue(fn(values[from:to]))
+			r, err := fn(values[from:to])
+			if err != nil {
+				return nil, err
+			}
+			bm(b)[p.name] = simpleValue(r)
 			idx++
 		}
-	case "cumulative_cardinality":
-		return nil, esErr(400, "illegal_argument_exception", "Brief does not support [cumulative_cardinality]")
 	case "bucket_script", "bucket_selector":
 		expr, params, err := compileAggScript(p.body["script"])
 		if err != nil {
@@ -447,7 +447,8 @@ func (c *aggCtx) parentPipeline(p pipelineDef, buckets []any) ([]any, error) {
 			skip := false
 			for _, k := range sortedKeys(p.paths) {
 				v := bucketValue(bm(b), p.paths[k], gp)
-				if gp == "skip" && math.IsNaN(v) {
+				// bucket_script skips a gap; bucket_selector's script sees NaN
+				if gp == "skip" && math.IsNaN(v) && p.typ == "bucket_script" {
 					skip = true
 					break
 				}
@@ -506,33 +507,71 @@ func bucketSort(p pipelineDef, buckets []any) ([]any, error) {
 		}
 	}
 	if len(keys) > 0 {
+		// BucketSortPipelineAggregator.ComparableBucket: a value is missing
+		// (NaN) for a gap under "skip", and a bucket missing all of them
+		// is dropped; "_key" sorts by the bucket's key.
 		type sb struct {
 			b    any
-			vals []float64
+			vals []any // float64, NaN when missing, or the key
 		}
 		var bs []sb
 		for _, b := range buckets {
 			m, _ := b.(map[string]any)
-			var vals []float64
+			var vals []any
+			present := false
 			for _, k := range keys {
-				vals = append(vals, bucketValue(m, k.path, gp))
+				if k.path == "_key" {
+					vals = append(vals, m["key"])
+					present = true
+					continue
+				}
+				v := bucketValue(m, k.path, gp)
+				present = present || !math.IsNaN(v) || gp != "skip"
+				vals = append(vals, v)
 			}
-			bs = append(bs, sb{b, vals})
+			if present {
+				bs = append(bs, sb{b, vals})
+			}
+		}
+		cmp := func(x, y any) int {
+			xf, xok := x.(float64)
+			yf, yok := y.(float64)
+			if !xok || !yok {
+				if a, ok := metricF(x); ok {
+					if b, ok := metricF(y); ok {
+						xf, yf, xok, yok = a, b, true, true
+					}
+				}
+			}
+			if xok && yok {
+				switch {
+				case math.IsNaN(xf) && math.IsNaN(yf):
+					return 0
+				case math.IsNaN(xf): // missing sorts last either way
+					return 2
+				case math.IsNaN(yf):
+					return -2
+				case xf < yf:
+					return -1
+				case xf > yf:
+					return 1
+				}
+				return 0
+			}
+			return strings.Compare(scalarString(x), scalarString(y))
 		}
 		sort.SliceStable(bs, func(i, j int) bool {
 			for n, k := range keys {
-				x, y := bs[i].vals[n], bs[j].vals[n]
-				if math.IsNaN(x) && math.IsNaN(y) || x == y {
-					continue
+				c := cmp(bs[i].vals[n], bs[j].vals[n])
+				if c == 2 || c == -2 {
+					return c < 0
 				}
-				// missing (NaN) values sort last either way
-				if math.IsNaN(x) {
-					return false
+				if k.desc {
+					c = -c
 				}
-				if math.IsNaN(y) {
-					return true
+				if c != 0 {
+					return c < 0
 				}
-				return (x < y) != k.desc
 			}
 			return false
 		})
@@ -559,9 +598,12 @@ func bucketSort(p pipelineDef, buckets []any) ([]any, error) {
 
 var reMovingFn = regexp.MustCompile(`^\s*(?:return\s+)?MovingFunctions\.(\w+)\(\s*values\s*(?:,(.*))?\)\s*;?\s*$`)
 
+var reIntLiteral = regexp.MustCompile(`^[+-]?\d+[lL]?$`)
+
 // movingFunction compiles a moving_fn script calling one of Painless'
-// MovingFunctions.
-func movingFunction(script any) (func([]float64) float64, error) {
+// MovingFunctions. The function's error is the script's runtime
+// exception, as OpenSearch reports it.
+func movingFunction(script any) (func([]float64) (float64, error), error) {
 	src := ""
 	switch x := script.(type) {
 	case string:
@@ -569,45 +611,38 @@ func movingFunction(script any) (func([]float64) float64, error) {
 	case map[string]any:
 		src = scalarString(x["source"])
 	}
+	unsupported := esErr(400, "illegal_argument_exception", "Brief does not support the moving_fn script [%s]", truncate(src, 200))
 	m := reMovingFn.FindStringSubmatch(src)
 	if m == nil {
-		return nil, esErr(400, "illegal_argument_exception", "Brief does not support the moving_fn script [%s]", truncate(src, 200))
+		return nil, unsupported
 	}
-	var args []float64
+	// the arguments after values: numbers (int or double literals), booleans,
+	// and stdDev's MovingFunctions.unweightedAvg(values)
+	type arg struct {
+		kind string // "int", "double", "bool", "avg"
+		f    float64
+	}
+	var args []arg
 	inner := strings.TrimSpace(m[2])
 	if inner != "" {
 		for _, a := range strings.Split(inner, ",") {
 			a = strings.TrimSpace(a)
-			if strings.HasPrefix(a, "MovingFunctions.unweightedAvg(values)") {
-				args = append(args, math.NaN()) // stdDev's avg: computed per window
-				continue
-			}
-			f, err := strconv.ParseFloat(strings.TrimRight(a, "dDfF"), 64)
-			if err != nil {
-				return nil, esErr(400, "illegal_argument_exception", "Brief does not support the moving_fn script [%s]", truncate(src, 200))
-			}
-			args = append(args, f)
-		}
-	}
-	finite := func(xs []float64) []float64 {
-		var out []float64
-		for _, x := range xs {
-			if !math.IsNaN(x) {
-				out = append(out, x)
+			switch {
+			case strings.HasPrefix(a, "MovingFunctions.unweightedAvg(values)"):
+				args = append(args, arg{"avg", math.NaN()}) // computed per window
+			case a == "true" || a == "false":
+				args = append(args, arg{"bool", map[bool]float64{true: 1}[a == "true"]})
+			case reIntLiteral.MatchString(a):
+				f, _ := strconv.ParseFloat(strings.TrimRight(a, "lL"), 64)
+				args = append(args, arg{"int", f})
+			default:
+				f, err := strconv.ParseFloat(strings.TrimRight(a, "dDfF"), 64)
+				if err != nil {
+					return nil, unsupported
+				}
+				args = append(args, arg{"double", f})
 			}
 		}
-		return out
-	}
-	unweighted := func(xs []float64) float64 {
-		xs = finite(xs)
-		if len(xs) == 0 {
-			return math.NaN()
-		}
-		s := 0.0
-		for _, x := range xs {
-			s += x
-		}
-		return s / float64(len(xs))
 	}
 	need := func(n int) error {
 		if len(args) != n {
@@ -615,10 +650,27 @@ func movingFunction(script any) (func([]float64) float64, error) {
 		}
 		return nil
 	}
+	// the script's exceptions, wrapped as OpenSearch's reduce reports them
+	compileErr := func(cause *esError) error {
+		return shardFailure("fetch", causedBy(esErr(400, "script_exception", "compile error").
+			with("script", src).with("lang", "painless"), cause))
+	}
+	runtimeErr := func(cause *esError) error {
+		return shardFailure("fetch", causedBy(esErr(400, "script_exception", "runtime error").
+			with("script", src).with("lang", "painless"), cause))
+	}
+	for i, a := range args {
+		if a.kind == "bool" && (m[1] != "holtWinters" || i != 4) {
+			return nil, compileErr(esErr(400, "class_cast_exception", "Cannot cast from [boolean] to [double]."))
+		}
+	}
+	ok := func(f func([]float64) float64) func([]float64) (float64, error) {
+		return func(xs []float64) (float64, error) { return f(xs), nil }
+	}
 	switch m[1] {
 	case "max", "min":
 		isMax := m[1] == "max"
-		return func(xs []float64) float64 {
+		return ok(func(xs []float64) float64 {
 			if len(xs) == 0 {
 				return math.NaN()
 			}
@@ -629,94 +681,89 @@ func movingFunction(script any) (func([]float64) float64, error) {
 				}
 			}
 			return r
-		}, nil
+		}), nil
 	case "sum":
-		return func(xs []float64) float64 {
+		return ok(func(xs []float64) float64 {
 			s := 0.0
-			for _, x := range finite(xs) {
-				s += x
+			for _, x := range xs {
+				if !math.IsNaN(x) {
+					s += x
+				}
 			}
 			return s
-		}, nil
+		}), nil
 	case "unweightedAvg":
-		return unweighted, nil
+		return ok(mfUnweightedAvg), nil
 	case "linearWeightedAvg":
-		return func(xs []float64) float64 {
-			avg, total, cur := 0.0, 1.0, 1.0
-			for _, x := range finite(xs) {
-				avg += x * cur
-				total += cur
-				cur++
-			}
-			if total == 1 {
-				return math.NaN()
-			}
-			return avg / total
-		}, nil
+		return ok(mfLinearWeightedAvg), nil
 	case "stdDev":
 		if err := need(1); err != nil {
 			return nil, err
 		}
-		fixed := args[0]
-		return func(xs []float64) float64 {
+		fixed := args[0].f
+		return ok(func(xs []float64) float64 {
 			avg := fixed
 			if math.IsNaN(fixed) {
-				avg = unweighted(xs)
+				avg = mfUnweightedAvg(xs)
 			}
 			if math.IsNaN(avg) {
 				return math.NaN()
 			}
 			sq, n := 0.0, 0.0
-			for _, x := range finite(xs) {
-				sq += (x - avg) * (x - avg)
-				n++
+			for _, x := range xs {
+				if !math.IsNaN(x) {
+					sq += (x - avg) * (x - avg)
+					n++
+				}
 			}
 			return math.Sqrt(sq / n)
-		}, nil
+		}), nil
 	case "ewma":
 		if err := need(1); err != nil {
 			return nil, err
 		}
-		alpha := args[0]
-		return func(xs []float64) float64 {
-			avg, first := math.NaN(), true
-			for _, x := range finite(xs) {
-				if first {
-					avg, first = x, false
-				} else {
-					avg = x*alpha + avg*(1-alpha)
-				}
-			}
-			return avg
-		}, nil
+		alpha := args[0].f
+		return ok(func(xs []float64) float64 { return mfEwma(xs, alpha) }), nil
 	case "holt":
 		if err := need(2); err != nil {
 			return nil, err
 		}
-		alpha, beta := args[0], args[1]
-		return func(xs []float64) float64 {
+		alpha, beta := args[0].f, args[1].f
+		return ok(func(xs []float64) float64 {
 			if len(xs) == 0 {
 				return math.NaN()
 			}
-			var s, b, lastS, lastB float64
-			n := 0
-			for _, x := range finite(xs) {
-				if n == 0 {
-					s, b = x, 0
-				} else {
-					s = alpha*x + (1-alpha)*(lastS+lastB)
-					b = beta*(s-lastS) + (1-beta)*lastB
-				}
-				n++
-				lastS, lastB = s, b
+			return holtForecast(xs, alpha, beta, 1)[0]
+		}), nil
+	case "holtWinters":
+		if err := need(5); err != nil {
+			return nil, err
+		}
+		switch {
+		case args[3].kind == "double":
+			return nil, compileErr(esErr(400, "class_cast_exception", "Cannot cast from [double] to [int]."))
+		case args[4].kind != "bool":
+			return nil, compileErr(esErr(400, "class_cast_exception", "Cannot cast from [%s] to [boolean].", args[4].kind))
+		}
+		alpha, beta, gamma := args[0].f, args[1].f, args[2].f
+		period, mult := int(args[3].f), args[4].f == 1
+		padding := 0.0
+		if mult {
+			padding = 0.0000000001
+		}
+		return func(xs []float64) (float64, error) {
+			if len(xs) == 0 {
+				return math.NaN(), nil
 			}
-			if n == 0 {
-				return math.NaN()
+			r, err := holtWintersForecast(xs, alpha, beta, gamma, period, padding, mult, 1)
+			if err != nil {
+				e := err.(*hwError)
+				return 0, runtimeErr(esErr(400, e.class, "%s", e.msg))
 			}
-			return s
+			return r[0], nil
 		}, nil
 	}
-	return nil, esErr(400, "illegal_argument_exception", "Brief does not support MovingFunctions.%s", m[1])
+	return nil, unsupported
 }
 
 // siblingPipelines adds the sibling pipelines of spec to out, the results
@@ -857,11 +904,36 @@ func siblingValue(p pipelineDef, vals []float64, keys []string) (map[string]any,
 	return nil, nil
 }
 
-// javaDouble renders like Java's Double.toString for the usual values
-// (percentile keys: "50.0", "99.9").
+// javaDouble renders like Java's Double.toString (percentile keys: "50.0",
+// "99.9", "1.0E30"): the shortest digits that round-trip, plain from 1e-3
+// up to 1e7, computerized scientific notation outside.
 func javaDouble(f float64) string {
-	if f == math.Trunc(f) && math.Abs(f) < 1e7 {
-		return strconv.FormatFloat(f, 'f', 1, 64)
+	switch {
+	case math.IsNaN(f):
+		return "NaN"
+	case math.IsInf(f, 1):
+		return "Infinity"
+	case math.IsInf(f, -1):
+		return "-Infinity"
+	case f == 0:
+		if math.Signbit(f) {
+			return "-0.0"
+		}
+		return "0.0"
 	}
-	return strconv.FormatFloat(f, 'g', -1, 64)
+	if a := math.Abs(f); a >= 1e-3 && a < 1e7 {
+		s := strconv.FormatFloat(f, 'f', -1, 64)
+		if !strings.Contains(s, ".") {
+			s += ".0"
+		}
+		return s
+	}
+	s := strconv.FormatFloat(f, 'e', -1, 64)
+	i := strings.IndexByte(s, 'e')
+	mant, exp := s[:i], s[i+1:]
+	if !strings.Contains(mant, ".") {
+		mant += ".0"
+	}
+	e, _ := strconv.Atoi(exp)
+	return mant + "E" + strconv.Itoa(e)
 }
