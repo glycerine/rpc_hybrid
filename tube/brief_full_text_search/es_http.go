@@ -71,6 +71,9 @@ type esError struct {
 	Extra  map[string]any // more fields of the error object (index, resource.id, ...)
 	Cause  *esError
 	Plain  bool // the body is {"error":"<reason>","status":N}, as for an unknown route
+
+	NoStatus bool   // with Plain: no "status" field (OpenSearch's no-handler 400)
+	Allow    string // the Allow header of a 405
 }
 
 func (e *esError) Error() string { return e.Type + ": " + e.Reason }
@@ -100,6 +103,9 @@ func (e *esError) object() map[string]any {
 
 func (e *esError) body() map[string]any {
 	if e.Plain {
+		if e.NoStatus {
+			return map[string]any{"error": e.Reason}
+		}
 		return map[string]any{"error": e.Reason, "status": e.Status}
 	}
 	root := map[string]any{"type": e.Type, "reason": e.Reason}
@@ -204,6 +210,12 @@ func (a *esAPI) route(methods, pattern, params string, h func(q *esReq) error) {
 // match reports whether the route's pattern matches segs, binding vars.
 // A literal beats a variable: routes are tried most-literal first.
 func (rt *esRoute) match(segs []string) (map[string]string, bool) {
+	return rt.matchX(segs, false)
+}
+
+// matchX is match; relaxed lets {index} bind a name starting with '_', as
+// OpenSearch's router does (its handler then rejects the name).
+func (rt *esRoute) matchX(segs []string, relaxed bool) (map[string]string, bool) {
 	if len(segs) != len(rt.pattern) {
 		return nil, false
 	}
@@ -212,7 +224,7 @@ func (rt *esRoute) match(segs []string) (map[string]string, bool) {
 		s := segs[i]
 		if strings.HasPrefix(p, "{") {
 			name := p[1 : len(p)-1]
-			if name == "index" && strings.HasPrefix(s, "_") && s != "_all" {
+			if name == "index" && strings.HasPrefix(s, "_") && s != "_all" && !relaxed {
 				return nil, false
 			}
 			vars[name] = s
@@ -253,11 +265,13 @@ func (a *esAPI) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 
 func (a *esAPI) serve(q *esReq) error {
 	r := q.r
-	if err := checkCompat(r.Header.Get("Content-Type")); err != nil {
-		return err
-	}
-	if err := checkCompat(r.Header.Get("Accept")); err != nil {
-		return err
+	if !q.os { // OpenSearch takes any compatible-with (§1.2)
+		if err := checkCompat(r.Header.Get("Content-Type")); err != nil {
+			return err
+		}
+		if err := checkCompat(r.Header.Get("Accept")); err != nil {
+			return err
+		}
 	}
 	var segs []string
 	if p := strings.Trim(r.URL.EscapedPath(), "/"); p != "" {
@@ -290,6 +304,9 @@ func (a *esAPI) serve(q *esReq) error {
 			best, vars = rt, v
 		}
 	}
+	if best == nil && q.os {
+		return a.osUnrouted(q, segs)
+	}
 	if best == nil {
 		if pathMatched {
 			return esErr(405, "method_not_allowed", "Incorrect HTTP method for uri [%s] and method [%s]", r.URL.RequestURI(), r.Method)
@@ -305,16 +322,28 @@ func (a *esAPI) serve(q *esReq) error {
 	}
 	q.vars = vars
 	q.params = r.URL.Query()
+	if q.os { // OpenSearch checks the media type before the parameters
+		body, err := readESBody(r, a.cfg.MaxBody)
+		if err != nil {
+			return err
+		}
+		if err := osCheckContentType(r, body); err != nil {
+			return err
+		}
+		q.body = body
+	}
 	for name := range q.params {
 		if !best.params[name] {
 			return esErr(400, "illegal_argument_exception", "request [%s] contains unrecognized parameter: [%s]", r.URL.Path, name)
 		}
 	}
-	body, err := readESBody(r, a.cfg.MaxBody)
-	if err != nil {
-		return err
+	if !q.os {
+		body, err := readESBody(r, a.cfg.MaxBody)
+		if err != nil {
+			return err
+		}
+		q.body = body
 	}
-	q.body = body
 	if s := q.params.Get("source"); s != "" && len(q.body) == 0 { // ?source= with source_content_type
 		q.body = []byte(s)
 	}
@@ -455,7 +484,11 @@ func (q *esReq) bodyMap() (map[string]any, error) {
 
 func (q *esReq) json(status int, v any) error {
 	if q.r.Method == http.MethodHead {
-		q.w.Header().Set("Content-Type", "application/json")
+		if q.os {
+			q.w.Header().Set("Content-Type", osJSONContentType)
+		} else {
+			q.w.Header().Set("Content-Type", "application/json")
+		}
 		q.w.WriteHeader(status)
 		return nil
 	}
@@ -472,6 +505,9 @@ func (q *esReq) json(status int, v any) error {
 		return err
 	}
 	ct := esContentType(q.r.Header.Get("Accept"))
+	if q.os {
+		ct = osJSONContentType
+	}
 	q.w.Header().Set("Content-Type", ct)
 	q.w.WriteHeader(status)
 	_, err := q.w.Write(buf.Bytes())
@@ -484,6 +520,12 @@ func (q *esReq) ack() error { return q.json(200, map[string]any{"acknowledged": 
 
 func (q *esReq) fail(err error) {
 	e := toESError(err)
+	if q.os {
+		e = osError(e)
+	}
+	if e.Allow != "" {
+		q.w.Header().Set("Allow", e.Allow)
+	}
 	if q.r.Method == http.MethodHead {
 		q.w.WriteHeader(e.Status)
 		return

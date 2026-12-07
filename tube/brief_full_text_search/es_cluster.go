@@ -218,6 +218,9 @@ func (a *esAPI) register() {
 func (a *esAPI) clusterUUID() string { return esNodeID("cluster:" + a.cfg.ClusterName) }
 
 func (a *esAPI) root(q *esReq) error {
+	if q.os {
+		return a.osRoot(q)
+	}
 	return q.ok(map[string]any{
 		"name":         a.n.ID(),
 		"cluster_name": a.cfg.ClusterName,
@@ -279,6 +282,9 @@ func (a *esAPI) nodeObj(ni NodeInfo) map[string]any {
 }
 
 func (a *esAPI) nodes(q *esReq) error {
+	if q.os {
+		return a.osNodes(q)
+	}
 	nodes := map[string]any{}
 	for _, ni := range a.liveNodes(q.ctx) {
 		nodes[esNodeID(ni.ID)] = a.nodeObj(ni)
@@ -291,9 +297,14 @@ func (a *esAPI) nodeStats(q *esReq) error {
 	nodes := map[string]any{}
 	for _, ni := range a.liveNodes(q.ctx) {
 		ip, _ := hostIP(ni.HTTP)
+		roles := []string{"data", "ingest", "master"}
+		if q.os {
+			ip, _ = osHostAddr(ni.HTTP)
+			roles = osRoles
+		}
 		nodes[esNodeID(ni.ID)] = map[string]any{
 			"timestamp": time.Now().UnixMilli(), "name": ni.ID, "host": ip, "ip": ip, "transport_address": ni.Addr,
-			"roles": []string{"data", "ingest", "master"},
+			"roles": roles,
 			"os":    map[string]any{"timestamp": time.Now().UnixMilli(), "cpu": map[string]any{"percent": 0}},
 			"jvm":   map[string]any{"mem": map[string]any{"heap_used_percent": 0, "heap_used_in_bytes": 0, "heap_max_in_bytes": 1 << 30}},
 			"fs":    map[string]any{"total": map[string]any{"total_in_bytes": 0, "free_in_bytes": 0, "available_in_bytes": 0}},
@@ -555,12 +566,19 @@ func (a *esAPI) health(q *esReq) error {
 		if q.param("level") != "indices" && q.param("level") != "shards" {
 			delete(h, "indices")
 		}
+		var out any = h
+		if q.os {
+			out = osHealth(h)
+		}
 		if want == "" || rank[h["status"].(string)] <= rank[want] {
-			return q.ok(h)
+			return q.ok(out)
 		}
 		if time.Now().After(deadline) {
 			h["timed_out"] = true
-			return q.json(408, h)
+			if q.os {
+				out = osHealth(h)
+			}
+			return q.json(408, out)
 		}
 		select {
 		case <-q.ctx.Done():
@@ -583,10 +601,14 @@ func (a *esAPI) allocExplain(q *esReq) error {
 func (a *esAPI) clusterStats(q *esReq) error {
 	h := a.healthOf(q.ctx, nil)
 	v := a.n.curView()
+	version := a.cfg.Version
+	if q.os {
+		version = OSVersion
+	}
 	return q.ok(map[string]any{"cluster_name": a.cfg.ClusterName, "cluster_uuid": a.clusterUUID(), "status": h["status"],
 		"timestamp": time.Now().UnixMilli(),
 		"indices":   map[string]any{"count": len(v.catalog), "docs": map[string]any{"count": 0}, "shards": map[string]any{"total": h["active_shards"]}},
-		"nodes":     map[string]any{"count": map[string]any{"total": h["number_of_nodes"]}, "versions": []string{a.cfg.Version}}})
+		"nodes":     map[string]any{"count": map[string]any{"total": h["number_of_nodes"]}, "versions": []string{version}}})
 }
 
 func (a *esAPI) clusterState(q *esReq) error {
@@ -597,6 +619,9 @@ func (a *esAPI) clusterState(q *esReq) error {
 // ---------------- _cat ----------------
 
 func (q *esReq) cat(rows []map[string]any, cols []string) error {
+	if q.os {
+		return q.osCatRows(rows, osPlainCols(cols))
+	}
 	if q.param("format") == "json" {
 		return q.ok(rows)
 	}
@@ -660,6 +685,9 @@ func (a *esAPI) catAliases(q *esReq) error {
 }
 
 func (a *esAPI) catHealth(q *esReq) error {
+	if q.os {
+		return a.osCatHealth(q)
+	}
 	h := a.healthOf(q.ctx, nil)
 	return q.cat([]map[string]any{{"epoch": time.Now().Unix(), "cluster": a.cfg.ClusterName, "status": h["status"],
 		"node.total": h["number_of_nodes"], "shards": h["active_shards"], "pri": h["active_primary_shards"]}},
@@ -667,6 +695,9 @@ func (a *esAPI) catHealth(q *esReq) error {
 }
 
 func (a *esAPI) catNodes(q *esReq) error {
+	if q.os {
+		return a.osCatNodes(q)
+	}
 	var rows []map[string]any
 	for _, ni := range a.liveNodes(q.ctx) {
 		ip, _ := hostIP(ni.HTTP)
