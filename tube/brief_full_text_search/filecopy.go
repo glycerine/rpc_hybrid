@@ -158,12 +158,17 @@ func DiscardStaging(staging string) {
 }
 
 // InstallDocStore replaces the document store with the image in staging
-// (as pushed by the primary in term), verifies that it is this shard's,
-// rebuilds the index and returns the image's LCP. A refused image leaves
-// the store as it was; staging is consumed either way.
+// (as pushed by the primary in term), verifies that it is this shard's
+// and the one the copy session announced (wantLCP), rebuilds the index
+// and returns the image's LCP. A refused image leaves the store as it
+// was; staging is consumed either way.
+//
+// An image never takes the shard back: one from an older term than the
+// shard knows, or from its synced term but behind its LCP, is refused
+// (TLC BriefReplication_ImageRegressBug.cfg: a late, older image replacing
+// a newer one the primary has counted loses acked ops).
 func (s *Shard) InstallDocStore(staging string, term int64, gcp, wantLCP uint64) (uint64, error) {
 	defer DiscardStaging(staging)
-	s.gen.Add(1)
 	img, err := readImageMeta(staging)
 	if err != nil {
 		return 0, fmt.Errorf("brief: file copy image: %w", err)
@@ -180,6 +185,19 @@ func (s *Shard) InstallDocStore(staging string, term int64, gcp, wantLCP uint64)
 		return 0, fmt.Errorf("brief: file copy image is %s/%d uuid %s, not %s/%d uuid %s",
 			img.Index, img.Shard, img.UUID, s.meta.Index, s.meta.Shard, s.meta.UUID)
 	}
+	if img.LCP != wantLCP {
+		unlock()
+		return 0, fmt.Errorf("brief: file copy image at LCP %d, the copy session announced %d", img.LCP, wantLCP)
+	}
+	if term < s.meta.KnownTerm {
+		unlock()
+		return 0, fmt.Errorf("brief: file copy image from term %d, shard knows term %d", term, s.meta.KnownTerm)
+	}
+	if term == s.meta.SyncedTerm && img.LCP < s.meta.LCP {
+		unlock()
+		return 0, fmt.Errorf("brief: file copy image at LCP %d would take the shard back from LCP %d in term %d", img.LCP, s.meta.LCP, term)
+	}
+	s.gen.Add(1)
 	s.idx.Close()
 	s.dbmu.Lock()
 	s.db.Close()
