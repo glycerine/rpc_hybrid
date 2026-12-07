@@ -1613,9 +1613,9 @@ On the shard's **primary** (RPC `snapshot_shard`, a `nodeRPCHooks` method):
    `(after, last]` (`(after, ∞)` for the last page). In that range the
    state at S is: every current doc no op above S touched, plus, for each
    touched id, the before-image (`Prev`) of its *earliest* op above S
-   (absent if nil). After the reads the replica must still be primary in
-   the session's term, with the same UUID and generation; otherwise, or
-   with a truncated log, the shard fails.
+   (absent if nil). After the reads the replica must still be primary,
+   with the same UUID and generation; otherwise, or with a truncated
+   log, the shard fails.
 3. `close`: unpin.
 
 Why S is the primary's **LCP**, not its GCP: after a failover the new
@@ -1625,8 +1625,9 @@ primary's log, so `S = LCP` contains every op acked before `open`
 (TLA+ `OpenAtGCP` is the counterexample for S = GCP). The ops in
 `(GCP, S]` are not yet committed; a snapshot may contain an op that is
 later rolled back, as an ES snapshot of a Lucene commit can. While the
-session runs they can only be rolled back if this replica leaves the
-term, which the term check catches.
+session runs they can only be rolled back by a `Resync` (this replica
+deposed and resynced by a newer primary), which moves the generation
+that the check after each page compares.
 
 Why the page is consistent: a doc's current state visible in the page
 was written by an op that is in the log before the page was read, so the
@@ -1637,9 +1638,11 @@ reads leaks into the snapshot (TLA+ `OpsBeforePage`; a test hook,
 `snapBetweenReads`, writes in exactly that window, and the mutant that
 swaps the reads fails `TestSnapshot_ShardPageAsOf`). A `Resync` rollback
 bumps the store generation (`TestShard_ResyncMovesGeneration`), so the
-generation check catches one (TLA+ `NoGenCheck`); the term check is
-kept as well, so a term bump on the same primary (an in-sync change)
-also loses the session and the shard is reported failed.
+generation check catches one (TLA+ `NoGenCheck`). The session does not
+compare terms: a term bump with the same primary (a backup leaving the
+in-sync set) rolls nothing back, and the shard snapshot succeeds
+(`TestSnapshot_BackupLossMidSnapshotStillSucceeds`). A replica that is
+no longer primary loses the session.
 
 Different shards have different S (as in ES, a snapshot is per-shard
 consistent, not a cross-shard cut). The shard's S is in the manifest.

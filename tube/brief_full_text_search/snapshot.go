@@ -175,10 +175,13 @@ func snapPage(lr *localReplica, s *snapSession, after string, maxBytes int) (*Sn
 		}
 		from = ops[len(ops)-1].Seq + 1
 	}
-	// the store must still be the one the session opened on, in its term
-	// (TLA+ NoGenCheck: a rollback between the reads leaks into the page)
-	if t, p := lr.rep.currentTerm(); lr.uuid != s.uuid || lr.sh.Gen() != s.gen || !p || t != s.term {
-		return nil, fmt.Errorf("%w: the shard changed (new term or store)", errSnapSessionLost)
+	// the store must still be the one the session opened on, with nothing
+	// rolled back (TLA+ NoGenCheck: a rollback between the reads leaks into
+	// the page). A Resync or a full copy moves the generation; a term bump
+	// with the same primary (an in-sync change) rolls nothing back, so it
+	// keeps the session (TestSnapshot_BackupLossMidSnapshotStillSucceeds).
+	if _, p := lr.rep.currentTerm(); lr.uuid != s.uuid || lr.sh.Gen() != s.gen || !p {
+		return nil, fmt.Errorf("%w: the shard changed (store replaced or rolled back, or no longer primary)", errSnapSessionLost)
 	}
 	last := ""
 	if more && len(docs) > 0 {
