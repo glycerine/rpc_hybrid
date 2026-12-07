@@ -8,6 +8,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"strings"
 	"time"
 
 	brief "github.com/glycerine/rpc_hybrid/tube/brief_full_text_search"
@@ -65,7 +66,12 @@ func runWebdemo(ctx context.Context, listen, backend, index string, local int, l
 		if err := lc.LoadDocs(lctx, index, shards, docs); err != nil {
 			return err
 		}
-		fmt.Fprintf(stderr, "brief webdemo: local %d-node cluster at %s; indexed %d documents from %s into %q\n", local, lc.URLs[0], len(docs), what, index)
+		storage := "in memory only"
+		if data != "" {
+			storage = "data under " + data
+		}
+		fmt.Fprintf(stderr, "brief webdemo: started a %d-node cluster inside this process (in-memory network, no Tube; %s; stops with webdemo), nodes at %s; indexed %d documents from %s into %q\n",
+			local, storage, strings.Join(lc.URLs, " "), len(docs), what, index)
 		backend = lc.URLs[0]
 	}
 	if index == "" {
