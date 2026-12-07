@@ -1,0 +1,8 @@
+{"ts":"2024-01-01T00:00:00Z","host":"a","status":200,"bytes":100,"small":1,"tiny":1,"msg":"GET /index.html ok","rt":0.5,"score":1.5,"hf":0.5,"name":"Alice Smith","ok":true,"city":"Paris","ip":"10.0.0.1","user":{"first":"alice","age":30},"day":"2024-01-01"}
+{"ts":"2024-01-01T00:30:00Z","host":"b","status":404,"bytes":200,"small":2,"tiny":2,"msg":"GET /missing not found","rt":1.25,"score":2.5,"hf":1.5,"name":"Bob Jones","ok":false,"city":"London","ip":"10.0.0.2","user":{"first":"bob","age":25},"day":"2024-01-01"}
+{"ts":"2024-01-01T01:15:00Z","host":"a","status":500,"bytes":300,"small":3,"tiny":3,"msg":"POST /api error","rt":2.0,"score":3.25,"hf":2.25,"name":"Carol White","ok":false,"city":"Paris","ip":"10.0.0.3","user":{"first":"carol","age":41},"day":"2024-01-01"}
+{"ts":"2024-01-02T10:00:00Z","host":"c","status":200,"bytes":400,"small":4,"tiny":4,"msg":"GET /a ok","rt":0.75,"score":4.0,"name":"Dan Brown","ok":true,"ip":"192.168.1.1","user":{"first":"dan","age":35},"day":"2024-01-02"}
+{"ts":"2024-01-03T12:00:00Z","host":"b","status":200,"bytes":500,"small":5,"tiny":5,"msg":"GET /b ok","name":"Eve Black","ok":true,"city":"Berlin","user":{"first":"eve"},"day":"2024-01-03"}
+{"ts":"2024-01-03T23:59:59.123Z","host":"d","status":301,"bytes":0,"msg":"GET /old moved","rt":3.5,"score":0.25,"hf":3.0,"name":"Frank Green","ok":true,"city":"Rome","ip":"10.0.0.1","user":{"first":"frank","age":52},"day":"2024-01-03"}
+{"ts":"2024-01-05T06:00:00Z","host":"a","status":200,"bytes":250,"small":7,"tiny":7,"msg":"GET /index.html ok","rt":0.5,"score":1.5,"name":"Gina Grey","ok":false,"city":"Paris","ip":"10.0.0.9","user":{"first":"gina","age":30},"day":"2024-01-05"}
+{"host":"e","status":503,"bytes":50,"msg":"unavailable","name":"Hank","ok":false,"city":"Oslo"}
