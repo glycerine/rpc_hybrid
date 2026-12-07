@@ -22,12 +22,13 @@ const MaxHTTPBody = 64 << 20
 // NativePrefix is where Brief's own HTTP API lives on the shared listener.
 const NativePrefix = "/_brief"
 
-// NewHTTPHandler is a node's HTTP API: the Elasticsearch-compatible API
-// (DETAILED_DESIGN §20) at the root, always on, and Brief's own API
+// NewHTTPHandler is a node's HTTP API: the REST API both dialects share
+// (OpenSearch's and Elasticsearch's; DETAILED_DESIGN §20) at the root,
+// always on, and Brief's own API
 // (§12: bleve mappings and queries, admin) under /_brief/.
 func NewHTTPHandler(n *Node) http.Handler { return NewHTTPHandlerES(n, ESConfig{}) }
 
-// NewHTTPHandlerES is NewHTTPHandler with the OpenSearch API configured;
+// NewHTTPHandlerES is NewHTTPHandler with the REST API configured;
 // with security on, the native API needs an authenticated user with
 // cluster-wide rights too.
 func NewHTTPHandlerES(n *Node, cfg ESConfig) http.Handler {
@@ -60,7 +61,8 @@ func NewHTTPHandlerES(n *Node, cfg ESConfig) http.Handler {
 	})
 }
 
-// NewNativeHandler serves Brief's own Elasticsearch-flavored HTTP/JSON API
+// NewNativeHandler serves Brief's own HTTP/JSON API, in the style of the
+// Elasticsearch and OpenSearch search APIs
 // (DETAILED_DESIGN §12) from node n, which coordinates every request.
 // NewHTTPHandler mounts it under /_brief/.
 func NewNativeHandler(n *Node) http.Handler {

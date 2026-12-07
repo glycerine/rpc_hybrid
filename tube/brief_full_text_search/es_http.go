@@ -19,11 +19,23 @@ import (
 	"time"
 )
 
-// The Elasticsearch-compatible REST API (DETAILED_DESIGN §20, OPENSEARCH_DASH_SPEC.md).
+// The REST API at the root of a node's listener (DETAILED_DESIGN §20,
+// OPENSEARCH_DASH_SPEC.md). One server speaks two dialects, chosen per
+// request by osDialect (spec §0.2): OpenSearch's, the default, and
+// Elasticsearch's, for clients that send an Elasticsearch media type or
+// product-origin header. OpenSearch forked from Elasticsearch 7.10.2 in
+// 2021, so the two share most of their API.
+//
+// File names follow that split. es_*.go is the core both dialects share,
+// named for the API they both inherit, not for Elasticsearch alone; where
+// the dialects differ, the code checks esReq.os. os_*.go is what only
+// OpenSearch has (its plugins: k-NN, PPL, SQL, ML, security, alerting
+// and more), served in both dialects.
+//
 // This file: routing, the product header, the error shape, parameter
 // checking, filter_path, and response writing.
 
-// ESConfig configures the Elasticsearch-compatible API.
+// ESConfig configures the REST API both dialects share.
 type ESConfig struct {
 	Version     string // reported ES version; default 9.5.0
 	ClusterName string // default "brief"
@@ -52,8 +64,10 @@ type esAPI struct {
 	sec *osSecurity // the Security plugin, when ESConfig.Security is set
 }
 
-// NewESHandler serves the Elasticsearch REST API subset Kibana uses, with
-// node n as the coordinator of every request.
+// NewESHandler serves the REST API in both dialects (OpenSearch's for
+// OpenSearch-Dashboards and plain clients, Elasticsearch's for Kibana and
+// the Elasticsearch clients), with node n as the coordinator of every
+// request.
 func NewESHandler(n *Node, cfg ESConfig) http.Handler {
 	if cfg.Version == "" {
 		cfg.Version = ESDefaultVersion
