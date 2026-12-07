@@ -99,7 +99,6 @@ func TestOS_KNNDifferential(t *testing.T) {
 // osKNNPending are cases whose fix lies outside the k-NN engine.
 var osKNNPending = map[string]string{
 	"named":                "named queries: Brief's search does not report matched_queries",
-	"shards_k3_from2":      "max_score: Brief's search reports the page's maximum, OpenSearch the maximum of every hit (es_search.go runSearch)",
 	"nested_expand_max":    "nested score_mode: Brief's nested query scores a parent by its first matching child (es_query.go nestedQuery)",
 	"nested_expand_avg":    "nested score_mode: Brief's nested query scores a parent by its first matching child (es_query.go nestedQuery)",
 	"nested_expand_sum_k2": "nested score_mode: Brief's nested query scores a parent by its first matching child (es_query.go nestedQuery)",
