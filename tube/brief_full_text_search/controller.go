@@ -5,6 +5,7 @@ import (
 	"errors"
 	"log"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"time"
 )
@@ -17,6 +18,7 @@ import (
 // §9, TLA config StaleController).
 type controller struct {
 	n         *Node
+	mu        sync.Mutex // guards leader and until (read by IsLeader)
 	leader    bool
 	until     time.Time
 	downSince map[NodeID]time.Time
@@ -48,7 +50,17 @@ func (c *controller) loop() {
 }
 
 // IsLeader reports whether this node currently holds the controller lease.
-func (c *controller) IsLeader() bool { return c.leader && time.Now().Before(c.until) }
+func (c *controller) IsLeader() bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.leader && time.Now().Before(c.until)
+}
+
+func (c *controller) stepDown() {
+	c.mu.Lock()
+	c.leader = false
+	c.mu.Unlock()
+}
 
 func (c *controller) tick(ctx context.Context) error {
 	if err := c.lease(ctx); err != nil {
@@ -67,7 +79,7 @@ func (c *controller) lease(ctx context.Context) error {
 	cp := n.cfg.CP
 	self := n.ID()
 	if !n.cfg.Membership.LeaseValid() {
-		c.leader = false
+		c.stepDown()
 		return nil
 	}
 	now := time.Now()
@@ -77,7 +89,7 @@ func (c *controller) lease(ctx context.Context) error {
 	case errors.Is(err, ErrNotFound):
 		ver, cur = 0, LeaseRec{}
 	case err != nil:
-		c.leader = false
+		c.stepDown()
 		return err
 	}
 	live := n.cfg.Membership.Live()
@@ -93,7 +105,7 @@ func (c *controller) lease(ctx context.Context) error {
 	case ver == 0 || now.After(cur.Until.Add(n.cfg.ClockDrift)) || !live[cur.Holder]:
 		next = &LeaseRec{Holder: self, Until: now.Add(n.cfg.LeaseDur), Epoch: cur.Epoch + 1}
 	default:
-		c.leader = false
+		c.stepDown()
 		return nil
 	}
 	b, err := next.MarshalMsg(nil)
@@ -101,7 +113,7 @@ func (c *controller) lease(ctx context.Context) error {
 		return err
 	}
 	if _, err := cp.CAS(ctx, TableCtl, KeyLeader, ver, b); err != nil {
-		c.leader = false
+		c.stepDown()
 		if errors.Is(err, ErrCASConflict) {
 			return nil
 		}
@@ -112,6 +124,8 @@ func (c *controller) lease(ctx context.Context) error {
 }
 
 func (c *controller) becomeLeader(until time.Time) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
 	if !c.leader {
 		c.downSince = map[NodeID]time.Time{}
 	}

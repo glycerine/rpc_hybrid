@@ -463,6 +463,9 @@ func (n *Node) handle(ctx context.Context, from NodeID, method string, req []byt
 	return nil, fmt.Errorf("brief: unknown method %q", method)
 }
 
+// IsController reports whether this node holds the controller lease now.
+func (n *Node) IsController() bool { return n.ctl.IsLeader() }
+
 // LocalStatus reports this node's replicas, sorted by shard.
 func (n *Node) LocalStatus() []ReplicaStatus {
 	n.mu.Lock()

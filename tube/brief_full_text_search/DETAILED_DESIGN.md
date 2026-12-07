@@ -532,7 +532,18 @@ behavioral test file; names state the behavior.
   `_DropsDeadBackups`, `_ReplacesAfterDelayOnly`, `_FormsCopysetsFromSpares`,
   `_AssignsShardsLeastLoaded`, `_DeletesIndex`, `_Idempotent` (plan of
   applied plan is empty).
-- `TestControllerLease_SingleHolder`, `_TakeoverAfterExpiry`.
+- DONE (`controller_test.go`):
+  - `TestControllerLease_SingleHolder`: 5 nodes; at most one believes it
+    leads at any sampled instant; holder and epoch are stable; 5-25 renewal
+    writes in 1.5 s with a 200 ms lease, not one per 20 ms tick.
+  - `_TakeoverWhenHolderNotLive`: a cut-off holder steps down at once and
+    is replaced without waiting; epoch+1; it never regains the lease while
+    cut off.
+  - `_TakeoverAfterExpiry`: a frozen holder that is still listed live is
+    replaced no earlier than Until+ClockDrift.
+  - `_NotTakenWithoutMembershipLease`.
+  - `controller.leader/until` are now mutex-guarded so `Node.IsController`
+    is race-free.
 
 ### 13.6 Cluster behavior (`cluster_test.go`) — N in-process nodes
 
