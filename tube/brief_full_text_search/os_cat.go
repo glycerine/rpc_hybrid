@@ -323,7 +323,7 @@ func (a *esAPI) catPlugins(q *esReq) error {
 	slices.SortFunc(ps, func(x, y osPlugin) int { return strings.Compare(x.Component, y.Component) })
 	for _, ni := range a.liveNodes(q.ctx) {
 		for _, p := range ps {
-			t.rows = append(t.rows, []any{esNodeID(ni.ID), ni.ID, p.Component, a.cfg.Version + ".0", p.Description})
+			t.rows = append(t.rows, []any{esNodeID(ni.ID), ni.ID, p.Component, OSVersion + ".0", p.Description})
 		}
 	}
 	return q.osCat(t)

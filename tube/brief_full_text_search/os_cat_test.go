@@ -117,7 +117,9 @@ func TestOSBootCatCalls(t *testing.T) {
 		t.Fatalf("row 8: %d %s, want %d %s", got.status, got.raw, r8.Status, r8.RespBody)
 	}
 
-	// row 9: GET /_cat/plugins?format=JSON; Brief claims no plugins
+	// row 9: GET /_cat/plugins?format=JSON, captured with no plugin
+	// engines registered
+	osNoPlugins(t)
 	r9 := osCapFind(t, rows, "GET", "/_cat/plugins")
 	if r9.Query != "format=JSON" {
 		t.Fatalf("row 9 query %q", r9.Query)
@@ -128,7 +130,18 @@ func TestOSBootCatCalls(t *testing.T) {
 	}
 }
 
+// osNoPlugins hides the registered plugin engines for the rest of the
+// test, for tests that pin _cat/plugins as captured with none.
+func osNoPlugins(t *testing.T) {
+	saved := osPlugins
+	osPlugins = nil
+	t.Cleanup(func() { osPlugins = saved })
+}
+
 func TestOSCatPlugins(t *testing.T) {
+	saved := osPlugins
+	t.Cleanup(func() { osPlugins = saved })
+	osPlugins = nil
 	e := newOS(t)
 	if v := osCatJSON(t, e, "/_cat/plugins?format=json"); len(v) != 0 {
 		t.Fatalf("%v", v)
@@ -149,6 +162,24 @@ func TestOSCatPlugins(t *testing.T) {
 	r := k.do("GET", "/_cat/plugins?format=json", "")
 	if r.status != 200 || strings.TrimSpace(string(r.raw)) != "[]" {
 		t.Fatalf("ES: %d %s", r.status, r.raw)
+	}
+
+	// registered engines: one row per live node and engine, sorted by
+	// component, with OpenSearch's version as plugins print it (3.10.1.0)
+	osPlugins = []osPlugin{{"opensearch-zz", "z"}, {"opensearch-aa", "a"}}
+	v := osCatJSON(t, e, "/_cat/plugins?format=json&h=component,version")
+	if len(v) != 6 { // 3 nodes
+		t.Fatalf("%v", v)
+	}
+	for i, x := range v {
+		row := x.(map[string]any)
+		want := "opensearch-aa"
+		if i%2 == 1 {
+			want = "opensearch-zz"
+		}
+		if row["component"] != want || row["version"] != OSVersion+".0" {
+			t.Fatalf("row %d: %v", i, v)
+		}
 	}
 }
 
