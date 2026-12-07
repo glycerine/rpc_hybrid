@@ -933,16 +933,10 @@ func (c *aggCtx) topHits(body map[string]any, docs []aggDoc) (map[string]any, er
 		if src := sf.apply(d.d.rec.Source); src != nil {
 			ho["_source"] = src
 		}
-		var fl []any
-		if l, ok := body["fields"].([]any); ok {
-			fl = append(fl, l...)
-		}
-		if l, ok := body["docvalue_fields"].([]any); ok {
-			fl = append(fl, l...)
-		}
-		if len(fl) > 0 {
-			if f := fieldsOut(d.env, d.d, fl); len(f) > 0 {
-				float32Fields(d.env, f)
+		fl, _ := body["fields"].([]any)
+		dvf, _ := body["docvalue_fields"].([]any)
+		if len(fl) > 0 || len(dvf) > 0 {
+			if f := hitFields(d.env, d.d, fl, dvf); len(f) > 0 {
 				ho["fields"] = f
 			}
 		}

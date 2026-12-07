@@ -622,7 +622,7 @@ func (a *esAPI) runSearch(ctx context.Context, expr string, o resolveOpts, r *es
 			ho["_version"] = h.hit.Doc.Version
 		}
 		if len(r.fields) > 0 || len(r.docvalueFields) > 0 {
-			if f := fieldsOut(compiledFor(h.index).env, toDoc(h), append(append([]any{}, r.fields...), r.docvalueFields...)); len(f) > 0 {
+			if f := hitFields(compiledFor(h.index).env, toDoc(h), r.fields, r.docvalueFields); len(f) > 0 {
 				ho["fields"] = f
 			}
 		}
@@ -806,6 +806,23 @@ func normalizeAfter(after []any) []any {
 			continue
 		}
 		out[i] = v
+	}
+	return out
+}
+
+// hitFields is a hit's "fields" section: docvalue_fields as doc values
+// (float fields widened from float32), then fields from _source over them,
+// as OpenSearch and ES render them when a request names a field in both.
+func hitFields(env *esEnv, d *esDoc, fields, docvalueFields []any) map[string]any {
+	out := map[string]any{}
+	if len(docvalueFields) > 0 {
+		out = fieldsOut(env, d, docvalueFields)
+		float32Fields(env, out)
+	}
+	if len(fields) > 0 {
+		for k, v := range fieldsOut(env, d, fields) {
+			out[k] = v
+		}
 	}
 	return out
 }
