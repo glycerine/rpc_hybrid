@@ -1,13 +1,15 @@
-brief: similar to Elasticsearch but in Golang. Distributed full-text-search, in Go.
-==============================================
+brief: distributed full-text-search in Golang
+=============================================
 
-Our 'Brief' project for distributed full-text-search combines three main components.
+Brief is similar to Elasticsearch or Quickwit, but written in Golang instead of Java/Rust.
 
-1) bleve for in-process full-text-search indexing in Go;
+Brief combines three main components, each already in Go:
 
-2) yogadb for document storage in Go; and
+1) bleve for in-process full-text-search indexing;
 
-3) tube for Raft distributed consensus in Go.
+2) yogadb for document storage; and
+
+3) tube for Raft distributed consensus.
 
 Originally Brief was aimed at being API compatible with the ElasticSearch API. However, we 
 then noticed that ElasticSearch had changed its license back in 2021, and that OpenSearch was the true
