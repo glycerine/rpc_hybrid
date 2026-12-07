@@ -198,10 +198,15 @@ func (s *SyncService) Taker(ctx0 context.Context, ckt *rpc.Circuit, myPeer *rpc.
 
 	//vv("taker about to start taker for loop.")
 	// this is the Taker side
+	idle := time.NewTimer(s.idleTimeout())
+	defer idle.Stop()
 takerForSelectLoop:
 	for {
 		select {
+		case <-idle.C:
+			return s.idleErr(ckt) // the deferred ckt.Close tells the peer
 		case frag := <-ckt.Reads:
+			idle.Reset(s.idleTimeout())
 			//vv("%v: (ckt %v) (Taker) ckt.Reads sees frag:'%s'", name, ckt.Name, frag)
 			_ = frag
 			switch frag.FragOp {

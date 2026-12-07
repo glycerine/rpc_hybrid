@@ -2,6 +2,7 @@ package jsync
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	myblake3 "github.com/glycerine/rpc_hybrid/hash"
 	//"github.com/glycerine/rpc_hybrid/progress"
@@ -86,10 +87,17 @@ func (s *SyncService) Giver(ctx0 context.Context, ckt *rpc.Circuit, myPeer *rpc.
 
 	var light *LightRequest
 
+	idle := time.NewTimer(s.idleTimeout())
+	defer idle.Stop()
 	for {
 		select { // 440 hang hung here
 
+		case <-idle.C:
+			err0 = s.idleErr(ckt) // the deferred ckt.Close tells the peer
+			return
+
 		case frag0 := <-ckt.Reads:
+			idle.Reset(s.idleTimeout())
 			//vv("%v: (ckt '%v') (Giver) saw read frag0:'%v'", name, ckt.Name, frag0)
 
 			//vv("frag0 = '%v'", frag0)
@@ -309,7 +317,11 @@ func (s *SyncService) Giver(ctx0 context.Context, ckt *rpc.Circuit, myPeer *rpc.
 						done, done0, syncReq,
 						OpRsync_RequestRemoteToGive_ChunksLast,
 						OpRsync_RequestRemoteToGive_ChunksMore)
+					if errors.Is(err0, ErrFrameIdleTimeout) {
+						return
+					}
 					panicOn(err0)
+					idle.Reset(s.idleTimeout())
 				}
 				// else nothing will be sent for size 0 file; as
 				// there is nothing (no chunks) to send.
@@ -904,10 +916,15 @@ func (s *SyncService) getMoreChunks(
 	opMore int,
 ) (err0 error) {
 
+	idle := time.NewTimer(s.idleTimeout())
+	defer idle.Stop()
 moreLoop:
 	for {
 		select {
+		case <-idle.C:
+			return s.idleErr(ckt)
 		case fragX := <-ckt.Reads:
+			idle.Reset(s.idleTimeout())
 
 			switch fragX.FragOp {
 			case opLast:

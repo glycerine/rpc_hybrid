@@ -2,11 +2,13 @@ package jsync
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/glycerine/idem"
@@ -117,6 +119,31 @@ type SyncService struct {
 	sourceAccounts     func() (*accountDB, error) // optional source-host fixture for tests
 
 	localProgressCh chan *ProgressUpdate
+
+	// IdleTimeout overrides FrameIdleTimeout for this service.
+	IdleTimeout time.Duration
+}
+
+// FrameIdleTimeout bounds how long a Giver or Taker waits for the next
+// frame from its peer. A frame that rpc_hybrid accepted but never
+// delivered would otherwise leave both sides waiting forever
+// (tla/JsyncPush.tla). It is long because a peer is legitimately silent
+// while it hashes or chunks a large file.
+var FrameIdleTimeout = 10 * time.Minute
+
+// ErrFrameIdleTimeout ends a transfer whose peer sent nothing for the
+// idle timeout.
+var ErrFrameIdleTimeout = errors.New("jsync: no frame from the peer within the idle timeout")
+
+func (s *SyncService) idleTimeout() time.Duration {
+	if s.IdleTimeout > 0 {
+		return s.IdleTimeout
+	}
+	return FrameIdleTimeout
+}
+
+func (s *SyncService) idleErr(ckt *rpc.Circuit) error {
+	return fmt.Errorf("%w (%v) on circuit '%v'", ErrFrameIdleTimeout, s.idleTimeout(), ckt.Name)
 }
 
 // This file is the top-level starting point for
@@ -1037,19 +1064,42 @@ func (s *SyncService) Start(
 }
 
 func (s *SyncService) ackBackFINToTaker(ckt *rpc.Circuit, frag *rpc.Fragment) {
-	ack := ckt.LpbFrom.NewFragment()
-	ack.FragSubject = frag.FragSubject
-	ack.FragOp = OpRsync_AckBackFIN_ToTaker
-	_, err := ckt.SendOneWay(ack, 0, 0)
-	//panicOn(err) races with shutdown, skip.
-	_ = err // rpc_hybrid error: context cancelled. Normal shutdown, don't panic.
+	s.sendFIN(ckt, frag, OpRsync_AckBackFIN_ToTaker)
 }
 
 func (s *SyncService) ackBackFINToGiver(ckt *rpc.Circuit, frag *rpc.Fragment) {
-	ack := ckt.LpbFrom.NewFragment()
-	ack.FragSubject = frag.FragSubject
-	ack.FragOp = OpRsync_AckBackFIN_ToGiver
-	_, err := ckt.SendOneWay(ack, 0, 0)
-	//panicOn(err) races with shutdown, skip.
-	_ = err // rpc_hybrid error: context cancelled. Normal shutdown. Don't panic.
+	s.sendFIN(ckt, frag, OpRsync_AckBackFIN_ToGiver)
+}
+
+// finSendFault, when set (tests only), makes the FIN send of the given
+// FragOp fail with the returned error instead of sending; errDropFrame
+// instead reports success without sending (a frame lost in transit).
+var finSendFault atomic.Pointer[func(op int) error]
+
+var errDropFrame = errors.New("jsync test: drop this frame silently")
+
+// sendFIN sends an AckBackFIN. The FIN is what lets the other side
+// return, so a lost FIN leaves both sides waiting forever
+// (tla/JsyncPush.tla, LossyFin).
+func (s *SyncService) sendFIN(ckt *rpc.Circuit, frag *rpc.Fragment, op int) {
+	var err error
+	if f := finSendFault.Load(); f != nil {
+		err = (*f)(op)
+		if err == errDropFrame {
+			return
+		}
+	}
+	if err == nil {
+		ack := ckt.LpbFrom.NewFragment()
+		ack.FragSubject = frag.FragSubject
+		ack.FragOp = op
+		_, err = ckt.SendOneWay(ack, 0, 0)
+	}
+	if err == nil || isNormalShutdown(err) {
+		return // sent, or the circuit is already shutting down
+	}
+	// Close the circuit with the error instead: our own loop ends on the
+	// circuit's context, and the other side's on our CallPeerEndCircuit.
+	alwaysPrintf("jsync: FIN %v send failed on ckt '%v', closing it: %v", rpc.FragOpDecode(op), ckt.Name, err)
+	ckt.Close(fmt.Errorf("jsync: FIN %v send failed: %w", rpc.FragOpDecode(op), err))
 }
