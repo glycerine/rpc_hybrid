@@ -31,13 +31,13 @@ brief serve
 brief index docs brief_full_text_search/ # use the local source repo, just as an example
 # says: indexed 222 files from 1 path(s) into docs
 
-brief webdemo -backend http://127.0.0.1:9200
-# says: brief webdemo: open http://127.0.0.1:8080/ (searching index "docs" via http://127.0.0.1:9200)
+brief webdemo  # searches the brief serve node at http://localhost:9200 by default (-backend URL for another)
+# says: brief webdemo: open http://127.0.0.1:8080/ (searching index "docs" via http://localhost:9200)
 
 # open browser, point it at http://127.0.0.1:8080/, and search!
 ~~~
 
-an even simpler demo (does all three steps for you):
+an even simpler demo (does all three steps for you, in one process):
 ~~~
-brief webdemo
+brief webdemo -local 3  # starts an in-process 3-node cluster loaded with Brief's design documents
 ~~~

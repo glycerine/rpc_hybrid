@@ -23,7 +23,7 @@ usage:
   brief admin   [-url U] <cmd>   administer a cluster (brief admin for commands)
   brief index   [flags] <index> <path>...   index files and directories of text
   brief deindex [flags] <index> <path>...   remove what brief index made for them
-  brief webdemo [flags]          serve a web search page (-local N for a demo cluster)
+  brief webdemo [flags]          serve a web search page for the node at localhost:9200 (-local N: a demo cluster)
   brief help
 
 Run "brief <command> -h" for the flags of a command.

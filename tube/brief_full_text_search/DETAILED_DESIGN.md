@@ -532,7 +532,10 @@ query-string), `/_cat/nodes|copysets|shards`, `/_cluster/health`.
 
 `brief webdemo` serves a single-page "search engine" (search box, result
 list with title, URL/path, snippet, hit count, latency, pagination) that
-calls a brief node's `_search` (proxied to avoid CORS).
+calls a brief node's `_search` (proxied to avoid CORS): by default the
+node at `http://localhost:9200` (`-backend URL` for another), or, with
+`-local N`, an in-process cluster of N nodes loaded with the sample
+corpus.
 
 ## 13. Unit test design
 
