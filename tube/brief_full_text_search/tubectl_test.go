@@ -14,9 +14,23 @@ import (
 // controlPlaneConformance is the behavior every ControlPlane must have;
 // it runs against MemControlPlane and TubeControlPlane.
 func controlPlaneConformance(t *testing.T, cp ControlPlane) {
+	controlPlaneSuite(t, cp, t.Run)
+}
+
+// controlPlaneFlat runs the suite's cases one after another on t, for a
+// test inside a synctest bubble, where t.Run is not allowed.
+func controlPlaneFlat(t *testing.T, cp ControlPlane) {
+	controlPlaneSuite(t, cp, func(name string, f func(t *testing.T)) bool {
+		t.Logf("control plane case %s", name)
+		f(t)
+		return !t.Failed()
+	})
+}
+
+func controlPlaneSuite(t *testing.T, cp ControlPlane, run func(name string, f func(t *testing.T)) bool) {
 	ctx, cancel := context.WithTimeout(bg, 60*time.Second)
 	defer cancel()
-	t.Run("GetMissing", func(t *testing.T) {
+	run("GetMissing", func(t *testing.T) {
 		if _, err := cp.Get(ctx, "t1", "nokey"); !errors.Is(err, ErrNotFound) {
 			t.Fatalf("want not found, got %v", err)
 		}
@@ -27,7 +41,7 @@ func controlPlaneConformance(t *testing.T, cp ControlPlane) {
 	// Test drive: concurrent writers. Exactly one concurrent create wins;
 	// concurrent read-modify-write through UpdateRecord loses no update;
 	// every successful CAS yields a distinct, larger version.
-	t.Run("ConcurrentCreatorsOneWinner", func(t *testing.T) {
+	run("ConcurrentCreatorsOneWinner", func(t *testing.T) {
 		const W = 6
 		var wg sync.WaitGroup
 		wins := make(chan int, W)
@@ -56,7 +70,7 @@ func controlPlaneConformance(t *testing.T, cp ControlPlane) {
 			t.Fatalf("stored %q, winner %d: %v", got.Val, won[0], err)
 		}
 	})
-	t.Run("ConcurrentUpdatesNoneLost", func(t *testing.T) {
+	run("ConcurrentUpdatesNoneLost", func(t *testing.T) {
 		const W, K = 4, 8
 		var wg sync.WaitGroup
 		var mu sync.Mutex
@@ -96,7 +110,7 @@ func controlPlaneConformance(t *testing.T, cp ControlPlane) {
 			t.Fatalf("counter %d after %d increments: updates lost", final.Epoch, W*K)
 		}
 	})
-	t.Run("CreateOnlyIfAbsent", func(t *testing.T) {
+	run("CreateOnlyIfAbsent", func(t *testing.T) {
 		v1, err := cp.CAS(ctx, "t1", "k", 0, []byte("one"))
 		if err != nil || v1 <= 0 {
 			t.Fatalf("create: %v %v", v1, err)
@@ -109,7 +123,7 @@ func controlPlaneConformance(t *testing.T, cp ControlPlane) {
 			t.Fatalf("got %+v %v", got, err)
 		}
 	})
-	t.Run("VersionCAS", func(t *testing.T) {
+	run("VersionCAS", func(t *testing.T) {
 		v1, err := cp.CAS(ctx, "t1", "v", 0, []byte("a"))
 		if err != nil {
 			t.Fatal(err)
@@ -129,7 +143,7 @@ func controlPlaneConformance(t *testing.T, cp ControlPlane) {
 			t.Fatalf("got %+v", got)
 		}
 	})
-	t.Run("DeleteIsVersioned", func(t *testing.T) {
+	run("DeleteIsVersioned", func(t *testing.T) {
 		v1, _ := cp.CAS(ctx, "t2", "d", 0, []byte("a"))
 		v2, _ := cp.CAS(ctx, "t2", "d", v1, []byte("b"))
 		if err := cp.Delete(ctx, "t2", "d", v1); !errors.Is(err, ErrCASConflict) {
@@ -149,7 +163,7 @@ func controlPlaneConformance(t *testing.T, cp ControlPlane) {
 			t.Fatalf("recreate: %v", err)
 		}
 	})
-	t.Run("ListSortedPerTable", func(t *testing.T) {
+	run("ListSortedPerTable", func(t *testing.T) {
 		for _, k := range []string{"c", "a", "b"} {
 			if _, err := cp.CAS(ctx, "t3", k, 0, []byte("val-"+k)); err != nil {
 				t.Fatal(err)
@@ -164,7 +178,7 @@ func controlPlaneConformance(t *testing.T, cp ControlPlane) {
 			t.Fatalf("missing table: %v %v", l, err)
 		}
 	})
-	t.Run("UpdateRecordConcurrent", func(t *testing.T) {
+	run("UpdateRecordConcurrent", func(t *testing.T) {
 		var wg sync.WaitGroup
 		const N = 8
 		for i := 0; i < N; i++ {
@@ -224,11 +238,18 @@ func TestControlPlaneConformance_Tube(t *testing.T) {
 	if testing.Short() {
 		t.Skip("starts a Tube cluster")
 	}
-	c, _, leadi, _ := tube.SetupTestCluster(t, 3, 0, 8711)
-	defer c.Close()
-	// talk to a follower, so requests are forwarded to the leader
-	n := c.Nodes[(leadi+1)%len(c.Nodes)]
-	controlPlaneConformance(t, NewTubeControlPlane(n, "brieftest-"))
+	bubbleOrNot(t, func(t *testing.T) {
+		c, _, leadi, _ := tube.SetupTestCluster(t, 3, 0, 8711)
+		defer c.Close()
+		// talk to a follower, so requests are forwarded to the leader
+		n := c.Nodes[(leadi+1)%len(c.Nodes)]
+		// a subtest cannot start inside a synctest bubble
+		if faketime {
+			controlPlaneFlat(t, NewTubeControlPlane(n, "brieftest-"))
+		} else {
+			controlPlaneConformance(t, NewTubeControlPlane(n, "brieftest-"))
+		}
+	})
 }
 
 func TestTubeMembership_RosterAndLease(t *testing.T) {
