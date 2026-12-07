@@ -494,3 +494,33 @@ func TestServe_DefaultIsOneReplica(t *testing.T) {
 		t.Fatalf("-replicas default is not 1: %q", line)
 	}
 }
+
+// "brief webdemo" alone serves the page for the node at
+// http://localhost:9200 and starts no cluster; -local N starts one.
+// Asking for both is a usage error.
+func TestWebdemo_DefaultIsBackendLocalhost(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	ready := make(chan string, 1)
+	done := make(chan int, 1)
+	var errb bytes.Buffer // written before ready is called, read after
+	go func() {
+		done <- webdemo(ctx, []string{"-listen", "127.0.0.1:0"}, &errb, func(u string) { ready <- u })
+	}()
+	select {
+	case <-ready:
+	case code := <-done:
+		t.Fatalf("webdemo exited %d: %s", code, errb.String())
+	case <-time.After(10 * time.Second):
+		t.Fatal("webdemo did not become ready")
+	}
+	got := errb.String()
+	cancel()
+	<-done
+	if strings.Contains(got, "cluster") || !strings.Contains(got, "via http://localhost:9200") {
+		t.Fatalf("brief webdemo alone did not serve for http://localhost:9200 without a cluster: %q", got)
+	}
+	var e2 bytes.Buffer
+	if code := webdemo(context.Background(), []string{"-local", "3", "-backend", "http://127.0.0.1:9300"}, &e2, nil); code != 2 {
+		t.Fatalf("-local with -backend: exit %d, want 2: %s", code, e2.String())
+	}
+}
