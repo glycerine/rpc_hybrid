@@ -1,0 +1,1971 @@
+[
+ {
+  "method": "PUT",
+  "path": "/gold-kibana_1",
+  "query": "",
+  "reqBody": {
+   "mappings": {
+    "_meta": {
+     "migrationMappingPropertyHashes": {
+      "application_usage_daily": "43b8830d5d0df85a6823d290885fc9fd",
+      "application_usage_totals": "3d1b76c39bfb2cc8296b024d73854724",
+      "application_usage_transactional": "3d1b76c39bfb2cc8296b024d73854724",
+      "augment-vis": "88f930f6b43c089a12bfc276c359d1eb",
+      "config": "c63748b75f39d0c54de12d12c1ccbc20",
+      "correlations": "64c0013161c2cef470994da8f029fcd6",
+      "dashboard": "f440d2eb97720271df4bbc4bb5777fa6",
+      "dql-telemetry": "d12a98a6f19a2d273696597547e064ee",
+      "homepage": "a8d79cfe4f79546aa5bbee73facc51dc",
+      "index-pattern": "4565063d76e6a2fb199cb18c04b9a076",
+      "migrationVersion": "4a1746014a75ade3a714e1db5763276f",
+      "namespace": "2f4316de49999235636386fe51dc06c1",
+      "namespaces": "2f4316de49999235636386fe51dc06c1",
+      "originId": "2f4316de49999235636386fe51dc06c1",
+      "query": "531cf50c8e0b1c9f610e263f878d124c",
+      "references": "7997cf5a56cc02bdc9c93361bde732b0",
+      "sample-data-telemetry": "7d3cfeb915303c9641c59681967ffeb4",
+      "search": "43012c7ebc4cb57054e0a490e4b43023",
+      "search-telemetry": "3d1b76c39bfb2cc8296b024d73854724",
+      "tsvb-validation-telemetry": "3a37ef6c8700ae6fc97d5c7da00e9215",
+      "type": "2f4316de49999235636386fe51dc06c1",
+      "ui-metric": "0d409297dc5ebe1e3a1da691c6ee32e3",
+      "updated_at": "00da57df13e94e9d98437d13ace4bfe0",
+      "url": "c7f66a0df8b1b52f17c28c4adb111105",
+      "visualization": "f819cf6636b75c9e76ba733a0c6ef355",
+      "visualization-visbuilder": "7a6fadcdaaf97b2b8b65d290fd8a3ba7"
+     }
+    },
+    "dynamic": "strict",
+    "properties": {
+     "application_usage_daily": {
+      "dynamic": false,
+      "properties": {
+       "timestamp": {
+        "type": "date"
+       }
+      }
+     },
+     "application_usage_totals": {
+      "dynamic": false,
+      "properties": {}
+     },
+     "application_usage_transactional": {
+      "dynamic": false,
+      "properties": {}
+     },
+     "augment-vis": {
+      "properties": {
+       "description": {
+        "type": "text"
+       },
+       "originPlugin": {
+        "type": "text"
+       },
+       "pluginResource": {
+        "properties": {
+         "id": {
+          "type": "text"
+         },
+         "type": {
+          "type": "text"
+         }
+        }
+       },
+       "title": {
+        "type": "text"
+       },
+       "version": {
+        "type": "integer"
+       },
+       "visLayerExpressionFn": {
+        "properties": {
+         "args": {
+          "dynamic": true,
+          "type": "object"
+         },
+         "name": {
+          "type": "text"
+         },
+         "type": {
+          "type": "text"
+         }
+        }
+       },
+       "visName": {
+        "doc_values": false,
+        "index": false,
+        "type": "keyword"
+       }
+      }
+     },
+     "config": {
+      "dynamic": false,
+      "properties": {
+       "buildNum": {
+        "type": "keyword"
+       }
+      }
+     },
+     "correlations": {
+      "properties": {
+       "correlationType": {
+        "type": "keyword"
+       },
+       "entities": {
+        "enabled": false,
+        "type": "object"
+       },
+       "title": {
+        "type": "text"
+       },
+       "version": {
+        "type": "keyword"
+       }
+      }
+     },
+     "dashboard": {
+      "properties": {
+       "description": {
+        "type": "text"
+       },
+       "hits": {
+        "doc_values": false,
+        "index": false,
+        "type": "integer"
+       },
+       "kibanaSavedObjectMeta": {
+        "properties": {
+         "searchSourceJSON": {
+          "index": false,
+          "type": "text"
+         }
+        }
+       },
+       "optionsJSON": {
+        "index": false,
+        "type": "text"
+       },
+       "panelsJSON": {
+        "index": false,
+        "type": "text"
+       },
+       "refreshInterval": {
+        "properties": {
+         "display": {
+          "doc_values": false,
+          "index": false,
+          "type": "keyword"
+         },
+         "pause": {
+          "doc_values": false,
+          "index": false,
+          "type": "boolean"
+         },
+         "section": {
+          "doc_values": false,
+          "index": false,
+          "type": "integer"
+         },
+         "value": {
+          "doc_values": false,
+          "index": false,
+          "type": "integer"
+         }
+        }
+       },
+       "timeFrom": {
+        "doc_values": false,
+        "index": false,
+        "type": "keyword"
+       },
+       "timeRestore": {
+        "doc_values": false,
+        "index": false,
+        "type": "boolean"
+       },
+       "timeTo": {
+        "doc_values": false,
+        "index": false,
+        "type": "keyword"
+       },
+       "title": {
+        "type": "text"
+       },
+       "variablesJSON": {
+        "index": false,
+        "type": "text"
+       },
+       "version": {
+        "type": "integer"
+       }
+      }
+     },
+     "dql-telemetry": {
+      "properties": {
+       "optInCount": {
+        "type": "long"
+       },
+       "optOutCount": {
+        "type": "long"
+       }
+      }
+     },
+     "homepage": {
+      "properties": {
+       "heroes": {
+        "properties": {
+         "id": {
+          "type": "keyword"
+         }
+        },
+        "type": "object"
+       },
+       "kibanaSavedObjectMeta": {
+        "properties": {
+         "searchSourceJSON": {
+          "index": false,
+          "type": "text"
+         }
+        }
+       },
+       "sections": {
+        "properties": {
+         "id": {
+          "type": "keyword"
+         }
+        },
+        "type": "object"
+       }
+      }
+     },
+     "index-pattern": {
+      "dynamic": false,
+      "properties": {
+       "displayName": {
+        "type": "text"
+       },
+       "title": {
+        "type": "text"
+       },
+       "type": {
+        "type": "keyword"
+       }
+      }
+     },
+     "migrationVersion": {
+      "dynamic": "true",
+      "type": "object"
+     },
+     "namespace": {
+      "type": "keyword"
+     },
+     "namespaces": {
+      "type": "keyword"
+     },
+     "originId": {
+      "type": "keyword"
+     },
+     "query": {
+      "properties": {
+       "description": {
+        "type": "text"
+       },
+       "filters": {
+        "enabled": false,
+        "type": "object"
+       },
+       "isTemplate": {
+        "type": "boolean"
+       },
+       "query": {
+        "properties": {
+         "dataset": {
+          "properties": {
+           "dataSource": {
+            "properties": {
+             "id": {
+              "type": "text"
+             },
+             "meta": {
+              "properties": {
+               "name": {
+                "type": "text"
+               },
+               "sessionId": {
+                "type": "text"
+               }
+              },
+              "type": "object"
+             },
+             "title": {
+              "type": "text"
+             },
+             "type": {
+              "type": "text"
+             }
+            },
+            "type": "object"
+           },
+           "id": {
+            "type": "text"
+           },
+           "language": {
+            "type": "text"
+           },
+           "timeFieldName": {
+            "type": "text"
+           },
+           "title": {
+            "type": "text"
+           },
+           "type": {
+            "type": "text"
+           }
+          },
+          "type": "object"
+         },
+         "language": {
+          "type": "keyword"
+         },
+         "query": {
+          "index": false,
+          "type": "keyword"
+         }
+        }
+       },
+       "timefilter": {
+        "enabled": false,
+        "type": "object"
+       },
+       "title": {
+        "type": "text"
+       }
+      }
+     },
+     "references": {
+      "properties": {
+       "id": {
+        "type": "keyword"
+       },
+       "name": {
+        "type": "keyword"
+       },
+       "type": {
+        "type": "keyword"
+       }
+      },
+      "type": "nested"
+     },
+     "sample-data-telemetry": {
+      "properties": {
+       "installCount": {
+        "type": "long"
+       },
+       "unInstallCount": {
+        "type": "long"
+       }
+      }
+     },
+     "search": {
+      "properties": {
+       "columns": {
+        "doc_values": false,
+        "index": false,
+        "type": "keyword"
+       },
+       "description": {
+        "type": "text"
+       },
+       "hits": {
+        "doc_values": false,
+        "index": false,
+        "type": "integer"
+       },
+       "kibanaSavedObjectMeta": {
+        "properties": {
+         "searchSourceJSON": {
+          "index": false,
+          "type": "text"
+         }
+        }
+       },
+       "sort": {
+        "doc_values": false,
+        "index": false,
+        "type": "keyword"
+       },
+       "title": {
+        "type": "text"
+       },
+       "version": {
+        "type": "integer"
+       }
+      }
+     },
+     "search-telemetry": {
+      "dynamic": false,
+      "properties": {}
+     },
+     "tsvb-validation-telemetry": {
+      "properties": {
+       "failedRequests": {
+        "type": "long"
+       }
+      }
+     },
+     "type": {
+      "type": "keyword"
+     },
+     "ui-metric": {
+      "properties": {
+       "count": {
+        "type": "integer"
+       }
+      }
+     },
+     "updated_at": {
+      "type": "date"
+     },
+     "url": {
+      "properties": {
+       "accessCount": {
+        "type": "long"
+       },
+       "accessDate": {
+        "type": "date"
+       },
+       "createDate": {
+        "type": "date"
+       },
+       "url": {
+        "fields": {
+         "keyword": {
+          "ignore_above": 2048,
+          "type": "keyword"
+         }
+        },
+        "type": "text"
+       }
+      }
+     },
+     "visualization": {
+      "properties": {
+       "description": {
+        "type": "text"
+       },
+       "kibanaSavedObjectMeta": {
+        "properties": {
+         "searchSourceJSON": {
+          "index": false,
+          "type": "text"
+         }
+        }
+       },
+       "savedSearchRefName": {
+        "doc_values": false,
+        "index": false,
+        "type": "keyword"
+       },
+       "title": {
+        "type": "text"
+       },
+       "uiStateJSON": {
+        "index": false,
+        "type": "text"
+       },
+       "version": {
+        "type": "integer"
+       },
+       "visState": {
+        "index": false,
+        "type": "text"
+       }
+      }
+     },
+     "visualization-visbuilder": {
+      "properties": {
+       "description": {
+        "type": "text"
+       },
+       "kibanaSavedObjectMeta": {
+        "properties": {
+         "searchSourceJSON": {
+          "index": false,
+          "type": "text"
+         }
+        }
+       },
+       "styleState": {
+        "index": false,
+        "type": "text"
+       },
+       "title": {
+        "type": "text"
+       },
+       "uiState": {
+        "index": false,
+        "type": "text"
+       },
+       "version": {
+        "type": "integer"
+       },
+       "visualizationState": {
+        "index": false,
+        "type": "text"
+       }
+      }
+     }
+    }
+   },
+   "settings": {
+    "auto_expand_replicas": "0-1",
+    "number_of_shards": 1
+   }
+  },
+  "respBody": {
+   "acknowledged": true,
+   "index": "gold-kibana_1",
+   "shards_acknowledged": true
+  },
+  "status": 200
+ },
+ {
+  "method": "POST",
+  "path": "/_aliases",
+  "query": "",
+  "reqBody": {
+   "actions": [
+    {
+     "add": {
+      "alias": "gold-kibana",
+      "index": "gold-kibana_1"
+     }
+    }
+   ]
+  },
+  "respBody": {
+   "acknowledged": true
+  },
+  "status": 200
+ },
+ {
+  "method": "PUT",
+  "path": "/gold-kibana/_create/index-pattern:p1",
+  "query": "refresh=wait_for",
+  "reqBody": {
+   "index-pattern": {
+    "timeFieldName": "@timestamp",
+    "title": "logs-*"
+   },
+   "migrationVersion": {
+    "index-pattern": "7.6.0"
+   },
+   "originId": "orig-p1",
+   "references": [],
+   "type": "index-pattern",
+   "updated_at": "2026-12-01T11:00:00.000Z"
+  },
+  "respBody": {
+   "_id": "index-pattern:p1",
+   "_index": "gold-kibana_1",
+   "_primary_term": 1,
+   "_seq_no": 0,
+   "_shards": {
+    "failed": 0,
+    "successful": 1,
+    "total": 1
+   },
+   "_version": 1,
+   "result": "created"
+  },
+  "status": 201
+ },
+ {
+  "method": "PUT",
+  "path": "/gold-kibana/_create/index-pattern:p1",
+  "query": "refresh=wait_for",
+  "reqBody": {
+   "index-pattern": {
+    "timeFieldName": "@timestamp",
+    "title": "logs-*"
+   },
+   "migrationVersion": {
+    "index-pattern": "7.6.0"
+   },
+   "originId": "orig-p1",
+   "references": [],
+   "type": "index-pattern",
+   "updated_at": "2026-12-01T11:00:00.000Z"
+  },
+  "respBody": {
+   "error": {
+    "index": "gold-kibana_1",
+    "index_uuid": "fIyd7ZAWQ2C9ZQw6HigQ9g",
+    "reason": "[index-pattern:p1]: version conflict, document already exists (current version [1])",
+    "root_cause": [
+     {
+      "index": "gold-kibana_1",
+      "index_uuid": "fIyd7ZAWQ2C9ZQw6HigQ9g",
+      "reason": "[index-pattern:p1]: version conflict, document already exists (current version [1])",
+      "shard": "0",
+      "type": "version_conflict_engine_exception"
+     }
+    ],
+    "shard": "0",
+    "type": "version_conflict_engine_exception"
+   },
+   "status": 409
+  },
+  "status": 409
+ },
+ {
+  "method": "PUT",
+  "path": "/gold-kibana/_doc/config:3.11.0",
+  "query": "refresh=wait_for",
+  "reqBody": {
+   "config": {
+    "buildNum": 9007199254740991
+   },
+   "migrationVersion": {
+    "config": "7.9.0"
+   },
+   "references": [],
+   "type": "config",
+   "updated_at": "2026-12-01T10:00:00.000Z"
+  },
+  "respBody": {
+   "_id": "config:3.11.0",
+   "_index": "gold-kibana_1",
+   "_primary_term": 1,
+   "_seq_no": 1,
+   "_shards": {
+    "failed": 0,
+    "successful": 1,
+    "total": 1
+   },
+   "_version": 1,
+   "result": "created"
+  },
+  "status": 201
+ },
+ {
+  "method": "PUT",
+  "path": "/gold-kibana/_doc/index-pattern:p2",
+  "query": "refresh=wait_for",
+  "reqBody": {
+   "index-pattern": {
+    "timeFieldName": "@timestamp",
+    "title": "metrics-*"
+   },
+   "migrationVersion": {
+    "index-pattern": "7.6.0"
+   },
+   "references": [],
+   "type": "index-pattern",
+   "updated_at": "2026-12-01T13:00:00.000Z"
+  },
+  "respBody": {
+   "_id": "index-pattern:p2",
+   "_index": "gold-kibana_1",
+   "_primary_term": 1,
+   "_seq_no": 2,
+   "_shards": {
+    "failed": 0,
+    "successful": 1,
+    "total": 1
+   },
+   "_version": 1,
+   "result": "created"
+  },
+  "status": 201
+ },
+ {
+  "method": "PUT",
+  "path": "/gold-kibana/_doc/index-pattern:p2",
+  "query": "refresh=wait_for&if_seq_no=2&if_primary_term=1",
+  "reqBody": {
+   "index-pattern": {
+    "timeFieldName": "@timestamp",
+    "title": "metrics-*"
+   },
+   "migrationVersion": {
+    "index-pattern": "7.6.0"
+   },
+   "references": [],
+   "type": "index-pattern",
+   "updated_at": "2026-12-01T14:00:00.000Z"
+  },
+  "respBody": {
+   "_id": "index-pattern:p2",
+   "_index": "gold-kibana_1",
+   "_primary_term": 1,
+   "_seq_no": 3,
+   "_shards": {
+    "failed": 0,
+    "successful": 1,
+    "total": 1
+   },
+   "_version": 2,
+   "result": "updated"
+  },
+  "status": 200
+ },
+ {
+  "method": "PUT",
+  "path": "/gold-kibana/_doc/index-pattern:p2",
+  "query": "refresh=wait_for&if_seq_no=2&if_primary_term=1",
+  "reqBody": {
+   "index-pattern": {
+    "timeFieldName": "@timestamp",
+    "title": "metrics-*"
+   },
+   "migrationVersion": {
+    "index-pattern": "7.6.0"
+   },
+   "references": [],
+   "type": "index-pattern",
+   "updated_at": "2026-12-01T14:00:00.000Z"
+  },
+  "respBody": {
+   "error": {
+    "index": "gold-kibana_1",
+    "index_uuid": "fIyd7ZAWQ2C9ZQw6HigQ9g",
+    "reason": "[index-pattern:p2]: version conflict, required seqNo [2], primary term [1]. current document has seqNo [3] and primary term [1]",
+    "root_cause": [
+     {
+      "index": "gold-kibana_1",
+      "index_uuid": "fIyd7ZAWQ2C9ZQw6HigQ9g",
+      "reason": "[index-pattern:p2]: version conflict, required seqNo [2], primary term [1]. current document has seqNo [3] and primary term [1]",
+      "shard": "0",
+      "type": "version_conflict_engine_exception"
+     }
+    ],
+    "shard": "0",
+    "type": "version_conflict_engine_exception"
+   },
+   "status": 409
+  },
+  "status": 409
+ },
+ {
+  "method": "POST",
+  "path": "/_mget",
+  "query": "",
+  "reqBody": {
+   "docs": [
+    {
+     "_id": "visualization:v1",
+     "_index": "gold-kibana",
+     "_source": [
+      "type",
+      "namespaces"
+     ]
+    },
+    {
+     "_id": "index-pattern:p1",
+     "_index": "gold-kibana",
+     "_source": [
+      "type",
+      "namespaces"
+     ]
+    }
+   ]
+  },
+  "respBody": {
+   "docs": [
+    {
+     "_id": "visualization:v1",
+     "_index": "gold-kibana_1",
+     "found": false
+    },
+    {
+     "_id": "index-pattern:p1",
+     "_index": "gold-kibana_1",
+     "_primary_term": 1,
+     "_seq_no": 0,
+     "_source": {
+      "type": "index-pattern"
+     },
+     "_version": 1,
+     "found": true
+    }
+   ]
+  },
+  "status": 200
+ },
+ {
+  "method": "POST",
+  "path": "/_bulk",
+  "query": "refresh=wait_for",
+  "reqBody": {
+   "ndjson": [
+    {
+     "create": {
+      "_id": "visualization:v1",
+      "_index": "gold-kibana"
+     }
+    },
+    {
+     "migrationVersion": {
+      "visualization": "7.10.0"
+     },
+     "references": [
+      {
+       "id": "p1",
+       "name": "kibanaSavedObjectMeta.searchSourceJSON.index",
+       "type": "index-pattern"
+      }
+     ],
+     "type": "visualization",
+     "updated_at": "2026-12-01T15:00:00.000Z",
+     "visualization": {
+      "description": "",
+      "kibanaSavedObjectMeta": {
+       "searchSourceJSON": "{\"indexRefName\":\"kibanaSavedObjectMeta.searchSourceJSON.index\"}"
+      },
+      "title": "Count",
+      "uiStateJSON": "{}",
+      "version": 1,
+      "visState": "{\"title\":\"Count\",\"type\":\"metric\"}"
+     }
+    },
+    {
+     "create": {
+      "_id": "visualization:v2",
+      "_index": "gold-kibana"
+     }
+    },
+    {
+     "migrationVersion": {
+      "visualization": "7.10.0"
+     },
+     "references": [
+      {
+       "id": "p2",
+       "name": "kibanaSavedObjectMeta.searchSourceJSON.index",
+       "type": "index-pattern"
+      }
+     ],
+     "type": "visualization",
+     "updated_at": "2026-12-01T16:00:00.000Z",
+     "visualization": {
+      "description": "",
+      "kibanaSavedObjectMeta": {
+       "searchSourceJSON": "{\"indexRefName\":\"kibanaSavedObjectMeta.searchSourceJSON.index\"}"
+      },
+      "title": "Sum",
+      "uiStateJSON": "{}",
+      "version": 1,
+      "visState": "{\"title\":\"Sum\",\"type\":\"metric\"}"
+     }
+    },
+    {
+     "create": {
+      "_id": "index-pattern:p1",
+      "_index": "gold-kibana"
+     }
+    },
+    {
+     "index-pattern": {
+      "timeFieldName": "@timestamp",
+      "title": "logs-*"
+     },
+     "migrationVersion": {
+      "index-pattern": "7.6.0"
+     },
+     "references": [],
+     "type": "index-pattern",
+     "updated_at": "2026-12-01T11:00:00.000Z"
+    }
+   ]
+  },
+  "respBody": {
+   "errors": true,
+   "items": [
+    {
+     "create": {
+      "_id": "visualization:v1",
+      "_index": "gold-kibana_1",
+      "_primary_term": 1,
+      "_seq_no": 4,
+      "_shards": {
+       "failed": 0,
+       "successful": 1,
+       "total": 1
+      },
+      "_version": 1,
+      "result": "created",
+      "status": 201
+     }
+    },
+    {
+     "create": {
+      "_id": "visualization:v2",
+      "_index": "gold-kibana_1",
+      "_primary_term": 1,
+      "_seq_no": 5,
+      "_shards": {
+       "failed": 0,
+       "successful": 1,
+       "total": 1
+      },
+      "_version": 1,
+      "result": "created",
+      "status": 201
+     }
+    },
+    {
+     "create": {
+      "_id": "index-pattern:p1",
+      "_index": "gold-kibana_1",
+      "error": {
+       "index": "gold-kibana_1",
+       "index_uuid": "fIyd7ZAWQ2C9ZQw6HigQ9g",
+       "reason": "[index-pattern:p1]: version conflict, document already exists (current version [1])",
+       "shard": "0",
+       "type": "version_conflict_engine_exception"
+      },
+      "status": 409
+     }
+    }
+   ],
+   "took": 1001
+  },
+  "status": 200
+ },
+ {
+  "method": "GET",
+  "path": "/gold-kibana/_doc/index-pattern:p1",
+  "query": "",
+  "respBody": {
+   "_id": "index-pattern:p1",
+   "_index": "gold-kibana_1",
+   "_primary_term": 1,
+   "_seq_no": 0,
+   "_source": {
+    "index-pattern": {
+     "timeFieldName": "@timestamp",
+     "title": "logs-*"
+    },
+    "migrationVersion": {
+     "index-pattern": "7.6.0"
+    },
+    "originId": "orig-p1",
+    "references": [],
+    "type": "index-pattern",
+    "updated_at": "2026-12-01T11:00:00.000Z"
+   },
+   "_version": 1,
+   "found": true
+  },
+  "status": 200
+ },
+ {
+  "method": "GET",
+  "path": "/gold-kibana/_doc/index-pattern:nope",
+  "query": "",
+  "respBody": {
+   "_id": "index-pattern:nope",
+   "_index": "gold-kibana_1",
+   "found": false
+  },
+  "status": 404
+ },
+ {
+  "method": "POST",
+  "path": "/_mget",
+  "query": "",
+  "reqBody": {
+   "docs": [
+    {
+     "_id": "visualization:v1",
+     "_index": "gold-kibana",
+     "_source": [
+      "visualization.title",
+      "namespace",
+      "namespaces",
+      "type",
+      "references",
+      "migrationVersion",
+      "updated_at",
+      "originId",
+      "workspaces",
+      "permissions",
+      "title"
+     ]
+    },
+    {
+     "_id": "visualization:none",
+     "_index": "gold-kibana"
+    }
+   ]
+  },
+  "respBody": {
+   "docs": [
+    {
+     "_id": "visualization:v1",
+     "_index": "gold-kibana_1",
+     "_primary_term": 1,
+     "_seq_no": 4,
+     "_source": {
+      "migrationVersion": {
+       "visualization": "7.10.0"
+      },
+      "references": [
+       {
+        "id": "p1",
+        "name": "kibanaSavedObjectMeta.searchSourceJSON.index",
+        "type": "index-pattern"
+       }
+      ],
+      "type": "visualization",
+      "updated_at": "2026-12-01T15:00:00.000Z",
+      "visualization": {
+       "title": "Count"
+      }
+     },
+     "_version": 1,
+     "found": true
+    },
+    {
+     "_id": "visualization:none",
+     "_index": "gold-kibana_1",
+     "found": false
+    }
+   ]
+  },
+  "status": 200
+ },
+ {
+  "method": "POST",
+  "path": "/gold-kibana/_search",
+  "query": "size=20&from=0&_source=index-pattern.title%2Cnamespace%2Cnamespaces%2Ctype%2Creferences%2CmigrationVersion%2Cupdated_at%2CoriginId%2Cworkspaces%2Cpermissions%2Ctitle&rest_total_hits_as_int=true",
+  "reqBody": {
+   "query": {
+    "bool": {
+     "filter": [
+      {
+       "bool": {
+        "minimum_should_match": 1,
+        "should": [
+         {
+          "bool": {
+           "minimum_should_match": 1,
+           "must": [
+            {
+             "term": {
+              "type": "index-pattern"
+             }
+            }
+           ],
+           "must_not": [
+            {
+             "exists": {
+              "field": "namespaces"
+             }
+            }
+           ],
+           "should": [
+            {
+             "bool": {
+              "must_not": [
+               {
+                "exists": {
+                 "field": "namespace"
+                }
+               }
+              ]
+             }
+            }
+           ]
+          }
+         }
+        ]
+       }
+      }
+     ],
+     "must": [
+      {
+       "simple_query_string": {
+        "default_operator": "OR",
+        "fields": [
+         "index-pattern.title"
+        ],
+        "query": "logs"
+       }
+      }
+     ]
+    }
+   },
+   "seq_no_primary_term": true,
+   "sort": [
+    {
+     "updated_at": {
+      "order": "desc",
+      "unmapped_type": "date"
+     }
+    }
+   ]
+  },
+  "respBody": {
+   "_shards": {
+    "failed": 0,
+    "skipped": 0,
+    "successful": 1,
+    "total": 1
+   },
+   "hits": {
+    "hits": [
+     {
+      "_id": "index-pattern:p1",
+      "_index": "gold-kibana_1",
+      "_primary_term": 1,
+      "_score": null,
+      "_seq_no": 0,
+      "_source": {
+       "index-pattern": {
+        "title": "logs-*"
+       },
+       "migrationVersion": {
+        "index-pattern": "7.6.0"
+       },
+       "originId": "orig-p1",
+       "references": [],
+       "type": "index-pattern",
+       "updated_at": "2026-12-01T11:00:00.000Z"
+      },
+      "sort": [
+       1796122800000
+      ]
+     }
+    ],
+    "max_score": null,
+    "total": 1
+   },
+   "timed_out": false,
+   "took": 2
+  },
+  "status": 200
+ },
+ {
+  "method": "POST",
+  "path": "/gold-kibana/_search",
+  "query": "size=10&from=0&rest_total_hits_as_int=true",
+  "reqBody": {
+   "query": {
+    "bool": {
+     "filter": [
+      {
+       "bool": {
+        "minimum_should_match": 1,
+        "must": [
+         {
+          "nested": {
+           "path": "references",
+           "query": {
+            "bool": {
+             "must": [
+              {
+               "term": {
+                "references.id": "p1"
+               }
+              },
+              {
+               "term": {
+                "references.type": "index-pattern"
+               }
+              }
+             ]
+            }
+           }
+          }
+         }
+        ],
+        "should": [
+         {
+          "bool": {
+           "minimum_should_match": 1,
+           "must": [
+            {
+             "term": {
+              "type": "visualization"
+             }
+            }
+           ],
+           "must_not": [
+            {
+             "exists": {
+              "field": "namespaces"
+             }
+            }
+           ],
+           "should": [
+            {
+             "bool": {
+              "must_not": [
+               {
+                "exists": {
+                 "field": "namespace"
+                }
+               }
+              ]
+             }
+            }
+           ]
+          }
+         },
+         {
+          "bool": {
+           "minimum_should_match": 1,
+           "must": [
+            {
+             "term": {
+              "type": "dashboard"
+             }
+            }
+           ],
+           "must_not": [
+            {
+             "exists": {
+              "field": "namespaces"
+             }
+            }
+           ],
+           "should": [
+            {
+             "bool": {
+              "must_not": [
+               {
+                "exists": {
+                 "field": "namespace"
+                }
+               }
+              ]
+             }
+            }
+           ]
+          }
+         }
+        ]
+       }
+      }
+     ],
+     "minimum_should_match": 1,
+     "should": [
+      {
+       "simple_query_string": {
+        "fields": [
+         "*"
+        ],
+        "lenient": true,
+        "query": "Cou*"
+       }
+      },
+      {
+       "match_phrase_prefix": {
+        "visualization.title": {
+         "boost": 1,
+         "query": "Cou"
+        }
+       }
+      }
+     ]
+    }
+   },
+   "seq_no_primary_term": true,
+   "sort": [
+    {
+     "updated_at": {
+      "order": "asc",
+      "unmapped_type": "date"
+     }
+    }
+   ]
+  },
+  "respBody": {
+   "_shards": {
+    "failed": 0,
+    "skipped": 0,
+    "successful": 1,
+    "total": 1
+   },
+   "hits": {
+    "hits": [
+     {
+      "_id": "visualization:v1",
+      "_index": "gold-kibana_1",
+      "_primary_term": 1,
+      "_score": null,
+      "_seq_no": 4,
+      "_source": {
+       "migrationVersion": {
+        "visualization": "7.10.0"
+       },
+       "references": [
+        {
+         "id": "p1",
+         "name": "kibanaSavedObjectMeta.searchSourceJSON.index",
+         "type": "index-pattern"
+        }
+       ],
+       "type": "visualization",
+       "updated_at": "2026-12-01T15:00:00.000Z",
+       "visualization": {
+        "description": "",
+        "kibanaSavedObjectMeta": {
+         "searchSourceJSON": "{\"indexRefName\":\"kibanaSavedObjectMeta.searchSourceJSON.index\"}"
+        },
+        "title": "Count",
+        "uiStateJSON": "{}",
+        "version": 1,
+        "visState": "{\"title\":\"Count\",\"type\":\"metric\"}"
+       }
+      },
+      "sort": [
+       1796137200000
+      ]
+     }
+    ],
+    "max_score": null,
+    "total": 1
+   },
+   "timed_out": false,
+   "took": 7
+  },
+  "status": 200
+ },
+ {
+  "method": "POST",
+  "path": "/gold-kibana/_search",
+  "query": "size=20&from=0&rest_total_hits_as_int=true",
+  "reqBody": {
+   "query": {
+    "bool": {
+     "filter": [
+      {
+       "bool": {
+        "minimum_should_match": 1,
+        "should": [
+         {
+          "bool": {
+           "minimum_should_match": 1,
+           "must": [
+            {
+             "term": {
+              "type": "config"
+             }
+            }
+           ],
+           "must_not": [
+            {
+             "exists": {
+              "field": "namespaces"
+             }
+            }
+           ],
+           "should": [
+            {
+             "bool": {
+              "must_not": [
+               {
+                "exists": {
+                 "field": "namespace"
+                }
+               }
+              ]
+             }
+            }
+           ]
+          }
+         },
+         {
+          "bool": {
+           "minimum_should_match": 1,
+           "must": [
+            {
+             "term": {
+              "type": "index-pattern"
+             }
+            }
+           ],
+           "must_not": [
+            {
+             "exists": {
+              "field": "namespaces"
+             }
+            }
+           ],
+           "should": [
+            {
+             "bool": {
+              "must_not": [
+               {
+                "exists": {
+                 "field": "namespace"
+                }
+               }
+              ]
+             }
+            }
+           ]
+          }
+         },
+         {
+          "bool": {
+           "minimum_should_match": 1,
+           "must": [
+            {
+             "term": {
+              "type": "visualization"
+             }
+            }
+           ],
+           "must_not": [
+            {
+             "exists": {
+              "field": "namespaces"
+             }
+            }
+           ],
+           "should": [
+            {
+             "bool": {
+              "must_not": [
+               {
+                "exists": {
+                 "field": "namespace"
+                }
+               }
+              ]
+             }
+            }
+           ]
+          }
+         }
+        ]
+       }
+      }
+     ]
+    }
+   },
+   "seq_no_primary_term": true
+  },
+  "respBody": {
+   "_shards": {
+    "failed": 0,
+    "skipped": 0,
+    "successful": 1,
+    "total": 1
+   },
+   "hits": {
+    "hits": [
+     {
+      "_id": "index-pattern:p1",
+      "_index": "gold-kibana_1",
+      "_primary_term": 1,
+      "_score": 0.0,
+      "_seq_no": 0,
+      "_source": {
+       "index-pattern": {
+        "timeFieldName": "@timestamp",
+        "title": "logs-*"
+       },
+       "migrationVersion": {
+        "index-pattern": "7.6.0"
+       },
+       "originId": "orig-p1",
+       "references": [],
+       "type": "index-pattern",
+       "updated_at": "2026-12-01T11:00:00.000Z"
+      }
+     },
+     {
+      "_id": "config:3.11.0",
+      "_index": "gold-kibana_1",
+      "_primary_term": 1,
+      "_score": 0.0,
+      "_seq_no": 1,
+      "_source": {
+       "config": {
+        "buildNum": 9007199254740991
+       },
+       "migrationVersion": {
+        "config": "7.9.0"
+       },
+       "references": [],
+       "type": "config",
+       "updated_at": "2026-12-01T10:00:00.000Z"
+      }
+     },
+     {
+      "_id": "index-pattern:p2",
+      "_index": "gold-kibana_1",
+      "_primary_term": 1,
+      "_score": 0.0,
+      "_seq_no": 3,
+      "_source": {
+       "index-pattern": {
+        "timeFieldName": "@timestamp",
+        "title": "metrics-*"
+       },
+       "migrationVersion": {
+        "index-pattern": "7.6.0"
+       },
+       "references": [],
+       "type": "index-pattern",
+       "updated_at": "2026-12-01T14:00:00.000Z"
+      }
+     },
+     {
+      "_id": "visualization:v1",
+      "_index": "gold-kibana_1",
+      "_primary_term": 1,
+      "_score": 0.0,
+      "_seq_no": 4,
+      "_source": {
+       "migrationVersion": {
+        "visualization": "7.10.0"
+       },
+       "references": [
+        {
+         "id": "p1",
+         "name": "kibanaSavedObjectMeta.searchSourceJSON.index",
+         "type": "index-pattern"
+        }
+       ],
+       "type": "visualization",
+       "updated_at": "2026-12-01T15:00:00.000Z",
+       "visualization": {
+        "description": "",
+        "kibanaSavedObjectMeta": {
+         "searchSourceJSON": "{\"indexRefName\":\"kibanaSavedObjectMeta.searchSourceJSON.index\"}"
+        },
+        "title": "Count",
+        "uiStateJSON": "{}",
+        "version": 1,
+        "visState": "{\"title\":\"Count\",\"type\":\"metric\"}"
+       }
+      }
+     },
+     {
+      "_id": "visualization:v2",
+      "_index": "gold-kibana_1",
+      "_primary_term": 1,
+      "_score": 0.0,
+      "_seq_no": 5,
+      "_source": {
+       "migrationVersion": {
+        "visualization": "7.10.0"
+       },
+       "references": [
+        {
+         "id": "p2",
+         "name": "kibanaSavedObjectMeta.searchSourceJSON.index",
+         "type": "index-pattern"
+        }
+       ],
+       "type": "visualization",
+       "updated_at": "2026-12-01T16:00:00.000Z",
+       "visualization": {
+        "description": "",
+        "kibanaSavedObjectMeta": {
+         "searchSourceJSON": "{\"indexRefName\":\"kibanaSavedObjectMeta.searchSourceJSON.index\"}"
+        },
+        "title": "Sum",
+        "uiStateJSON": "{}",
+        "version": 1,
+        "visState": "{\"title\":\"Sum\",\"type\":\"metric\"}"
+       }
+      }
+     }
+    ],
+    "max_score": 0.0,
+    "total": 5
+   },
+   "timed_out": false,
+   "took": 1
+  },
+  "status": 200
+ },
+ {
+  "method": "POST",
+  "path": "/gold-kibana/_update/index-pattern:p1",
+  "query": "refresh=wait_for&_source_includes=namespace%2Cnamespaces%2CoriginId",
+  "reqBody": {
+   "doc": {
+    "index-pattern": {
+     "title": "logs-2026-*"
+    },
+    "updated_at": "2026-12-02T10:00:00.000Z"
+   }
+  },
+  "respBody": {
+   "_id": "index-pattern:p1",
+   "_index": "gold-kibana_1",
+   "_primary_term": 1,
+   "_seq_no": 6,
+   "_shards": {
+    "failed": 0,
+    "successful": 1,
+    "total": 1
+   },
+   "_version": 2,
+   "get": {
+    "_primary_term": 1,
+    "_seq_no": 6,
+    "_source": {
+     "originId": "orig-p1"
+    },
+    "found": true
+   },
+   "result": "updated"
+  },
+  "status": 200
+ },
+ {
+  "method": "POST",
+  "path": "/gold-kibana/_update/index-pattern:p1",
+  "query": "if_seq_no=99&if_primary_term=1&refresh=wait_for&_source_includes=namespace%2Cnamespaces%2CoriginId",
+  "reqBody": {
+   "doc": {
+    "index-pattern": {
+     "title": "x"
+    },
+    "updated_at": "2026-12-02T10:00:00.000Z"
+   }
+  },
+  "respBody": {
+   "error": {
+    "index": "gold-kibana_1",
+    "index_uuid": "fIyd7ZAWQ2C9ZQw6HigQ9g",
+    "reason": "[index-pattern:p1]: version conflict, required seqNo [99], primary term [1]. current document has seqNo [6] and primary term [1]",
+    "root_cause": [
+     {
+      "index": "gold-kibana_1",
+      "index_uuid": "fIyd7ZAWQ2C9ZQw6HigQ9g",
+      "reason": "[index-pattern:p1]: version conflict, required seqNo [99], primary term [1]. current document has seqNo [6] and primary term [1]",
+      "shard": "0",
+      "type": "version_conflict_engine_exception"
+     }
+    ],
+    "shard": "0",
+    "type": "version_conflict_engine_exception"
+   },
+   "status": 409
+  },
+  "status": 409
+ },
+ {
+  "method": "POST",
+  "path": "/gold-kibana/_update/index-pattern:nope",
+  "query": "refresh=wait_for&_source_includes=namespace%2Cnamespaces%2CoriginId",
+  "reqBody": {
+   "doc": {
+    "index-pattern": {
+     "title": "x"
+    },
+    "updated_at": "2026-12-02T10:00:00.000Z"
+   }
+  },
+  "respBody": {
+   "error": {
+    "index": "gold-kibana_1",
+    "index_uuid": "fIyd7ZAWQ2C9ZQw6HigQ9g",
+    "reason": "[index-pattern:nope]: document missing",
+    "root_cause": [
+     {
+      "index": "gold-kibana_1",
+      "index_uuid": "fIyd7ZAWQ2C9ZQw6HigQ9g",
+      "reason": "[index-pattern:nope]: document missing",
+      "shard": "0",
+      "type": "document_missing_exception"
+     }
+    ],
+    "shard": "0",
+    "type": "document_missing_exception"
+   },
+   "status": 404
+  },
+  "status": 404
+ },
+ {
+  "method": "POST",
+  "path": "/_bulk",
+  "query": "refresh=wait_for&_source_includes=originId",
+  "reqBody": {
+   "ndjson": [
+    {
+     "update": {
+      "_id": "visualization:v1",
+      "_index": "gold-kibana"
+     }
+    },
+    {
+     "doc": {
+      "updated_at": "2026-12-02T11:00:00.000Z",
+      "visualization": {
+       "title": "Count 2"
+      }
+     }
+    },
+    {
+     "update": {
+      "_id": "index-pattern:p1",
+      "_index": "gold-kibana",
+      "if_primary_term": 1,
+      "if_seq_no": 0
+     }
+    },
+    {
+     "doc": {
+      "index-pattern": {
+       "title": "stale"
+      },
+      "updated_at": "2026-12-02T11:00:00.000Z"
+     }
+    },
+    {
+     "update": {
+      "_id": "visualization:none",
+      "_index": "gold-kibana"
+     }
+    },
+    {
+     "doc": {
+      "updated_at": "2026-12-02T11:00:00.000Z",
+      "visualization": {
+       "title": "x"
+      }
+     }
+    }
+   ]
+  },
+  "respBody": {
+   "errors": true,
+   "items": [
+    {
+     "update": {
+      "_id": "visualization:v1",
+      "_index": "gold-kibana_1",
+      "_primary_term": 1,
+      "_seq_no": 7,
+      "_shards": {
+       "failed": 0,
+       "successful": 1,
+       "total": 1
+      },
+      "_version": 2,
+      "get": {
+       "_primary_term": 1,
+       "_seq_no": 7,
+       "_source": {},
+       "found": true
+      },
+      "result": "updated",
+      "status": 200
+     }
+    },
+    {
+     "update": {
+      "_id": "index-pattern:p1",
+      "_index": "gold-kibana_1",
+      "error": {
+       "index": "gold-kibana_1",
+       "index_uuid": "fIyd7ZAWQ2C9ZQw6HigQ9g",
+       "reason": "[index-pattern:p1]: version conflict, required seqNo [0], primary term [1]. current document has seqNo [6] and primary term [1]",
+       "shard": "0",
+       "type": "version_conflict_engine_exception"
+      },
+      "status": 409
+     }
+    },
+    {
+     "update": {
+      "_id": "visualization:none",
+      "_index": "gold-kibana_1",
+      "error": {
+       "index": "gold-kibana_1",
+       "index_uuid": "fIyd7ZAWQ2C9ZQw6HigQ9g",
+       "reason": "[visualization:none]: document missing",
+       "shard": "0",
+       "type": "document_missing_exception"
+      },
+      "status": 404
+     }
+    }
+   ],
+   "took": 1014
+  },
+  "status": 200
+ },
+ {
+  "method": "POST",
+  "path": "/gold-kibana/_update/ui-metric:console:opened",
+  "query": "refresh=wait_for&_source=true",
+  "reqBody": {
+   "script": {
+    "lang": "painless",
+    "params": {
+     "count": 1,
+     "counterFieldName": "count",
+     "time": "2026-12-03T10:00:00.000Z",
+     "type": "ui-metric"
+    },
+    "source": "\n              if (ctx._source[params.type][params.counterFieldName] == null) {\n                ctx._source[params.type][params.counterFieldName] = params.count;\n              }\n              else {\n                ctx._source[params.type][params.counterFieldName] += params.count;\n              }\n              ctx._source.updated_at = params.time;\n            "
+   },
+   "upsert": {
+    "type": "ui-metric",
+    "ui-metric": {
+     "count": 1
+    },
+    "updated_at": "2026-12-03T10:00:00.000Z"
+   }
+  },
+  "respBody": {
+   "_id": "ui-metric:console:opened",
+   "_index": "gold-kibana_1",
+   "_primary_term": 1,
+   "_seq_no": 8,
+   "_shards": {
+    "failed": 0,
+    "successful": 1,
+    "total": 1
+   },
+   "_version": 1,
+   "get": {
+    "_primary_term": 1,
+    "_seq_no": 8,
+    "_source": {
+     "type": "ui-metric",
+     "ui-metric": {
+      "count": 1
+     },
+     "updated_at": "2026-12-03T10:00:00.000Z"
+    },
+    "found": true
+   },
+   "result": "created"
+  },
+  "status": 201
+ },
+ {
+  "method": "POST",
+  "path": "/gold-kibana/_update/ui-metric:console:opened",
+  "query": "refresh=wait_for&_source=true",
+  "reqBody": {
+   "script": {
+    "lang": "painless",
+    "params": {
+     "count": 1,
+     "counterFieldName": "count",
+     "time": "2026-12-03T10:00:01.000Z",
+     "type": "ui-metric"
+    },
+    "source": "\n              if (ctx._source[params.type][params.counterFieldName] == null) {\n                ctx._source[params.type][params.counterFieldName] = params.count;\n              }\n              else {\n                ctx._source[params.type][params.counterFieldName] += params.count;\n              }\n              ctx._source.updated_at = params.time;\n            "
+   },
+   "upsert": {
+    "type": "ui-metric",
+    "ui-metric": {
+     "count": 1
+    },
+    "updated_at": "2026-12-03T10:00:01.000Z"
+   }
+  },
+  "respBody": {
+   "_id": "ui-metric:console:opened",
+   "_index": "gold-kibana_1",
+   "_primary_term": 1,
+   "_seq_no": 9,
+   "_shards": {
+    "failed": 0,
+    "successful": 1,
+    "total": 1
+   },
+   "_version": 2,
+   "get": {
+    "_primary_term": 1,
+    "_seq_no": 9,
+    "_source": {
+     "type": "ui-metric",
+     "ui-metric": {
+      "count": 2
+     },
+     "updated_at": "2026-12-03T10:00:01.000Z"
+    },
+    "found": true
+   },
+   "result": "updated"
+  },
+  "status": 200
+ },
+ {
+  "method": "GET",
+  "path": "/gold-kibana/_doc/ui-metric:console:opened",
+  "query": "",
+  "respBody": {
+   "_id": "ui-metric:console:opened",
+   "_index": "gold-kibana_1",
+   "_primary_term": 1,
+   "_seq_no": 9,
+   "_source": {
+    "type": "ui-metric",
+    "ui-metric": {
+     "count": 2
+    },
+    "updated_at": "2026-12-03T10:00:01.000Z"
+   },
+   "_version": 2,
+   "found": true
+  },
+  "status": 200
+ },
+ {
+  "method": "DELETE",
+  "path": "/gold-kibana/_doc/index-pattern:p1",
+  "query": "refresh=wait_for",
+  "respBody": {
+   "_id": "index-pattern:p1",
+   "_index": "gold-kibana_1",
+   "_primary_term": 1,
+   "_seq_no": 10,
+   "_shards": {
+    "failed": 0,
+    "successful": 1,
+    "total": 1
+   },
+   "_version": 3,
+   "result": "deleted"
+  },
+  "status": 200
+ },
+ {
+  "method": "DELETE",
+  "path": "/gold-kibana/_doc/index-pattern:p1",
+  "query": "refresh=wait_for",
+  "respBody": {
+   "_id": "index-pattern:p1",
+   "_index": "gold-kibana_1",
+   "_primary_term": 1,
+   "_seq_no": 11,
+   "_shards": {
+    "failed": 0,
+    "successful": 1,
+    "total": 1
+   },
+   "_version": 4,
+   "result": "not_found"
+  },
+  "status": 404
+ },
+ {
+  "method": "GET",
+  "path": "/gold-kibana/_doc/index-pattern:p1",
+  "query": "",
+  "respBody": {
+   "_id": "index-pattern:p1",
+   "_index": "gold-kibana_1",
+   "found": false
+  },
+  "status": 404
+ }
+]

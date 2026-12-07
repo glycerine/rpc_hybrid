@@ -1,0 +1,787 @@
+[
+ {
+  "method": "GET",
+  "path": "/_nodes",
+  "query": "filter_path=nodes.*.version%2Cnodes.*.http.publish_address%2Cnodes.*.ip",
+  "respBody": {
+   "nodes": {
+    "ExeUtvGdRtCjLU48PiRPSw": {
+     "http": {
+      "publish_address": "100.89.245.101:9278"
+     },
+     "ip": "100.89.245.101",
+     "version": "3.10.1"
+    }
+   }
+  },
+  "status": 200
+ },
+ {
+  "method": "GET",
+  "path": "/",
+  "query": "",
+  "respBody": {
+   "cluster_name": "docker-cluster",
+   "cluster_uuid": "RQK0PVDcR1OnAxer-f_P6A",
+   "name": "rog",
+   "tagline": "The OpenSearch Project: https://opensearch.org/",
+   "version": {
+    "build_date": "2026-11-24T19:22:07.637013074Z",
+    "build_hash": "8f41a7a09efd4fc25dfb52f8fa392a1bb930c260",
+    "build_snapshot": false,
+    "build_type": "tar",
+    "distribution": "opensearch",
+    "lucene_version": "10.6.0",
+    "minimum_index_compatibility_version": "2.0.0",
+    "minimum_wire_compatibility_version": "2.19.0",
+    "number": "3.10.1"
+   }
+  },
+  "status": 200
+ },
+ {
+  "method": "GET",
+  "path": "/gold-kibana",
+  "query": "",
+  "respBody": {
+   "error": {
+    "index": "gold-kibana",
+    "index_uuid": "_na_",
+    "reason": "no such index [gold-kibana]",
+    "resource.id": "gold-kibana",
+    "resource.type": "index_or_alias",
+    "root_cause": [
+     {
+      "index": "gold-kibana",
+      "index_uuid": "_na_",
+      "reason": "no such index [gold-kibana]",
+      "resource.id": "gold-kibana",
+      "resource.type": "index_or_alias",
+      "type": "index_not_found_exception"
+     }
+    ],
+    "type": "index_not_found_exception"
+   },
+   "status": 404
+  },
+  "status": 404
+ },
+ {
+  "method": "GET",
+  "path": "/_cat/templates/opensearch_dashboards_index_template*",
+  "query": "format=json",
+  "respBody": [],
+  "status": 200
+ },
+ {
+  "method": "PUT",
+  "path": "/gold-kibana_1",
+  "query": "",
+  "reqBody": {
+   "mappings": {
+    "_meta": {
+     "migrationMappingPropertyHashes": {
+      "application_usage_daily": "43b8830d5d0df85a6823d290885fc9fd",
+      "application_usage_totals": "3d1b76c39bfb2cc8296b024d73854724",
+      "application_usage_transactional": "3d1b76c39bfb2cc8296b024d73854724",
+      "augment-vis": "88f930f6b43c089a12bfc276c359d1eb",
+      "config": "c63748b75f39d0c54de12d12c1ccbc20",
+      "correlations": "64c0013161c2cef470994da8f029fcd6",
+      "dashboard": "f440d2eb97720271df4bbc4bb5777fa6",
+      "dql-telemetry": "d12a98a6f19a2d273696597547e064ee",
+      "homepage": "a8d79cfe4f79546aa5bbee73facc51dc",
+      "index-pattern": "4565063d76e6a2fb199cb18c04b9a076",
+      "migrationVersion": "4a1746014a75ade3a714e1db5763276f",
+      "namespace": "2f4316de49999235636386fe51dc06c1",
+      "namespaces": "2f4316de49999235636386fe51dc06c1",
+      "originId": "2f4316de49999235636386fe51dc06c1",
+      "query": "531cf50c8e0b1c9f610e263f878d124c",
+      "references": "7997cf5a56cc02bdc9c93361bde732b0",
+      "sample-data-telemetry": "7d3cfeb915303c9641c59681967ffeb4",
+      "search": "43012c7ebc4cb57054e0a490e4b43023",
+      "search-telemetry": "3d1b76c39bfb2cc8296b024d73854724",
+      "tsvb-validation-telemetry": "3a37ef6c8700ae6fc97d5c7da00e9215",
+      "type": "2f4316de49999235636386fe51dc06c1",
+      "ui-metric": "0d409297dc5ebe1e3a1da691c6ee32e3",
+      "updated_at": "00da57df13e94e9d98437d13ace4bfe0",
+      "url": "c7f66a0df8b1b52f17c28c4adb111105",
+      "visualization": "f819cf6636b75c9e76ba733a0c6ef355",
+      "visualization-visbuilder": "7a6fadcdaaf97b2b8b65d290fd8a3ba7"
+     }
+    },
+    "dynamic": "strict",
+    "properties": {
+     "application_usage_daily": {
+      "dynamic": false,
+      "properties": {
+       "timestamp": {
+        "type": "date"
+       }
+      }
+     },
+     "application_usage_totals": {
+      "dynamic": false,
+      "properties": {}
+     },
+     "application_usage_transactional": {
+      "dynamic": false,
+      "properties": {}
+     },
+     "augment-vis": {
+      "properties": {
+       "description": {
+        "type": "text"
+       },
+       "originPlugin": {
+        "type": "text"
+       },
+       "pluginResource": {
+        "properties": {
+         "id": {
+          "type": "text"
+         },
+         "type": {
+          "type": "text"
+         }
+        }
+       },
+       "title": {
+        "type": "text"
+       },
+       "version": {
+        "type": "integer"
+       },
+       "visLayerExpressionFn": {
+        "properties": {
+         "args": {
+          "dynamic": true,
+          "type": "object"
+         },
+         "name": {
+          "type": "text"
+         },
+         "type": {
+          "type": "text"
+         }
+        }
+       },
+       "visName": {
+        "doc_values": false,
+        "index": false,
+        "type": "keyword"
+       }
+      }
+     },
+     "config": {
+      "dynamic": false,
+      "properties": {
+       "buildNum": {
+        "type": "keyword"
+       }
+      }
+     },
+     "correlations": {
+      "properties": {
+       "correlationType": {
+        "type": "keyword"
+       },
+       "entities": {
+        "enabled": false,
+        "type": "object"
+       },
+       "title": {
+        "type": "text"
+       },
+       "version": {
+        "type": "keyword"
+       }
+      }
+     },
+     "dashboard": {
+      "properties": {
+       "description": {
+        "type": "text"
+       },
+       "hits": {
+        "doc_values": false,
+        "index": false,
+        "type": "integer"
+       },
+       "kibanaSavedObjectMeta": {
+        "properties": {
+         "searchSourceJSON": {
+          "index": false,
+          "type": "text"
+         }
+        }
+       },
+       "optionsJSON": {
+        "index": false,
+        "type": "text"
+       },
+       "panelsJSON": {
+        "index": false,
+        "type": "text"
+       },
+       "refreshInterval": {
+        "properties": {
+         "display": {
+          "doc_values": false,
+          "index": false,
+          "type": "keyword"
+         },
+         "pause": {
+          "doc_values": false,
+          "index": false,
+          "type": "boolean"
+         },
+         "section": {
+          "doc_values": false,
+          "index": false,
+          "type": "integer"
+         },
+         "value": {
+          "doc_values": false,
+          "index": false,
+          "type": "integer"
+         }
+        }
+       },
+       "timeFrom": {
+        "doc_values": false,
+        "index": false,
+        "type": "keyword"
+       },
+       "timeRestore": {
+        "doc_values": false,
+        "index": false,
+        "type": "boolean"
+       },
+       "timeTo": {
+        "doc_values": false,
+        "index": false,
+        "type": "keyword"
+       },
+       "title": {
+        "type": "text"
+       },
+       "variablesJSON": {
+        "index": false,
+        "type": "text"
+       },
+       "version": {
+        "type": "integer"
+       }
+      }
+     },
+     "dql-telemetry": {
+      "properties": {
+       "optInCount": {
+        "type": "long"
+       },
+       "optOutCount": {
+        "type": "long"
+       }
+      }
+     },
+     "homepage": {
+      "properties": {
+       "heroes": {
+        "properties": {
+         "id": {
+          "type": "keyword"
+         }
+        },
+        "type": "object"
+       },
+       "kibanaSavedObjectMeta": {
+        "properties": {
+         "searchSourceJSON": {
+          "index": false,
+          "type": "text"
+         }
+        }
+       },
+       "sections": {
+        "properties": {
+         "id": {
+          "type": "keyword"
+         }
+        },
+        "type": "object"
+       }
+      }
+     },
+     "index-pattern": {
+      "dynamic": false,
+      "properties": {
+       "displayName": {
+        "type": "text"
+       },
+       "title": {
+        "type": "text"
+       },
+       "type": {
+        "type": "keyword"
+       }
+      }
+     },
+     "migrationVersion": {
+      "dynamic": "true",
+      "type": "object"
+     },
+     "namespace": {
+      "type": "keyword"
+     },
+     "namespaces": {
+      "type": "keyword"
+     },
+     "originId": {
+      "type": "keyword"
+     },
+     "query": {
+      "properties": {
+       "description": {
+        "type": "text"
+       },
+       "filters": {
+        "enabled": false,
+        "type": "object"
+       },
+       "isTemplate": {
+        "type": "boolean"
+       },
+       "query": {
+        "properties": {
+         "dataset": {
+          "properties": {
+           "dataSource": {
+            "properties": {
+             "id": {
+              "type": "text"
+             },
+             "meta": {
+              "properties": {
+               "name": {
+                "type": "text"
+               },
+               "sessionId": {
+                "type": "text"
+               }
+              },
+              "type": "object"
+             },
+             "title": {
+              "type": "text"
+             },
+             "type": {
+              "type": "text"
+             }
+            },
+            "type": "object"
+           },
+           "id": {
+            "type": "text"
+           },
+           "language": {
+            "type": "text"
+           },
+           "timeFieldName": {
+            "type": "text"
+           },
+           "title": {
+            "type": "text"
+           },
+           "type": {
+            "type": "text"
+           }
+          },
+          "type": "object"
+         },
+         "language": {
+          "type": "keyword"
+         },
+         "query": {
+          "index": false,
+          "type": "keyword"
+         }
+        }
+       },
+       "timefilter": {
+        "enabled": false,
+        "type": "object"
+       },
+       "title": {
+        "type": "text"
+       }
+      }
+     },
+     "references": {
+      "properties": {
+       "id": {
+        "type": "keyword"
+       },
+       "name": {
+        "type": "keyword"
+       },
+       "type": {
+        "type": "keyword"
+       }
+      },
+      "type": "nested"
+     },
+     "sample-data-telemetry": {
+      "properties": {
+       "installCount": {
+        "type": "long"
+       },
+       "unInstallCount": {
+        "type": "long"
+       }
+      }
+     },
+     "search": {
+      "properties": {
+       "columns": {
+        "doc_values": false,
+        "index": false,
+        "type": "keyword"
+       },
+       "description": {
+        "type": "text"
+       },
+       "hits": {
+        "doc_values": false,
+        "index": false,
+        "type": "integer"
+       },
+       "kibanaSavedObjectMeta": {
+        "properties": {
+         "searchSourceJSON": {
+          "index": false,
+          "type": "text"
+         }
+        }
+       },
+       "sort": {
+        "doc_values": false,
+        "index": false,
+        "type": "keyword"
+       },
+       "title": {
+        "type": "text"
+       },
+       "version": {
+        "type": "integer"
+       }
+      }
+     },
+     "search-telemetry": {
+      "dynamic": false,
+      "properties": {}
+     },
+     "tsvb-validation-telemetry": {
+      "properties": {
+       "failedRequests": {
+        "type": "long"
+       }
+      }
+     },
+     "type": {
+      "type": "keyword"
+     },
+     "ui-metric": {
+      "properties": {
+       "count": {
+        "type": "integer"
+       }
+      }
+     },
+     "updated_at": {
+      "type": "date"
+     },
+     "url": {
+      "properties": {
+       "accessCount": {
+        "type": "long"
+       },
+       "accessDate": {
+        "type": "date"
+       },
+       "createDate": {
+        "type": "date"
+       },
+       "url": {
+        "fields": {
+         "keyword": {
+          "ignore_above": 2048,
+          "type": "keyword"
+         }
+        },
+        "type": "text"
+       }
+      }
+     },
+     "visualization": {
+      "properties": {
+       "description": {
+        "type": "text"
+       },
+       "kibanaSavedObjectMeta": {
+        "properties": {
+         "searchSourceJSON": {
+          "index": false,
+          "type": "text"
+         }
+        }
+       },
+       "savedSearchRefName": {
+        "doc_values": false,
+        "index": false,
+        "type": "keyword"
+       },
+       "title": {
+        "type": "text"
+       },
+       "uiStateJSON": {
+        "index": false,
+        "type": "text"
+       },
+       "version": {
+        "type": "integer"
+       },
+       "visState": {
+        "index": false,
+        "type": "text"
+       }
+      }
+     },
+     "visualization-visbuilder": {
+      "properties": {
+       "description": {
+        "type": "text"
+       },
+       "kibanaSavedObjectMeta": {
+        "properties": {
+         "searchSourceJSON": {
+          "index": false,
+          "type": "text"
+         }
+        }
+       },
+       "styleState": {
+        "index": false,
+        "type": "text"
+       },
+       "title": {
+        "type": "text"
+       },
+       "uiState": {
+        "index": false,
+        "type": "text"
+       },
+       "version": {
+        "type": "integer"
+       },
+       "visualizationState": {
+        "index": false,
+        "type": "text"
+       }
+      }
+     }
+    }
+   },
+   "settings": {
+    "auto_expand_replicas": "0-1",
+    "number_of_shards": 1
+   }
+  },
+  "respBody": {
+   "acknowledged": true,
+   "index": "gold-kibana_1",
+   "shards_acknowledged": true
+  },
+  "status": 200
+ },
+ {
+  "method": "GET",
+  "path": "/_alias/gold-kibana",
+  "query": "",
+  "respBody": {
+   "error": "alias [gold-kibana] missing",
+   "status": 404
+  },
+  "status": 404
+ },
+ {
+  "method": "POST",
+  "path": "/_aliases",
+  "query": "",
+  "reqBody": {
+   "actions": [
+    {
+     "add": {
+      "alias": "gold-kibana",
+      "index": "gold-kibana_1"
+     }
+    }
+   ]
+  },
+  "respBody": {
+   "acknowledged": true
+  },
+  "status": 200
+ },
+ {
+  "method": "GET",
+  "path": "/gold-kibana_1/_refresh",
+  "query": "",
+  "respBody": {
+   "_shards": {
+    "failed": 0,
+    "successful": 1,
+    "total": 1
+   }
+  },
+  "status": 200
+ },
+ {
+  "check": "status",
+  "method": "GET",
+  "path": "/_cat/plugins",
+  "query": "format=JSON",
+  "respBody": [
+   {
+    "component": "opensearch-alerting",
+    "name": "rog",
+    "version": "3.10.1.0"
+   },
+   {
+    "component": "opensearch-anomaly-detection",
+    "name": "rog",
+    "version": "3.10.1.0"
+   },
+   {
+    "component": "opensearch-asynchronous-search",
+    "name": "rog",
+    "version": "3.10.1.0"
+   },
+   {
+    "component": "opensearch-cross-cluster-replication",
+    "name": "rog",
+    "version": "3.10.1.0"
+   },
+   {
+    "component": "opensearch-custom-codecs",
+    "name": "rog",
+    "version": "3.10.1.0"
+   },
+   {
+    "component": "opensearch-flow-framework",
+    "name": "rog",
+    "version": "3.10.1.0"
+   },
+   {
+    "component": "opensearch-geospatial",
+    "name": "rog",
+    "version": "3.10.1.0"
+   },
+   {
+    "component": "opensearch-index-management",
+    "name": "rog",
+    "version": "3.10.1.0"
+   },
+   {
+    "component": "opensearch-job-scheduler",
+    "name": "rog",
+    "version": "3.10.1.0"
+   },
+   {
+    "component": "opensearch-knn",
+    "name": "rog",
+    "version": "3.10.1.0"
+   },
+   {
+    "component": "opensearch-ltr",
+    "name": "rog",
+    "version": "3.10.1.0"
+   },
+   {
+    "component": "opensearch-ml",
+    "name": "rog",
+    "version": "3.10.1.0"
+   },
+   {
+    "component": "opensearch-neural-search",
+    "name": "rog",
+    "version": "3.10.1.0"
+   },
+   {
+    "component": "opensearch-notifications",
+    "name": "rog",
+    "version": "3.10.1.0"
+   },
+   {
+    "component": "opensearch-notifications-core",
+    "name": "rog",
+    "version": "3.10.1.0"
+   },
+   {
+    "component": "opensearch-observability",
+    "name": "rog",
+    "version": "3.10.1.0"
+   },
+   {
+    "component": "opensearch-performance-analyzer",
+    "name": "rog",
+    "version": "3.10.1.0"
+   },
+   {
+    "component": "opensearch-reports-scheduler",
+    "name": "rog",
+    "version": "3.10.1.0"
+   },
+   {
+    "component": "opensearch-search-relevance",
+    "name": "rog",
+    "version": "3.10.1.0"
+   },
+   {
+    "component": "opensearch-security",
+    "name": "rog",
+    "version": "3.10.1.0"
+   },
+   {
+    "component": "opensearch-security-analytics",
+    "name": "rog",
+    "version": "3.10.1.0"
+   },
+   {
+    "component": "opensearch-skills",
+    "name": "rog",
+    "version": "3.10.1.0"
+   },
+   {
+    "component": "opensearch-sql",
+    "name": "rog",
+    "version": "3.10.1.0"
+   },
+   {
+    "component": "opensearch-system-templates",
+    "name": "rog",
+    "version": "3.10.1.0"
+   },
+   {
+    "component": "opensearch-ubi",
+    "name": "rog",
+    "version": "3.10.1.0"
+   },
+   {
+    "component": "query-insights",
+    "name": "rog",
+    "version": "3.10.1.0"
+   }
+  ],
+  "status": 200
+ }
+]

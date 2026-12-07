@@ -1,0 +1,1262 @@
+[
+ {
+  "method": "PUT",
+  "path": "/gold-kibana_1",
+  "query": "",
+  "reqBody": {
+   "mappings": {
+    "_meta": {
+     "migrationMappingPropertyHashes": {
+      "application_usage_daily": "43b8830d5d0df85a6823d290885fc9fd",
+      "application_usage_totals": "3d1b76c39bfb2cc8296b024d73854724",
+      "application_usage_transactional": "3d1b76c39bfb2cc8296b024d73854724",
+      "augment-vis": "88f930f6b43c089a12bfc276c359d1eb",
+      "config": "c63748b75f39d0c54de12d12c1ccbc20",
+      "correlations": "64c0013161c2cef470994da8f029fcd6",
+      "dashboard": "f440d2eb97720271df4bbc4bb5777fa6",
+      "dql-telemetry": "d12a98a6f19a2d273696597547e064ee",
+      "homepage": "a8d79cfe4f79546aa5bbee73facc51dc",
+      "index-pattern": "4565063d76e6a2fb199cb18c04b9a076",
+      "integration-instance": "17ab914d1f92a5b03bbb194651c23b1c",
+      "integration-template": "9033ba0b281fe1c88c3c56d8fd9d089d",
+      "map": "32fcfaba6c580bf048359fcb48ad5301",
+      "migrationVersion": "4a1746014a75ade3a714e1db5763276f",
+      "namespace": "2f4316de49999235636386fe51dc06c1",
+      "namespaces": "2f4316de49999235636386fe51dc06c1",
+      "observability-notebook": "638ae3ab28e5faf2e02f00dd8091abaf",
+      "observability-panel": "df07b1a361c32daf4e6842c1d5521dbe",
+      "observability-search": "638ae3ab28e5faf2e02f00dd8091abaf",
+      "observability-visualization": "638ae3ab28e5faf2e02f00dd8091abaf",
+      "originId": "2f4316de49999235636386fe51dc06c1",
+      "query": "531cf50c8e0b1c9f610e263f878d124c",
+      "references": "7997cf5a56cc02bdc9c93361bde732b0",
+      "sample-data-telemetry": "7d3cfeb915303c9641c59681967ffeb4",
+      "search": "43012c7ebc4cb57054e0a490e4b43023",
+      "search-telemetry": "3d1b76c39bfb2cc8296b024d73854724",
+      "slo-definition": "4d9274e80599999aa840744b05f0ad2c",
+      "slo-rule-ref": "844a330ff843b68d7e5b2b802f76a8cb",
+      "tsvb-validation-telemetry": "3a37ef6c8700ae6fc97d5c7da00e9215",
+      "type": "2f4316de49999235636386fe51dc06c1",
+      "ui-metric": "0d409297dc5ebe1e3a1da691c6ee32e3",
+      "updated_at": "00da57df13e94e9d98437d13ace4bfe0",
+      "url": "c7f66a0df8b1b52f17c28c4adb111105",
+      "visualization": "f819cf6636b75c9e76ba733a0c6ef355",
+      "visualization-visbuilder": "7a6fadcdaaf97b2b8b65d290fd8a3ba7"
+     }
+    },
+    "dynamic": "strict",
+    "properties": {
+     "application_usage_daily": {
+      "dynamic": false,
+      "properties": {
+       "timestamp": {
+        "type": "date"
+       }
+      }
+     },
+     "application_usage_totals": {
+      "dynamic": false,
+      "properties": {}
+     },
+     "application_usage_transactional": {
+      "dynamic": false,
+      "properties": {}
+     },
+     "augment-vis": {
+      "properties": {
+       "description": {
+        "type": "text"
+       },
+       "originPlugin": {
+        "type": "text"
+       },
+       "pluginResource": {
+        "properties": {
+         "id": {
+          "type": "text"
+         },
+         "type": {
+          "type": "text"
+         }
+        }
+       },
+       "title": {
+        "type": "text"
+       },
+       "version": {
+        "type": "integer"
+       },
+       "visLayerExpressionFn": {
+        "properties": {
+         "args": {
+          "dynamic": true,
+          "type": "object"
+         },
+         "name": {
+          "type": "text"
+         },
+         "type": {
+          "type": "text"
+         }
+        }
+       },
+       "visName": {
+        "doc_values": false,
+        "index": false,
+        "type": "keyword"
+       }
+      }
+     },
+     "config": {
+      "dynamic": false,
+      "properties": {
+       "buildNum": {
+        "type": "keyword"
+       }
+      }
+     },
+     "correlations": {
+      "properties": {
+       "correlationType": {
+        "type": "keyword"
+       },
+       "entities": {
+        "enabled": false,
+        "type": "object"
+       },
+       "title": {
+        "type": "text"
+       },
+       "version": {
+        "type": "keyword"
+       }
+      }
+     },
+     "dashboard": {
+      "properties": {
+       "description": {
+        "type": "text"
+       },
+       "hits": {
+        "doc_values": false,
+        "index": false,
+        "type": "integer"
+       },
+       "kibanaSavedObjectMeta": {
+        "properties": {
+         "searchSourceJSON": {
+          "index": false,
+          "type": "text"
+         }
+        }
+       },
+       "optionsJSON": {
+        "index": false,
+        "type": "text"
+       },
+       "panelsJSON": {
+        "index": false,
+        "type": "text"
+       },
+       "refreshInterval": {
+        "properties": {
+         "display": {
+          "doc_values": false,
+          "index": false,
+          "type": "keyword"
+         },
+         "pause": {
+          "doc_values": false,
+          "index": false,
+          "type": "boolean"
+         },
+         "section": {
+          "doc_values": false,
+          "index": false,
+          "type": "integer"
+         },
+         "value": {
+          "doc_values": false,
+          "index": false,
+          "type": "integer"
+         }
+        }
+       },
+       "timeFrom": {
+        "doc_values": false,
+        "index": false,
+        "type": "keyword"
+       },
+       "timeRestore": {
+        "doc_values": false,
+        "index": false,
+        "type": "boolean"
+       },
+       "timeTo": {
+        "doc_values": false,
+        "index": false,
+        "type": "keyword"
+       },
+       "title": {
+        "type": "text"
+       },
+       "variablesJSON": {
+        "index": false,
+        "type": "text"
+       },
+       "version": {
+        "type": "integer"
+       }
+      }
+     },
+     "dql-telemetry": {
+      "properties": {
+       "optInCount": {
+        "type": "long"
+       },
+       "optOutCount": {
+        "type": "long"
+       }
+      }
+     },
+     "homepage": {
+      "properties": {
+       "heroes": {
+        "properties": {
+         "id": {
+          "type": "keyword"
+         }
+        },
+        "type": "object"
+       },
+       "kibanaSavedObjectMeta": {
+        "properties": {
+         "searchSourceJSON": {
+          "index": false,
+          "type": "text"
+         }
+        }
+       },
+       "sections": {
+        "properties": {
+         "id": {
+          "type": "keyword"
+         }
+        },
+        "type": "object"
+       }
+      }
+     },
+     "index-pattern": {
+      "dynamic": false,
+      "properties": {
+       "displayName": {
+        "type": "text"
+       },
+       "title": {
+        "type": "text"
+       },
+       "type": {
+        "type": "keyword"
+       }
+      }
+     },
+     "integration-instance": {
+      "dynamic": false,
+      "properties": {
+       "assets": {
+        "type": "nested"
+       },
+       "creationDate": {
+        "type": "date"
+       },
+       "dataSource": {
+        "type": "text"
+       },
+       "name": {
+        "type": "text"
+       },
+       "templateName": {
+        "type": "text"
+       }
+      }
+     },
+     "integration-template": {
+      "dynamic": false,
+      "properties": {
+       "assets": {
+        "type": "nested"
+       },
+       "author": {
+        "type": "text"
+       },
+       "components": {
+        "type": "nested"
+       },
+       "description": {
+        "type": "text"
+       },
+       "displayName": {
+        "type": "text"
+       },
+       "labels": {
+        "type": "text"
+       },
+       "license": {
+        "type": "text"
+       },
+       "name": {
+        "type": "text"
+       },
+       "sampleData": {
+        "type": "nested"
+       },
+       "sourceUrl": {
+        "type": "text"
+       },
+       "statics": {
+        "type": "nested"
+       },
+       "type": {
+        "type": "text"
+       },
+       "version": {
+        "type": "text"
+       }
+      }
+     },
+     "map": {
+      "properties": {
+       "description": {
+        "type": "text"
+       },
+       "kibanaSavedObjectMeta": {
+        "properties": {
+         "searchSourceJSON": {
+          "index": false,
+          "type": "text"
+         }
+        }
+       },
+       "layerList": {
+        "index": false,
+        "type": "text"
+       },
+       "mapState": {
+        "index": false,
+        "type": "text"
+       },
+       "title": {
+        "type": "text"
+       },
+       "uiState": {
+        "index": false,
+        "type": "text"
+       },
+       "version": {
+        "type": "integer"
+       }
+      }
+     },
+     "migrationVersion": {
+      "dynamic": "true",
+      "type": "object"
+     },
+     "namespace": {
+      "type": "keyword"
+     },
+     "namespaces": {
+      "type": "keyword"
+     },
+     "observability-notebook": {
+      "dynamic": false,
+      "properties": {
+       "description": {
+        "type": "text"
+       },
+       "title": {
+        "type": "text"
+       },
+       "version": {
+        "type": "integer"
+       }
+      }
+     },
+     "observability-panel": {
+      "dynamic": false,
+      "properties": {
+       "description": {
+        "type": "text"
+       },
+       "title": {
+        "type": "text"
+       }
+      }
+     },
+     "observability-search": {
+      "dynamic": false,
+      "properties": {
+       "description": {
+        "type": "text"
+       },
+       "title": {
+        "type": "text"
+       },
+       "version": {
+        "type": "integer"
+       }
+      }
+     },
+     "observability-visualization": {
+      "dynamic": false,
+      "properties": {
+       "description": {
+        "type": "text"
+       },
+       "title": {
+        "type": "text"
+       },
+       "version": {
+        "type": "integer"
+       }
+      }
+     },
+     "originId": {
+      "type": "keyword"
+     },
+     "query": {
+      "properties": {
+       "description": {
+        "type": "text"
+       },
+       "filters": {
+        "enabled": false,
+        "type": "object"
+       },
+       "isTemplate": {
+        "type": "boolean"
+       },
+       "query": {
+        "properties": {
+         "dataset": {
+          "properties": {
+           "dataSource": {
+            "properties": {
+             "id": {
+              "type": "text"
+             },
+             "meta": {
+              "properties": {
+               "name": {
+                "type": "text"
+               },
+               "sessionId": {
+                "type": "text"
+               }
+              },
+              "type": "object"
+             },
+             "title": {
+              "type": "text"
+             },
+             "type": {
+              "type": "text"
+             }
+            },
+            "type": "object"
+           },
+           "id": {
+            "type": "text"
+           },
+           "language": {
+            "type": "text"
+           },
+           "timeFieldName": {
+            "type": "text"
+           },
+           "title": {
+            "type": "text"
+           },
+           "type": {
+            "type": "text"
+           }
+          },
+          "type": "object"
+         },
+         "language": {
+          "type": "keyword"
+         },
+         "query": {
+          "index": false,
+          "type": "keyword"
+         }
+        }
+       },
+       "timefilter": {
+        "enabled": false,
+        "type": "object"
+       },
+       "title": {
+        "type": "text"
+       }
+      }
+     },
+     "references": {
+      "properties": {
+       "id": {
+        "type": "keyword"
+       },
+       "name": {
+        "type": "keyword"
+       },
+       "type": {
+        "type": "keyword"
+       }
+      },
+      "type": "nested"
+     },
+     "sample-data-telemetry": {
+      "properties": {
+       "installCount": {
+        "type": "long"
+       },
+       "unInstallCount": {
+        "type": "long"
+       }
+      }
+     },
+     "search": {
+      "properties": {
+       "columns": {
+        "doc_values": false,
+        "index": false,
+        "type": "keyword"
+       },
+       "description": {
+        "type": "text"
+       },
+       "hits": {
+        "doc_values": false,
+        "index": false,
+        "type": "integer"
+       },
+       "kibanaSavedObjectMeta": {
+        "properties": {
+         "searchSourceJSON": {
+          "index": false,
+          "type": "text"
+         }
+        }
+       },
+       "sort": {
+        "doc_values": false,
+        "index": false,
+        "type": "keyword"
+       },
+       "title": {
+        "type": "text"
+       },
+       "version": {
+        "type": "integer"
+       }
+      }
+     },
+     "search-telemetry": {
+      "dynamic": false,
+      "properties": {}
+     },
+     "slo-definition": {
+      "properties": {
+       "cachedState": {
+        "type": "keyword"
+       },
+       "createdAt": {
+        "type": "date"
+       },
+       "createdBy": {
+        "type": "keyword"
+       },
+       "datasourceId": {
+        "type": "keyword"
+       },
+       "description": {
+        "type": "text"
+       },
+       "dimensionNames": {
+        "type": "keyword"
+       },
+       "dimensionValues": {
+        "type": "keyword"
+       },
+       "enabled": {
+        "type": "boolean"
+       },
+       "labelKeys": {
+        "type": "keyword"
+       },
+       "labelValues": {
+        "type": "keyword"
+       },
+       "mode": {
+        "type": "keyword"
+       },
+       "name": {
+        "type": "text"
+       },
+       "objectiveCount": {
+        "type": "integer"
+       },
+       "ownerPrimaryUser": {
+        "type": "keyword"
+       },
+       "ownerTeams": {
+        "type": "keyword"
+       },
+       "primaryOwnerTeam": {
+        "type": "keyword"
+       },
+       "service": {
+        "type": "keyword"
+       },
+       "sliBackend": {
+        "type": "keyword"
+       },
+       "sliLeafType": {
+        "type": "keyword"
+       },
+       "sliNodeType": {
+        "type": "keyword"
+       },
+       "spec": {
+        "enabled": false,
+        "type": "object"
+       },
+       "status": {
+        "enabled": false,
+        "type": "object"
+       },
+       "tier": {
+        "type": "keyword"
+       },
+       "updatedAt": {
+        "type": "date"
+       },
+       "updatedBy": {
+        "type": "keyword"
+       },
+       "version": {
+        "type": "integer"
+       },
+       "worstTarget": {
+        "type": "float"
+       }
+      }
+     },
+     "slo-rule-ref": {
+      "properties": {
+       "createdAt": {
+        "type": "date"
+       },
+       "datasourceId": {
+        "type": "keyword"
+       },
+       "directQueryName": {
+        "type": "keyword"
+       },
+       "fingerprint": {
+        "type": "keyword"
+       },
+       "fingerprintVersion": {
+        "type": "keyword"
+       },
+       "groupName": {
+        "type": "keyword"
+       },
+       "namespace": {
+        "type": "keyword"
+       },
+       "refcount": {
+        "type": "integer"
+       },
+       "updatedAt": {
+        "type": "date"
+       },
+       "workspaceId": {
+        "type": "keyword"
+       },
+       "zeroSinceAt": {
+        "type": "date"
+       }
+      }
+     },
+     "tsvb-validation-telemetry": {
+      "properties": {
+       "failedRequests": {
+        "type": "long"
+       }
+      }
+     },
+     "type": {
+      "type": "keyword"
+     },
+     "ui-metric": {
+      "properties": {
+       "count": {
+        "type": "integer"
+       }
+      }
+     },
+     "updated_at": {
+      "type": "date"
+     },
+     "url": {
+      "properties": {
+       "accessCount": {
+        "type": "long"
+       },
+       "accessDate": {
+        "type": "date"
+       },
+       "createDate": {
+        "type": "date"
+       },
+       "url": {
+        "fields": {
+         "keyword": {
+          "ignore_above": 2048,
+          "type": "keyword"
+         }
+        },
+        "type": "text"
+       }
+      }
+     },
+     "visualization": {
+      "properties": {
+       "description": {
+        "type": "text"
+       },
+       "kibanaSavedObjectMeta": {
+        "properties": {
+         "searchSourceJSON": {
+          "index": false,
+          "type": "text"
+         }
+        }
+       },
+       "savedSearchRefName": {
+        "doc_values": false,
+        "index": false,
+        "type": "keyword"
+       },
+       "title": {
+        "type": "text"
+       },
+       "uiStateJSON": {
+        "index": false,
+        "type": "text"
+       },
+       "version": {
+        "type": "integer"
+       },
+       "visState": {
+        "index": false,
+        "type": "text"
+       }
+      }
+     },
+     "visualization-visbuilder": {
+      "properties": {
+       "description": {
+        "type": "text"
+       },
+       "kibanaSavedObjectMeta": {
+        "properties": {
+         "searchSourceJSON": {
+          "index": false,
+          "type": "text"
+         }
+        }
+       },
+       "styleState": {
+        "index": false,
+        "type": "text"
+       },
+       "title": {
+        "type": "text"
+       },
+       "uiState": {
+        "index": false,
+        "type": "text"
+       },
+       "version": {
+        "type": "integer"
+       },
+       "visualizationState": {
+        "index": false,
+        "type": "text"
+       }
+      }
+     }
+    }
+   },
+   "settings": {
+    "auto_expand_replicas": "0-1",
+    "number_of_shards": 1
+   }
+  },
+  "respBody": {
+   "acknowledged": true,
+   "index": "gold-kibana_1",
+   "shards_acknowledged": true
+  },
+  "status": 200
+ },
+ {
+  "method": "POST",
+  "path": "/_aliases",
+  "query": "",
+  "reqBody": {
+   "actions": [
+    {
+     "add": {
+      "alias": "gold-kibana",
+      "index": "gold-kibana_1"
+     }
+    }
+   ]
+  },
+  "respBody": {
+   "acknowledged": true
+  },
+  "status": 200
+ },
+ {
+  "method": "POST",
+  "path": "/_bulk",
+  "query": "refresh=wait_for",
+  "reqBody": {
+   "ndjson": [
+    {
+     "create": {
+      "_id": "application_usage_transactional:t1",
+      "_index": "gold-kibana"
+     }
+    },
+    {
+     "application_usage_transactional": {
+      "appId": "home",
+      "minutesOnScreen": 1.5,
+      "numberOfClicks": 3,
+      "timestamp": "2026-12-01T10:00:00.000Z"
+     },
+     "references": [],
+     "type": "application_usage_transactional",
+     "updated_at": "2026-12-01T10:00:00.000Z"
+    },
+    {
+     "create": {
+      "_id": "application_usage_daily:home:2020-01-01",
+      "_index": "gold-kibana"
+     }
+    },
+    {
+     "application_usage_daily": {
+      "appId": "home",
+      "minutesOnScreen": 2,
+      "numberOfClicks": 4,
+      "timestamp": "2020-01-01T00:00:00.000Z"
+     },
+     "references": [],
+     "type": "application_usage_daily",
+     "updated_at": "2020-01-02T00:00:00.000Z"
+    },
+    {
+     "create": {
+      "_id": "application_usage_daily:home:2099-01-01",
+      "_index": "gold-kibana"
+     }
+    },
+    {
+     "application_usage_daily": {
+      "appId": "home",
+      "minutesOnScreen": 2,
+      "numberOfClicks": 4,
+      "timestamp": "2099-01-01T00:00:00.000Z"
+     },
+     "references": [],
+     "type": "application_usage_daily",
+     "updated_at": "2099-01-02T00:00:00.000Z"
+    }
+   ]
+  },
+  "respBody": {
+   "errors": false,
+   "items": [
+    {
+     "create": {
+      "_id": "application_usage_transactional:t1",
+      "_index": "gold-kibana_1",
+      "_primary_term": 1,
+      "_seq_no": 0,
+      "_shards": {
+       "failed": 0,
+       "successful": 1,
+       "total": 1
+      },
+      "_version": 1,
+      "result": "created",
+      "status": 201
+     }
+    },
+    {
+     "create": {
+      "_id": "application_usage_daily:home:2020-01-01",
+      "_index": "gold-kibana_1",
+      "_primary_term": 1,
+      "_seq_no": 1,
+      "_shards": {
+       "failed": 0,
+       "successful": 1,
+       "total": 1
+      },
+      "_version": 1,
+      "result": "created",
+      "status": 201
+     }
+    },
+    {
+     "create": {
+      "_id": "application_usage_daily:home:2099-01-01",
+      "_index": "gold-kibana_1",
+      "_primary_term": 1,
+      "_seq_no": 2,
+      "_shards": {
+       "failed": 0,
+       "successful": 1,
+       "total": 1
+      },
+      "_version": 1,
+      "result": "created",
+      "status": 201
+     }
+    }
+   ],
+   "took": 927
+  },
+  "status": 200
+ },
+ {
+  "method": "POST",
+  "path": "/gold-kibana/_search",
+  "query": "size=1000&from=0&rest_total_hits_as_int=true",
+  "reqBody": {
+   "query": {
+    "bool": {
+     "filter": [
+      {
+       "bool": {
+        "minimum_should_match": 1,
+        "should": [
+         {
+          "bool": {
+           "must": [
+            {
+             "term": {
+              "type": "application_usage_transactional"
+             }
+            }
+           ],
+           "must_not": [
+            {
+             "exists": {
+              "field": "namespace"
+             }
+            },
+            {
+             "exists": {
+              "field": "namespaces"
+             }
+            }
+           ]
+          }
+         }
+        ]
+       }
+      }
+     ]
+    }
+   },
+   "seq_no_primary_term": true
+  },
+  "respBody": {
+   "_shards": {
+    "failed": 0,
+    "skipped": 0,
+    "successful": 1,
+    "total": 1
+   },
+   "hits": {
+    "hits": [
+     {
+      "_id": "application_usage_transactional:t1",
+      "_index": "gold-kibana_1",
+      "_primary_term": 1,
+      "_score": 0.0,
+      "_seq_no": 0,
+      "_source": {
+       "application_usage_transactional": {
+        "appId": "home",
+        "minutesOnScreen": 1.5,
+        "numberOfClicks": 3,
+        "timestamp": "2026-12-01T10:00:00.000Z"
+       },
+       "references": [],
+       "type": "application_usage_transactional",
+       "updated_at": "2026-12-01T10:00:00.000Z"
+      }
+     }
+    ],
+    "max_score": 0.0,
+    "total": 1
+   },
+   "timed_out": false,
+   "took": 1
+  },
+  "status": 200
+ },
+ {
+  "method": "POST",
+  "path": "/gold-kibana/_search",
+  "query": "size=10000&from=0&rest_total_hits_as_int=true",
+  "reqBody": {
+   "query": {
+    "bool": {
+     "filter": [
+      {
+       "bool": {
+        "minimum_should_match": 1,
+        "should": [
+         {
+          "bool": {
+           "must": [
+            {
+             "term": {
+              "type": "application_usage_totals"
+             }
+            }
+           ],
+           "must_not": [
+            {
+             "exists": {
+              "field": "namespace"
+             }
+            },
+            {
+             "exists": {
+              "field": "namespaces"
+             }
+            }
+           ]
+          }
+         }
+        ]
+       }
+      }
+     ]
+    }
+   },
+   "seq_no_primary_term": true
+  },
+  "respBody": {
+   "_shards": {
+    "failed": 0,
+    "skipped": 0,
+    "successful": 1,
+    "total": 1
+   },
+   "hits": {
+    "hits": [],
+    "max_score": null,
+    "total": 0
+   },
+   "timed_out": false,
+   "took": 1
+  },
+  "status": 200
+ },
+ {
+  "method": "POST",
+  "path": "/gold-kibana/_search",
+  "query": "size=10000&from=0&rest_total_hits_as_int=true",
+  "reqBody": {
+   "query": {
+    "bool": {
+     "filter": [
+      {
+       "bool": {
+        "minimum_should_match": 1,
+        "should": [
+         {
+          "range": {
+           "application_usage_daily.timestamp": {
+            "lt": "now-90d"
+           }
+          }
+         }
+        ]
+       }
+      },
+      {
+       "bool": {
+        "minimum_should_match": 1,
+        "should": [
+         {
+          "bool": {
+           "must": [
+            {
+             "term": {
+              "type": "application_usage_daily"
+             }
+            }
+           ],
+           "must_not": [
+            {
+             "exists": {
+              "field": "namespace"
+             }
+            },
+            {
+             "exists": {
+              "field": "namespaces"
+             }
+            }
+           ]
+          }
+         }
+        ]
+       }
+      }
+     ]
+    }
+   },
+   "seq_no_primary_term": true
+  },
+  "respBody": {
+   "_shards": {
+    "failed": 0,
+    "skipped": 0,
+    "successful": 1,
+    "total": 1
+   },
+   "hits": {
+    "hits": [
+     {
+      "_id": "application_usage_daily:home:2020-01-01",
+      "_index": "gold-kibana_1",
+      "_primary_term": 1,
+      "_score": 0.0,
+      "_seq_no": 1,
+      "_source": {
+       "application_usage_daily": {
+        "appId": "home",
+        "minutesOnScreen": 2,
+        "numberOfClicks": 4,
+        "timestamp": "2020-01-01T00:00:00.000Z"
+       },
+       "references": [],
+       "type": "application_usage_daily",
+       "updated_at": "2020-01-02T00:00:00.000Z"
+      }
+     }
+    ],
+    "max_score": 0.0,
+    "total": 1
+   },
+   "timed_out": false,
+   "took": 1
+  },
+  "status": 200
+ },
+ {
+  "method": "POST",
+  "path": "/gold-kibana/_search",
+  "query": "size=1000&from=0&rest_total_hits_as_int=true",
+  "reqBody": {
+   "query": {
+    "bool": {
+     "filter": [
+      {
+       "bool": {
+        "minimum_should_match": 1,
+        "should": [
+         {
+          "match": {
+           "slo-rule-ref.refcount": 0
+          }
+         }
+        ]
+       }
+      },
+      {
+       "bool": {
+        "minimum_should_match": 1,
+        "should": [
+         {
+          "bool": {
+           "minimum_should_match": 1,
+           "must": [
+            {
+             "term": {
+              "type": "slo-rule-ref"
+             }
+            }
+           ],
+           "must_not": [
+            {
+             "exists": {
+              "field": "namespaces"
+             }
+            }
+           ],
+           "should": [
+            {
+             "bool": {
+              "must_not": [
+               {
+                "exists": {
+                 "field": "namespace"
+                }
+               }
+              ]
+             }
+            }
+           ]
+          }
+         }
+        ]
+       }
+      }
+     ]
+    }
+   },
+   "seq_no_primary_term": true
+  },
+  "respBody": {
+   "_shards": {
+    "failed": 0,
+    "skipped": 0,
+    "successful": 1,
+    "total": 1
+   },
+   "hits": {
+    "hits": [],
+    "max_score": null,
+    "total": 0
+   },
+   "timed_out": false,
+   "took": 0
+  },
+  "status": 200
+ }
+]

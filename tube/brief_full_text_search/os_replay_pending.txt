@@ -1,0 +1,21 @@
+# OpenSearch goldens (testdata/replay/os_*.json) that Brief does not pass
+# yet. TestES_KibanaReplay logs their failure; a listed golden that passes
+# fails the test, so remove its line when its feature lands.
+# See a golden's diffs with:
+#   REPLAY=os_core_boot REPLAY_CONTINUE=1 go test -count=1 -run TestES_KibanaReplay .
+
+# GET / and _nodes identity (§2.1-2.2), _cat/templates (§3.4), GET _refresh,
+# _cat/plugins (§2.3), "errors" in the _aliases response
+os_core_boot
+# + GET /{index}: settings.index.replication, number_of_replicas "0" with
+# auto_expand_replicas "0-1", "type":"object" on dynamic:false objects with
+# empty properties (§3.2)
+os_second_boot
+# + max_score of an empty scroll page (§3.3)
+os_migrate
+# "errors" in _aliases; version-conflict reason text; bulk update
+# get._source with _source_includes (§3.5); incrementCounter Painless
+# script (§5); seq_no and _version of a delete of a missing document
+os_saved_objects
+# "errors" in the _aliases response (setup step)
+os_full_boot_finds
