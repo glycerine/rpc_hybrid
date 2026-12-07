@@ -1,0 +1,82 @@
+{
+ "aggs": {
+  "avg_group_by_fields_count": {
+   "avg": {
+    "field": "ap_group_by_count"
+   }
+  },
+  "count_agent_builder_assisted": {
+   "filter": {
+    "term": {
+     "alerting_action_policy.tags": "agent-builder-assisted"
+    }
+   }
+  },
+  "count_by_throttle_interval": {
+   "terms": {
+    "field": "ap_throttle_interval",
+    "size": 100
+   }
+  },
+  "count_with_group_by": {
+   "filter": {
+    "range": {
+     "ap_group_by_count": {
+      "gt": 0
+     }
+    }
+   }
+  },
+  "count_with_matcher": {
+   "filter": {
+    "term": {
+     "ap_has_matcher": true
+    }
+   }
+  },
+  "unique_workflow_count": {
+   "cardinality": {
+    "field": "ap_destination_id"
+   }
+  }
+ },
+ "query": {
+  "bool": {
+   "filter": [
+    {
+     "term": {
+      "type": "alerting_action_policy"
+     }
+    }
+   ]
+  }
+ },
+ "runtime_mappings": {
+  "ap_destination_id": {
+   "script": {
+    "source": "\n            def ap = params._source['alerting_action_policy'];\n            if (ap != null) {\n              def destinations = ap['destinations'];\n              if (destinations != null) {\n                for (dest in destinations) {\n                  if (dest != null && dest['id'] != null) {\n                    emit(dest['id']);\n                  }\n                }\n              }\n            }\n          "
+   },
+   "type": "keyword"
+  },
+  "ap_group_by_count": {
+   "script": {
+    "source": "\n            def ap = params._source['alerting_action_policy'];\n            if (ap != null) {\n              def groupBy = ap['groupBy'];\n              if (groupBy != null) emit((long) groupBy.size());\n            }\n          "
+   },
+   "type": "long"
+  },
+  "ap_has_matcher": {
+   "script": {
+    "source": "\n            def ap = params._source['alerting_action_policy'];\n            if (ap != null) {\n              emit(ap['matcher'] != null);\n            } else {\n              emit(false);\n            }\n          "
+   },
+   "type": "boolean"
+  },
+  "ap_throttle_interval": {
+   "script": {
+    "source": "\n            def ap = params._source['alerting_action_policy'];\n            if (ap != null) {\n              def throttle = ap['throttle'];\n              if (throttle != null) {\n                def interval = throttle['interval'];\n                if (interval != null) emit(interval);\n              }\n            }\n          "
+   },
+   "type": "keyword"
+  }
+ },
+ "size": 0,
+ "track_total_hits": true
+}

@@ -294,3 +294,55 @@ func TestES_RuntimeFieldFromSource(t *testing.T) {
 		t.Fatalf("runtime sort %v", ids)
 	}
 }
+
+// TestES_PainlessActionPolicyUsage: Kibana's alerting telemetry search,
+// verbatim (testdata/kibana_ap_usage_search.json), with its four
+// params._source runtime fields feeding terms, avg, filter and
+// cardinality aggregations. On an empty index ES 9.5.0 answers with empty
+// aggregations (capture); with documents, the values follow the scripts.
+func TestES_PainlessActionPolicyUsage(t *testing.T) {
+	e := newES(t)
+	var req map[string]any
+	readJSON(t, "testdata/kibana_ap_usage_search.json", &req)
+	body := js(req)
+	e.must(200, "PUT", "/.kibana_alerting_cases", `{"mappings":{"dynamic":false,"properties":{"type":{"type":"keyword"},"alerting_action_policy":{"dynamic":false,"properties":{"tags":{"type":"keyword"}}}}}}`)
+	b := e.must(200, "POST", "/.kibana_alerting_cases/_search", body)
+	want := `{"avg_group_by_fields_count":{"value":null},"count_agent_builder_assisted":{"doc_count":0},"count_by_throttle_interval":{"buckets":[],"doc_count_error_upper_bound":0,"sum_other_doc_count":0},"count_with_group_by":{"doc_count":0},"count_with_matcher":{"doc_count":0},"unique_workflow_count":{"value":0}}`
+	if got := js(b["aggregations"]); got != want {
+		t.Fatalf("empty index aggs\n got %s\nwant %s", got, want)
+	}
+	e.must(200, "POST", "/.kibana_alerting_cases/_bulk?refresh=true", `{"index":{"_id":"1"}}
+{"type":"alerting_action_policy","alerting_action_policy":{"tags":["agent-builder-assisted"],"matcher":{"x":1},"groupBy":["a","b"],"throttle":{"interval":"1h"},"destinations":[{"id":"w1"},{"id":"w2"}]}}
+{"index":{"_id":"2"}}
+{"type":"alerting_action_policy","alerting_action_policy":{"groupBy":[],"throttle":{"interval":"1h"},"destinations":[{"id":"w2"},{"id":null}]}}
+{"index":{"_id":"3"}}
+{"type":"alerting_action_policy","alerting_action_policy":{"throttle":{"interval":"5m"}}}
+{"index":{"_id":"4"}}
+{"type":"other","alerting_action_policy":{"matcher":{}}}
+`)
+	a := e.must(200, "POST", "/.kibana_alerting_cases/_search", body)["aggregations"]
+	for path, want := range map[string]any{
+		"avg_group_by_fields_count.value":                1.0, // (2+0)/2
+		"count_agent_builder_assisted.doc_count":         1.0,
+		"count_with_group_by.doc_count":                  1.0,
+		"count_with_matcher.doc_count":                   1.0,
+		"unique_workflow_count.value":                    2.0,
+		"count_by_throttle_interval.buckets.0.key":       "1h",
+		"count_by_throttle_interval.buckets.0.doc_count": 2.0,
+		"count_by_throttle_interval.buckets.1.key":       "5m",
+	} {
+		if got := get(a, path); got != want {
+			t.Fatalf("%s = %v, want %v (aggs %s)", path, got, want, js(a))
+		}
+	}
+}
+
+// TestES_NoHandler: an unknown route is ES's plain-string error (capture:
+// POST /_security/user/_has_privileges with security off).
+func TestES_NoHandler(t *testing.T) {
+	e := newES(t)
+	r := e.do("POST", "/_security/user/_has_privileges", `{"cluster":["monitor"]}`)
+	if r.status != 400 || js(r.body) != `{"error":"no handler found for uri [/_security/user/_has_privileges] and method [POST]","status":400}` {
+		t.Fatalf("%d %s", r.status, r.raw)
+	}
+}
