@@ -261,6 +261,11 @@ func (a *esAPI) serve(q *esReq) error {
 		if pathMatched {
 			return esErr(405, "method_not_allowed", "Incorrect HTTP method for uri [%s] and method [%s]", r.URL.RequestURI(), r.Method)
 		}
+		if len(segs) == 1 && r.Method == http.MethodPut {
+			if e := validESIndexName(segs[0]); e != nil {
+				return e
+			}
+		}
 		return esErr(400, "illegal_argument_exception", "no handler found for uri [%s] and method [%s]", r.URL.RequestURI(), r.Method)
 	}
 	q.vars = vars

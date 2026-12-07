@@ -1,0 +1,306 @@
+package brief
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"sort"
+	"sync"
+	"time"
+)
+
+// The shard phase of the ES search executor (DETAILED_DESIGN §20.5): scan
+// the replica's documents (or a point-in-time view of them), evaluate the
+// query, return the count and the top hits by the sort.
+
+// errPitMissing travels as text over RPC; the coordinator maps it to 404
+// search_context_missing_exception.
+var errPitMissing = errors.New("brief: search_context_missing: point in time is gone")
+
+// esLocalPit is a point in time on one local replica.
+type esLocalPit struct {
+	key    ShardKey
+	uuid   string
+	seq    uint64 // the snapshot: every op <= seq, none above
+	gen    uint64
+	ttl    time.Duration
+	expiry time.Time
+}
+
+type esLocalPits struct {
+	mu sync.Mutex
+	m  map[string]*esLocalPit
+}
+
+// sweep drops expired PITs (and their op-log pins).
+func (n *Node) sweepPits() {
+	now := time.Now()
+	n.pits.mu.Lock()
+	var dead []*esLocalPit
+	var ids []string
+	for id, p := range n.pits.m {
+		if now.After(p.expiry) {
+			dead = append(dead, p)
+			ids = append(ids, id)
+			delete(n.pits.m, id)
+		}
+	}
+	n.pits.mu.Unlock()
+	for i, p := range dead {
+		if lr := n.local(p.key); lr != nil {
+			lr.sh.UnpinOps(ids[i])
+		}
+	}
+}
+
+func esPitShard(n *Node, lr *localReplica, q *ESPitRPC) (*ESPitResp, error) {
+	n.sweepPits()
+	if q.Open {
+		m := lr.sh.Meta()
+		id := randomHex(12)
+		ttl := time.Duration(q.TTLms) * time.Millisecond
+		p := &esLocalPit{key: q.Shard, uuid: lr.uuid, seq: m.GCP, gen: lr.sh.Gen(), ttl: ttl, expiry: time.Now().Add(ttl)}
+		lr.sh.PinOps(id, p.seq)
+		n.pits.mu.Lock()
+		if n.pits.m == nil {
+			n.pits.m = map[string]*esLocalPit{}
+		}
+		n.pits.m[id] = p
+		n.pits.mu.Unlock()
+		return &ESPitResp{ID: id, Found: true}, nil
+	}
+	n.pits.mu.Lock()
+	_, found := n.pits.m[q.ID]
+	delete(n.pits.m, q.ID)
+	n.pits.mu.Unlock()
+	if found {
+		lr.sh.UnpinOps(q.ID)
+	}
+	return &ESPitResp{ID: q.ID, Found: found}, nil
+}
+
+// shardDocs reads every document of the replica, in id order.
+func shardDocs(sh *Shard) ([]DocRec, error) {
+	var out []DocRec
+	after := ""
+	for {
+		docs, more, err := sh.DocPage(after, 4<<20)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, docs...)
+		if !more || len(docs) == 0 {
+			return out, nil
+		}
+		after = docs[len(docs)-1].ID
+	}
+}
+
+// pitDocs is the replica's documents as of the PIT: the current docs with
+// every op above the PIT's seq undone by the before-image of the earliest
+// such op of each doc.
+func pitDocs(n *Node, lr *localReplica, id string) ([]DocRec, error) {
+	n.pits.mu.Lock()
+	p := n.pits.m[id]
+	if p != nil {
+		p.expiry = time.Now().Add(p.ttl)
+	}
+	n.pits.mu.Unlock()
+	if p == nil || p.uuid != lr.uuid || p.gen != lr.sh.Gen() {
+		return nil, errPitMissing
+	}
+	cur, err := shardDocs(lr.sh)
+	if err != nil {
+		return nil, err
+	}
+	before := map[string]*DocRec{} // doc id -> state at seq (nil: absent)
+	touched := map[string]bool{}
+	from := p.seq + 1
+	for {
+		ops, err := lr.sh.OpsFrom(from, 4096, 8<<20)
+		if errors.Is(err, ErrOpsTruncated) {
+			if lr.sh.Meta().LCP < from {
+				break // nothing above the PIT
+			}
+			return nil, errPitMissing
+		}
+		if err != nil {
+			return nil, err
+		}
+		if len(ops) == 0 {
+			break
+		}
+		for i := range ops {
+			op := &ops[i]
+			if !touched[op.DocID] {
+				touched[op.DocID] = true
+				before[op.DocID] = op.Prev
+			}
+		}
+		from = ops[len(ops)-1].Seq + 1
+	}
+	if len(touched) == 0 {
+		return cur, nil
+	}
+	var out []DocRec
+	for _, d := range cur {
+		if !touched[d.ID] {
+			out = append(out, d)
+		}
+	}
+	for id := range touched {
+		if d := before[id]; d != nil {
+			out = append(out, *d)
+		}
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].ID < out[j].ID })
+	return out, nil
+}
+
+// esCompiled is a request compiled against one index's mapping.
+type esCompiled struct {
+	env   *esEnv
+	query esQuery
+	sort  []esSortKey
+}
+
+func compileFor(mapping []byte, query []byte, sortJSON []byte, runtime []byte, now int64) (*esCompiled, error) {
+	var mappings map[string]any
+	if len(mapping) > 0 {
+		if err := decodeJSONNumber(mapping, &mappings); err != nil {
+			return nil, err
+		}
+	}
+	env := &esEnv{fields: esFieldTable(mappings), now: now}
+	if len(runtime) > 0 {
+		var rm map[string]any
+		if err := decodeJSONNumber(runtime, &rm); err != nil {
+			return nil, err
+		}
+		f, s, err := runtimeFields(rm)
+		if err != nil {
+			return nil, err
+		}
+		env.runtime, env.rt = f, s
+	}
+	var qv any
+	if len(query) > 0 {
+		if err := decodeJSONNumber(query, &qv); err != nil {
+			return nil, err
+		}
+	}
+	q, err := compileQuery(qv)
+	if err != nil {
+		return nil, err
+	}
+	var keys []esSortKey
+	if len(sortJSON) > 0 {
+		var sv any
+		if err := decodeJSONNumber(sortJSON, &sv); err != nil {
+			return nil, err
+		}
+		if keys, err = parseSort(sv); err != nil {
+			return nil, err
+		}
+	}
+	return &esCompiled{env: env, query: q, sort: keys}, nil
+}
+
+type scoredDoc struct {
+	d     *esDoc
+	score float64
+	sv    []any
+}
+
+// evalDocs runs a compiled request over recs: the matches (in id order),
+// with scores and sort values.
+func (c *esCompiled) evalDocs(index string, recs []DocRec, shardIx int) []scoredDoc {
+	docs := make([]*esDoc, 0, len(recs))
+	for i := range recs {
+		var src map[string]any
+		if decodeJSONNumber(recs[i].Source, &src) != nil {
+			src = map[string]any{}
+		}
+		docs = append(docs, &esDoc{index: index, rec: &recs[i], src: src, ord: i})
+	}
+	if c.env.stats == nil {
+		c.env.stats = newESStats(docs)
+	}
+	var out []scoredDoc
+	for _, d := range docs {
+		if ok, s := c.query.match(c.env, d); ok {
+			out = append(out, scoredDoc{d: d, score: s})
+		}
+	}
+	if len(c.sort) > 0 {
+		for i := range out {
+			out[i].sv = c.env.sortValues(c.sort, out[i].d, out[i].score, shardIx)
+		}
+	}
+	return out
+}
+
+// sortScored orders hits by keys (score desc when none), ties by shard doc.
+func sortScored(keys []esSortKey, hs []scoredDoc) {
+	sort.SliceStable(hs, func(i, j int) bool {
+		if len(keys) == 0 {
+			if hs[i].score != hs[j].score {
+				return hs[i].score > hs[j].score
+			}
+			return hs[i].d.ord < hs[j].d.ord
+		}
+		return lessSort(keys, hs[i].sv, hs[j].sv) < 0
+	})
+}
+
+func esScanShard(ctx context.Context, n *Node, lr *localReplica, q *ESScanRPC) (*ESScanResp, error) {
+	n.sweepPits()
+	var recs []DocRec
+	var err error
+	if q.PIT != "" {
+		recs, err = pitDocs(n, lr, q.PIT)
+	} else {
+		recs, err = shardDocs(lr.sh)
+	}
+	if err != nil {
+		return nil, err
+	}
+	c, err := compileFor(q.Mapping, q.Query, q.Sort, q.Runtime, q.Now)
+	if err != nil {
+		return nil, err
+	}
+	if len(q.Stats) > 0 {
+		var g esGlobalStats
+		if json.Unmarshal(q.Stats, &g) == nil {
+			c.env.stats = &esStats{ext: &g, df: map[string]int{}, avgLen: map[string]float64{}}
+		}
+	}
+	hits := c.evalDocs(q.Shard.Index, recs, q.ShardIx)
+	resp := &ESScanResp{Total: int64(len(hits))}
+	if len(q.After) > 0 && len(c.sort) > 0 {
+		var after []any
+		if err := json.Unmarshal(q.After, &after); err == nil {
+			kept := hits[:0]
+			for _, h := range hits {
+				if lessSort(c.sort, h.sv, after) > 0 {
+					kept = append(kept, h)
+				}
+			}
+			hits = kept
+		}
+	}
+	if q.Size >= 0 {
+		sortScored(c.sort, hits)
+		if len(hits) > q.Size {
+			hits = hits[:q.Size]
+		}
+	}
+	for _, h := range hits {
+		eh := ESHit{Doc: *h.d.rec, Score: h.score}
+		if h.sv != nil {
+			eh.Sort, _ = json.Marshal(h.sv)
+		}
+		resp.Hits = append(resp.Hits, eh)
+	}
+	return resp, nil
+}

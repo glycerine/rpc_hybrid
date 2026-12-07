@@ -98,6 +98,9 @@ type Shard struct {
 	// Lock order: imu, mu, dbmu.
 	dbmu sync.RWMutex
 
+	pins map[string]uint64 // PIT id -> seq whose later ops must stay (under mu)
+	gen  atomic.Uint64     // bumped when the doc store is replaced wholesale
+
 	imu     sync.Mutex // indexer critical section; guards idx swaps
 	idx     bleve.Index
 	indexed atomic.Uint64
@@ -715,6 +718,9 @@ func (s *Shard) Truncate(target uint64) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	floor := min(target, s.meta.GCP, s.indexed.Load())
+	for _, pin := range s.pins {
+		floor = min(floor, pin) // a point in time needs the ops above its seq
+	}
 	if floor <= uint64(s.cfg.KeepOps) {
 		return nil
 	}
@@ -770,6 +776,7 @@ func (s *Shard) DocPage(after string, maxBytes int) (docs []DocRec, more bool, e
 
 // ResetForCopy empties the replica before a full copy.
 func (s *Shard) ResetForCopy() error {
+	s.gen.Add(1)
 	s.imu.Lock() // lock order: imu, then mu
 	defer s.imu.Unlock()
 	s.mu.Lock()
@@ -1069,3 +1076,23 @@ func (s *Shard) Destroy() error {
 	}
 	return nil
 }
+
+// PinOps keeps the op log above seq from truncation until UnpinOps(id).
+func (s *Shard) PinOps(id string, seq uint64) {
+	s.mu.Lock()
+	if s.pins == nil {
+		s.pins = map[string]uint64{}
+	}
+	s.pins[id] = seq
+	s.mu.Unlock()
+}
+
+func (s *Shard) UnpinOps(id string) {
+	s.mu.Lock()
+	delete(s.pins, id)
+	s.mu.Unlock()
+}
+
+// Gen is the doc-store generation: it changes when the store is replaced
+// by a full copy, which invalidates points in time.
+func (s *Shard) Gen() uint64 { return s.gen.Load() }

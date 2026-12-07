@@ -23,7 +23,7 @@ func (z *BlockWaitRPC) DecodeMsg(dc *msgp.Reader) (err error) {
 
 	var field []byte
 	_ = field
-	const maxFields0zgensym_b622c988693923f0_1 = 2
+	const maxFields0zgensym_b622c988693923f0_1 = 3
 
 	// -- templateDecodeMsg starts here--
 	var totalEncodedFields0zgensym_b622c988693923f0_1 uint32
@@ -152,6 +152,12 @@ doneWithStruct0zgensym_b622c988693923f0_1:
 			if err != nil {
 				return
 			}
+		case "Unblock_zid02_boo":
+			found0zgensym_b622c988693923f0_1[2] = true
+			z.Unblock, err = dc.ReadBool()
+			if err != nil {
+				return
+			}
 		default:
 			err = dc.Skip()
 			if err != nil {
@@ -175,9 +181,9 @@ doneWithStruct0zgensym_b622c988693923f0_1:
 }
 
 // fields of BlockWaitRPC
-var decodeMsgFieldOrder0zgensym_b622c988693923f0_1 = []string{"Shard_zid00_rct", "Term_zid01_i64"}
+var decodeMsgFieldOrder0zgensym_b622c988693923f0_1 = []string{"Shard_zid00_rct", "Term_zid01_i64", "Unblock_zid02_boo"}
 
-var decodeMsgFieldSkip0zgensym_b622c988693923f0_1 = []bool{false, false}
+var decodeMsgFieldSkip0zgensym_b622c988693923f0_1 = []bool{false, false, false}
 
 // fields of ShardKey
 var decodeMsgFieldOrder2zgensym_b622c988693923f0_3 = []string{"Index_zid00_str", "Shard_zid01_int"}
@@ -187,15 +193,19 @@ var decodeMsgFieldSkip2zgensym_b622c988693923f0_3 = []bool{false, false}
 // fieldsNotEmpty supports omitempty tags
 func (z *BlockWaitRPC) fieldsNotEmpty(isempty []bool) uint32 {
 	if len(isempty) == 0 {
-		return 2
+		return 3
 	}
-	var fieldsInUse uint32 = 2
+	var fieldsInUse uint32 = 3
 	isempty[0] = false // struct values are never empty
 	if isempty[0] {
 		fieldsInUse--
 	}
 	isempty[1] = (z.Term == 0) // number, omitempty
 	if isempty[1] {
+		fieldsInUse--
+	}
+	isempty[2] = (!z.Unblock) // bool, omitempty
+	if isempty[2] {
 		fieldsInUse--
 	}
 
@@ -209,7 +219,7 @@ func (z *BlockWaitRPC) EncodeMsg(en *msgp.Writer) (err error) {
 	}
 
 	// honor the omitempty tags
-	var empty_zgensym_b622c988693923f0_4 [2]bool
+	var empty_zgensym_b622c988693923f0_4 [3]bool
 	fieldsInUse_zgensym_b622c988693923f0_5 := z.fieldsNotEmpty(empty_zgensym_b622c988693923f0_4[:])
 
 	// map header
@@ -293,6 +303,18 @@ func (z *BlockWaitRPC) EncodeMsg(en *msgp.Writer) (err error) {
 		}
 	}
 
+	if !empty_zgensym_b622c988693923f0_4[2] {
+		// write "Unblock_zid02_boo"
+		err = en.Append(0xb1, 0x55, 0x6e, 0x62, 0x6c, 0x6f, 0x63, 0x6b, 0x5f, 0x7a, 0x69, 0x64, 0x30, 0x32, 0x5f, 0x62, 0x6f, 0x6f)
+		if err != nil {
+			return err
+		}
+		err = en.WriteBool(z.Unblock)
+		if err != nil {
+			return
+		}
+	}
+
 	return
 }
 
@@ -305,7 +327,7 @@ func (z *BlockWaitRPC) MarshalMsg(b []byte) (o []byte, err error) {
 	o = msgp.Require(b, z.Msgsize())
 
 	// honor the omitempty tags
-	var empty [2]bool
+	var empty [3]bool
 	fieldsInUse := z.fieldsNotEmpty(empty[:])
 	o = msgp.AppendMapHeader(o, fieldsInUse)
 
@@ -338,6 +360,12 @@ func (z *BlockWaitRPC) MarshalMsg(b []byte) (o []byte, err error) {
 		o = msgp.AppendInt64(o, z.Term)
 	}
 
+	if !empty[2] {
+		// string "Unblock_zid02_boo"
+		o = append(o, 0xb1, 0x55, 0x6e, 0x62, 0x6c, 0x6f, 0x63, 0x6b, 0x5f, 0x7a, 0x69, 0x64, 0x30, 0x32, 0x5f, 0x62, 0x6f, 0x6f)
+		o = msgp.AppendBool(o, z.Unblock)
+	}
+
 	return
 }
 
@@ -356,7 +384,7 @@ func (z *BlockWaitRPC) UnmarshalMsgWithCfg(bts []byte, cfg *msgp.RuntimeConfig) 
 
 	var field []byte
 	_ = field
-	const maxFields8zgensym_b622c988693923f0_9 = 2
+	const maxFields8zgensym_b622c988693923f0_9 = 3
 
 	// -- templateUnmarshalMsg starts here--
 	var totalEncodedFields8zgensym_b622c988693923f0_9 uint32
@@ -490,6 +518,13 @@ doneWithStruct8zgensym_b622c988693923f0_9:
 			if err != nil {
 				return
 			}
+		case "Unblock_zid02_boo":
+			found8zgensym_b622c988693923f0_9[2] = true
+			z.Unblock, bts, err = nbs.ReadBoolBytes(bts)
+
+			if err != nil {
+				return
+			}
 		default:
 			bts, err = msgp.Skip(bts)
 			if err != nil {
@@ -513,9 +548,9 @@ doneWithStruct8zgensym_b622c988693923f0_9:
 }
 
 // fields of BlockWaitRPC
-var unmarshalMsgFieldOrder8zgensym_b622c988693923f0_9 = []string{"Shard_zid00_rct", "Term_zid01_i64"}
+var unmarshalMsgFieldOrder8zgensym_b622c988693923f0_9 = []string{"Shard_zid00_rct", "Term_zid01_i64", "Unblock_zid02_boo"}
 
-var unmarshalMsgFieldSkip8zgensym_b622c988693923f0_9 = []bool{false, false}
+var unmarshalMsgFieldSkip8zgensym_b622c988693923f0_9 = []bool{false, false, false}
 
 // fields of ShardKey
 var unmarshalMsgFieldOrder10zgensym_b622c988693923f0_11 = []string{"Index_zid00_str", "Shard_zid01_int"}
@@ -524,13 +559,14 @@ var unmarshalMsgFieldSkip10zgensym_b622c988693923f0_11 = []bool{false, false}
 
 // Msgsize returns an upper bound estimate of the number of bytes occupied by the serialized message
 func (z *BlockWaitRPC) Msgsize() (s int) {
-	s = 1 + 16 + 1 + 16 + msgp.StringPrefixSize + len(z.Shard.Index) + 16 + msgp.IntSize + 15 + msgp.Int64Size
+	s = 1 + 16 + 1 + 16 + msgp.StringPrefixSize + len(z.Shard.Index) + 16 + msgp.IntSize + 15 + msgp.Int64Size + 18 + msgp.BoolSize
 	return
 }
 func (z *BlockWaitRPC) Gstring() (r string) {
 	r = "&BlockWaitRPC{\n"
-	r += fmt.Sprintf("Shard: %v,\n", z.Shard)
-	r += fmt.Sprintf(" Term: %v,\n", z.Term)
+	r += fmt.Sprintf("  Shard: %v,\n", z.Shard)
+	r += fmt.Sprintf("   Term: %v,\n", z.Term)
+	r += fmt.Sprintf("Unblock: %v,\n", z.Unblock)
 	r += "}\n"
 	return
 }

@@ -20,9 +20,10 @@ import (
 // ---------------- the write block (DETAILED_DESIGN §20.6) ----------------
 
 // SetWriteBlock sets or clears the write block on every shard of index:
-// CAS each shard config (Blocked, term+1); when blocking, wait until each
-// shard's primary confirms that it admits nothing more and that every
-// write it admitted has committed or failed. The catalog (the coordinator
+// CAS each shard config (Blocked, term+1), then wait until each shard's
+// primary confirms the new state: when blocking, that it admits nothing
+// more and every write it admitted has committed or failed; when
+// unblocking, that it admits writes again. The catalog (the coordinator
 // fast path) is the caller's to update first.
 func (n *Node) SetWriteBlock(ctx context.Context, index string, on bool) error {
 	meta, err := n.indexMeta(ctx, index)
@@ -69,9 +70,8 @@ func (n *Node) SetWriteBlock(ctx context.Context, index string, on bool) error {
 			break
 		}
 	}
-	if !on {
-		return nil
-	}
+	// Wait for every primary to apply the new config: after a block, it
+	// admits no more writes; after an unblock, it admits them again.
 	var wg sync.WaitGroup
 	errs := make([]error, meta.Shards)
 	for s := 0; s < meta.Shards; s++ {
@@ -85,7 +85,7 @@ func (n *Node) SetWriteBlock(ctx context.Context, index string, on bool) error {
 					return err
 				}
 				var out BlockWaitResp
-				err = n.call(ctx, p, "blockwait", &BlockWaitRPC{Shard: k, Term: terms[s]}, &out)
+				err = n.call(ctx, p, "blockwait", &BlockWaitRPC{Shard: k, Term: terms[s], Unblock: !on}, &out)
 				if err != nil && strings.Contains(err.Error(), errNotBlockedYet.Error()) {
 					return ErrUnavailable // retryable: the primary has not seen the config yet
 				}
@@ -557,7 +557,19 @@ func (a *esAPI) writeOneAndRespond(q *esReq, it *esWriteItem) error {
 	return q.json(status, body)
 }
 
+// noPipelines refuses ?pipeline=: Brief stores pipelines but does not run
+// them (KIBANA_SPEC §7).
+func noPipelines(q *esReq) error {
+	if p := q.param("pipeline"); p != "" && p != "_none" {
+		return esErr(400, "illegal_argument_exception", "brief: ingest pipelines are stored but not executed; cannot apply pipeline [%s]", p)
+	}
+	return nil
+}
+
 func (a *esAPI) indexDoc(q *esReq) error {
+	if err := noPipelines(q); err != nil {
+		return err
+	}
 	src, err := q.docBody()
 	if err != nil {
 		return err
@@ -582,6 +594,9 @@ func (a *esAPI) indexDoc(q *esReq) error {
 }
 
 func (a *esAPI) createDoc(q *esReq) error {
+	if err := noPipelines(q); err != nil {
+		return err
+	}
 	src, err := q.docBody()
 	if err != nil {
 		return err
@@ -919,6 +934,9 @@ func (a *esAPI) mget(q *esReq) error {
 // ---------------- bulk ----------------
 
 func (a *esAPI) bulk(q *esReq) error {
+	if err := noPipelines(q); err != nil {
+		return err
+	}
 	defIndex := q.vars["index"]
 	requireAlias := q.boolParam("require_alias", false)
 	var items []*esWriteItem

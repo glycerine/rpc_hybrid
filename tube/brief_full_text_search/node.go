@@ -176,6 +176,8 @@ type Node struct {
 	once    sync.Once
 	wg      sync.WaitGroup
 	rr      uint64 // read-replica rotation
+
+	pits esLocalPits // points in time opened on this node's replicas
 }
 
 // StartNode registers the node in the control plane and starts its loops.
@@ -437,7 +439,7 @@ func (n *Node) handle(ctx context.Context, from NodeID, method string, req []byt
 		if lr == nil {
 			return nil, ErrNoReplica{Shard: q.Shard.String()}
 		}
-		t, err := lr.rep.WaitBlocked(ctx, q.Term)
+		t, err := lr.rep.WaitBlocked(ctx, q.Term, q.Unblock)
 		if err != nil {
 			return nil, err
 		}

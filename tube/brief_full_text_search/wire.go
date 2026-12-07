@@ -119,7 +119,8 @@ type WriteRPCResp struct {
 // has committed or failed (method "blockwait", DETAILED_DESIGN §20.6).
 type BlockWaitRPC struct {
 	Shard ShardKey `json:"shard" zid:"0"`
-	Term  int64    `json:"term" zid:"1"`
+	Term    int64    `json:"term" zid:"1"`
+	Unblock bool     `json:"unblock,omitempty" zid:"2"` // wait for the block to be cleared
 }
 
 type BlockWaitResp struct {

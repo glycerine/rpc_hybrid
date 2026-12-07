@@ -111,6 +111,7 @@ type ReplicaConfig struct {
 
 type writeJob struct {
 	barrier int64 // > 0: a block barrier for this term (BlockWait), no writes
+	unblock bool  // the barrier waits for the block to be cleared instead
 	reqs    []WriteReq
 	res  []WriteResult
 	err  error
@@ -313,7 +314,7 @@ var (
 // WaitBlocked is the primary's half of the write block: it returns once
 // this replica, as primary, has seen its config blocked at term or later
 // and every write admitted before has committed or failed.
-func (r *Replica) WaitBlocked(ctx context.Context, term int64) (int64, error) {
+func (r *Replica) WaitBlocked(ctx context.Context, term int64, unblock bool) (int64, error) {
 	r.mu.Lock()
 	if !r.primary {
 		r.mu.Unlock()
@@ -321,7 +322,7 @@ func (r *Replica) WaitBlocked(ctx context.Context, term int64) (int64, error) {
 	}
 	q, stop := r.queue, r.stop
 	r.mu.Unlock()
-	job := &writeJob{barrier: max(term, 1), done: make(chan struct{})}
+	job := &writeJob{barrier: max(term, 1), unblock: unblock, done: make(chan struct{})}
 	select {
 	case q <- job:
 	case <-stop:
@@ -420,7 +421,7 @@ func (r *Replica) processBatch(stop chan struct{}, jobs []*writeJob) {
 	for _, j := range jobs {
 		switch {
 		case j.barrier > 0:
-			if !blocked || cfgTerm < j.barrier {
+			if blocked == j.unblock || cfgTerm < j.barrier {
 				j.err = errNotBlockedYet
 			}
 			close(j.done)

@@ -163,6 +163,7 @@ func DiscardStaging(staging string) {
 // the store as it was; staging is consumed either way.
 func (s *Shard) InstallDocStore(staging string, term int64, gcp uint64) (uint64, error) {
 	defer DiscardStaging(staging)
+	s.gen.Add(1)
 	img, err := readImageMeta(staging)
 	if err != nil {
 		return 0, fmt.Errorf("brief: file copy image: %w", err)
