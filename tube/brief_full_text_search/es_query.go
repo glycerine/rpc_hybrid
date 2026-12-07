@@ -39,15 +39,16 @@ type esEnv struct {
 type esStats struct {
 	docs   []*esDoc
 	n      int
-	df     map[string]int     // field\x00term -> doc freq
-	avgLen map[string]float64 // field -> avg token count
-	ext    *esGlobalStats     // DFS: global statistics
+	df     map[string]int // field\x00term -> doc freq
+	fs     map[string]fieldStat
+	avgLen map[string]float64
+	ext    *esGlobalStats // DFS: global statistics
 }
 
 type esGlobalStats struct {
-	N      int                `json:"n"`
-	DF     map[string]int     `json:"df"`
-	AvgLen map[string]float64 `json:"avg_len"`
+	DocCount map[string]int     `json:"doc_count"` // field -> docs with the field
+	DF       map[string]int     `json:"df"`
+	AvgLen   map[string]float64 `json:"avg_len"`
 }
 
 func newESStats(docs []*esDoc) *esStats {
@@ -267,8 +268,55 @@ func realLen(toks []string) int {
 
 // ---------------- BM25 ----------------
 
+// BM25 as Lucene computes it for ES (verified against ES explain output):
+// score = boost * idf * tf with
+//   idf = ln(1 + (N - n + 0.5) / (n + 0.5)), N = docs that have the field,
+//   tf  = freq / (freq + k1 * (1 - b + b * dl / avgdl)),
+// boost 2.2 (k1 + 1). Text fields: dl = token count, avgdl = tokens per
+// doc with the field. Keyword fields (no norms): dl = 1, avgdl = distinct
+// values per doc with the field.
+
 const bm25K1, bm25B = 1.2, 0.75
 
+// fieldStat is the corpus statistics of one field.
+type fieldStat struct {
+	docCount int
+	avg      float64
+}
+
+func (st *esStats) fieldStats(e *esEnv, field string, text bool) fieldStat {
+	if st.fs == nil {
+		st.fs = map[string]fieldStat{}
+	}
+	if f, ok := st.fs[field]; ok {
+		return f
+	}
+	total, n := 0, 0
+	for _, d := range st.docs {
+		var l int
+		if text {
+			l = realLen(e.tokens(d, field))
+		} else {
+			seen := map[string]bool{}
+			for _, v := range e.docValues(d, field) {
+				seen[scalarString(v)] = true
+			}
+			l = len(seen)
+		}
+		if l > 0 {
+			total += l
+			n++
+		}
+	}
+	f := fieldStat{docCount: n, avg: 1}
+	if n > 0 {
+		f.avg = float64(total) / float64(n)
+	}
+	st.fs[field] = f
+	return f
+}
+
+// docFreq returns n (docs containing term) and N (docs with the field).
 func (e *esEnv) docFreq(field, term string, text bool) (int, int) {
 	st := e.stats
 	if st == nil {
@@ -276,10 +324,11 @@ func (e *esEnv) docFreq(field, term string, text bool) (int, int) {
 	}
 	key := field + "\x00" + term
 	if st.ext != nil {
-		return st.ext.DF[key], st.ext.N
+		return st.ext.DF[key], st.ext.DocCount[field]
 	}
+	N := st.fieldStats(e, field, text).docCount
 	if df, ok := st.df[key]; ok {
-		return df, st.n
+		return df, N
 	}
 	df := 0
 	for _, d := range st.docs {
@@ -300,10 +349,10 @@ func (e *esEnv) docFreq(field, term string, text bool) (int, int) {
 		}
 	}
 	st.df[key] = df
-	return df, st.n
+	return df, N
 }
 
-func (e *esEnv) avgLen(field string) float64 {
+func (e *esEnv) avgLen(field string, text bool) float64 {
 	st := e.stats
 	if st == nil {
 		return 1
@@ -313,33 +362,45 @@ func (e *esEnv) avgLen(field string) float64 {
 			return a
 		}
 	}
-	if a, ok := st.avgLen[field]; ok {
-		return a
+	return st.fieldStats(e, field, text).avg
+}
+
+func (e *esEnv) idf(field, term string, text bool) float64 {
+	df, n := e.docFreq(field, term, text)
+	return math.Log(1 + (float64(n)-float64(df)+0.5)/(float64(df)+0.5))
+}
+
+// tfNorm is boost(k1+1) * freq / (freq + k1 * (1 - b + b * dl / avgdl)).
+func (e *esEnv) tfNorm(field string, freq float64, dl int, text bool) float64 {
+	if !text {
+		dl = 1
 	}
-	tot, n := 0, 0
-	for _, d := range st.docs {
-		if l := realLen(e.tokens(d, field)); l > 0 {
-			tot += l
-			n++
-		}
-	}
-	a := 1.0
-	if n > 0 {
-		a = float64(tot) / float64(n)
-	}
-	st.avgLen[field] = a
-	return a
+	avg := e.avgLen(field, text)
+	return (bm25K1 + 1) * freq / (freq + bm25K1*(1-bm25B+bm25B*float64(dl)/avg))
 }
 
 func (e *esEnv) bm25(field, term string, tf int, dl int, text bool) float64 {
-	df, n := e.docFreq(field, term, text)
-	idf := math.Log(1 + (float64(n)-float64(df)+0.5)/(float64(df)+0.5))
-	avg := 1.0
-	if text {
-		avg = e.avgLen(field)
+	return e.idf(field, term, text) * e.tfNorm(field, float64(tf), dl, text)
+}
+
+// prefixTerms lists the corpus terms of a text field starting with p (at
+// most 50, ES's max_expansions), for phrase-prefix idf.
+func (e *esEnv) prefixTerms(field, p string) []string {
+	set := map[string]bool{}
+	if e.stats != nil {
+		for _, d := range e.stats.docs {
+			for _, t := range e.tokens(d, field) {
+				if t != "\x00" && strings.HasPrefix(t, p) {
+					set[t] = true
+				}
+			}
+		}
 	}
-	f := float64(tf)
-	return idf * f * (bm25K1 + 1) / (f + bm25K1*(1-bm25B+bm25B*float64(dl)/avg))
+	out := sortedStrings(set)
+	if len(out) > 50 {
+		out = out[:50]
+	}
+	return out
 }
 
 // ---------------- compiled queries ----------------
@@ -443,7 +504,8 @@ func compileNamed(name string, body any) (esQuery, error) {
 		if err != nil {
 			return nil, err
 		}
-		return termQuery(f, []any{p["value"]}, boostOf(p), p["case_insensitive"] == true), nil
+		ci := p["case_insensitive"] == true
+		return termQuery(f, []any{p["value"]}, boostOf(p), ci, ci), nil
 	case "terms":
 		var field string
 		var vals []any
@@ -458,7 +520,7 @@ func compileNamed(name string, body any) (esQuery, error) {
 			}
 			vals = l
 		}
-		return termQuery(field, vals, boostOf(bm), false), nil
+		return termQuery(field, vals, boostOf(bm), false, true), nil
 	case "ids":
 		set := map[string]bool{}
 		for _, v := range asList(bm["values"]) {
@@ -672,7 +734,10 @@ func minShouldMatch(s string, n int) int {
 
 // termQuery: exact on keyword-like fields, analysed tokens on text,
 // numeric equality on numbers and dates.
-func termQuery(field string, vals []any, boost float64, ci bool) esQuery {
+// termQuery matches exact terms. constant: score boost alone (terms, and
+// case-insensitive term, are constant-score queries in ES); otherwise text
+// and keyword fields score BM25, other types are constant.
+func termQuery(field string, vals []any, boost float64, ci, constant bool) esQuery {
 	return qFunc(func(e *esEnv, d *esDoc) (bool, float64) {
 		f := e.field(field)
 		if field == "_id" {
@@ -702,6 +767,9 @@ func termQuery(field string, vals []any, boost float64, ci bool) esQuery {
 					}
 				}
 				if tf > 0 {
+					if constant {
+						return true, boost
+					}
 					return true, boost * e.bm25(field, want, tf, realLen(toks), true)
 				}
 			}
@@ -715,7 +783,7 @@ func termQuery(field string, vals []any, boost float64, ci bool) esQuery {
 			}
 			for _, x := range dv {
 				if eqValue(x, want, ci) {
-					if f != nil && (f.Type == "keyword" || f.Type == "constant_keyword") {
+					if !constant && isKeyword(f) {
 						return true, boost * e.bm25(field, scalarString(want), 1, 1, false)
 					}
 					return true, boost
@@ -1062,7 +1130,10 @@ func matchQuery(kind string, fields []string, p map[string]any) (esQuery, error)
 				}
 				for _, x := range e.docValues(d, field) {
 					if eqValue(x, want, false) {
-						return true, b * fboost * e.bm25(field, scalarString(want), 1, 1, false)
+						if isKeyword(f) {
+							return true, b * fboost * e.bm25(field, scalarString(want), 1, 1, false)
+						}
+						return true, b * fboost
 					}
 				}
 				return false, 0
@@ -1075,14 +1146,27 @@ func matchQuery(kind string, fields []string, p map[string]any) (esQuery, error)
 			dl := realLen(toks)
 			switch kind {
 			case "match_phrase", "match_phrase_prefix":
-				if phraseMatch(toks, qt, slop, kind == "match_phrase_prefix") {
-					s := 0.0
-					for _, t := range qt {
-						s += e.bm25(field, t, countTok(toks, t), dl, true)
-					}
-					return true, s * b * fboost
+				prefix := kind == "match_phrase_prefix"
+				freq := phraseFreq(toks, qt, slop, prefix)
+				if freq == 0 {
+					return false, 0
 				}
-				return false, 0
+				if len(qt) == 1 && !prefix {
+					return true, b * fboost * e.bm25(field, qt[0], countTok(toks, qt[0]), dl, true)
+				}
+				// a phrase scores the sum of its terms' idf (a prefix
+				// position: of its expansions) times tf(phrase freq)
+				idf := 0.0
+				for i, t := range qt {
+					if prefix && i == len(qt)-1 {
+						for _, x := range e.prefixTerms(field, t) {
+							idf += e.idf(field, x, true)
+						}
+						continue
+					}
+					idf += e.idf(field, t, true)
+				}
+				return true, b * fboost * idf * e.tfNorm(field, freq, dl, true)
 			}
 			n, s := 0, 0.0
 			for i, t := range qt {
@@ -1142,15 +1226,21 @@ func countTok(toks []string, t string) int {
 	return n
 }
 
-// phraseMatch finds qt in toks in order with at most slop extra positions
-// (gaps between values count as a large distance).
-func phraseMatch(toks, qt []string, slop int, prefix bool) bool {
+func isKeyword(f *esField) bool {
+	return f != nil && (f.Type == "keyword" || f.Type == "constant_keyword")
+}
+
+// phraseFreq is Lucene's phrase frequency of qt in toks: each match counts
+// 1/(1+distance), distance being the extra positions used within slop (0
+// for an exact match). Gaps between values end a phrase.
+func phraseFreq(toks, qt []string, slop int, prefix bool) float64 {
 	eq := func(x, t string, last bool) bool {
 		if prefix && last {
 			return strings.HasPrefix(x, t)
 		}
 		return x == t
 	}
+	freq := 0.0
 	for i := range toks {
 		if !eq(toks[i], qt[0], len(qt) == 1) {
 			continue
@@ -1171,10 +1261,10 @@ func phraseMatch(toks, qt []string, slop int, prefix bool) bool {
 			ok = found
 		}
 		if ok {
-			return true
+			freq += 1 / float64(1+used)
 		}
 	}
-	return false
+	return freq
 }
 
 func multiMatch(m map[string]any) (esQuery, error) {
@@ -1414,6 +1504,17 @@ func (p *qsParser) parseOr() (esQuery, error) {
 			continue
 		}
 		c.q = q
+		if p.simple && c.mustNot {
+			// simple_query_string: "-x" is (match_all minus x), a clause
+			// like any other, scoring 1 (so with OR it matches every doc
+			// without x, as in ES)
+			inner := q
+			c.q = qFunc(func(e *esEnv, d *esDoc) (bool, float64) {
+				ok, _ := inner.match(e, d)
+				return !ok, 1
+			})
+			c.mustNot = false
+		}
 		if nextAnd || p.and {
 			if !c.mustNot {
 				c.must = true

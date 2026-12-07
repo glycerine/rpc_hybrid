@@ -7,6 +7,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
+	"math"
 	"sort"
 	"strconv"
 	"strings"
@@ -169,6 +170,12 @@ func parseSearchReq(q *esReq, body map[string]any) (*esSearchReq, error) {
 	var err error
 	if r.sortKeys, err = parseSort(r.sort); err != nil {
 		return nil, err
+	}
+	for _, k := range r.sortKeys {
+		if k.field == "_id" {
+			e := esErr(400, "illegal_argument_exception", "Fielddata access on the _id field is disallowed, you can re-enable it by updating the dynamic cluster setting: indices.id_field_data.enabled")
+			return nil, e
+		}
 	}
 	if len(r.searchAfter) > 0 && len(r.sortKeys) == 0 {
 		return nil, esErr(400, "illegal_argument_exception", "Sort must contain at least one field.")
@@ -408,7 +415,24 @@ func (a *esAPI) runSearch(ctx context.Context, expr string, o resolveOpts, r *es
 		for i := range hits {
 			docs[i] = aggDoc{d: toDoc(&hits[i]), env: compiledFor(hits[i].index).env}
 		}
-		if aggs, err = runAggs(r.aggs, docs, r.now); err != nil {
+		all := func() ([]aggDoc, error) {
+			// the global aggregation: every doc of the targets, query ignored
+			gr := *r
+			gr.query, gr.sort, gr.searchAfter = nil, nil, nil
+			res, err := a.fanOut(ctx, st, targets, &gr, -1)
+			if err != nil {
+				return nil, err
+			}
+			var out []aggDoc
+			for _, sr := range res {
+				for p, h := range sr.resp.Hits {
+					ho := esHitOut{index: sr.t.index, hit: h, shard: sr.ix, pos: p}
+					out = append(out, aggDoc{d: toDoc(&ho), env: compiledFor(sr.t.index).env})
+				}
+			}
+			return out, nil
+		}
+		if aggs, err = runAggs(r.aggs, docs, r.now, all); err != nil {
 			return nil, err
 		}
 	}
@@ -439,7 +463,7 @@ func (a *esAPI) runSearch(ctx context.Context, expr string, o resolveOpts, r *es
 	if len(r.searchAfter) > 0 && needAll {
 		kept := hits[:0]
 		for _, h := range hits {
-			if lessSort(r.sortKeys, h.sv, r.searchAfter) > 0 {
+			if lessSort(r.sortKeys, h.sv, normalizeAfter(r.searchAfter)) > 0 {
 				kept = append(kept, h)
 			}
 		}
@@ -496,7 +520,7 @@ func (a *esAPI) runSearch(ctx context.Context, expr string, o resolveOpts, r *es
 			ho["_source"] = src
 		}
 		if len(r.sortKeys) > 0 {
-			ho["sort"] = sortOut(r.sortKeys, h.sv)
+			ho["sort"] = sortOut(r.sortKeys, h.sv, compiledFor(h.index).env)
 		}
 		if r.seqNoPrimaryTerm {
 			ho["_seq_no"], ho["_primary_term"] = h.hit.Doc.Seq, h.hit.Doc.Term
@@ -548,24 +572,86 @@ func (a *esAPI) runSearch(ctx context.Context, expr string, o resolveOpts, r *es
 	return resp, nil
 }
 
-// sortOut renders sort values as ES does: numbers as longs where whole.
-func sortOut(keys []esSortKey, sv []any) []any {
+// sortOut renders sort values as ES does: whole numbers as longs, and a
+// missing numeric or date value as the Long.MIN/MAX that sorts it where
+// missing says (clients send these back in search_after).
+func sortOut(keys []esSortKey, sv []any, env *esEnv) []any {
 	out := make([]any, len(sv))
 	for i, v := range sv {
+		var k esSortKey
+		if i < len(keys) {
+			k = keys[i]
+		}
 		switch x := v.(type) {
 		case float64:
-			if i < len(keys) && keys[i].field != "_score" && x == float64(int64(x)) {
+			if k.field != "_score" && x == float64(int64(x)) && !isFloatSort(k, env) {
 				out[i] = int64(x)
 			} else {
 				out[i] = x
 			}
 		case nil:
-			// ES encodes missing values as extreme longs for numbers; null
-			// is what clients round-trip into search_after
-			out[i] = nil
+			out[i] = missingSortValue(k, env)
 		default:
 			out[i] = x
 		}
+	}
+	return out
+}
+
+func sortFieldType(k esSortKey, env *esEnv) string {
+	if env != nil {
+		if f := env.field(k.field); f != nil {
+			return f.Type
+		}
+	}
+	return k.unmappedType
+}
+
+func isFloatSort(k esSortKey, env *esEnv) bool {
+	switch sortFieldType(k, env) {
+	case "double", "float", "half_float", "scaled_float":
+		return true
+	}
+	return false
+}
+
+// missingSortValue is ES's rendering of a missing sort value.
+func missingSortValue(k esSortKey, env *esEnv) any {
+	f := &esField{Type: sortFieldType(k, env)}
+	if k.field == "_script" && k.scriptType == "number" {
+		f.Type = "double"
+	}
+	if !isNumeric(f) && f.Type != "boolean" {
+		return nil
+	}
+	high := !k.missingFirst != k.desc // sorts last ascending, or first descending
+	if isFloatSort(k, env) || f.Type == "double" {
+		if high {
+			return math.MaxFloat64 // JSON has no infinity
+		}
+		return -math.MaxFloat64
+	}
+	if high {
+		return int64(math.MaxInt64)
+	}
+	return int64(math.MinInt64)
+}
+
+// normalizeAfter maps the missing-value sentinels in search_after back to
+// "missing".
+func normalizeAfter(after []any) []any {
+	out := make([]any, len(after))
+	for i, v := range after {
+		f, ok := v.(float64)
+		if ok && (f >= 9.2233720368547e18 || f <= -9.2233720368547e18 || math.Abs(f) == math.MaxFloat64) {
+			out[i] = nil
+			continue
+		}
+		if s, ok := v.(string); ok && (s == "Infinity" || s == "-Infinity") {
+			out[i] = nil
+			continue
+		}
+		out[i] = v
 	}
 	return out
 }

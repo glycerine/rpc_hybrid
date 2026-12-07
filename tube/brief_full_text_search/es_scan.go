@@ -280,6 +280,7 @@ func esScanShard(ctx context.Context, n *Node, lr *localReplica, q *ESScanRPC) (
 	if len(q.After) > 0 && len(c.sort) > 0 {
 		var after []any
 		if err := json.Unmarshal(q.After, &after); err == nil {
+			after = normalizeAfter(after)
 			kept := hits[:0]
 			for _, h := range hits {
 				if lessSort(c.sort, h.sv, after) > 0 {

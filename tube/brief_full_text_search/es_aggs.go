@@ -21,10 +21,11 @@ type aggDoc struct {
 
 type aggCtx struct {
 	now int64
+	all func() ([]aggDoc, error) // every doc of the search's targets
 }
 
-func runAggs(spec map[string]any, docs []aggDoc, now int64) (map[string]any, error) {
-	c := &aggCtx{now: now}
+func runAggs(spec map[string]any, docs []aggDoc, now int64, all func() ([]aggDoc, error)) (map[string]any, error) {
+	c := &aggCtx{now: now, all: all}
 	return c.aggs(spec, docs)
 }
 
@@ -262,7 +263,14 @@ func (c *aggCtx) aggOf(typ string, body, sub map[string]any, docs []aggDoc) (map
 		}
 		return c.withSub(map[string]any{"doc_count": len(in)}, sub, in)
 	case "global":
-		return c.withSub(map[string]any{"doc_count": len(docs)}, sub, docs)
+		all := docs
+		if c.all != nil {
+			var err error
+			if all, err = c.all(); err != nil {
+				return nil, err
+			}
+		}
+		return c.withSub(map[string]any{"doc_count": len(all)}, sub, all)
 	case "sampler", "diversified_sampler", "random_sampler":
 		b := map[string]any{"doc_count": len(docs)}
 		if typ == "random_sampler" {
@@ -733,7 +741,7 @@ func (c *aggCtx) topHits(body map[string]any, docs []aggDoc) (map[string]any, er
 		ho := map[string]any{"_index": d.d.index, "_id": d.d.rec.ID, "_score": 1.0}
 		if len(keys) > 0 {
 			ho["_score"] = nil
-			ho["sort"] = sortOut(keys, hs[i].sv)
+			ho["sort"] = sortOut(keys, hs[i].sv, d.env)
 		}
 		if src := sf.apply(d.d.rec.Source); src != nil {
 			ho["_source"] = src
@@ -799,7 +807,7 @@ func (c *aggCtx) topMetrics(body map[string]any, docs []aggDoc) (map[string]any,
 				ms[m] = nil
 			}
 		}
-		top = append(top, map[string]any{"sort": sortOut(keys, hs[i].sv), "metrics": ms})
+		top = append(top, map[string]any{"sort": sortOut(keys, hs[i].sv, hs[i].d.env), "metrics": ms})
 	}
 	if top == nil {
 		top = []any{}
@@ -1181,11 +1189,12 @@ func (c *aggCtx) composite(body, sub map[string]any, docs []aggDoc) (map[string]
 		size, _ = strconv.Atoi(scalarString(v))
 	}
 	type src struct {
-		name string
-		fn   func(aggDoc) []any
-		desc bool
-		key  func(v any) any
-		miss bool
+		name    string
+		fn      func(aggDoc) []any
+		desc    bool
+		key     func(v any) any
+		miss    bool
+		boolean bool // render keys as true/false
 	}
 	var srcs []src
 	for _, s := range asList(body["sources"]) {
@@ -1199,6 +1208,9 @@ func (c *aggCtx) composite(body, sub map[string]any, docs []aggDoc) (map[string]
 					return nil, err
 				}
 				x := src{name: name, fn: fn, desc: scalarString(bm["order"]) == "desc", miss: bm["missing_bucket"] == true, key: func(v any) any { return v }}
+				if f := fieldOf(docs, scalarString(bm["field"])); f != nil && f.Type == "boolean" {
+					x.boolean = true
+				}
 				switch kind {
 				case "date_histogram":
 					loc, _ := esLocation(scalarString(bm["time_zone"]))
@@ -1295,7 +1307,9 @@ func (c *aggCtx) composite(body, sub map[string]any, docs []aggDoc) (map[string]
 		m := map[string]any{}
 		for i, s := range srcs {
 			v := k[i]
-			if f, ok := v.(float64); ok && f == math.Trunc(f) {
+			if f, ok := v.(float64); ok && s.boolean {
+				m[s.name] = f != 0
+			} else if f, ok := v.(float64); ok && f == math.Trunc(f) {
 				m[s.name] = int64(f)
 			} else {
 				m[s.name] = v
