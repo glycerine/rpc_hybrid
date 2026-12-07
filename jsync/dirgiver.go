@@ -95,7 +95,7 @@ func (s *SyncService) DirGiver(ctx0 context.Context, ckt *rpc.Circuit, myPeer *r
 					return
 				}
 			}
-			if r != rpc.ErrContextCancelled && r != rpc.ErrHaltRequested {
+			if !isNormalShutdown(r) {
 				alwaysPrintf("dirgiver sees abnormal shutdown panic: '%v'", r)
 				//panic(r)
 			} else {

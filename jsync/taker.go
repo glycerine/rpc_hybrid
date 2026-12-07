@@ -96,7 +96,7 @@ func (s *SyncService) Taker(ctx0 context.Context, ckt *rpc.Circuit, myPeer *rpc.
 					return
 				}
 			}
-			if r != rpc.ErrContextCancelled && r != rpc.ErrHaltRequested {
+			if !isNormalShutdown(r) {
 				alwaysPrintf("taker sees abnormal shutdown panic: '%v'", r)
 				panic(r)
 			} else {

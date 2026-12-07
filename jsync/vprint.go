@@ -1,6 +1,7 @@
 package jsync
 
 import (
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -143,6 +144,19 @@ func caller(upStack int) string {
 		}
 	}
 	return f.Function
+}
+
+// isNormalShutdown reports whether a recovered panic value is a
+// cancelled context or circuit, or a halt: the other side went away or we
+// are shutting down, which must not take the process down.
+func isNormalShutdown(r any) bool {
+	err, ok := r.(error)
+	if !ok {
+		return false
+	}
+	return errors.Is(err, rpc.ErrContextCancelled) ||
+		errors.Is(err, rpc.ErrContextCancelledCkt) ||
+		errors.Is(err, rpc.ErrHaltRequested)
 }
 
 func panicOn(err error) {

@@ -631,7 +631,7 @@ func (s *SyncService) Start(
 		// suppress halted/context cancelled shutdowns, as
 		// this is normal during shutdown/end of Circuit.
 		if r := recover(); r != nil {
-			if r != rpc.ErrContextCancelled && r != rpc.ErrHaltRequested {
+			if !isNormalShutdown(r) {
 				alwaysPrintf("SyncService.Start() caught shutdown panic: '%v'", r)
 				//panic(r)
 			} else {

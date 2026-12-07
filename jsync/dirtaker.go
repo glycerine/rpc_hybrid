@@ -100,7 +100,7 @@ func (s *SyncService) DirTaker(ctx0 context.Context, ckt *rpc.Circuit, myPeer *r
 					return
 				}
 			}
-			if r != rpc.ErrContextCancelled && r != rpc.ErrHaltRequested {
+			if !isNormalShutdown(r) {
 				alwaysPrintf("dirtaker sees abnormal shutdown panic: '%v'", r)
 				panic(r)
 			} else {
