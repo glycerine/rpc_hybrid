@@ -23,6 +23,7 @@ type LocalClusterConfig struct {
 	HTTPPort int    // first node's port; node i uses HTTPPort+i; 0 = any free port
 	Timing   Timing
 	KeepOps  int      // ops each shard keeps below its truncation floor (0 = the default)
+	Replicas int      // copyset size (0 = min(3, Nodes))
 	ES       ESConfig // the OpenSearch API's configuration (e.g. Security)
 }
 
@@ -59,6 +60,9 @@ func StartLocalCluster(ctx context.Context, cfg LocalClusterConfig) (*LocalClust
 		}
 	}()
 	R := min(3, cfg.Nodes)
+	if cfg.Replicas > 0 {
+		R = cfg.Replicas
+	}
 	for i := 0; i < cfg.Nodes; i++ {
 		id := fmt.Sprintf("n%d", i)
 		lc.Members.SetLive(id, true)
