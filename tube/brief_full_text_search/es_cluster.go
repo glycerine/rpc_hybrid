@@ -3,6 +3,7 @@ package brief
 import (
 	"bytes"
 	"context"
+	_ "embed"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -1473,9 +1474,18 @@ func (a *esAPI) ilmRoutes() {
 		if err != nil {
 			return err
 		}
+		for n, b := range esBuiltinILM { // stored policies replace built-ins
+			if _, ok := all[n]; !ok {
+				all[n] = b
+			}
+		}
+		var names []string
+		if q.vars["name"] != "" {
+			names = strings.Split(q.vars["name"], ",")
+		}
 		out := map[string]any{}
 		for n, b := range all {
-			if q.vars["name"] != "" && n != q.vars["name"] {
+			if names != nil && !matchAny(names, n) {
 				continue
 			}
 			var v map[string]any
@@ -1664,3 +1674,20 @@ func (a *esAPI) rollover(q *esReq) error {
 }
 
 var errNoTask = errors.New("no task")
+
+// esBuiltinILM are the x-pack default lifecycle policies of ES 9.5.0 that
+// Kibana reads (es_builtin_ilm.json, from real ES), by name.
+var esBuiltinILM = func() map[string][]byte {
+	var m map[string]json.RawMessage
+	if err := json.Unmarshal(esBuiltinILMJSON, &m); err != nil {
+		panic(err)
+	}
+	out := map[string][]byte{}
+	for k, v := range m {
+		out[k] = v
+	}
+	return out
+}()
+
+//go:embed es_builtin_ilm.json
+var esBuiltinILMJSON []byte
