@@ -1955,7 +1955,9 @@
    "_version": 4,
    "result": "not_found"
   },
-  "status": 404
+  "status": 404,
+  "check": "status",
+  "note": "OpenSearch spends a seq_no on deleting a missing doc and keeps tombstone versions (_version 4); Brief does not, and OSD reads only result"
  },
  {
   "method": "GET",

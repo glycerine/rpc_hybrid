@@ -422,7 +422,13 @@ func (s *Shard) applyOne(tx *yogadb.WriteTx, term int64, seq uint64, r WriteReq)
 	}
 	if r.IfSeq != nil || r.IfTerm != nil {
 		if cur == nil || r.IfSeq != nil && cur.Seq != *r.IfSeq || r.IfTerm != nil && cur.Term != *r.IfTerm {
-			return WriteResult{ID: r.ID, Result: ResultError, Status: 409, Error: "version_conflict"}, nil, nil
+			// a conflict reports the current doc's seq and term (Seq 0:
+			// no document) for the client's error message
+			res := WriteResult{ID: r.ID, Result: ResultError, Status: 409, Error: "version_conflict"}
+			if cur != nil {
+				res.Seq, res.Term = cur.Seq, cur.Term
+			}
+			return res, nil, nil
 		}
 	}
 	version := int64(1)

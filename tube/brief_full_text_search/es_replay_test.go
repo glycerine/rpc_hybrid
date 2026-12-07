@@ -316,8 +316,13 @@ func scrubOS(v any) any {
 				return m
 			}
 			_, cluster := x["cluster_name"]
+			_, autoExpand := x["auto_expand_replicas"]
 			for k, c := range x {
 				switch {
+				case autoExpand && k == "number_of_replicas":
+					// auto_expand_replicas sizes it to the cluster: the
+					// golden's single node versus the test's three
+					m[k] = mask
 				case k == "took" || k == "_shards" || k == "pit_id" || k == "_scroll_id" || k == "index_uuid":
 					continue
 				case osMasked[k], cluster && k == "name", parent == "version" && k == "created":

@@ -147,7 +147,11 @@ func resultError(it *esWriteItem) *esError {
 		if it.ifTerm != nil {
 			term = strconv.FormatInt(*it.ifTerm, 10)
 		}
-		return esErr(409, "version_conflict_engine_exception", "[%s]: version conflict, required seqNo [%s], primary term [%s]. current document has a different seqNo or primary term, or is missing", it.id, seq, term).
+		current := " but no document was found"
+		if r.Seq != 0 {
+			current = fmt.Sprintf(" current document has seqNo [%d] and primary term [%d]", esSeq(r.Seq), r.Term)
+		}
+		return esErr(409, "version_conflict_engine_exception", "[%s]: version conflict, required seqNo [%s], primary term [%s].%s", it.id, seq, term, current).
 			with("index", it.index).with("index_uuid", "_na_").with("shard", "0")
 	case 404:
 		if r.Error == "document_missing" {
@@ -409,6 +413,9 @@ func (a *esAPI) updateOne(ctx context.Context, st *esState, it *esWriteItem) {
 		}
 		if it.ifSeq != nil && (cur == nil || cur.Seq != *it.ifSeq || cur.Term != *it.ifTerm) {
 			it.res = WriteResult{ID: it.id, Status: 409, Error: "version_conflict"}
+			if cur != nil {
+				it.res.Seq, it.res.Term = cur.Seq, cur.Term
+			}
 			it.err = resultError(it)
 			return
 		}

@@ -1218,6 +1218,9 @@ func (a *esAPI) postAliases(q *esReq) error {
 	if err := a.applyAliasActions(q.ctx, acts); err != nil {
 		return err
 	}
+	if q.os {
+		return q.ok(map[string]any{"acknowledged": true}) // OpenSearch has no "errors" here
+	}
 	return q.ok(map[string]any{"acknowledged": true, "errors": false})
 }
 

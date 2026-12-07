@@ -1112,6 +1112,7 @@ type esScroll struct {
 	total   any
 	shards  any
 	started time.Time
+	max     any // the query's max_score: every page carries it, as in OpenSearch and ES
 }
 
 type esScrollTable struct {
@@ -1137,7 +1138,7 @@ func (a *esAPI) startScroll(q *esReq, r *esSearchReq, keep string) error {
 	}
 	hobj := res["hits"].(map[string]any)
 	all, _ := hobj["hits"].([]any)
-	s := &esScroll{hits: all, size: size, ttl: ttl, expiry: time.Now().Add(ttl)}
+	s := &esScroll{hits: all, size: size, ttl: ttl, expiry: time.Now().Add(ttl), max: hobj["max_score"]}
 	id := base64.RawURLEncoding.EncodeToString([]byte("brief-scroll:" + randomHex(12)))
 	a.scroll.mu.Lock()
 	a.scroll.m[id] = s
@@ -1192,7 +1193,7 @@ func (a *esAPI) scrollNext(q *esReq) error {
 	}
 	return q.ok(osSearchOut(q, map[string]any{"_scroll_id": id, "took": 0, "timed_out": false,
 		"_shards": map[string]any{"total": 1, "successful": 1, "skipped": 0, "failed": 0},
-		"hits":    map[string]any{"total": total, "max_score": nil, "hits": page}}))
+		"hits":    map[string]any{"total": total, "max_score": s.max, "hits": page}}))
 }
 
 func (a *esAPI) clearScroll(q *esReq) error {
