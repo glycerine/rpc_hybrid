@@ -271,7 +271,12 @@ func hllHash(f *esField, v any) (uint64, bool) {
 			x = halfFloat(float32(x))
 		case "scaled_float":
 			sf, _ := numVal(f.Raw["scaling_factor"])
-			x = float64(javaRound(x*sf)) * (1 / sf)
+			// float64(...) rounds the product before javaRound sees it:
+			// once javaRound is inlined, arm64 would otherwise fuse
+			// x*sf into its x-floor(x) (FNMSUBD), rounding once where
+			// Java rounds twice, and hash a different double (the
+			// card_sf_pt50 golden failed on an M5)
+			x = float64(javaRound(float64(x*sf))) * (1 / sf)
 		}
 		return mix64(javaDoubleBits(x)), true
 	case "ip":

@@ -265,6 +265,27 @@ func (c *tcpCluster) stop(id NodeID) {
 	n.Close()
 }
 
+// waitNeedsFullCopy waits until a restarted id can only rejoin by a full
+// copy: out of the in-sync set in the control plane's config (which the
+// tests' "back in sync" checks read, so they cannot pass at once on a
+// config not yet shrunk) and in the primary's own view, with the
+// primary's op log truncated past lcp (truncation runs on a timer).
+func (c *tcpCluster) waitNeedsFullCopy(id NodeID, lcp uint64) {
+	c.t.Helper()
+	c.waitFor(30*time.Second, string(id)+" dropped and the log truncated past it", func() bool {
+		cfg := c.node("a").Status(bg).Copysets[0].Shards["fc/0"]
+		if cfg == nil || cfg.IsInSync(id) {
+			return false
+		}
+		for _, n := range []string{"a", "b"} {
+			if st, ok := primaryStatus(c.node(n)); ok {
+				return !slices.Contains(st.InSync, id) && st.OplogLow > lcp+1
+			}
+		}
+		return false
+	})
+}
+
 func (c *tcpCluster) node(id NodeID) *Node { c.mu.Lock(); defer c.mu.Unlock(); return c.nodes[id] }
 
 func (c *tcpCluster) bulk(n *Node, index string, from, to int, body string) {
@@ -503,17 +524,7 @@ func TestFileCopy_FailedPushIsRetried(t *testing.T) {
 	c.bulk(c.node("a"), "fc", 0, 300, "x")
 	c.stop("c")
 	c.bulk(c.node("a"), "fc", 300, 1500, "y")
-	// c must need a full copy: out of the in-sync set, and the primary's
-	// op log truncated past c's LCP (300), which happens on a timer
-	c.waitFor(30*time.Second, "c dropped and the log truncated past it", func() bool {
-		for _, id := range []string{"a", "b"} {
-			st, ok := primaryStatus(c.node(id))
-			if ok {
-				return !slices.Contains(st.InSync, "c") && st.OplogLow > 301
-			}
-		}
-		return false
-	})
+	c.waitNeedsFullCopy("c", 300)
 	for _, fs := range c.syncs {
 		fs.FailNextPushes(1)
 	}
@@ -551,17 +562,7 @@ func TestFileCopy_HungPushIsAbandonedAndRetried(t *testing.T) {
 	c.bulk(c.node("a"), "fc", 0, 300, "x")
 	c.stop("c")
 	c.bulk(c.node("a"), "fc", 300, 1500, "y")
-	// c must need a full copy: out of the in-sync set, and the primary's
-	// op log truncated past c's LCP (300), which happens on a timer
-	c.waitFor(30*time.Second, "c dropped and the log truncated past it", func() bool {
-		for _, id := range []string{"a", "b"} {
-			st, ok := primaryStatus(c.node(id))
-			if ok {
-				return !slices.Contains(st.InSync, "c") && st.OplogLow > 301
-			}
-		}
-		return false
-	})
+	c.waitNeedsFullCopy("c", 300)
 	for _, fs := range c.syncs {
 		fs.HangNextPushes(1)
 	}
