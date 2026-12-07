@@ -56,7 +56,7 @@ func TestSnapshot_BackupLossMidSnapshotStillSucceeds(t *testing.T) {
 		})
 	})
 	b := e.must(200, "PUT", "/_snapshot/snap-repo/b1?wait_for_completion=true", `{"indices":"snap-b"}`)
-	snapPageHook = nil
+	snapPageHook.Clear()
 	if get(b, "snapshot.state") != "SUCCESS" {
 		t.Fatalf("snapshot after losing a backup mid-session: %v", b)
 	}

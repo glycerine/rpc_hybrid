@@ -38,9 +38,8 @@ func nativeDo(t *testing.T, srv *httptest.Server, method, path, body string) (in
 // writes to an index blocked through _settings or _block are refused as
 // well (there the primary refuses them).
 func TestSplit_NativeWritesRefusedDuringCopy(t *testing.T) {
-	old := splitPageBytes
-	splitPageBytes = 200
-	t.Cleanup(func() { splitPageBytes = old; splitSeedHook = nil })
+	old := setSplitPageBytes(200)
+	t.Cleanup(func() { setSplitPageBytes(old); setSplitSeedHook(nil) })
 	e := newOS(t)
 	docs := splitFixture(e, "nsplit-src", 2, 60)
 	e.must(200, "PUT", "/nsplit-src/_block/write", "")
@@ -56,7 +55,7 @@ func TestSplit_NativeWritesRefusedDuringCopy(t *testing.T) {
 	}
 	var during, bulk atomic.Int64
 	var once sync.Once
-	splitSeedHook = func(n *Node, k ShardKey, page int) {
+	setSplitSeedHook(func(n *Node, k ShardKey, page int) {
 		once.Do(func() {
 			s, _ := nativeDo(t, srv, "PUT", "/_brief/nsplit-t/_doc/"+id, `{"tag":"intruder"}`)
 			during.Store(int64(s))
@@ -64,9 +63,9 @@ func TestSplit_NativeWritesRefusedDuringCopy(t *testing.T) {
 			st, _ := numVal(get(r, "items.0.index.status"))
 			bulk.Store(int64(st))
 		})
-	}
+	})
 	e.must(200, "POST", "/nsplit-src/_split/nsplit-t", `{"settings":{"index.number_of_shards":4,"index.blocks.write":null}}`)
-	splitSeedHook = nil
+	setSplitSeedHook(nil)
 	if s := during.Load(); s != 403 {
 		t.Fatalf("a native write during the split got %d, want 403", s)
 	}

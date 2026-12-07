@@ -29,12 +29,34 @@ import (
 // an index; the split marks it ready itself.
 const IndexSplitting IndexState = "splitting"
 
+// Tests set these while seeders of an earlier, abandoned split may still
+// be running (a seeder outlives the request that started it), so they are
+// atomics (a plain global raced: log.red3, TestSplit_ResumeAfterAbandonedRequest).
 var (
-	// splitPageBytes bounds one page of documents the seeder copies.
-	splitPageBytes = 1 << 20
-	// splitSeedHook, when set (tests), runs after the seeder of source
+	// splitPageBytesV bounds one page of documents the seeder copies.
+	splitPageBytesV atomic.Int64
+	// splitSeedHookV, when set (tests), runs after the seeder of source
 	// shard k has copied page number page (1-based).
-	splitSeedHook func(n *Node, k ShardKey, page int)
+	splitSeedHookV atomic.Pointer[func(n *Node, k ShardKey, page int)]
+)
+
+func init() { splitPageBytesV.Store(1 << 20) }
+
+func splitPageBytes() int { return int(splitPageBytesV.Load()) }
+
+// setSplitPageBytes sets the page bound and returns the old one (tests).
+func setSplitPageBytes(n int) int { return int(splitPageBytesV.Swap(int64(n))) }
+
+// setSplitSeedHook installs (nil: removes) the seeder hook (tests).
+func setSplitSeedHook(f func(n *Node, k ShardKey, page int)) {
+	if f == nil {
+		splitSeedHookV.Store(nil)
+		return
+	}
+	splitSeedHookV.Store(&f)
+}
+
+var (
 	// splitGCPWait is how long the seeder waits for GCP = LCP before it
 	// answers "unavailable" (the coordinator retries).
 	splitGCPWait = 2 * time.Second
@@ -560,7 +582,7 @@ func (n *Node) splitSeedShard(ctx context.Context, q *SplitSeedRPC) (*SplitSeedR
 	var docs int64
 	after := ""
 	for page := 1; ; page++ {
-		ds, more, err := sh.DocPage(after, splitPageBytes) // ErrClosed if the replica closes mid-seed
+		ds, more, err := sh.DocPage(after, splitPageBytes()) // ErrClosed if the replica closes mid-seed
 		if err != nil {
 			return nil, err
 		}
@@ -584,8 +606,8 @@ func (n *Node) splitSeedShard(ctx context.Context, q *SplitSeedRPC) (*SplitSeedR
 			}
 		}
 		docs += int64(len(ds))
-		if splitSeedHook != nil {
-			splitSeedHook(n, k, page)
+		if hook := splitSeedHookV.Load(); hook != nil {
+			(*hook)(n, k, page)
 		}
 		after = ds[len(ds)-1].ID
 		if !more {

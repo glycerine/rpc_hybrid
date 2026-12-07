@@ -150,9 +150,8 @@ func TestSplit_RefusedWithoutBlockAndBadRequests(t *testing.T) {
 }
 
 func TestSplit_TwoToFour(t *testing.T) {
-	old := splitPageBytes
-	splitPageBytes = 200 // several pages per shard
-	t.Cleanup(func() { splitPageBytes = old; splitSeedHook = nil })
+	old := setSplitPageBytes(200) // several pages per shard
+	t.Cleanup(func() { setSplitPageBytes(old); setSplitSeedHook(nil) })
 	e := newOS(t)
 	docs := splitFixture(e, "split-src", 2, 120)
 	e.must(200, "PUT", "/split-src/_block/write", "")
@@ -160,15 +159,15 @@ func TestSplit_TwoToFour(t *testing.T) {
 	// while the children are seeded, the target takes no client write
 	var during atomic.Int64
 	var once sync.Once
-	splitSeedHook = func(n *Node, k ShardKey, page int) {
+	setSplitSeedHook(func(n *Node, k ShardKey, page int) {
 		once.Do(func() {
 			during.Store(int64(e.do("PUT", "/split-t/_doc/intruder", `{"tag":"x"}`).status))
 		})
-	}
+	})
 	b := e.must(200, "POST", "/split-src/_split/split-t",
 		`{"settings":{"index.number_of_shards":4,"index.blocks.write":null},"aliases":{"split-al":{},"split-w":{"is_write_index":true}}}`)
 	jsonEq(t, b, `{"acknowledged":true,"shards_acknowledged":true,"index":"split-t"}`)
-	splitSeedHook = nil
+	setSplitSeedHook(nil)
 	if s := during.Load(); s != 403 {
 		t.Fatalf("a write during the split got %d, want 403", s)
 	}
@@ -239,9 +238,8 @@ func TestSplit_OneToEight(t *testing.T) {
 // fails over, the split retries the shard on the new primary, and the
 // target still ends up with exactly the source's documents.
 func TestSplit_DuringNodeFailure(t *testing.T) {
-	old := splitPageBytes
-	splitPageBytes = 150
-	t.Cleanup(func() { splitPageBytes = old; splitSeedHook = nil })
+	old := setSplitPageBytes(150)
+	t.Cleanup(func() { setSplitPageBytes(old); setSplitSeedHook(nil) })
 	c := newTestCluster(t, "a", "b", "c")
 	srv := httptest.NewServer(NewESHandler(c.node("a"), ESConfig{}))
 	t.Cleanup(srv.Close)
@@ -254,7 +252,7 @@ func TestSplit_DuringNodeFailure(t *testing.T) {
 	var retried atomic.Bool
 	victimShard.Store(-1)
 	killed := make(chan struct{})
-	splitSeedHook = func(n *Node, k ShardKey, page int) {
+	setSplitSeedHook(func(n *Node, k ShardKey, page int) {
 		if v := victim.Load(); v != nil && v != n.ID() && int64(k.Shard) == victimShard.Load() {
 			retried.Store(true) // the victim's shard, seeded again elsewhere
 		}
@@ -266,7 +264,7 @@ func TestSplit_DuringNodeFailure(t *testing.T) {
 			go func() { c.kill(n.ID()); close(killed) }()
 			<-killed
 		}
-	}
+	})
 	var b map[string]any
 	done := make(chan struct{})
 	go func() {
@@ -289,28 +287,27 @@ func TestSplit_DuringNodeFailure(t *testing.T) {
 		t.Fatal("the dead primary's shard was not seeded again by its new primary")
 	}
 	jsonEq(t, b, `{"acknowledged":true,"shards_acknowledged":true,"index":"split-t"}`)
-	splitSeedHook = nil
+	setSplitSeedHook(nil)
 	splitCheck(t, e, c, "split-src", "split-t", docs)
 	e.must(201, "PUT", "/split-t/_doc/after", `{"tag":"t0","n":0}`)
 }
 
 // A split whose client goes away mid-copy is resumed by the same request.
 func TestSplit_ResumeAfterAbandonedRequest(t *testing.T) {
-	old := splitPageBytes
-	splitPageBytes = 150
-	t.Cleanup(func() { splitPageBytes = old; splitSeedHook = nil })
+	old := setSplitPageBytes(150)
+	t.Cleanup(func() { setSplitPageBytes(old); setSplitSeedHook(nil) })
 	e := newOS(t)
 	docs := splitFixture(e, "split-src", 2, 60)
 	e.must(200, "PUT", "/split-src/_block/write", "")
 	ctx, cancel := context.WithCancel(context.Background())
 	var once sync.Once
-	splitSeedHook = func(n *Node, k ShardKey, page int) { once.Do(cancel) }
+	setSplitSeedHook(func(n *Node, k ShardKey, page int) { once.Do(cancel) })
 	req, _ := http.NewRequestWithContext(ctx, "POST", e.base+"/split-src/_split/split-t", strings.NewReader(`{"settings":{"index.number_of_shards":4,"index.blocks.write":null}}`))
 	req.Header.Set("Content-Type", "application/json")
 	if resp, err := http.DefaultClient.Do(req); err == nil {
 		resp.Body.Close()
 	}
-	splitSeedHook = nil
+	setSplitSeedHook(nil)
 	// the abandoned target exists and is still write-blocked
 	eventuallyFor(t, 5*time.Second, "the abandoned target exists", func() bool {
 		return e.do("GET", "/split-t", "").status == 200

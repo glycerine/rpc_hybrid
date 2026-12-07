@@ -141,14 +141,13 @@ func blobSet(t *testing.T, dir string) map[string]bool {
 }
 
 func setSnapPageBytes(t *testing.T, n int) {
-	old := snapPageBytes
-	snapPageBytes = n
-	t.Cleanup(func() { snapPageBytes = old })
+	old := snapPageBytesV.Swap(int64(n))
+	t.Cleanup(func() { snapPageBytesV.Store(old) })
 }
 
 func setSnapHook(t *testing.T, h func(k ShardKey, page int, node NodeID)) {
-	snapPageHook = h
-	t.Cleanup(func() { snapPageHook = nil })
+	snapPageHook.Set(h)
+	t.Cleanup(func() { snapPageHook.Clear() })
 }
 
 // Given no repository, When the repository APIs are used, Then they
@@ -440,7 +439,7 @@ func TestSnapshot_NodeKilledMidSnapshot(t *testing.T) {
 		}
 	})
 	b := e.must(200, "PUT", "/_snapshot/snap-repo/k1?wait_for_completion=true", `{"indices":"snap-k"}`)
-	snapPageHook = nil
+	snapPageHook.Clear()
 	if get(b, "snapshot.state") != "PARTIAL" || get(b, "snapshot.shards.failed").(float64) < 1 {
 		t.Fatalf("snapshot %v", b)
 	}
@@ -699,14 +698,14 @@ func TestSnapshot_ShardPageAsOf(t *testing.T) {
 		}
 	}
 	between := 0
-	snapBetweenReads = func(ShardKey) {
+	snapBetweenReads.Set(func(ShardKey) {
 		// inside the page RPC, between the doc read and the op read
 		between++
 		loose(WriteReq{Op: OpIndex, ID: fmt.Sprintf("k%02d", (between*13+5)%40), Source: []byte(`{"between":true}`)},
 			WriteReq{Op: OpIndex, ID: fmt.Sprintf("k%02d", (between*3+1)%40), Source: []byte(`{"between":true}`)},
 			WriteReq{Op: OpDelete, ID: fmt.Sprintf("k%02d", (between*17+9)%40)})
-	}
-	t.Cleanup(func() { snapBetweenReads = nil })
+	})
+	t.Cleanup(func() { snapBetweenReads.Clear() })
 	var open SnapShardResp
 	if err := n.call(ctx, p, "snapshot_shard", &SnapShardRPC{Shard: k, Op: SnapOpen}, &open); err != nil {
 		t.Fatal(err)

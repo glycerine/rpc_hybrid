@@ -28,6 +28,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -146,7 +147,7 @@ func snapPage(lr *localReplica, s *snapSession, after string, maxBytes int) (*Sn
 	if err != nil {
 		return nil, err
 	}
-	if h := snapBetweenReads; h != nil {
+	if h, ok := snapBetweenReads.Get(); ok {
 		h(s.key)
 	}
 	first := map[string]*DocRec{}
@@ -624,16 +625,39 @@ func (a *esAPI) finalizeStale(ctx context.Context, r *snapRunning) {
 
 // ---------------- taking a snapshot ----------------
 
+// testHook holds a function tests install while the code that calls it
+// may run on other goroutines (a plain global func races).
+type testHook[F any] struct{ p atomic.Pointer[F] }
+
+// Set installs f (use Clear to remove the hook: a nil func in an
+// interface is not == nil, so Set cannot tell).
+func (h *testHook[F]) Set(f F) { h.p.Store(&f) }
+
+// Clear removes the hook.
+func (h *testHook[F]) Clear() { h.p.Store(nil) }
+
+// Get returns the hook and whether one is set.
+func (h *testHook[F]) Get() (F, bool) {
+	if p := h.p.Load(); p != nil {
+		return *p, true
+	}
+	var zero F
+	return zero, false
+}
+
 // Test hooks: snapPageHook runs on the coordinator before each page call;
-// snapPageBytes is the page size asked of the primary.
+// snapPageBytes is the page size asked of the primary. Atomics: tests set
+// them while page work may still run on other goroutines.
 var (
-	snapPageHook func(k ShardKey, page int, node NodeID)
+	snapPageHook testHook[func(k ShardKey, page int, node NodeID)]
 	// snapBetweenReads runs on the primary between a page's doc read and
 	// its op-log read (the window TLA+ OpsBeforePage is about)
-	snapBetweenReads func(k ShardKey)
-	snapPageBytes    = 4 << 20
+	snapBetweenReads testHook[func(k ShardKey)]
+	snapPageBytesV   atomic.Int64
 	snapParallel     = 4
 )
+
+func init() { snapPageBytesV.Store(4 << 20) }
 
 var invalidSnapChars = `\/*?"<>| ,#`
 
@@ -874,12 +898,12 @@ func (a *esAPI) snapshotShard(ctx context.Context, dir string, ix *snapIndex, sh
 	c := &snapChunker{dir: dir, sh: sh}
 	after := ""
 	for page := 0; ; page++ {
-		if h := snapPageHook; h != nil {
+		if h, ok := snapPageHook.Get(); ok {
 			h(k, page, node)
 		}
 		var pr SnapShardResp
 		pctx, cancel := context.WithTimeout(ctx, time.Minute)
-		err := a.n.call(pctx, node, "snapshot_shard", &SnapShardRPC{Shard: k, Op: SnapPage, Session: open.Session, After: after, MaxBytes: snapPageBytes}, &pr)
+		err := a.n.call(pctx, node, "snapshot_shard", &SnapShardRPC{Shard: k, Op: SnapPage, Session: open.Session, After: after, MaxBytes: int(snapPageBytesV.Load())}, &pr)
 		cancel()
 		if err != nil {
 			fail(err)
