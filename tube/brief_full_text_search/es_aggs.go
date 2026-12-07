@@ -689,17 +689,31 @@ func (c *aggCtx) metric(typ string, body map[string]any, docs []aggDoc) (map[str
 	}
 	field, _ := body["field"].(string)
 	f := fieldOf(docs, field)
-	if typ == "cardinality" || typ == "value_count" {
-		set := map[string]bool{}
-		n := 0
+	if typ == "cardinality" {
+		// HyperLogLog++, as OpenSearch counts (os_aggs_hll.go)
+		p, err := cardinalityPrecision(body)
+		if err != nil {
+			return nil, err
+		}
+		h := newHLLPP(p)
+		_, isScript := body["script"]
 		for _, d := range docs {
+			var df *esField
+			if !isScript {
+				df = d.env.field(field)
+			}
 			for _, v := range fn(d) {
-				set[scalarString(v)] = true
-				n++
+				if x, ok := hllHash(df, v); ok {
+					h.collect(x)
+				}
 			}
 		}
-		if typ == "cardinality" {
-			return map[string]any{"value": len(set)}, nil
+		return map[string]any{"value": h.cardinality()}, nil
+	}
+	if typ == "value_count" {
+		n := 0
+		for _, d := range docs {
+			n += len(fn(d))
 		}
 		return map[string]any{"value": n}, nil
 	}
@@ -905,6 +919,25 @@ func extendedStatsOut(out map[string]any, n int, sum, sq, sigma float64) {
 
 // shardQueriedKey marks a percentiles body whose digest the shard read.
 const shardQueriedKey = "\x00shard_queried"
+
+// cardinalityPrecision is the HyperLogLog++ precision of a cardinality
+// agg: CardinalityAggregatorFactory.precision from precision_threshold.
+func cardinalityPrecision(body map[string]any) (int, error) {
+	v, ok := body["precision_threshold"]
+	if !ok || v == nil {
+		return hllDefaultPrecision, nil
+	}
+	x, ok := numVal(v)
+	if !ok {
+		return 0, esErr(400, "x_content_parse_exception", "[cardinality] precision_threshold doesn't support values of type: VALUE_STRING")
+	}
+	t := javaLong(x)
+	if t < 0 {
+		return 0, causedBy(esErr(400, "x_content_parse_exception", "[cardinality] failed to parse field [precision_threshold]"),
+			esErr(400, "illegal_argument_exception", "[precisionThreshold] must be greater than or equal to 0. Found [%d] in [cardinality]", t))
+	}
+	return hllPrecisionFromThreshold(t), nil
+}
 
 // fieldNum is x as OpenSearch's doc values hold it: float fields are
 // float32.

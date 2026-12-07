@@ -1,4 +1,377 @@
 {
+ "card_b_default": {
+  "status": 200,
+  "total": 6000,
+  "aggregations": {
+   "c": {
+    "value": 2
+   }
+  }
+ },
+ "card_b_pt0": {
+  "status": 200,
+  "total": 6000,
+  "aggregations": {
+   "c": {
+    "value": 2
+   }
+  }
+ },
+ "card_d_default": {
+  "status": 200,
+  "total": 6000,
+  "aggregations": {
+   "c": {
+    "value": 6019
+   }
+  }
+ },
+ "card_d_pt100": {
+  "status": 200,
+  "total": 6000,
+  "aggregations": {
+   "c": {
+    "value": 6284
+   }
+  }
+ },
+ "card_date_histogram_sub": {
+  "status": 200,
+  "total": 6000,
+  "aggregations": {
+   "h": {
+    "buckets": [
+     {
+      "c": {
+       "value": 1654
+      },
+      "doc_count": 1634,
+      "key": 1704067200000,
+      "key_as_string": "2024-01-01T00:00:00.000Z"
+     },
+     {
+      "c": {
+       "value": 1370
+      },
+      "doc_count": 1480,
+      "key": 1706745600000,
+      "key_as_string": "2024-02-01T00:00:00.000Z"
+     },
+     {
+      "c": {
+       "value": 1536
+      },
+      "doc_count": 1616,
+      "key": 1709251200000,
+      "key_as_string": "2024-03-01T00:00:00.000Z"
+     },
+     {
+      "c": {
+       "value": 1092
+      },
+      "doc_count": 1270,
+      "key": 1711929600000,
+      "key_as_string": "2024-04-01T00:00:00.000Z"
+     }
+    ]
+   }
+  }
+ },
+ "card_f_pt100": {
+  "status": 200,
+  "total": 6000,
+  "aggregations": {
+   "c": {
+    "value": 4584
+   }
+  }
+ },
+ "card_filtered_kw_pt50": {
+  "status": 200,
+  "total": 2977,
+  "aggregations": {
+   "c": {
+    "value": 2622
+   }
+  }
+ },
+ "card_hf_pt50": {
+  "status": 200,
+  "total": 6000,
+  "aggregations": {
+   "c": {
+    "value": 2855
+   }
+  }
+ },
+ "card_i_pt200": {
+  "status": 200,
+  "total": 6000,
+  "aggregations": {
+   "c": {
+    "value": 3438
+   }
+  }
+ },
+ "card_ip_default": {
+  "status": 200,
+  "total": 6000,
+  "aggregations": {
+   "c": {
+    "value": 5977
+   }
+  }
+ },
+ "card_ip_pt100": {
+  "status": 200,
+  "total": 6000,
+  "aggregations": {
+   "c": {
+    "value": 5782
+   }
+  }
+ },
+ "card_kw_default": {
+  "status": 200,
+  "total": 6000,
+  "aggregations": {
+   "c": {
+    "value": 4395
+   }
+  }
+ },
+ "card_kw_pt0": {
+  "status": 200,
+  "total": 6000,
+  "aggregations": {
+   "c": {
+    "value": 3528
+   }
+  }
+ },
+ "card_kw_pt10": {
+  "status": 200,
+  "total": 6000,
+  "aggregations": {
+   "c": {
+    "value": 4152
+   }
+  }
+ },
+ "card_kw_pt100": {
+  "status": 200,
+  "total": 6000,
+  "aggregations": {
+   "c": {
+    "value": 4379
+   }
+  }
+ },
+ "card_kw_pt100000": {
+  "status": 200,
+  "total": 6000,
+  "aggregations": {
+   "c": {
+    "value": 4385
+   }
+  }
+ },
+ "card_kw_pt3000": {
+  "status": 200,
+  "total": 6000,
+  "aggregations": {
+   "c": {
+    "value": 4395
+   }
+  }
+ },
+ "card_kw_pt40000": {
+  "status": 200,
+  "total": 6000,
+  "aggregations": {
+   "c": {
+    "value": 4385
+   }
+  }
+ },
+ "card_kw_pt5000": {
+  "status": 200,
+  "total": 6000,
+  "aggregations": {
+   "c": {
+    "value": 4385
+   }
+  }
+ },
+ "card_kws_default": {
+  "status": 200,
+  "total": 6000,
+  "aggregations": {
+   "c": {
+    "value": 1991
+   }
+  }
+ },
+ "card_kws_pt100": {
+  "status": 200,
+  "total": 6000,
+  "aggregations": {
+   "c": {
+    "value": 2064
+   }
+  }
+ },
+ "card_n_default": {
+  "status": 200,
+  "total": 6000,
+  "aggregations": {
+   "c": {
+    "value": 6019
+   }
+  }
+ },
+ "card_n_pt100": {
+  "status": 200,
+  "total": 6000,
+  "aggregations": {
+   "c": {
+    "value": 5986
+   }
+  }
+ },
+ "card_pt_negative": {
+  "status": 400,
+  "error": {
+   "caused_by": {
+    "reason": "[precisionThreshold] must be greater than or equal to 0. Found [-1] in [c]",
+    "type": "illegal_argument_exception"
+   },
+   "reason": "[1:65] [cardinality] failed to parse field [precision_threshold]",
+   "root_cause": [
+    {
+     "reason": "[1:65] [cardinality] failed to parse field [precision_threshold]",
+     "type": "x_content_parse_exception"
+    }
+   ],
+   "type": "x_content_parse_exception"
+  }
+ },
+ "card_sf_pt50": {
+  "status": 200,
+  "total": 6000,
+  "aggregations": {
+   "c": {
+    "value": 5461
+   }
+  }
+ },
+ "card_sparse_missing_pt10": {
+  "status": 200,
+  "total": 6000,
+  "aggregations": {
+   "c": {
+    "value": 343
+   }
+  }
+ },
+ "card_terms_sub": {
+  "status": 200,
+  "total": 6000,
+  "aggregations": {
+   "g": {
+    "buckets": [
+     {
+      "c": {
+       "value": 1192
+      },
+      "c2": {
+       "value": 1255
+      },
+      "doc_count": 1255,
+      "key": "g4"
+     },
+     {
+      "c": {
+       "value": 1128
+      },
+      "c2": {
+       "value": 1211
+      },
+      "doc_count": 1211,
+      "key": "g3"
+     },
+     {
+      "c": {
+       "value": 1120
+      },
+      "c2": {
+       "value": 1196
+      },
+      "doc_count": 1196,
+      "key": "g0"
+     },
+     {
+      "c": {
+       "value": 1086
+      },
+      "c2": {
+       "value": 1173
+      },
+      "doc_count": 1173,
+      "key": "g1"
+     },
+     {
+      "c": {
+       "value": 1078
+      },
+      "c2": {
+       "value": 1165
+      },
+      "doc_count": 1165,
+      "key": "g2"
+     }
+    ],
+    "doc_count_error_upper_bound": 0,
+    "sum_other_doc_count": 0
+   }
+  }
+ },
+ "card_tn_pt100": {
+  "status": 200,
+  "total": 6000,
+  "aggregations": {
+   "c": {
+    "value": 6151
+   }
+  }
+ },
+ "card_ts_default": {
+  "status": 200,
+  "total": 6000,
+  "aggregations": {
+   "c": {
+    "value": 5950
+   }
+  }
+ },
+ "card_ts_pt100": {
+  "status": 200,
+  "total": 6000,
+  "aggregations": {
+   "c": {
+    "value": 5859
+   }
+  }
+ },
+ "card_ul_pt100": {
+  "status": 200,
+  "total": 6000,
+  "aggregations": {
+   "c": {
+    "value": 5797
+   }
+  }
+ },
  "flights_bucket_script_selector_sort": {
   "status": 200,
   "total": 503,
@@ -82,6 +455,109 @@
     ],
     "doc_count_error_upper_bound": 0,
     "sum_other_doc_count": 0
+   }
+  }
+ },
+ "flights_card_AvgTicketPrice_pt10": {
+  "status": 200,
+  "total": 503,
+  "aggregations": {
+   "c": {
+    "value": 500
+   }
+  }
+ },
+ "flights_card_Cancelled_pt0": {
+  "status": 200,
+  "total": 503,
+  "aggregations": {
+   "c": {
+    "value": 2
+   }
+  }
+ },
+ "flights_card_DistanceMiles_pt50": {
+  "status": 200,
+  "total": 503,
+  "aggregations": {
+   "c": {
+    "value": 456
+   }
+  }
+ },
+ "flights_card_FlightNum_pt10": {
+  "status": 200,
+  "total": 503,
+  "aggregations": {
+   "c": {
+    "value": 536
+   }
+  }
+ },
+ "flights_card_OriginCityName_pt10": {
+  "status": 200,
+  "total": 503,
+  "aggregations": {
+   "c": {
+    "value": 139
+   }
+  }
+ },
+ "flights_card_dayOfWeek_pt0": {
+  "status": 200,
+  "total": 503,
+  "aggregations": {
+   "c": {
+    "value": 8
+   }
+  }
+ },
+ "flights_card_terms_sub_pt10": {
+  "status": 200,
+  "total": 503,
+  "aggregations": {
+   "g": {
+    "buckets": [
+     {
+      "c": {
+       "value": 130
+      },
+      "doc_count": 129,
+      "key": "Logstash Airways"
+     },
+     {
+      "c": {
+       "value": 127
+      },
+      "doc_count": 127,
+      "key": "BeatsWest"
+     },
+     {
+      "c": {
+       "value": 128
+      },
+      "doc_count": 127,
+      "key": "OpenSearch Dashboards Airlines"
+     },
+     {
+      "c": {
+       "value": 116
+      },
+      "doc_count": 120,
+      "key": "OpenSearch-Air"
+     }
+    ],
+    "doc_count_error_upper_bound": 0,
+    "sum_other_doc_count": 0
+   }
+  }
+ },
+ "flights_card_timestamp_pt10": {
+  "status": 200,
+  "total": 503,
+  "aggregations": {
+   "c": {
+    "value": 416
    }
   }
  },
@@ -8382,6 +8858,60 @@
       "key_as_string": "2018-10-01T00:00:00.000+02:00"
      }
     ]
+   }
+  }
+ },
+ "logs_card_bytes_pt10": {
+  "status": 200,
+  "total": 503,
+  "aggregations": {
+   "c": {
+    "value": 390
+   }
+  }
+ },
+ "logs_card_clientip_pt10": {
+  "status": 200,
+  "total": 503,
+  "aggregations": {
+   "c": {
+    "value": 401
+   }
+  }
+ },
+ "logs_card_machine_ram_pt0": {
+  "status": 200,
+  "total": 503,
+  "aggregations": {
+   "c": {
+    "value": 24
+   }
+  }
+ },
+ "logs_card_memory_pt10": {
+  "status": 200,
+  "total": 503,
+  "aggregations": {
+   "c": {
+    "value": 23
+   }
+  }
+ },
+ "logs_card_url_pt100": {
+  "status": 200,
+  "total": 503,
+  "aggregations": {
+   "c": {
+    "value": 59
+   }
+  }
+ },
+ "logs_card_utc_time_pt10": {
+  "status": 200,
+  "total": 503,
+  "aggregations": {
+   "c": {
+    "value": 523
    }
   }
  },

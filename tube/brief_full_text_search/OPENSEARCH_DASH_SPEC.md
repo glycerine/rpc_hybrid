@@ -586,9 +586,9 @@ An aggregation OpenSearch does not have is a 400 `parsing_exception` (`Unknown a
 
 **Accuracy contract:**
 - Metric aggregations, and `date_histogram` and `terms` counts, are exact on one shard. On several shards they match OpenSearch: `terms` over-requests with `shard_size` (`size*1.5+10`) and reports `doc_count_error_upper_bound` and `sum_other_doc_count`.
-- `cardinality` and the percentiles are approximate in OpenSearch.
-  - Brief computes `cardinality` exactly. That equals OpenSearch's HyperLogLog++ below `precision_threshold` (default 3000), and may differ above it.
-  - Brief ports OpenSearch's t-digest and HDR histograms, so its percentiles match the goldens exactly.
+- `cardinality` and the percentiles are approximate in OpenSearch. Brief ports OpenSearch's algorithms, so its answers equal OpenSearch's, approximation included:
+  - `cardinality` is HyperLogLog++ with OpenSearch's per-type hashing (MurmurHash3 for strings and IPs, `BitMixer.mix64` for numbers and dates), the precision derived from `precision_threshold`, and OpenSearch's bias-correction tables. Shard sketches merge to the same registers as one sketch over all values, so Brief uses one.
+  - The percentiles are OpenSearch's t-digest and HDR histograms.
 
 TSVB puts `timeout` inside the body. Timeline reads `_shards.total == 0` as "index not found".
 

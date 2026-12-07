@@ -7,11 +7,13 @@ import (
 	"fmt"
 	"io"
 	"math"
+	"math/rand/v2"
 	"net/http"
 	"os"
 	"sort"
 	"strings"
 	"testing"
+	"time"
 )
 
 // TestOS_AggsDifferential runs the aggregations OpenSearch-Dashboards
@@ -27,9 +29,14 @@ import (
 // (size 0, stored_fields, docvalue_fields, a time-range bool filter) and are
 // sent with the search strategy's query parameters.
 //
+// A third index, aggs-card, is generated (osAggsCardCorpus): 6000 documents
+// over four shards with thousands of distinct values per field type, for
+// cardinality above its precision_threshold (HyperLogLog++,
+// os_aggs_hll.go).
+//
 // Goldens: test_vectors/os_aggs/golden.json. To re-record them against a real
-// OpenSearch (it creates and deletes aggs-flights and aggs-logs there, or
-// <OS_AGGS_RECORD_PREFIX>flights and ...logs):
+// OpenSearch (it creates and deletes aggs-flights, aggs-logs and aggs-card
+// there, or <OS_AGGS_RECORD_PREFIX>flights and so on):
 //
 //	OS_AGGS_RECORD=http://127.0.0.1:9278 go test -count=1 -run TestOS_AggsDifferential .
 //
@@ -45,7 +52,7 @@ func TestOS_AggsDifferential(t *testing.T) {
 	readJSON(t, "test_vectors/os_aggs/golden.json", &golden)
 
 	e := newOS(t)
-	for _, ix := range []string{"flights", "logs"} {
+	for _, ix := range osAggsIndices {
 		e.must(200, "PUT", "/aggs-"+ix, osAggsFile(t, ix+"_index.json"))
 		r := e.must(200, "POST", "/_bulk?refresh=true", osAggsBulk(t, ix))
 		if r["errors"] == true {
@@ -150,14 +157,68 @@ func osAggsFile(t *testing.T, name string) string {
 	return string(b)
 }
 
-// osAggsBulk is the _bulk body loading test_vectors/os_aggs/<ix>.ndjson into
-// aggs-<ix> with ids <ix>-<line>.
+// osAggsIndices are the corpora, loaded into aggs-<name>.
+var osAggsIndices = []string{"flights", "logs", "card"}
+
+// osAggsBulk is the _bulk body loading test_vectors/os_aggs/<ix>.ndjson (or
+// the generated card corpus) into aggs-<ix> with ids <ix>-<line>.
 func osAggsBulk(t *testing.T, ix string) string {
 	var b strings.Builder
-	sc := bufio.NewScanner(strings.NewReader(osAggsFile(t, ix+".ndjson")))
+	var src string
+	if ix == "card" {
+		src = osAggsCardCorpus()
+	} else {
+		src = osAggsFile(t, ix+".ndjson")
+	}
+	sc := bufio.NewScanner(strings.NewReader(src))
 	sc.Buffer(nil, 1<<20)
 	for n := 0; sc.Scan(); n++ {
 		fmt.Fprintf(&b, `{"index":{"_index":"aggs-%s","_id":"%s-%d"}}`+"\n%s\n", ix, ix, n, sc.Text())
+	}
+	return b.String()
+}
+
+// osAggsCardCorpus is the aggs-card documents, one per line: a fixed PCG
+// stream, so every run (and the recording) sees the same ones. Each field
+// type cardinality hashes its own way has more distinct values than the
+// small precision_thresholds of the card_* cases, and kw, n, d, ts and ip
+// more than the default threshold (3000).
+func osAggsCardCorpus() string {
+	r := rand.New(rand.NewPCG(20261207, 3101))
+	t0 := int64(1704067200000) // 2024-01-01
+	var b strings.Builder
+	for i := 0; i < 6000; i++ {
+		d := map[string]any{
+			"kw":  fmt.Sprintf("k%05d", r.IntN(9000)),
+			"grp": fmt.Sprintf("g%d", r.IntN(5)),
+			"n":   r.Int64N(1<<52) - 1<<51,
+			"i":   r.IntN(5000),
+			"d":   math.Round(r.Float64()*1e6) / 1e3,
+			"f":   math.Round(r.Float64()*1e4) / 1e2,
+			"hf":  math.Round(r.Float64()*1e4) / 1e3,
+			"sf":  math.Round(r.Float64()*5e6) / 1e4,
+			"ul":  r.Int64N(1000000),
+			"b":   r.IntN(2) == 1,
+		}
+		kws := []any{}
+		for j := r.IntN(3); j >= 0; j-- {
+			kws = append(kws, fmt.Sprintf("m%d", r.IntN(2000)))
+		}
+		d["kws"] = kws
+		if r.IntN(10) < 3 {
+			d["sparse"] = fmt.Sprintf("s%d", r.IntN(400))
+		}
+		ms := t0 + r.Int64N(1e10)
+		d["ts"] = time.UnixMilli(ms).UTC().Format("2006-01-02T15:04:05.000Z")
+		d["tn"] = time.UnixMilli(t0 + r.Int64N(1e10)).UTC().Format("2006-01-02T15:04:05.000Z")
+		if r.IntN(10) == 0 {
+			d["ip"] = fmt.Sprintf("2001:db8::%x", r.IntN(1<<16))
+		} else {
+			d["ip"] = fmt.Sprintf("10.%d.%d.%d", r.IntN(4), r.IntN(256), r.IntN(256))
+		}
+		line, _ := json.Marshal(d)
+		b.Write(line)
+		b.WriteByte('\n')
 	}
 	return b.String()
 }
@@ -191,7 +252,7 @@ func osAggsRecord(t *testing.T, base string, cases []osAggsCase) {
 		json.Unmarshal(raw, &m)
 		return resp.StatusCode, m
 	}
-	for _, ix := range []string{"flights", "logs"} {
+	for _, ix := range osAggsIndices {
 		call("DELETE", "/aggs-"+ix, "", "")
 		if st, m := call("PUT", "/aggs-"+ix, "application/json", osAggsFile(t, ix+"_index.json")); st != 200 {
 			t.Fatalf("create aggs-%s: %d %v", ix, st, m)
@@ -223,7 +284,7 @@ func osAggsRecord(t *testing.T, base string, cases []osAggsCase) {
 	if err := os.WriteFile("test_vectors/os_aggs/golden.json", buf.Bytes(), 0644); err != nil {
 		t.Fatal(err)
 	}
-	for _, ix := range []string{"flights", "logs"} {
+	for _, ix := range osAggsIndices {
 		call("DELETE", "/aggs-"+ix, "", "")
 	}
 }
