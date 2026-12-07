@@ -2325,6 +2325,8 @@ func (c *Client) SendAndGetReply(req *Message, cancelJobCh <-chan struct{}, errW
 		// let loop assign Seqno.
 	}
 
+	reqHDR := req.HDR // copy to avoid race if cancelled. See use of reqHDR below.
+
 	//vv("Client '%v' SendAndGetReply(req='%v') (ignore req.Seqno:0 not yet assigned)", c.name, req)
 	select {
 	case c.roundTripCh <- req:
@@ -2374,7 +2376,7 @@ func (c *Client) SendAndGetReply(req *Message, cancelJobCh <-chan struct{}, errW
 		// we've enlarged the DoneCh channel buffer
 		// to be size 2 now, in the NewMessage() implementation.
 		cancelReq := &Message{DoneCh: req.DoneCh}
-		cancelReq.HDR = req.HDR
+		cancelReq.HDR = reqHDR // not req.HDR, to avoid race with cli.go:833 where req.HDR.Seqno is assigned c.nextSeqno()
 		cancelReq.HDR.Typ = CallCancelPrevious
 		c.oneWaySendHelper(cancelReq, nil, errWriteDur)
 		return nil, ErrCancelReqSent
