@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"mime"
+	"slices"
 	"sort"
 	"strings"
 )
@@ -272,16 +273,38 @@ func (q *esReq) osCatHelp(t *osCatTable) error {
 	return err
 }
 
-// catPlugins: Brief claims no server plugins (§2.3), so the table is
-// empty; a fake row would only move OSD's failure to /_plugins/...
+// osPlugin is an OpenSearch server plugin whose API Brief serves. Each
+// engine registers itself from its own file's init (osRegisterPlugin), so
+// _cat/plugins lists it: OSD's plugin UIs check that list to decide
+// whether their server side is installed (§2.3, §6).
+type osPlugin struct {
+	Component   string // e.g. "opensearch-sql"
+	Description string
+}
+
+var osPlugins []osPlugin
+
+func osRegisterPlugin(p osPlugin) { osPlugins = append(osPlugins, p) }
+
+// catPlugins lists the registered plugins on every live node, as
+// OpenSearch does; with none registered the table is empty (§2.3): a fake
+// row would only move OSD's failure to /_plugins/...
 func (a *esAPI) catPlugins(q *esReq) error {
-	return q.osCat(&osCatTable{cols: []osCatCol{
+	t := &osCatTable{cols: []osCatCol{
 		{name: "id", hidden: true},
 		{name: "name", aliases: []string{"n"}},
 		{name: "component", aliases: []string{"c"}},
 		{name: "version", aliases: []string{"v"}},
 		{name: "description", aliases: []string{"d"}, hidden: true},
-	}})
+	}}
+	ps := slices.Clone(osPlugins)
+	slices.SortFunc(ps, func(x, y osPlugin) int { return strings.Compare(x.Component, y.Component) })
+	for _, ni := range a.liveNodes(q.ctx) {
+		for _, p := range ps {
+			t.rows = append(t.rows, []any{esNodeID(ni.ID), ni.ID, p.Component, a.cfg.Version + ".0", p.Description})
+		}
+	}
+	return q.osCat(t)
 }
 
 // osCatList renders a list as RestTemplatesAction does: "[a, b]".
