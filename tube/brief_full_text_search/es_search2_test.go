@@ -3,9 +3,11 @@ package brief
 import (
 	"encoding/json"
 	"fmt"
+	"net/http"
 	"sort"
 	"strings"
 	"testing"
+	"time"
 )
 
 // Search behaviour beyond single request/response goldens: points in
@@ -409,5 +411,47 @@ func TestES_PainlessFleetAgentStatus(t *testing.T) {
 	want := map[string]float64{"unenrolled": 1, "uninstalled": 1, "orphaned": 1, "offline": 2, "updating": 2, "enrolling": 1, "unenrolling": 1, "error": 1, "degraded": 1, "online": 2}
 	if js(got) != js(want) {
 		t.Fatalf("statuses\n got %v\nwant %v", got, want)
+	}
+}
+
+// TestES_AsyncSearchHeaders: Kibana reads an async search's state from
+// the headers ES sets (capture), not the body: is-running as a
+// structured-field boolean, the id when there is one, and X-Opaque-Id
+// echoed on every response.
+func TestES_AsyncSearchHeaders(t *testing.T) {
+	e := newES(t)
+	e.must(200, "POST", "/_bulk?refresh=true", "{\"index\":{\"_index\":\"ah\",\"_id\":\"1\"}}\n{\"a\":1}\n")
+	r := e.do("POST", "/ah/_async_search?wait_for_completion_timeout=10s", `{}`)
+	if r.hdr.Get("X-Elasticsearch-Async-Is-Running") != "?0" || r.hdr.Get("X-Elasticsearch-Async-Id") != "" {
+		t.Fatalf("finished inline: headers %v", r.hdr)
+	}
+	r = e.do("POST", "/ah/_async_search?wait_for_completion_timeout=10s&keep_on_completion=true", `{}`)
+	id, _ := r.body["id"].(string)
+	if id == "" || r.hdr.Get("X-Elasticsearch-Async-Id") != id || r.hdr.Get("X-Elasticsearch-Async-Is-Running") != "?0" {
+		t.Fatalf("kept: headers %v body %v", r.hdr, r.body)
+	}
+	r = e.do("GET", "/_async_search/"+id, "")
+	if r.hdr.Get("X-Elasticsearch-Async-Id") != id || r.hdr.Get("X-Elasticsearch-Async-Is-Running") != "?0" {
+		t.Fatalf("get: headers %v", r.hdr)
+	}
+	req, _ := http.NewRequest("GET", e.base+"/", nil)
+	req.Header.Set("X-Opaque-Id", "abc-123")
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+	if resp.Header.Get("X-Opaque-Id") != "abc-123" {
+		t.Fatalf("X-Opaque-Id not echoed: %v", resp.Header)
+	}
+}
+
+// A running async search says so in its header.
+func TestES_AsyncSearchRunningHeader(t *testing.T) {
+	x := &esAsync{id: "x", done: make(chan struct{}), start: time.Now(), expiry: time.Now().Add(time.Minute)}
+	h := http.Header{}
+	setAsyncHeaders(h, x, true)
+	if h.Get("X-Elasticsearch-Async-Is-Running") != "?1" || h.Get("X-Elasticsearch-Async-Id") != "x" {
+		t.Fatalf("running: %v", h)
 	}
 }

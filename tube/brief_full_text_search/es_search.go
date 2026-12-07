@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"math"
+	"net/http"
 	"sort"
 	"strconv"
 	"strings"
@@ -1395,7 +1396,22 @@ func (a *esAPI) asyncSubmit(q *esReq) error {
 	if finished && x.err != nil {
 		return x.err
 	}
+	setAsyncHeaders(q.w.Header(), x, !finished || keepOnCompletion)
 	return q.ok(a.asyncBody(x, !finished || keepOnCompletion))
+}
+
+// setAsyncHeaders sets the headers Kibana reads an async search's state
+// from (capture): is-running as a structured-field boolean, and the id
+// when the search is kept.
+func setAsyncHeaders(h http.Header, x *esAsync, withID bool) {
+	running := "?0"
+	if !isClosed(x.done) {
+		running = "?1"
+	}
+	h.Set("X-Elasticsearch-Async-Is-Running", running)
+	if withID {
+		h.Set("X-Elasticsearch-Async-Id", x.id)
+	}
 }
 
 func isClosed(c chan struct{}) bool {
@@ -1459,11 +1475,8 @@ func (a *esAPI) asyncGet(q *esReq) error {
 		x.keep, x.expiry = ka, time.Now().Add(ka)
 		a.asyncMu.Unlock()
 	}
-	b := a.asyncBody(x, true)
-	if e, ok := b["error"]; ok && !isClosed(x.done) == false && b["response"] == nil {
-		_ = e
-	}
-	return q.ok(b)
+	setAsyncHeaders(q.w.Header(), x, true)
+	return q.ok(a.asyncBody(x, true))
 }
 
 func (a *esAPI) asyncStatus(q *esReq) error {
