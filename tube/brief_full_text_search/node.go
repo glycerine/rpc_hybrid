@@ -85,7 +85,10 @@ func (v *view) shardCfg(k ShardKey) (*CopysetRec, *ShardCfg) {
 	if cs == nil {
 		return nil, nil
 	}
-	return cs, cs.Shards[k.String()]
+	if cfg := cs.Shards[k.String()]; cfgOfIncarnation(cfg, sm.UUID) {
+		return cs, cfg
+	}
+	return cs, nil
 }
 
 func loadTable[T any, PT interface {
@@ -285,8 +288,9 @@ func (n *Node) reconcile(v *view) {
 				continue
 			}
 			meta, sm := v.catalog[k.Index], v.maps[k.Index]
-			if meta == nil || sm == nil || sm.UUID != meta.UUID {
-				continue
+			if meta == nil || sm == nil || sm.UUID != meta.UUID || !cfgOfIncarnation(cfg, meta.UUID) ||
+				k.Shard >= len(sm.Copysets) || sm.Copysets[k.Shard] != cs.ID {
+				continue // a dead incarnation's or misplaced config: pruned by the planner
 			}
 			want[k] = wantReplica{cfg: cfg, members: cs.Members, meta: meta}
 		}

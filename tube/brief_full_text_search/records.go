@@ -50,6 +50,17 @@ type ShardCfg struct {
 	Term    int64    `json:"term" zid:"0"`
 	Primary string   `json:"primary" zid:"1"`
 	InSync  []string `json:"in_sync" zid:"2"`
+	// UUID is the index incarnation the config was created for. Index
+	// names are reused; UUIDs never are, so a config of a deleted
+	// incarnation can be told apart from the live one's (TLA+
+	// BriefPlacement). Empty only in hand-built test records, where it
+	// matches any incarnation.
+	UUID string `json:"uuid,omitempty" zid:"3"`
+}
+
+// cfgOfIncarnation reports whether c belongs to index incarnation uuid.
+func cfgOfIncarnation(c *ShardCfg, uuid string) bool {
+	return c != nil && (c.UUID == "" || c.UUID == uuid)
 }
 
 func (c *ShardCfg) clone() *ShardCfg {

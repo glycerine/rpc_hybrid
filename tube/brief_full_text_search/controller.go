@@ -253,9 +253,14 @@ func (c *controller) apply(ctx context.Context, v *view, a Action) (bool, error)
 		_, err = cp.CAS(ctx, TableCopysets, a.Rec.ID, 0, b)
 		return skipNoChange(err)
 	case ActAssign:
+		// TLA+ BriefPlacement: the map slot is written only when empty (or
+		// already ours) -- never over another incarnation's map, which the
+		// planner prunes first -- and the configs go where the STORED map
+		// says, since a racing controller's map may have won.
 		wrote := false
+		uuid := a.Map.UUID
 		_, err := UpdateRecord(ctx, cp, TableShardMap, a.Index, func(old *ShardMap) (*ShardMap, error) {
-			if old != nil && old.UUID == a.Map.UUID {
+			if old != nil {
 				return nil, ErrNoChange
 			}
 			return a.Map, nil
@@ -265,16 +270,25 @@ func (c *controller) apply(ctx context.Context, v *view, a Action) (bool, error)
 		} else {
 			wrote = wrote || w
 		}
+		var sm ShardMap
+		if _, err := GetRecord(ctx, cp, TableShardMap, a.Index, &sm); err != nil {
+			return skipNoChange(err)
+		}
+		if sm.UUID != uuid {
+			return wrote, nil // the slot holds another incarnation's map
+		}
 		live := c.n.cfg.Membership.Live()
-		for i, csid := range a.Map.Copysets {
+		for i, csid := range sm.Copysets {
 			k := ShardKey{a.Index, i}.String()
+			ours := true
 			w, err := c.updateCopyset(ctx, csid, func(cs *CopysetRec) error {
-				if cs.Shards[k] != nil {
+				if cur := cs.Shards[k]; cur != nil {
+					ours = cfgOfIncarnation(cur, uuid)
 					return ErrNoChange
 				}
 				// Re-validated against the current record: the planned
 				// primary may have been replaced or died since planning.
-				cfg := NewShardCfg(cs.Members, a.Primaries[i], live)
+				cfg := NewShardCfg(cs.Members, assignPrimary(a, &sm, i), live, uuid)
 				if cfg == nil {
 					return fmt.Errorf("brief: no live member of copyset %s for %s", csid, k)
 				}
@@ -285,9 +299,12 @@ func (c *controller) apply(ctx context.Context, v *view, a Action) (bool, error)
 				return false, err
 			}
 			wrote = wrote || w
+			if !ours {
+				return wrote, nil // a dead incarnation's config: pruned, then retried
+			}
 		}
 		_, err = UpdateRecord(ctx, cp, TableCatalog, a.Index, func(old *IndexMeta) (*IndexMeta, error) {
-			if old == nil || old.UUID != a.Map.UUID || old.State != IndexCreating {
+			if old == nil || old.UUID != uuid || old.State != IndexCreating {
 				return nil, ErrNoChange
 			}
 			m := *old
@@ -311,8 +328,8 @@ func (c *controller) apply(ctx context.Context, v *view, a Action) (bool, error)
 			}
 			w, err := c.updateCopyset(ctx, csid, func(cs *CopysetRec) error {
 				n := 0
-				for k := range cs.Shards {
-					if strings.HasPrefix(k, prefix) {
+				for k, cfg := range cs.Shards {
+					if strings.HasPrefix(k, prefix) && cfgOfIncarnation(cfg, a.UUID) {
 						delete(cs.Shards, k)
 						n++
 					}
@@ -337,8 +354,13 @@ func (c *controller) apply(ctx context.Context, v *view, a Action) (bool, error)
 			}
 			if table == TableCatalog {
 				var m IndexMeta
-				if unmarshalMsg(cur.Val, &m) != nil || m.State != IndexDeleting {
+				if unmarshalMsg(cur.Val, &m) != nil || m.State != IndexDeleting || m.UUID != a.UUID {
 					continue
+				}
+			} else {
+				var m ShardMap
+				if unmarshalMsg(cur.Val, &m) != nil || m.UUID != a.UUID {
+					continue // a newer incarnation's map
 				}
 			}
 			w, err := skipNoChange(cp.Delete(ctx, table, a.Index, cur.Version))
@@ -348,6 +370,24 @@ func (c *controller) apply(ctx context.Context, v *view, a Action) (bool, error)
 			wrote = wrote || w
 		}
 		return wrote, nil
+	case ActPrune:
+		return c.updateCopyset(ctx, a.Copyset, func(cs *CopysetRec) error {
+			if cfg := cs.Shards[a.Shard]; cfg == nil || cfg.UUID != a.UUID {
+				return ErrNoChange
+			}
+			delete(cs.Shards, a.Shard)
+			return nil
+		})
+	case ActPruneMap:
+		cur, err := cp.Get(ctx, TableShardMap, a.Index)
+		if err != nil {
+			return skipNoChange(err)
+		}
+		var m ShardMap
+		if unmarshalMsg(cur.Val, &m) != nil || m.UUID != a.UUID {
+			return false, nil
+		}
+		return skipNoChange(cp.Delete(ctx, TableShardMap, a.Index, cur.Version))
 	}
 	return false, nil
 }

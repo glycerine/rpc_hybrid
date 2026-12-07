@@ -41,6 +41,8 @@ const (
 	ActAssign   ActionKind = "assign"
 	ActDelete   ActionKind = "delete"
 	ActState    ActionKind = "state"
+	ActPrune    ActionKind = "prune"     // drop a shard config no live incarnation serves
+	ActPruneMap ActionKind = "prune-map" // drop a dead incarnation's shard map
 )
 
 // Action is one planned change. Term and Old carry the plan's view so the
@@ -56,6 +58,7 @@ type Action struct {
 	Map       *ShardMap
 	Primaries []NodeID
 	State     CopysetState
+	UUID      string // delete, prune, prune-map: the incarnation acted on
 }
 
 func (a Action) String() string {
@@ -97,7 +100,8 @@ func CopysetID(members []NodeID) string {
 
 // Plan computes the actions that move placement toward the desired state,
 // in priority order: failover, drop dead backups, copyset state, replace,
-// form, assign, delete (DETAILED_DESIGN §9).
+// form, prune, assign, delete (DETAILED_DESIGN §9). Prunes come before
+// assigns: an assign waits on the slots a dead incarnation still holds.
 func Plan(in *PlanInput) []Action {
 	var acts []Action
 	R := max(in.Cfg.R, 1)
@@ -206,6 +210,8 @@ func Plan(in *PlanInput) []Action {
 		acts = append(acts, Action{Kind: ActForm, Rec: cs})
 	}
 
+	acts = append(acts, planPrunes(in)...)
+
 	load := map[string]int{}
 	primaries := map[string]map[NodeID]int{}
 	var usable []string
@@ -259,7 +265,44 @@ func Plan(in *PlanInput) []Action {
 			}
 			acts = append(acts, Action{Kind: ActAssign, Index: name, Map: sm, Primaries: prims})
 		case IndexDeleting:
-			acts = append(acts, Action{Kind: ActDelete, Index: name})
+			acts = append(acts, Action{Kind: ActDelete, Index: name, UUID: meta.UUID})
+		}
+	}
+	return acts
+}
+
+// planPrunes finds records of dead index incarnations: a shard map whose
+// UUID is not the catalog's (the catalog record is written before the map
+// and removed after it, so such a map can never become live again), and a
+// shard config that no live incarnation serves: of another UUID, or of a
+// ready index whose (immutable) map places the shard elsewhere. Configs of
+// a creating index are left alone: its assign may still be under way.
+func planPrunes(in *PlanInput) []Action {
+	var acts []Action
+	for _, name := range sortedKeys(in.ShardMaps) {
+		sm := in.ShardMaps[name]
+		if meta := in.Catalog[name]; meta == nil || meta.UUID != sm.UUID {
+			acts = append(acts, Action{Kind: ActPruneMap, Index: name, UUID: sm.UUID})
+		}
+	}
+	for _, csid := range sortedKeys(in.Copysets) {
+		cs := in.Copysets[csid]
+		for _, sk := range cs.SortedShardKeys() {
+			cfg := cs.Shards[sk]
+			k, err := ParseShardKey(sk)
+			if err != nil || cfg.UUID == "" {
+				continue
+			}
+			meta := in.Catalog[k.Index]
+			orphan := meta == nil || meta.UUID != cfg.UUID
+			if !orphan && meta.State == IndexReady {
+				sm := in.ShardMaps[k.Index]
+				orphan = sm != nil && sm.UUID == meta.UUID &&
+					(k.Shard >= len(sm.Copysets) || sm.Copysets[k.Shard] != csid)
+			}
+			if orphan {
+				acts = append(acts, Action{Kind: ActPrune, Copyset: csid, Shard: sk, UUID: cfg.UUID})
+			}
 		}
 	}
 	return acts
@@ -272,8 +315,8 @@ func existingPrimaries(in *PlanInput, sm *ShardMap, name string) []NodeID {
 		if cs := in.Copysets[csid]; cs != nil {
 			if cfg := cs.Shards[ShardKey{name, i}.String()]; cfg != nil {
 				p = cfg.Primary
-			} else {
-				p = newShardPrimary(cs.Members, cs.Members[i%max(len(cs.Members), 1)], in.Live)
+			} else if len(cs.Members) > 0 {
+				p = newShardPrimary(cs.Members, cs.Members[i%len(cs.Members)], in.Live)
 			}
 		}
 		r = append(r, p)
@@ -305,29 +348,57 @@ func ApplyToInput(in *PlanInput, a Action) {
 	case ActState:
 		in.Copysets[a.Copyset].State = a.State
 	case ActAssign:
-		for i, csid := range a.Map.Copysets {
+		uuid := a.Map.UUID
+		sm := in.ShardMaps[a.Index]
+		switch {
+		case sm == nil:
+			sm = a.Map
+			in.ShardMaps[a.Index] = sm
+		case sm.UUID != uuid:
+			return // another incarnation's map holds the slot until pruned
+		}
+		for i, csid := range sm.Copysets {
 			cs := in.Copysets[csid]
 			k := ShardKey{a.Index, i}.String()
-			if cs.Shards[k] == nil {
-				cfg := NewShardCfg(cs.Members, a.Primaries[i], in.Live)
-				if cfg == nil {
-					return // no live member: the index stays creating
+			if cur := cs.Shards[k]; cur != nil {
+				if !cfgOfIncarnation(cur, uuid) {
+					return
 				}
-				cs.Shards[k] = cfg
+				continue
 			}
+			cfg := NewShardCfg(cs.Members, assignPrimary(a, sm, i), in.Live, uuid)
+			if cfg == nil {
+				return // no live member: the index stays creating
+			}
+			cs.Shards[k] = cfg
 		}
-		in.ShardMaps[a.Index] = a.Map
-		in.Catalog[a.Index].State = IndexReady
+		if m := in.Catalog[a.Index]; m != nil && m.UUID == uuid && m.State == IndexCreating {
+			m.State = IndexReady
+		}
 	case ActDelete:
 		for _, cs := range in.Copysets {
-			for k := range cs.Shards {
-				if strings.HasPrefix(k, a.Index+"/") {
+			for k, cfg := range cs.Shards {
+				if strings.HasPrefix(k, a.Index+"/") && cfgOfIncarnation(cfg, a.UUID) {
 					delete(cs.Shards, k)
 				}
 			}
 		}
-		delete(in.ShardMaps, a.Index)
-		delete(in.Catalog, a.Index)
+		if sm := in.ShardMaps[a.Index]; sm != nil && sm.UUID == a.UUID {
+			delete(in.ShardMaps, a.Index)
+		}
+		if m := in.Catalog[a.Index]; m != nil && m.UUID == a.UUID && m.State == IndexDeleting {
+			delete(in.Catalog, a.Index)
+		}
+	case ActPrune:
+		if cs := in.Copysets[a.Copyset]; cs != nil {
+			if cfg := cs.Shards[a.Shard]; cfg != nil && cfg.UUID == a.UUID {
+				delete(cs.Shards, a.Shard)
+			}
+		}
+	case ActPruneMap:
+		if sm := in.ShardMaps[a.Index]; sm != nil && sm.UUID == a.UUID {
+			delete(in.ShardMaps, a.Index)
+		}
 	}
 }
 
@@ -350,16 +421,26 @@ func newShardPrimary(members []NodeID, want NodeID, live map[NodeID]bool) NodeID
 // member, else another live member; in sync are the live members, since
 // an empty shard needs no catch-up and a dead member would only delay the
 // first write until it is dropped. Nil if no member is live.
-func NewShardCfg(members []NodeID, primary NodeID, live map[NodeID]bool) *ShardCfg {
+func NewShardCfg(members []NodeID, primary NodeID, live map[NodeID]bool, uuid string) *ShardCfg {
 	p := newShardPrimary(members, primary, live)
 	if p == "" {
 		return nil
 	}
-	cfg := &ShardCfg{Term: 1, Primary: p}
+	cfg := &ShardCfg{Term: 1, Primary: p, UUID: uuid}
 	for _, m := range members {
 		if live[m] {
 			cfg.InSync = append(cfg.InSync, m)
 		}
 	}
 	return cfg
+}
+
+// assignPrimary is the planned primary of shard i when the stored map is
+// the one the action planned, else no preference (a racing controller's
+// map won: any live member will do).
+func assignPrimary(a Action, stored *ShardMap, i int) NodeID {
+	if slices.Equal(stored.Copysets, a.Map.Copysets) && i < len(a.Primaries) {
+		return a.Primaries[i]
+	}
+	return ""
 }

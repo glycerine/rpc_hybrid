@@ -2505,7 +2505,7 @@ func (z *ShardCfg) DecodeMsg(dc *msgp.Reader) (err error) {
 
 	var field []byte
 	_ = field
-	const maxFields50zgensym_b7a928c28eb6fa0f_51 = 3
+	const maxFields50zgensym_b7a928c28eb6fa0f_51 = 4
 
 	// -- templateDecodeMsg starts here--
 	var totalEncodedFields50zgensym_b7a928c28eb6fa0f_51 uint32
@@ -2584,6 +2584,12 @@ doneWithStruct50zgensym_b7a928c28eb6fa0f_51:
 					return
 				}
 			}
+		case "UUID_zid03_str":
+			found50zgensym_b7a928c28eb6fa0f_51[3] = true
+			z.UUID, err = dc.ReadString()
+			if err != nil {
+				return
+			}
 		default:
 			err = dc.Skip()
 			if err != nil {
@@ -2607,16 +2613,16 @@ doneWithStruct50zgensym_b7a928c28eb6fa0f_51:
 }
 
 // fields of ShardCfg
-var decodeMsgFieldOrder50zgensym_b7a928c28eb6fa0f_51 = []string{"Term_zid00_i64", "Primary_zid01_str", "InSync_zid02_slc"}
+var decodeMsgFieldOrder50zgensym_b7a928c28eb6fa0f_51 = []string{"Term_zid00_i64", "Primary_zid01_str", "InSync_zid02_slc", "UUID_zid03_str"}
 
-var decodeMsgFieldSkip50zgensym_b7a928c28eb6fa0f_51 = []bool{false, false, false}
+var decodeMsgFieldSkip50zgensym_b7a928c28eb6fa0f_51 = []bool{false, false, false, false}
 
 // fieldsNotEmpty supports omitempty tags
 func (z *ShardCfg) fieldsNotEmpty(isempty []bool) uint32 {
 	if len(isempty) == 0 {
-		return 3
+		return 4
 	}
-	var fieldsInUse uint32 = 3
+	var fieldsInUse uint32 = 4
 	isempty[0] = (z.Term == 0) // number, omitempty
 	if isempty[0] {
 		fieldsInUse--
@@ -2627,6 +2633,10 @@ func (z *ShardCfg) fieldsNotEmpty(isempty []bool) uint32 {
 	}
 	isempty[2] = (len(z.InSync) == 0) // string, omitempty
 	if isempty[2] {
+		fieldsInUse--
+	}
+	isempty[3] = (len(z.UUID) == 0) // string, omitempty
+	if isempty[3] {
 		fieldsInUse--
 	}
 
@@ -2640,7 +2650,7 @@ func (z *ShardCfg) EncodeMsg(en *msgp.Writer) (err error) {
 	}
 
 	// honor the omitempty tags
-	var empty_zgensym_b7a928c28eb6fa0f_53 [3]bool
+	var empty_zgensym_b7a928c28eb6fa0f_53 [4]bool
 	fieldsInUse_zgensym_b7a928c28eb6fa0f_54 := z.fieldsNotEmpty(empty_zgensym_b7a928c28eb6fa0f_53[:])
 
 	// map header
@@ -2701,6 +2711,18 @@ func (z *ShardCfg) EncodeMsg(en *msgp.Writer) (err error) {
 		}
 	}
 
+	if !empty_zgensym_b7a928c28eb6fa0f_53[3] {
+		// write "UUID_zid03_str"
+		err = en.Append(0xae, 0x55, 0x55, 0x49, 0x44, 0x5f, 0x7a, 0x69, 0x64, 0x30, 0x33, 0x5f, 0x73, 0x74, 0x72)
+		if err != nil {
+			return err
+		}
+		err = en.WriteString(z.UUID)
+		if err != nil {
+			return
+		}
+	}
+
 	return
 }
 
@@ -2713,7 +2735,7 @@ func (z *ShardCfg) MarshalMsg(b []byte) (o []byte, err error) {
 	o = msgp.Require(b, z.Msgsize())
 
 	// honor the omitempty tags
-	var empty [3]bool
+	var empty [4]bool
 	fieldsInUse := z.fieldsNotEmpty(empty[:])
 	o = msgp.AppendMapHeader(o, fieldsInUse)
 
@@ -2738,6 +2760,12 @@ func (z *ShardCfg) MarshalMsg(b []byte) (o []byte, err error) {
 		}
 	}
 
+	if !empty[3] {
+		// string "UUID_zid03_str"
+		o = append(o, 0xae, 0x55, 0x55, 0x49, 0x44, 0x5f, 0x7a, 0x69, 0x64, 0x30, 0x33, 0x5f, 0x73, 0x74, 0x72)
+		o = msgp.AppendString(o, z.UUID)
+	}
+
 	return
 }
 
@@ -2756,7 +2784,7 @@ func (z *ShardCfg) UnmarshalMsgWithCfg(bts []byte, cfg *msgp.RuntimeConfig) (o [
 
 	var field []byte
 	_ = field
-	const maxFields55zgensym_b7a928c28eb6fa0f_56 = 3
+	const maxFields55zgensym_b7a928c28eb6fa0f_56 = 4
 
 	// -- templateUnmarshalMsg starts here--
 	var totalEncodedFields55zgensym_b7a928c28eb6fa0f_56 uint32
@@ -2844,6 +2872,13 @@ doneWithStruct55zgensym_b7a928c28eb6fa0f_56:
 					}
 				}
 			}
+		case "UUID_zid03_str":
+			found55zgensym_b7a928c28eb6fa0f_56[3] = true
+			z.UUID, bts, err = nbs.ReadStringBytes(bts)
+
+			if err != nil {
+				return
+			}
 		default:
 			bts, err = msgp.Skip(bts)
 			if err != nil {
@@ -2867,9 +2902,9 @@ doneWithStruct55zgensym_b7a928c28eb6fa0f_56:
 }
 
 // fields of ShardCfg
-var unmarshalMsgFieldOrder55zgensym_b7a928c28eb6fa0f_56 = []string{"Term_zid00_i64", "Primary_zid01_str", "InSync_zid02_slc"}
+var unmarshalMsgFieldOrder55zgensym_b7a928c28eb6fa0f_56 = []string{"Term_zid00_i64", "Primary_zid01_str", "InSync_zid02_slc", "UUID_zid03_str"}
 
-var unmarshalMsgFieldSkip55zgensym_b7a928c28eb6fa0f_56 = []bool{false, false, false}
+var unmarshalMsgFieldSkip55zgensym_b7a928c28eb6fa0f_56 = []bool{false, false, false, false}
 
 // Msgsize returns an upper bound estimate of the number of bytes occupied by the serialized message
 func (z *ShardCfg) Msgsize() (s int) {
@@ -2877,6 +2912,7 @@ func (z *ShardCfg) Msgsize() (s int) {
 	for zgensym_b7a928c28eb6fa0f_49 := range z.InSync {
 		s += msgp.StringPrefixSize + len(z.InSync[zgensym_b7a928c28eb6fa0f_49])
 	}
+	s += 15 + msgp.StringPrefixSize + len(z.UUID)
 	return
 }
 func (z *ShardCfg) Gstring() (r string) {
@@ -2884,6 +2920,7 @@ func (z *ShardCfg) Gstring() (r string) {
 	r += fmt.Sprintf("   Term: %v,\n", z.Term)
 	r += fmt.Sprintf("Primary: \"%v\",\n", z.Primary)
 	r += fmt.Sprintf(" InSync: %v,\n", z.InSync)
+	r += fmt.Sprintf("   UUID: \"%v\",\n", z.UUID)
 	r += "}\n"
 	return
 }

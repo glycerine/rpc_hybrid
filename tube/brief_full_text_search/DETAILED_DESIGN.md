@@ -32,13 +32,14 @@ real rpc_hybrid sockets.
 | # | Sub-system | File(s) | Behavioral tests | Test drive | Status |
 |---|---|---|---|---|---|
 | M | TLA+ model of shard replication | `tla/BriefReplication.tla` | TLC: safety invariants (§1.3) | TLC configs `StaleController`, lease fencing | DONE (§1.3) |
+| M2 | TLA+ model of the index lifecycle (planner + CAS appliers) | `tla/BriefPlacement.tla` | TLC: `ReadyIsServable`, `SingleHome`, `MapIsLive`; liveness `CreateCompletes`, `DeleteCompletes` (§1.4) | racing and stale controllers that stop between CASes; **found 3 bugs** in the appliers, FIXED (§16) | DONE (§1.4) |
 | 1 | Routing and copyset placement (pure) | `routing.go`, `copyset.go` | `routing_test.go`, `copyset_test.go` | `TestBuildCopysets_RandomClustersProperty`, loss-probability table | DONE |
 | 2 | Control-plane records and store | `records.go`, `ctlplane.go`, `memctl.go` | `ctlplane_test.go`, `records_test.go` | fault injection; one conformance suite, including concurrency drives (6 racing creates -> 1 winner; 32 racing increments -> none lost), run against Mem, File and a real 3-node Tube cluster (`tubectl_test.go`) | DONE |
 | 3 | Shard storage: yogadb doc store + oplog + bleve indexer | `shard.go` | `shard_test.go` | `shard_drive_test.go` (random ops vs. a model, random divergence then resync, large docs, strange ids, use-after-close) | DONE |
 | 4 | Transport | `transport.go`, `rpctransport.go` | `transport_test.go`, `rpctransport_test.go` | partitions, drops, cancel; a full cluster over TCP | DONE |
 | 5 | Replication: primary pumps, backup apply, resync, copy, shrink/join | `replication.go` | `replication_test.go` | chaos drive (12); a mutation check of the ack rule | DONE |
 | 6 | Node: replica lifecycle, placement cache, RPC handlers | `node.go` | `cluster_test.go` | chaos drive (12): restarts on the same data dir | DONE |
-| 7 | Controller: lease, planner (pure), reconcile loop | `controller.go`, `planner.go` | `planner_test.go`, `controller_test.go` | `planner_drive_test.go` (random histories: safety per action, invariants, convergence; **found 2 bugs**, §16) | DONE |
+| 7 | Controller: lease, planner (pure), reconcile loop | `controller.go`, `planner.go` | `planner_test.go`, `controller_test.go`, `placement_race_test.go` | `planner_drive_test.go` (random histories: safety per action, invariants, convergence; **found 2 bugs**, §16); `placement_race_test.go` replays the 3 TLC counterexamples of §1.4 | DONE |
 | 8 | Coordinator: routing, bulk, get, scatter-gather search, fetch | `coordinator.go` | `cluster_test.go` | `TestCluster_SearchMatchesSingleIndexOracle`; chaos drive's search-equals-primaries check | DONE |
 | 9 | HTTP API + web demo page | `httpapi.go`, `webdemo.go`, `webdemo.html` | `httpapi_test.go`, `webdemo_test.go` | `httpapi_drive_test.go` (30 malformed or edge requests -> 4xx and never 5xx; optimistic concurrency; random ops vs. a model) | DONE |
 | 10 | Tube bindings: control plane over Tube KV, membership from RMember | `tubectl.go`, `tubemember.go` | `tubectl_test.go` | the conformance suite on a real Tube cluster via a follower; lease-grant ordering | DONE |
@@ -116,6 +117,42 @@ How to run (from `tla/`):
 java -XX:+UseParallelGC -cp ../../modelcheck/tla2tools.jar tlc2.TLC \
      -workers 8 -deadlock -config BriefReplication_TRUE.cfg BriefReplication.tla
 ```
+
+### 1.4 Index lifecycle model (`tla/BriefPlacement.tla`)
+
+Process note: unlike §1.1-1.3, this model was written after the planner
+and appliers were implemented (the goal's model-first order was missed
+for this sub-system). It was checked against the code as built first,
+and the code was changed only afterwards, test-first.
+
+Scope: one index name, one shard, copysets `CS`, index incarnations
+`UUIDs` (names are reused, UUIDs never). Records: catalog (state, UUID),
+shard map (UUID, copyset), and the shard config on each copyset (absent
+or the UUID it was made for). Each record is written by its own CAS; an
+assign is map -> config(s) -> catalog ready, a delete is configs -> map
+-> catalog. Controllers plan from a snapshot, may apply late (a stale
+controller), and may stop between any two CASes. Lease fencing is not
+modelled: the appliers' re-validation alone must be enough.
+
+Properties: `ReadyIsServable` (a ready index has its own map and a
+config where the map points), `SingleHome` (at most one copyset serves
+the shard), `MapIsLive` (a ready index's map is its own); liveness
+`CreateCompletes`, `DeleteCompletes` under weak fairness once
+controllers stop failing.
+
+| Config | Result |
+|---|---|
+| `BriefPlacement_FALSE.cfg` (the appliers as first written) | Three violations, all reproduced in Go first (`placement_race_test.go`, failing before the fix): (1) `ReadyIsServable`, depth 8: two controllers plan different copysets; one writes the map and stops, the other writes its own config and marks the index ready. (2) A delete planned for incarnation u1 and applied after the name was re-created as u2 deletes u2's configs and map. (3) `MapIsLive`, depth 13: a stale assign for u1 overwrites u2's map. |
+| `BriefPlacement_TRUE.cfg` (fixed; 2 controllers, 2 copysets, 2 UUIDs) | **No error.** 5,941 distinct states, depth 26, complete. |
+| `BriefPlacement_TRUE3.cfg` (fixed; 3 / 3 / 3) | **No error.** 16,409,623 distinct states, depth 57, complete, 56 s. |
+| `BriefPlacement_Live.cfg` (fixed, liveness, 2 / 2 / 2) | **No error** once prunes are ordered before assigns in a plan (as `Plan` emits them). Without that order TLC found a livelock: controllers re-planning a doomed assign forever. |
+
+The fix (§9): `ShardCfg.UUID`; assign writes the map only into an empty
+slot and writes configs on the copysets of the stored map; delete
+removes only its own incarnation's configs, map and catalog entry; the
+planner prunes dead incarnations' maps and configs and misplaced
+configs (`ActPruneMap`, `ActPrune`); reconcile and routing serve only a
+config of the live incarnation on the copyset its map names.
 
 ---
 
@@ -407,6 +444,23 @@ Actions, in priority order:
 5. **Assign shards** of `creating` indexes (`PickCopysetForShard`), then
    flip the index to `ready`.
 6. **Delete**: remove shards of `deleting` indexes, then the catalog entry.
+
+DONE/FIXED (§1.4): index incarnations. Every `ShardCfg` carries the UUID
+of the incarnation it was made for, and the lifecycle actions act only on
+their own incarnation:
+
+- **Prune** (before assign in the plan): `ActPruneMap` removes a shard map
+  whose UUID is not the catalog's; `ActPrune` removes a config whose UUID
+  is not the catalog's, or a config of a ready index on a copyset its map
+  does not name. Configs of a creating index are left alone. Hand-built
+  configs with an empty UUID are never pruned.
+- **Assign** writes the map only into an empty slot, re-reads the stored
+  map and writes configs on its copysets; a slot or config held by
+  another incarnation ends the action without marking the index ready
+  (it is pruned, then the next plan retries).
+- **Delete** removes only configs, map and catalog entry with its UUID.
+- **Reconcile** opens a replica only for a config of the catalog's UUID
+  on the copyset the map names; routing ignores any other config.
 
 Each action is applied with `UpdateRecord`; then `brief-ctl/version` is
 bumped.
@@ -831,6 +885,18 @@ test-drive phase.
   Tube client config panicked inside Tube's validation. It is now an
   error (`loadTubeConfig`), covered by
   `TestServe_BadTubeConfigIsAnErrorNotAPanic`.
+- FIXED (controller appliers, found by TLC on `tla/BriefPlacement.tla`,
+  §1.4; each reproduced by a failing Go test before the fix):
+  - Racing assigns of one index to different copysets could leave it
+    ready with no config where its map points: writes and searches to
+    that shard fail forever
+    (`TestPlacement_RacingAssignsUseTheStoredMap`).
+  - A stale delete of a deleted incarnation removed a re-created index's
+    configs and map (`TestPlacement_StaleDeleteSparesTheNewIncarnation`).
+  - A stale assign of a deleted incarnation overwrote a re-created
+    index's map (`TestPlacement_StaleAssignNeverReplacesALiveMap`).
+  - Leftovers are never served and are pruned
+    (`TestPlacement_LeftoversAreNotServedAndArePruned`).
 - WORKAROUND (rpc_hybrid, not fixed there): `Client.SendAndGetReply` with
   a cancel channel copies `req.HDR` on cancel while the client send loop
   may still be writing `HDR.Seqno` (`cli.go` ~2377 vs ~833): a data race
