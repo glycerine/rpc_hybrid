@@ -43,3 +43,23 @@ func TestShard_ReadersRaceClose(t *testing.T) {
 		}
 	}
 }
+
+// TestShard_ResyncMovesGeneration: a resync can roll back ops above the
+// GCP, so readers holding a point in the log (a PIT, a snapshot session,
+// a split seeder) must see the generation move. A deposed primary that has
+// not yet learned its new config accepts the new primary's resync while it
+// still thinks it is primary, so a role or term check alone misses this.
+func TestShard_ResyncMovesGeneration(t *testing.T) {
+	s := memShard(t)
+	mustApply(t, s, 1, idx("a"), idx("b"))
+	g := s.Gen()
+	if err := s.Resync(2, 1, nil, 0); err != nil {
+		t.Fatal(err)
+	}
+	if s.Meta().LCP != 0 {
+		t.Fatalf("resync kept LCP %d", s.Meta().LCP)
+	}
+	if s.Gen() == g {
+		t.Fatal("a resync that rolled back ops left the generation unchanged")
+	}
+}
