@@ -181,7 +181,7 @@ func OpenShard(cfg ShardConfig) (*Shard, error) {
 		return nil, err
 	}
 	s := &Shard{cfg: cfg, im: im, wake: make(chan struct{}, 1), closed: make(chan struct{}), progress: make(chan struct{})}
-	ycfg := &yogadb.Config{AutoVacuumPct: 0.2}
+	ycfg := yogaConfig()
 	ypath := filepath.Join(cfg.Dir, "docs.yoga")
 	if cfg.Dir == "" {
 		ycfg.NoDisk, ycfg.DisableBackgroundFlush = true, true
@@ -211,7 +211,7 @@ func OpenShard(cfg ShardConfig) (*Shard, error) {
 		}
 	} else {
 		s.meta = ShardMeta{Index: cfg.Key.Index, Shard: cfg.Key.Shard, UUID: cfg.UUID, OplogLow: 1}
-		if err := s.db.Update(func(tx *yogadb.WriteTx) error { return putMeta(tx, &s.meta) }); err != nil {
+		if err := s.update(func(tx *yogadb.WriteTx) error { return putMeta(tx, &s.meta) }); err != nil {
 			s.db.Close()
 			return nil, err
 		}
@@ -351,13 +351,25 @@ func (s *Shard) isClosed() bool {
 	}
 }
 
+// update runs fn as one yogadb transaction and makes it durable with a
+// single Sync: the store is opened with OmitMemWalFsync (yogaConfig), so
+// a whole batch costs one sync instead of an fsync per value. Every
+// write to the store goes through here, and nothing it wrote is
+// acknowledged before it returns.
+func (s *Shard) update(fn func(tx *yogadb.WriteTx) error) error {
+	if err := s.db.Update(fn); err != nil {
+		return err
+	}
+	return s.db.Sync()
+}
+
 // commitMeta writes mutations plus the new meta in one yogadb transaction
 // and adopts the meta only if the transaction commits.
 func (s *Shard) commitMeta(nm *ShardMeta, fn func(tx *yogadb.WriteTx) error) error {
 	if s.isClosed() {
 		return ErrClosed
 	}
-	err := s.db.Update(func(tx *yogadb.WriteTx) error {
+	err := s.update(func(tx *yogadb.WriteTx) error {
 		if fn != nil {
 			if err := fn(tx); err != nil {
 				return err
@@ -858,7 +870,7 @@ func (s *Shard) InstallDocs(docs []DocRec) error {
 	if s.isClosed() {
 		return ErrClosed
 	}
-	return s.db.Update(func(tx *yogadb.WriteTx) error {
+	return s.update(func(tx *yogadb.WriteTx) error {
 		for i := range docs {
 			if err := setDoc(tx, docs[i].ID, &docs[i]); err != nil {
 				return err

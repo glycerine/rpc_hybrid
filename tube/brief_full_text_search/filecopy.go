@@ -33,7 +33,16 @@ var ErrNoFileCopy = errors.New("brief: file copy not possible")
 
 const docsDirName = "docs.yoga"
 
-func yogaConfig() *yogadb.Config { return &yogadb.Config{AutoVacuumPct: 0.2} }
+// yogaConfig is every shard store's configuration. OmitMemWalFsync:
+// yogadb does not fsync its MEMWAL, nor LARGE.VLOG per value, on each
+// commit. Brief makes each commit durable with one db.Sync after the
+// whole batch is written, before anything is acknowledged
+// (Shard.update). Per-value fsyncs cost about 23 fsyncs per 10-document
+// commit, which on macOS (F_FULLFSYNC, ~4 ms each) made a commit take
+// ~80 ms and replication miss its deadlines.
+func yogaConfig() *yogadb.Config {
+	return &yogadb.Config{AutoVacuumPct: 0.2, OmitMemWalFsync: true}
+}
 
 func (s *Shard) docsDir() string { return filepath.Join(s.cfg.Dir, docsDirName) }
 
