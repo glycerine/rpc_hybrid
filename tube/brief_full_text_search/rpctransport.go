@@ -25,10 +25,11 @@ type RPCTransport struct {
 	srv   *rpc.Server
 	ownSv bool
 
-	mu      sync.Mutex
-	clients map[string]*rpc.Client
-	h       Handler
-	closed  bool
+	mu       sync.Mutex
+	clients  map[string]*rpc.Client
+	timeouts map[*rpc.Client]int // calls in a row that ended on their deadline
+	h        Handler
+	closed   bool
 
 	dials atomic.Int64 // clients dialed (tests)
 }
@@ -40,7 +41,8 @@ const rpcMaxTimeouts = 3
 // NewRPCTransport serves on an existing rpc_hybrid server (for example
 // the Tube node's) and dials peers with clones of cfg.
 func NewRPCTransport(self NodeID, srv *rpc.Server, cfg *rpc.Config) *RPCTransport {
-	return &RPCTransport{self: self, cfg: cfg, srv: srv, clients: map[string]*rpc.Client{}}
+	return &RPCTransport{self: self, cfg: cfg, srv: srv, clients: map[string]*rpc.Client{},
+		timeouts: map[*rpc.Client]int{}}
 }
 
 // ListenRPCTransport starts its own rpc_hybrid server on addr.
@@ -96,8 +98,11 @@ func (t *RPCTransport) client(ctx context.Context, addr string) (*rpc.Client, er
 	}
 	c := t.clients[addr]
 	t.mu.Unlock()
-	if c != nil {
+	if c != nil && !c.IsDown() {
 		return c, nil
+	}
+	if c != nil {
+		t.drop(addr, c) // down: its connection is gone, dial a new one
 	}
 	ccfg := t.cfg.Clone()
 	ccfg.ClientDialToHostPort = addr
@@ -129,8 +134,34 @@ func (t *RPCTransport) drop(addr string, c *rpc.Client) {
 	if t.clients[addr] == c {
 		delete(t.clients, addr)
 	}
+	delete(t.timeouts, c)
 	t.mu.Unlock()
 	c.Close()
+}
+
+// noteCall records how a call on c ended. A reply clears the count; a
+// call that ran out its deadline adds one, and rpcMaxTimeouts in a row
+// evict c. A connection can wedge without the client noticing (the
+// peer's replies are never read, and its server logs "send timeout"):
+// without this, every later call to that peer would time out on it.
+// A healthy but slow peer that is evicted costs only a redial.
+func (t *RPCTransport) noteCall(addr string, c *rpc.Client, timedOut bool) {
+	t.mu.Lock()
+	if t.clients[addr] != c {
+		t.mu.Unlock()
+		return
+	}
+	if !timedOut {
+		delete(t.timeouts, c)
+		t.mu.Unlock()
+		return
+	}
+	t.timeouts[c]++
+	evict := t.timeouts[c] >= rpcMaxTimeouts
+	t.mu.Unlock()
+	if evict {
+		t.drop(addr, c)
+	}
 }
 
 func (t *RPCTransport) Call(ctx context.Context, to NodeInfo, method string, req msgp.Marshaler, resp msgp.Unmarshaler) error {
@@ -182,6 +213,8 @@ func (t *RPCTransport) Call(ctx context.Context, to NodeInfo, method string, req
 	var reply *rpc.Message
 	select {
 	case <-dctx.Done():
+		// a deadline, not a cancel by the caller, counts against c
+		t.noteCall(to.Addr, c, errors.Is(dctx.Err(), context.DeadlineExceeded))
 		if ctx.Err() != nil {
 			return ctx.Err()
 		}
@@ -190,6 +223,9 @@ func (t *RPCTransport) Call(ctx context.Context, to NodeInfo, method string, req
 		reply, err = r.reply, r.err
 	}
 	if err != nil {
+		if errors.Is(err, context.DeadlineExceeded) || errors.Is(dctx.Err(), context.DeadlineExceeded) {
+			t.noteCall(to.Addr, c, true)
+		}
 		if ctx.Err() != nil {
 			return ctx.Err()
 		}
@@ -199,6 +235,7 @@ func (t *RPCTransport) Call(ctx context.Context, to NodeInfo, method string, req
 		t.drop(to.Addr, c)
 		return fmt.Errorf("%w: %s: %v", ErrUnreachable, to.ID, err)
 	}
+	t.noteCall(to.Addr, c, false)
 	if reply.JobErrs != "" {
 		if reply.JobErrs == ErrClosed.Error() {
 			return fmt.Errorf("%w: %s closed", ErrUnreachable, to.ID)
