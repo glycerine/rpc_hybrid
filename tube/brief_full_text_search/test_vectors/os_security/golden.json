@@ -1,0 +1,4941 @@
+{
+ "account_subpath_400": {
+  "status": 400,
+  "body": {
+   "error": "no handler found for uri [/_plugins/_security/api/account/x] and method [GET]"
+  }
+ },
+ "admin_account": {
+  "status": 200,
+  "body": {
+   "backend_roles": [
+    "admin"
+   ],
+   "custom_attribute_names": [],
+   "is_hidden": false,
+   "is_internal_user": true,
+   "is_reserved": true,
+   "roles": [
+    "all_access"
+   ],
+   "tenants": {
+    "admin": true,
+    "admin_tenant": true,
+    "global_tenant": true
+   },
+   "user_name": "admin",
+   "user_requested_tenant": null
+  }
+ },
+ "admin_account_reserved": {
+  "status": 403,
+  "body": {
+   "message": "Resource 'admin' is reserved.",
+   "status": "FORBIDDEN"
+  }
+ },
+ "admin_authinfo": {
+  "status": 200,
+  "body": {
+   "backend_roles": [
+    "admin"
+   ],
+   "custom_attribute_names": [],
+   "peer_certificates": "0",
+   "principal": null,
+   "remote_address": "127.0.0.1:35496",
+   "roles": [
+    "all_access"
+   ],
+   "sso_logout_url": null,
+   "tenants": {
+    "admin": true,
+    "admin_tenant": true,
+    "global_tenant": true
+   },
+   "user": "User [name=admin, backend_roles=[admin], requestedTenant=null]",
+   "user_name": "admin",
+   "user_requested_tenant": null
+  }
+ },
+ "admin_authinfo_opendistro": {
+  "status": 200,
+  "body": {
+   "backend_roles": [
+    "admin"
+   ],
+   "custom_attribute_names": [],
+   "peer_certificates": "0",
+   "principal": null,
+   "remote_address": "127.0.0.1:35506",
+   "roles": [
+    "all_access"
+   ],
+   "sso_logout_url": null,
+   "tenants": {
+    "admin": true,
+    "admin_tenant": true,
+    "global_tenant": true
+   },
+   "user": "User [name=admin, backend_roles=[admin], requestedTenant=null]",
+   "user_name": "admin",
+   "user_requested_tenant": null
+  }
+ },
+ "admin_dashboardsinfo": {
+  "status": 200,
+  "body": {
+   "api_tokens_enabled": false,
+   "default_tenant": "",
+   "max_duration_seconds": 7776000,
+   "multitenancy_enabled": true,
+   "not_fail_on_forbidden_enabled": false,
+   "opensearch_dashboards_index": ".kibana",
+   "opensearch_dashboards_mt_enabled": true,
+   "opensearch_dashboards_server_user": "kibanaserver",
+   "password_validation_error_message": "Password should be at least 8 characters long and contain at least one uppercase letter, one lowercase letter, one digit, and one special character.",
+   "password_validation_regex": "(?=.*[A-Z])(?=.*[^a-zA-Z\\d])(?=.*[0-9])(?=.*[a-z]).{8,}",
+   "preferred_tenants": [],
+   "private_tenant_enabled": true,
+   "resource_sharing_enabled": false,
+   "sign_in_options": [],
+   "user_name": "admin"
+  }
+ },
+ "admin_permissionsinfo": {
+  "status": 200,
+  "body": {
+   "disabled_endpoints": {},
+   "has_api_access": true,
+   "user": "User [name=admin, backend_roles=[admin], requestedTenant=null]",
+   "user_name": "admin"
+  }
+ },
+ "admin_tenancy_config": {
+  "status": 200,
+  "body": {
+   "default_tenant": "",
+   "multitenancy_enabled": true,
+   "preferred_tenants": [],
+   "private_tenant_enabled": true,
+   "sign_in_options": []
+  }
+ },
+ "admin_whoami": {
+  "status": 200,
+  "body": {
+   "dn": null,
+   "is_admin": false,
+   "is_node_certificate_request": false
+  }
+ },
+ "ag_bad_type": {
+  "status": 400,
+  "body": {
+   "message": "Invalid action group type: foo. Supported types are: cluster, index.",
+   "status": "BAD_REQUEST"
+  }
+ },
+ "ag_create": {
+  "status": 201,
+  "body": {
+   "message": "'ag1' created.",
+   "status": "CREATED"
+  }
+ },
+ "ag_delete": {
+  "status": 200,
+  "body": {
+   "message": "'ag1' deleted.",
+   "status": "OK"
+  }
+ },
+ "ag_delete_missing": {
+  "status": 404,
+  "body": {
+   "message": "actiongroup 'ag1' not found.",
+   "status": "NOT_FOUND"
+  }
+ },
+ "ag_get": {
+  "status": 200,
+  "body": {
+   "ag1": {
+    "allowed_actions": [
+     "indices:data/read/search"
+    ],
+    "description": "d",
+    "hidden": false,
+    "reserved": false,
+    "static": false,
+    "type": "index"
+   }
+  }
+ },
+ "ag_self": {
+  "status": 400,
+  "body": {
+   "message": "ag2 cannot be an allowed_action of itself",
+   "status": "BAD_REQUEST"
+  }
+ },
+ "ag_static": {
+  "status": 403,
+  "body": {
+   "message": "Resource 'read' is static.",
+   "status": "FORBIDDEN"
+  }
+ },
+ "ag_update": {
+  "status": 200,
+  "body": {
+   "message": "'ag1' updated.",
+   "status": "OK"
+  }
+ },
+ "alice_account": {
+  "status": 200,
+  "body": {
+   "backend_roles": [
+    "dev"
+   ],
+   "custom_attribute_names": [
+    "attr.internal.team"
+   ],
+   "is_hidden": false,
+   "is_internal_user": true,
+   "is_reserved": false,
+   "roles": [
+    "r_logs"
+   ],
+   "tenants": {
+    "alice": true,
+    "team1": true
+   },
+   "user_name": "alice",
+   "user_requested_tenant": null
+  }
+ },
+ "alice_account_change": {
+  "status": 200,
+  "body": {
+   "message": "'alice' updated.",
+   "status": "OK"
+  }
+ },
+ "alice_account_change_back": {
+  "status": 200,
+  "body": {
+   "message": "'alice' updated.",
+   "status": "OK"
+  }
+ },
+ "alice_account_missing_current": {
+  "status": 400,
+  "body": {
+   "missing_mandatory_keys": {
+    "keys": "current_password"
+   },
+   "reason": "Invalid configuration",
+   "status": "error"
+  }
+ },
+ "alice_account_weak": {
+  "status": 400,
+  "body": {
+   "reason": "Weak password",
+   "status": "error"
+  }
+ },
+ "alice_account_wrong_current": {
+  "status": 400,
+  "body": {
+   "message": "Could not validate your current password.",
+   "status": "BAD_REQUEST"
+  }
+ },
+ "alice_api_roles": {
+  "status": 403,
+  "body": {
+   "message": "No permission to access REST API: User alice with Security roles [r_logs] does not have any role privileged for admin access. No client TLS certificate found in request",
+   "status": "FORBIDDEN"
+  }
+ },
+ "alice_api_tenancy": {
+  "status": 403,
+  "body": {
+   "message": "No permission to access REST API: User alice with Security roles [r_logs] does not have any role privileged for admin access. No client TLS certificate found in request",
+   "status": "FORBIDDEN"
+  }
+ },
+ "alice_api_tenants": {
+  "status": 403,
+  "body": {
+   "message": "No permission to access REST API: User alice with Security roles [r_logs] does not have any role privileged for admin access. No client TLS certificate found in request",
+   "status": "FORBIDDEN"
+  }
+ },
+ "alice_authinfo": {
+  "status": 200,
+  "body": {
+   "backend_roles": [
+    "dev"
+   ],
+   "custom_attribute_names": [
+    "attr.internal.team"
+   ],
+   "peer_certificates": "0",
+   "principal": null,
+   "remote_address": "127.0.0.1:55700",
+   "roles": [
+    "r_logs"
+   ],
+   "sso_logout_url": null,
+   "tenants": {
+    "alice": true,
+    "team1": true
+   },
+   "user": "User [name=alice, backend_roles=[dev], requestedTenant=null]",
+   "user_name": "alice",
+   "user_requested_tenant": null
+  }
+ },
+ "alice_authinfo_private": {
+  "status": 200,
+  "body": {
+   "backend_roles": [
+    "dev"
+   ],
+   "custom_attribute_names": [
+    "attr.internal.team"
+   ],
+   "peer_certificates": "0",
+   "principal": null,
+   "remote_address": "127.0.0.1:55710",
+   "roles": [
+    "r_logs"
+   ],
+   "sso_logout_url": null,
+   "tenants": {
+    "alice": true,
+    "team1": true
+   },
+   "user": "User [name=alice, backend_roles=[dev], requestedTenant=__user__]",
+   "user_name": "alice",
+   "user_requested_tenant": "__user__"
+  }
+ },
+ "alice_authinfo_tenant": {
+  "status": 200,
+  "body": {
+   "backend_roles": [
+    "dev"
+   ],
+   "custom_attribute_names": [
+    "attr.internal.team"
+   ],
+   "peer_certificates": "0",
+   "principal": null,
+   "remote_address": "127.0.0.1:55704",
+   "roles": [
+    "r_logs"
+   ],
+   "sso_logout_url": null,
+   "tenants": {
+    "alice": true,
+    "team1": true
+   },
+   "user": "User [name=alice, backend_roles=[dev], requestedTenant=team1]",
+   "user_name": "alice",
+   "user_requested_tenant": "team1"
+  }
+ },
+ "alice_bulk_denied": {
+  "status": 403,
+  "body": {
+   "error": {
+    "reason": "no permissions for [indices:data/write/bulk] and User [name=alice, backend_roles=[dev], requestedTenant=null]",
+    "root_cause": [
+     {
+      "reason": "no permissions for [indices:data/write/bulk] and User [name=alice, backend_roles=[dev], requestedTenant=null]",
+      "type": "security_exception"
+     }
+    ],
+    "type": "security_exception"
+   },
+   "status": 403
+  }
+ },
+ "alice_cat_indices_denied": {
+  "status": 403,
+  "body": {
+   "error": {
+    "reason": "no permissions for [indices:monitor/settings/get] and User [name=alice, backend_roles=[dev], requestedTenant=null]",
+    "root_cause": [
+     {
+      "reason": "no permissions for [indices:monitor/settings/get] and User [name=alice, backend_roles=[dev], requestedTenant=null]",
+      "type": "security_exception"
+     }
+    ],
+    "type": "security_exception"
+   },
+   "status": 403
+  }
+ },
+ "alice_count": {
+  "status": 200,
+  "body": {
+   "_shards": {
+    "failed": 0,
+    "skipped": 0,
+    "successful": 1,
+    "total": 1
+   },
+   "count": 1
+  }
+ },
+ "alice_create_index_denied": {
+  "status": 403,
+  "body": {
+   "error": {
+    "reason": "no permissions for [indices:admin/create] and User [name=alice, backend_roles=[dev], requestedTenant=null]",
+    "root_cause": [
+     {
+      "reason": "no permissions for [indices:admin/create] and User [name=alice, backend_roles=[dev], requestedTenant=null]",
+      "type": "security_exception"
+     }
+    ],
+    "type": "security_exception"
+   },
+   "status": 403
+  }
+ },
+ "alice_dashboardsinfo": {
+  "status": 200,
+  "body": {
+   "api_tokens_enabled": false,
+   "default_tenant": "",
+   "max_duration_seconds": 7776000,
+   "multitenancy_enabled": true,
+   "not_fail_on_forbidden_enabled": false,
+   "opensearch_dashboards_index": ".kibana",
+   "opensearch_dashboards_mt_enabled": true,
+   "opensearch_dashboards_server_user": "kibanaserver",
+   "password_validation_error_message": "Password should be at least 8 characters long and contain at least one uppercase letter, one lowercase letter, one digit, and one special character.",
+   "password_validation_regex": "(?=.*[A-Z])(?=.*[^a-zA-Z\\d])(?=.*[0-9])(?=.*[a-z]).{8,}",
+   "preferred_tenants": [],
+   "private_tenant_enabled": true,
+   "resource_sharing_enabled": false,
+   "sign_in_options": [],
+   "user_name": "alice"
+  }
+ },
+ "alice_delete_index_denied": {
+  "status": 403,
+  "body": {
+   "error": {
+    "reason": "no permissions for [indices:admin/delete] and User [name=alice, backend_roles=[dev], requestedTenant=null]",
+    "root_cause": [
+     {
+      "reason": "no permissions for [indices:admin/delete] and User [name=alice, backend_roles=[dev], requestedTenant=null]",
+      "type": "security_exception"
+     }
+    ],
+    "type": "security_exception"
+   },
+   "status": 403
+  }
+ },
+ "alice_field_caps": {
+  "status": 200,
+  "body": {
+   "fields": {
+    "_data_stream_timestamp": {
+     "_data_stream_timestamp": {
+      "aggregatable": false,
+      "searchable": false,
+      "type": "_data_stream_timestamp"
+     }
+    },
+    "_doc_count": {
+     "long": {
+      "aggregatable": false,
+      "searchable": false,
+      "type": "long"
+     }
+    },
+    "_feature": {
+     "_feature": {
+      "aggregatable": false,
+      "searchable": false,
+      "type": "_feature"
+     }
+    },
+    "_field_names": {
+     "_field_names": {
+      "aggregatable": false,
+      "searchable": true,
+      "type": "_field_names"
+     }
+    },
+    "_id": {
+     "_id": {
+      "aggregatable": true,
+      "searchable": true,
+      "type": "_id"
+     }
+    },
+    "_ignored": {
+     "_ignored": {
+      "aggregatable": false,
+      "searchable": true,
+      "type": "_ignored"
+     }
+    },
+    "_index": {
+     "_index": {
+      "aggregatable": true,
+      "searchable": true,
+      "type": "_index"
+     }
+    },
+    "_nested_path": {
+     "_nested_path": {
+      "aggregatable": false,
+      "searchable": true,
+      "type": "_nested_path"
+     }
+    },
+    "_routing": {
+     "_routing": {
+      "aggregatable": false,
+      "searchable": true,
+      "type": "_routing"
+     }
+    },
+    "_seq_no": {
+     "_seq_no": {
+      "aggregatable": true,
+      "searchable": true,
+      "type": "_seq_no"
+     }
+    },
+    "_source": {
+     "_source": {
+      "aggregatable": false,
+      "searchable": false,
+      "type": "_source"
+     }
+    },
+    "_version": {
+     "_version": {
+      "aggregatable": false,
+      "searchable": false,
+      "type": "_version"
+     }
+    },
+    "msg": {
+     "text": {
+      "aggregatable": false,
+      "searchable": true,
+      "type": "text"
+     }
+    },
+    "msg.keyword": {
+     "keyword": {
+      "aggregatable": true,
+      "searchable": true,
+      "type": "keyword"
+     }
+    }
+   },
+   "indices": [
+    "logs-1"
+   ]
+  }
+ },
+ "alice_get_doc": {
+  "status": 200,
+  "body": {
+   "_id": "1",
+   "_index": "logs-1",
+   "_primary_term": 1,
+   "_seq_no": 0,
+   "_source": {
+    "msg": "hello"
+   },
+   "_version": 1,
+   "found": true
+  }
+ },
+ "alice_get_doc_denied": {
+  "status": 403,
+  "body": {
+   "error": {
+    "reason": "no permissions for [indices:data/read/get] and User [name=alice, backend_roles=[dev], requestedTenant=null]",
+    "root_cause": [
+     {
+      "reason": "no permissions for [indices:data/read/get] and User [name=alice, backend_roles=[dev], requestedTenant=null]",
+      "type": "security_exception"
+     }
+    ],
+    "type": "security_exception"
+   },
+   "status": 403
+  }
+ },
+ "alice_health_denied": {
+  "status": 403,
+  "body": {
+   "error": {
+    "reason": "no permissions for [cluster:monitor/health] and User [name=alice, backend_roles=[dev], requestedTenant=null]",
+    "root_cause": [
+     {
+      "reason": "no permissions for [cluster:monitor/health] and User [name=alice, backend_roles=[dev], requestedTenant=null]",
+      "type": "security_exception"
+     }
+    ],
+    "type": "security_exception"
+   },
+   "status": 403
+  }
+ },
+ "alice_index_denied": {
+  "status": 403,
+  "body": {
+   "error": {
+    "reason": "no permissions for [indices:data/write/index] and User [name=alice, backend_roles=[dev], requestedTenant=null]",
+    "root_cause": [
+     {
+      "reason": "no permissions for [indices:data/write/index] and User [name=alice, backend_roles=[dev], requestedTenant=null]",
+      "type": "security_exception"
+     }
+    ],
+    "type": "security_exception"
+   },
+   "status": 403
+  }
+ },
+ "alice_mapping": {
+  "status": 403,
+  "body": {
+   "error": {
+    "reason": "no permissions for [indices:admin/mappings/get] and User [name=alice, backend_roles=[dev], requestedTenant=null]",
+    "root_cause": [
+     {
+      "reason": "no permissions for [indices:admin/mappings/get] and User [name=alice, backend_roles=[dev], requestedTenant=null]",
+      "type": "security_exception"
+     }
+    ],
+    "type": "security_exception"
+   },
+   "status": 403
+  }
+ },
+ "alice_msearch": {
+  "status": 200,
+  "body": {
+   "responses": [
+    {
+     "_shards": {
+      "failed": 0,
+      "skipped": 0,
+      "successful": 1,
+      "total": 1
+     },
+     "hits": {
+      "hits": [
+       {
+        "_id": "1",
+        "_index": "logs-1",
+        "_score": 1.0,
+        "_source": {
+         "msg": "hello"
+        }
+       }
+      ],
+      "max_score": 1.0,
+      "total": {
+       "relation": "eq",
+       "value": 1
+      }
+     },
+     "status": 200,
+     "timed_out": false,
+     "took": 2
+    },
+    {
+     "error": {
+      "reason": "no permissions for [indices:data/read/search] and User [name=alice, backend_roles=[dev], requestedTenant=null]",
+      "root_cause": [
+       {
+        "reason": "no permissions for [indices:data/read/search] and User [name=alice, backend_roles=[dev], requestedTenant=null]",
+        "type": "security_exception"
+       }
+      ],
+      "type": "security_exception"
+     },
+     "status": 403
+    }
+   ],
+   "took": 3
+  }
+ },
+ "alice_nodes_denied": {
+  "status": 403,
+  "body": {
+   "error": {
+    "reason": "no permissions for [cluster:monitor/nodes/info] and User [name=alice, backend_roles=[dev], requestedTenant=null]",
+    "root_cause": [
+     {
+      "reason": "no permissions for [cluster:monitor/nodes/info] and User [name=alice, backend_roles=[dev], requestedTenant=null]",
+      "type": "security_exception"
+     }
+    ],
+    "type": "security_exception"
+   },
+   "status": 403
+  }
+ },
+ "alice_old_password_401": {
+  "status": 401,
+  "text": "Unauthorized",
+  "www_authenticate": "Basic realm=\"OpenSearch Security\"",
+  "text_plain": true
+ },
+ "alice_permissionsinfo": {
+  "status": 200,
+  "body": {
+   "disabled_endpoints": {
+    "ACCOUNT": [
+     "GET",
+     "POST",
+     "PUT",
+     "DELETE",
+     "OPTIONS",
+     "HEAD",
+     "PATCH",
+     "TRACE",
+     "CONNECT"
+    ],
+    "ACTIONGROUPS": [
+     "GET",
+     "POST",
+     "PUT",
+     "DELETE",
+     "OPTIONS",
+     "HEAD",
+     "PATCH",
+     "TRACE",
+     "CONNECT"
+    ],
+    "ALLOWLIST": [
+     "GET",
+     "POST",
+     "PUT",
+     "DELETE",
+     "OPTIONS",
+     "HEAD",
+     "PATCH",
+     "TRACE",
+     "CONNECT"
+    ],
+    "APITOKENS": [
+     "GET",
+     "POST",
+     "PUT",
+     "DELETE",
+     "OPTIONS",
+     "HEAD",
+     "PATCH",
+     "TRACE",
+     "CONNECT"
+    ],
+    "AUDIT": [
+     "GET",
+     "POST",
+     "PUT",
+     "DELETE",
+     "OPTIONS",
+     "HEAD",
+     "PATCH",
+     "TRACE",
+     "CONNECT"
+    ],
+    "AUTHTOKEN": [
+     "GET",
+     "POST",
+     "PUT",
+     "DELETE",
+     "OPTIONS",
+     "HEAD",
+     "PATCH",
+     "TRACE",
+     "CONNECT"
+    ],
+    "CACHE": [
+     "GET",
+     "POST",
+     "PUT",
+     "DELETE",
+     "OPTIONS",
+     "HEAD",
+     "PATCH",
+     "TRACE",
+     "CONNECT"
+    ],
+    "CONFIG": [
+     "GET",
+     "POST",
+     "PUT",
+     "DELETE",
+     "OPTIONS",
+     "HEAD",
+     "PATCH",
+     "TRACE",
+     "CONNECT"
+    ],
+    "INTERNALUSERS": [
+     "GET",
+     "POST",
+     "PUT",
+     "DELETE",
+     "OPTIONS",
+     "HEAD",
+     "PATCH",
+     "TRACE",
+     "CONNECT"
+    ],
+    "MIGRATE": [
+     "GET",
+     "POST",
+     "PUT",
+     "DELETE",
+     "OPTIONS",
+     "HEAD",
+     "PATCH",
+     "TRACE",
+     "CONNECT"
+    ],
+    "NODESDN": [
+     "GET",
+     "POST",
+     "PUT",
+     "DELETE",
+     "OPTIONS",
+     "HEAD",
+     "PATCH",
+     "TRACE",
+     "CONNECT"
+    ],
+    "PERMISSIONSINFO": [
+     "GET",
+     "POST",
+     "PUT",
+     "DELETE",
+     "OPTIONS",
+     "HEAD",
+     "PATCH",
+     "TRACE",
+     "CONNECT"
+    ],
+    "RATELIMITERS": [
+     "GET",
+     "POST",
+     "PUT",
+     "DELETE",
+     "OPTIONS",
+     "HEAD",
+     "PATCH",
+     "TRACE",
+     "CONNECT"
+    ],
+    "RESOURCE_SHARING": [
+     "GET",
+     "POST",
+     "PUT",
+     "DELETE",
+     "OPTIONS",
+     "HEAD",
+     "PATCH",
+     "TRACE",
+     "CONNECT"
+    ],
+    "ROLES": [
+     "GET",
+     "POST",
+     "PUT",
+     "DELETE",
+     "OPTIONS",
+     "HEAD",
+     "PATCH",
+     "TRACE",
+     "CONNECT"
+    ],
+    "ROLESMAPPING": [
+     "GET",
+     "POST",
+     "PUT",
+     "DELETE",
+     "OPTIONS",
+     "HEAD",
+     "PATCH",
+     "TRACE",
+     "CONNECT"
+    ],
+    "ROLLBACK_VERSION": [
+     "GET",
+     "POST",
+     "PUT",
+     "DELETE",
+     "OPTIONS",
+     "HEAD",
+     "PATCH",
+     "TRACE",
+     "CONNECT"
+    ],
+    "SSL": [
+     "GET",
+     "POST",
+     "PUT",
+     "DELETE",
+     "OPTIONS",
+     "HEAD",
+     "PATCH",
+     "TRACE",
+     "CONNECT"
+    ],
+    "SYSTEMINFO": [
+     "GET",
+     "POST",
+     "PUT",
+     "DELETE",
+     "OPTIONS",
+     "HEAD",
+     "PATCH",
+     "TRACE",
+     "CONNECT"
+    ],
+    "TENANTS": [
+     "GET",
+     "POST",
+     "PUT",
+     "DELETE",
+     "OPTIONS",
+     "HEAD",
+     "PATCH",
+     "TRACE",
+     "CONNECT"
+    ],
+    "VALIDATE": [
+     "GET",
+     "POST",
+     "PUT",
+     "DELETE",
+     "OPTIONS",
+     "HEAD",
+     "PATCH",
+     "TRACE",
+     "CONNECT"
+    ],
+    "VIEW_VERSION": [
+     "GET",
+     "POST",
+     "PUT",
+     "DELETE",
+     "OPTIONS",
+     "HEAD",
+     "PATCH",
+     "TRACE",
+     "CONNECT"
+    ]
+   },
+   "has_api_access": false,
+   "user": "User [name=alice, backend_roles=[dev], requestedTenant=null]",
+   "user_name": "alice"
+  }
+ },
+ "alice_root_denied": {
+  "status": 403,
+  "body": {
+   "error": {
+    "reason": "no permissions for [cluster:monitor/main] and User [name=alice, backend_roles=[dev], requestedTenant=null]",
+    "root_cause": [
+     {
+      "reason": "no permissions for [cluster:monitor/main] and User [name=alice, backend_roles=[dev], requestedTenant=null]",
+      "type": "security_exception"
+     }
+    ],
+    "type": "security_exception"
+   },
+   "status": 403
+  }
+ },
+ "alice_search_alias": {
+  "status": 200,
+  "body": {
+   "_shards": {
+    "failed": 0,
+    "skipped": 0,
+    "successful": 1,
+    "total": 1
+   },
+   "hits": {
+    "hits": [
+     {
+      "_id": "1",
+      "_index": "logs-1",
+      "_score": 1.0,
+      "_source": {
+       "msg": "hello"
+      }
+     }
+    ],
+    "max_score": 1.0,
+    "total": {
+     "relation": "eq",
+     "value": 1
+    }
+   },
+   "timed_out": false,
+   "took": 2
+  }
+ },
+ "alice_search_all": {
+  "status": 403,
+  "body": {
+   "error": {
+    "reason": "no permissions for [indices:data/read/search] and User [name=alice, backend_roles=[dev], requestedTenant=null]",
+    "root_cause": [
+     {
+      "reason": "no permissions for [indices:data/read/search] and User [name=alice, backend_roles=[dev], requestedTenant=null]",
+      "type": "security_exception"
+     }
+    ],
+    "type": "security_exception"
+   },
+   "status": 403
+  }
+ },
+ "alice_search_allowed": {
+  "status": 200,
+  "body": {
+   "_shards": {
+    "failed": 0,
+    "skipped": 0,
+    "successful": 1,
+    "total": 1
+   },
+   "hits": {
+    "hits": [
+     {
+      "_id": "1",
+      "_index": "logs-1",
+      "_score": 1.0,
+      "_source": {
+       "msg": "hello"
+      }
+     }
+    ],
+    "max_score": 1.0,
+    "total": {
+     "relation": "eq",
+     "value": 1
+    }
+   },
+   "timed_out": false,
+   "took": 2
+  }
+ },
+ "alice_search_denied": {
+  "status": 403,
+  "body": {
+   "error": {
+    "reason": "no permissions for [indices:data/read/search] and User [name=alice, backend_roles=[dev], requestedTenant=null]",
+    "root_cause": [
+     {
+      "reason": "no permissions for [indices:data/read/search] and User [name=alice, backend_roles=[dev], requestedTenant=null]",
+      "type": "security_exception"
+     }
+    ],
+    "type": "security_exception"
+   },
+   "status": 403
+  }
+ },
+ "alice_search_denied_tenant": {
+  "status": 403,
+  "body": {
+   "error": {
+    "reason": "no permissions for [indices:data/read/search] and User [name=alice, backend_roles=[dev], requestedTenant=team1]",
+    "root_cause": [
+     {
+      "reason": "no permissions for [indices:data/read/search] and User [name=alice, backend_roles=[dev], requestedTenant=team1]",
+      "type": "security_exception"
+     }
+    ],
+    "type": "security_exception"
+   },
+   "status": 403
+  }
+ },
+ "alice_search_missing_allowed": {
+  "status": 404,
+  "body": {
+   "error": {
+    "index": "logs-nonexist",
+    "index_uuid": "_na_",
+    "reason": "no such index [logs-nonexist]",
+    "resource.id": "logs-nonexist",
+    "resource.type": "index_or_alias",
+    "root_cause": [
+     {
+      "index": "logs-nonexist",
+      "index_uuid": "_na_",
+      "reason": "no such index [logs-nonexist]",
+      "resource.id": "logs-nonexist",
+      "resource.type": "index_or_alias",
+      "type": "index_not_found_exception"
+     }
+    ],
+    "type": "index_not_found_exception"
+   },
+   "status": 404
+  }
+ },
+ "alice_search_missing_denied": {
+  "status": 403,
+  "body": {
+   "error": {
+    "reason": "no permissions for [indices:data/read/search] and User [name=alice, backend_roles=[dev], requestedTenant=null]",
+    "root_cause": [
+     {
+      "reason": "no permissions for [indices:data/read/search] and User [name=alice, backend_roles=[dev], requestedTenant=null]",
+      "type": "security_exception"
+     }
+    ],
+    "type": "security_exception"
+   },
+   "status": 403
+  }
+ },
+ "alice_search_mixed": {
+  "status": 403,
+  "body": {
+   "error": {
+    "reason": "no permissions for [indices:data/read/search] and User [name=alice, backend_roles=[dev], requestedTenant=null]",
+    "root_cause": [
+     {
+      "reason": "no permissions for [indices:data/read/search] and User [name=alice, backend_roles=[dev], requestedTenant=null]",
+      "type": "security_exception"
+     }
+    ],
+    "type": "security_exception"
+   },
+   "status": 403
+  }
+ },
+ "alice_search_star": {
+  "status": 403,
+  "body": {
+   "error": {
+    "reason": "no permissions for [indices:data/read/search] and User [name=alice, backend_roles=[dev], requestedTenant=null]",
+    "root_cause": [
+     {
+      "reason": "no permissions for [indices:data/read/search] and User [name=alice, backend_roles=[dev], requestedTenant=null]",
+      "type": "security_exception"
+     }
+    ],
+    "type": "security_exception"
+   },
+   "status": 403
+  }
+ },
+ "alice_search_wildcard_ok": {
+  "status": 200,
+  "body": {
+   "_shards": {
+    "failed": 0,
+    "skipped": 0,
+    "successful": 1,
+    "total": 1
+   },
+   "hits": {
+    "hits": [
+     {
+      "_id": "1",
+      "_index": "logs-1",
+      "_score": 1.0,
+      "_source": {
+       "msg": "hello"
+      }
+     }
+    ],
+    "max_score": 1.0,
+    "total": {
+     "relation": "eq",
+     "value": 1
+    }
+   },
+   "timed_out": false,
+   "took": 2
+  }
+ },
+ "badpass_health": {
+  "status": 200,
+  "body": {
+   "message": null,
+   "mode": "strict",
+   "settings": {
+    "plugins.security.cache.ttl_minutes": 60
+   },
+   "status": "UP"
+  }
+ },
+ "badpass_root": {
+  "status": 401,
+  "text": "Unauthorized",
+  "www_authenticate": "Basic realm=\"OpenSearch Security\"",
+  "text_plain": true
+ },
+ "bulk_mapping": {
+  "status": 201,
+  "body": {
+   "message": "'r_bulk' created.",
+   "status": "CREATED"
+  }
+ },
+ "bulk_role": {
+  "status": 201,
+  "body": {
+   "message": "'r_bulk' created.",
+   "status": "CREATED"
+  }
+ },
+ "deleted_user_401": {
+  "status": 401,
+  "text": "Unauthorized",
+  "www_authenticate": "Basic realm=\"OpenSearch Security\"",
+  "text_plain": true
+ },
+ "get_actiongroup_read": {
+  "status": 200,
+  "body": {
+   "read": {
+    "allowed_actions": [
+     "indices:data/read*",
+     "indices:admin/mappings/fields/get*",
+     "indices:admin/resolve/index"
+    ],
+    "description": "Allow all read operations",
+    "hidden": false,
+    "reserved": true,
+    "static": true,
+    "type": "index"
+   }
+  }
+ },
+ "get_actiongroups": {
+  "status": 200,
+  "body": {
+   "cluster_all": {
+    "allowed_actions": [
+     "cluster:*"
+    ],
+    "description": "Allow everything on cluster level",
+    "hidden": false,
+    "reserved": true,
+    "static": true,
+    "type": "cluster"
+   },
+   "cluster_composite_ops": {
+    "allowed_actions": [
+     "indices:data/write/bulk",
+     "indices:admin/aliases*",
+     "indices:data/write/reindex",
+     "cluster_composite_ops_ro"
+    ],
+    "description": "Allow read/write bulk and m* operations",
+    "hidden": false,
+    "reserved": true,
+    "static": true,
+    "type": "cluster"
+   },
+   "cluster_composite_ops_ro": {
+    "allowed_actions": [
+     "indices:data/read/mget",
+     "indices:data/read/msearch",
+     "indices:data/read/mtv",
+     "indices:admin/aliases/exists*",
+     "indices:admin/aliases/get*",
+     "indices:data/read/scroll",
+     "indices:admin/resolve/index"
+    ],
+    "description": "Allow readonly bulk and m* operations",
+    "hidden": false,
+    "reserved": true,
+    "static": true,
+    "type": "cluster"
+   },
+   "cluster_manage_index_templates": {
+    "allowed_actions": [
+     "indices:admin/template/*",
+     "indices:admin/index_template/*",
+     "cluster:admin/component_template/*"
+    ],
+    "description": "Manage index templates",
+    "hidden": false,
+    "reserved": true,
+    "static": true,
+    "type": "cluster"
+   },
+   "cluster_manage_pipelines": {
+    "allowed_actions": [
+     "cluster:admin/ingest/pipeline/*"
+    ],
+    "description": "Manage pipelines",
+    "hidden": false,
+    "reserved": true,
+    "static": true,
+    "type": "cluster"
+   },
+   "cluster_monitor": {
+    "allowed_actions": [
+     "cluster:monitor/*"
+    ],
+    "description": "Allow monitoring the cluster",
+    "hidden": false,
+    "reserved": true,
+    "static": true,
+    "type": "cluster"
+   },
+   "create_index": {
+    "allowed_actions": [
+     "indices:admin/create",
+     "indices:admin/mapping/put"
+    ],
+    "description": "Allow creating new indices",
+    "hidden": false,
+    "reserved": true,
+    "static": true,
+    "type": "index"
+   },
+   "crud": {
+    "allowed_actions": [
+     "read",
+     "write"
+    ],
+    "description": "Allow all read/write operations on data",
+    "hidden": false,
+    "reserved": true,
+    "static": true,
+    "type": "index"
+   },
+   "data_access": {
+    "allowed_actions": [
+     "indices:data/*",
+     "crud"
+    ],
+    "description": "Allow all read/write operations on data",
+    "hidden": false,
+    "reserved": true,
+    "static": true,
+    "type": "index"
+   },
+   "delete": {
+    "allowed_actions": [
+     "indices:data/write/delete*"
+    ],
+    "description": "Allow deleting documents",
+    "hidden": false,
+    "reserved": true,
+    "static": true,
+    "type": "index"
+   },
+   "get": {
+    "allowed_actions": [
+     "indices:data/read/get*",
+     "indices:data/read/mget*"
+    ],
+    "description": "Allow get",
+    "hidden": false,
+    "reserved": true,
+    "static": true,
+    "type": "index"
+   },
+   "index": {
+    "allowed_actions": [
+     "indices:data/write/index*",
+     "indices:data/write/update*",
+     "indices:admin/mapping/put",
+     "indices:data/write/bulk*"
+    ],
+    "description": "Allow indexing",
+    "hidden": false,
+    "reserved": true,
+    "static": true,
+    "type": "index"
+   },
+   "indices_all": {
+    "allowed_actions": [
+     "indices:*"
+    ],
+    "description": "Allow readonly everything with indices and data",
+    "hidden": false,
+    "reserved": true,
+    "static": true,
+    "type": "index"
+   },
+   "indices_monitor": {
+    "allowed_actions": [
+     "indices:monitor/*"
+    ],
+    "description": "Allow monitoring indices",
+    "hidden": false,
+    "reserved": true,
+    "static": true,
+    "type": "index"
+   },
+   "kibana_all_read": {
+    "allowed_actions": [
+     "kibana:saved_objects/*/read"
+    ],
+    "description": "Allow reading in all OpenSearch Dashboards apps",
+    "hidden": false,
+    "reserved": true,
+    "static": true,
+    "type": "kibana"
+   },
+   "kibana_all_write": {
+    "allowed_actions": [
+     "kibana:saved_objects/*/write"
+    ],
+    "description": "Allow writing in all OpenSearch Dashboards apps",
+    "hidden": false,
+    "reserved": true,
+    "static": true,
+    "type": "kibana"
+   },
+   "manage": {
+    "allowed_actions": [
+     "indices:monitor/*",
+     "indices:admin/*"
+    ],
+    "description": "Allow indices management",
+    "hidden": false,
+    "reserved": true,
+    "static": true,
+    "type": "index"
+   },
+   "manage_aliases": {
+    "allowed_actions": [
+     "indices:admin/aliases*"
+    ],
+    "description": "Allow managing index aliases",
+    "hidden": false,
+    "reserved": true,
+    "static": true,
+    "type": "index"
+   },
+   "manage_data_streams": {
+    "allowed_actions": [
+     "indices:admin/data_stream/*",
+     "indices:monitor/data_stream/stats"
+    ],
+    "description": "Manage data streams",
+    "hidden": false,
+    "reserved": true,
+    "static": true,
+    "type": "index"
+   },
+   "manage_point_in_time": {
+    "allowed_actions": [
+     "indices:data/read/point_in_time/create",
+     "indices:data/read/point_in_time/delete",
+     "indices:data/read/point_in_time/readall",
+     "indices:data/read/search",
+     "indices:monitor/point_in_time/segments"
+    ],
+    "description": "Manage point in time actions",
+    "hidden": false,
+    "reserved": true,
+    "static": true,
+    "type": "index"
+   },
+   "manage_snapshots": {
+    "allowed_actions": [
+     "cluster:admin/snapshot/*",
+     "cluster:admin/repository/*"
+    ],
+    "description": "Allow snapshots",
+    "hidden": false,
+    "reserved": true,
+    "static": true,
+    "type": "cluster"
+   },
+   "read": {
+    "allowed_actions": [
+     "indices:data/read*",
+     "indices:admin/mappings/fields/get*",
+     "indices:admin/resolve/index"
+    ],
+    "description": "Allow all read operations",
+    "hidden": false,
+    "reserved": true,
+    "static": true,
+    "type": "index"
+   },
+   "search": {
+    "allowed_actions": [
+     "indices:data/read/search*",
+     "indices:data/read/msearch*",
+     "indices:admin/resolve/index",
+     "suggest"
+    ],
+    "description": "Allow searching",
+    "hidden": false,
+    "reserved": true,
+    "static": true,
+    "type": "index"
+   },
+   "suggest": {
+    "allowed_actions": [
+     "indices:data/read/suggest*"
+    ],
+    "description": "Allow suggestions",
+    "hidden": false,
+    "reserved": true,
+    "static": true,
+    "type": "index"
+   },
+   "unlimited": {
+    "allowed_actions": [
+     "*"
+    ],
+    "description": "Allow all",
+    "hidden": false,
+    "reserved": true,
+    "static": true,
+    "type": "all"
+   },
+   "write": {
+    "allowed_actions": [
+     "indices:data/write*",
+     "indices:admin/mapping/put"
+    ],
+    "description": "Allow writing data",
+    "hidden": false,
+    "reserved": true,
+    "static": true,
+    "type": "index"
+   }
+  }
+ },
+ "get_internalusers": {
+  "status": 200,
+  "body": {
+   "admin": {
+    "attributes": {},
+    "backend_roles": [
+     "admin"
+    ],
+    "description": "Demo admin user",
+    "hash": "",
+    "hidden": false,
+    "opendistro_security_roles": [],
+    "reserved": true,
+    "static": false
+   },
+   "anomalyadmin": {
+    "attributes": {},
+    "backend_roles": [],
+    "description": "Demo anomaly admin user, using internal role",
+    "hash": "",
+    "hidden": false,
+    "opendistro_security_roles": [
+     "anomaly_full_access"
+    ],
+    "reserved": false,
+    "static": false
+   },
+   "kibanaro": {
+    "attributes": {
+     "attribute1": "value1",
+     "attribute2": "value2",
+     "attribute3": "value3"
+    },
+    "backend_roles": [
+     "kibanauser",
+     "readall"
+    ],
+    "description": "Demo OpenSearch Dashboards read only user, using external role mapping",
+    "hash": "",
+    "hidden": false,
+    "opendistro_security_roles": [],
+    "reserved": false,
+    "static": false
+   },
+   "kibanaserver": {
+    "attributes": {},
+    "backend_roles": [],
+    "description": "Demo OpenSearch Dashboards user",
+    "hash": "",
+    "hidden": false,
+    "opendistro_security_roles": [],
+    "reserved": true,
+    "static": false
+   },
+   "logstash": {
+    "attributes": {},
+    "backend_roles": [
+     "logstash"
+    ],
+    "description": "Demo logstash user, using external role mapping",
+    "hash": "",
+    "hidden": false,
+    "opendistro_security_roles": [],
+    "reserved": false,
+    "static": false
+   },
+   "readall": {
+    "attributes": {},
+    "backend_roles": [
+     "readall"
+    ],
+    "description": "Demo readall user, using external role mapping",
+    "hash": "",
+    "hidden": false,
+    "opendistro_security_roles": [],
+    "reserved": false,
+    "static": false
+   },
+   "snapshotrestore": {
+    "attributes": {},
+    "backend_roles": [
+     "snapshotrestore"
+    ],
+    "description": "Demo snapshotrestore user, using external role mapping",
+    "hash": "",
+    "hidden": false,
+    "opendistro_security_roles": [],
+    "reserved": false,
+    "static": false
+   }
+  }
+ },
+ "get_mapping_nope": {
+  "status": 404,
+  "body": {
+   "message": "rolesmapping 'nope' not found.",
+   "status": "NOT_FOUND"
+  }
+ },
+ "get_role_all_access": {
+  "status": 200,
+  "body": {
+   "all_access": {
+    "cluster_permissions": [
+     "*"
+    ],
+    "description": "Allow full access to all indices and all cluster APIs",
+    "hidden": false,
+    "index_permissions": [
+     {
+      "allowed_actions": [
+       "*"
+      ],
+      "fls": [],
+      "index_patterns": [
+       "*"
+      ],
+      "masked_fields": []
+     }
+    ],
+    "reserved": true,
+    "static": true,
+    "tenant_permissions": [
+     {
+      "allowed_actions": [
+       "kibana_all_write"
+      ],
+      "tenant_patterns": [
+       "*"
+      ]
+     }
+    ]
+   }
+  }
+ },
+ "get_role_nope": {
+  "status": 404,
+  "body": {
+   "message": "role 'nope' not found.",
+   "status": "NOT_FOUND"
+  }
+ },
+ "get_roles": {
+  "status": 200,
+  "body": {
+   "alerting_ack_alerts": {
+    "cluster_permissions": [
+     "cluster:admin/opendistro/alerting/alerts/*",
+     "cluster:admin/opendistro/alerting/chained_alerts/*",
+     "cluster:admin/opendistro/alerting/workflow_alerts/*",
+     "cluster:admin/opensearch/alerting/comments/*"
+    ],
+    "hidden": false,
+    "index_permissions": [],
+    "reserved": true,
+    "static": false,
+    "tenant_permissions": []
+   },
+   "alerting_full_access": {
+    "cluster_permissions": [
+     "cluster:admin/opendistro/alerting/*",
+     "cluster:admin/opensearch/alerting/*",
+     "cluster:admin/opensearch/notifications/feature/publish",
+     "cluster_monitor"
+    ],
+    "hidden": false,
+    "index_permissions": [
+     {
+      "allowed_actions": [
+       "indices:admin/aliases/get",
+       "indices:admin/mappings/get",
+       "indices_monitor"
+      ],
+      "fls": [],
+      "index_patterns": [
+       "*"
+      ],
+      "masked_fields": []
+     }
+    ],
+    "reserved": true,
+    "static": false,
+    "tenant_permissions": []
+   },
+   "alerting_read_access": {
+    "cluster_permissions": [
+     "cluster:admin/opendistro/alerting/alerts/get",
+     "cluster:admin/opendistro/alerting/destination/get",
+     "cluster:admin/opendistro/alerting/monitor/get",
+     "cluster:admin/opendistro/alerting/monitor/search",
+     "cluster:admin/opensearch/alerting/comments/search",
+     "cluster:admin/opensearch/alerting/findings/get",
+     "cluster:admin/opensearch/alerting/remote/indexes/get",
+     "cluster:admin/opensearch/alerting/v2/alerts/get",
+     "cluster:admin/opensearch/alerting/v2/monitor/get",
+     "cluster:admin/opensearch/alerting/v2/monitor/search",
+     "cluster:admin/opensearch/alerting/workflow/get",
+     "cluster:admin/opensearch/alerting/workflow_alerts/get"
+    ],
+    "hidden": false,
+    "index_permissions": [],
+    "reserved": true,
+    "static": false,
+    "tenant_permissions": []
+   },
+   "all_access": {
+    "cluster_permissions": [
+     "*"
+    ],
+    "description": "Allow full access to all indices and all cluster APIs",
+    "hidden": false,
+    "index_permissions": [
+     {
+      "allowed_actions": [
+       "*"
+      ],
+      "fls": [],
+      "index_patterns": [
+       "*"
+      ],
+      "masked_fields": []
+     }
+    ],
+    "reserved": true,
+    "static": true,
+    "tenant_permissions": [
+     {
+      "allowed_actions": [
+       "kibana_all_write"
+      ],
+      "tenant_patterns": [
+       "*"
+      ]
+     }
+    ]
+   },
+   "anomaly_full_access": {
+    "cluster_permissions": [
+     "cluster:admin/ingest/pipeline/delete",
+     "cluster:admin/ingest/pipeline/put",
+     "cluster:admin/opendistro/ad/*",
+     "cluster_monitor"
+    ],
+    "hidden": false,
+    "index_permissions": [
+     {
+      "allowed_actions": [
+       "indices:admin/aliases/get",
+       "indices:admin/mappings/fields/get",
+       "indices:admin/mappings/fields/get*",
+       "indices:admin/mappings/get",
+       "indices:admin/resolve/index",
+       "indices:admin/setting/put",
+       "indices:data/read/field_caps*",
+       "indices:data/read/search",
+       "indices_monitor"
+      ],
+      "fls": [],
+      "index_patterns": [
+       "*"
+      ],
+      "masked_fields": []
+     }
+    ],
+    "reserved": true,
+    "static": false,
+    "tenant_permissions": []
+   },
+   "anomaly_read_access": {
+    "cluster_permissions": [
+     "cluster:admin/opendistro/ad/detector/info",
+     "cluster:admin/opendistro/ad/detector/search",
+     "cluster:admin/opendistro/ad/detector/suggest",
+     "cluster:admin/opendistro/ad/detector/validate",
+     "cluster:admin/opendistro/ad/detectors/get",
+     "cluster:admin/opendistro/ad/result/search",
+     "cluster:admin/opendistro/ad/result/topAnomalies",
+     "cluster:admin/opendistro/ad/tasks/search"
+    ],
+    "hidden": false,
+    "index_permissions": [],
+    "reserved": true,
+    "static": false,
+    "tenant_permissions": []
+   },
+   "asynchronous_search_full_access": {
+    "cluster_permissions": [
+     "cluster:admin/opendistro/asynchronous_search/*"
+    ],
+    "hidden": false,
+    "index_permissions": [
+     {
+      "allowed_actions": [
+       "indices:data/read/search*"
+      ],
+      "fls": [],
+      "index_patterns": [
+       "*"
+      ],
+      "masked_fields": []
+     }
+    ],
+    "reserved": true,
+    "static": false,
+    "tenant_permissions": []
+   },
+   "asynchronous_search_read_access": {
+    "cluster_permissions": [
+     "cluster:admin/opendistro/asynchronous_search/get"
+    ],
+    "hidden": false,
+    "index_permissions": [],
+    "reserved": true,
+    "static": false,
+    "tenant_permissions": []
+   },
+   "base_dashboards_user": {
+    "cluster_permissions": [
+     "cluster_composite_ops"
+    ],
+    "description": "Provide base Dashboards alias permissions; tenant permissions must be granted separately",
+    "hidden": false,
+    "index_permissions": [
+     {
+      "allowed_actions": [
+       "delete",
+       "index",
+       "manage",
+       "read"
+      ],
+      "fls": [],
+      "index_patterns": [
+       ".kibana",
+       ".opensearch_dashboards"
+      ],
+      "masked_fields": []
+     }
+    ],
+    "reserved": true,
+    "static": true,
+    "tenant_permissions": []
+   },
+   "base_dashboards_user_read_only": {
+    "cluster_permissions": [
+     "cluster_composite_ops_ro"
+    ],
+    "description": "Provide read-only Dashboards alias permissions; tenant permissions must be granted separately",
+    "hidden": false,
+    "index_permissions": [
+     {
+      "allowed_actions": [
+       "read"
+      ],
+      "fls": [],
+      "index_patterns": [
+       ".kibana",
+       ".opensearch_dashboards"
+      ],
+      "masked_fields": []
+     }
+    ],
+    "reserved": true,
+    "static": true,
+    "tenant_permissions": []
+   },
+   "cross_cluster_replication_follower_full_access": {
+    "cluster_permissions": [
+     "cluster:admin/plugins/replication/autofollow/update"
+    ],
+    "hidden": false,
+    "index_permissions": [
+     {
+      "allowed_actions": [
+       "indices:admin/plugins/replication/index/pause",
+       "indices:admin/plugins/replication/index/resume",
+       "indices:admin/plugins/replication/index/setup/validate",
+       "indices:admin/plugins/replication/index/start",
+       "indices:admin/plugins/replication/index/status_check",
+       "indices:admin/plugins/replication/index/stop",
+       "indices:admin/plugins/replication/index/update",
+       "indices:data/write/plugins/replication/changes"
+      ],
+      "fls": [],
+      "index_patterns": [
+       "*"
+      ],
+      "masked_fields": []
+     }
+    ],
+    "reserved": true,
+    "static": false,
+    "tenant_permissions": []
+   },
+   "cross_cluster_replication_leader_full_access": {
+    "cluster_permissions": [],
+    "hidden": false,
+    "index_permissions": [
+     {
+      "allowed_actions": [
+       "indices:admin/plugins/replication/index/setup/validate",
+       "indices:data/read/plugins/replication/changes",
+       "indices:data/read/plugins/replication/file_chunk"
+      ],
+      "fls": [],
+      "index_patterns": [
+       "*"
+      ],
+      "masked_fields": []
+     }
+    ],
+    "reserved": true,
+    "static": false,
+    "tenant_permissions": []
+   },
+   "cross_cluster_search_remote_full_access": {
+    "cluster_permissions": [],
+    "hidden": false,
+    "index_permissions": [
+     {
+      "allowed_actions": [
+       "indices:admin/shards/search_shards",
+       "indices:data/read/search"
+      ],
+      "fls": [],
+      "index_patterns": [
+       "*"
+      ],
+      "masked_fields": []
+     }
+    ],
+    "reserved": true,
+    "static": false,
+    "tenant_permissions": []
+   },
+   "flow_framework_full_access": {
+    "cluster_permissions": [
+     "cluster:admin/opensearch/flow_framework/*",
+     "cluster_monitor"
+    ],
+    "hidden": false,
+    "index_permissions": [
+     {
+      "allowed_actions": [
+       "indices:admin/aliases/get",
+       "indices:admin/mappings/get",
+       "indices_monitor"
+      ],
+      "fls": [],
+      "index_patterns": [
+       "*"
+      ],
+      "masked_fields": []
+     }
+    ],
+    "reserved": true,
+    "static": false,
+    "tenant_permissions": []
+   },
+   "flow_framework_read_access": {
+    "cluster_permissions": [
+     "cluster:admin/opensearch/flow_framework/workflow/get",
+     "cluster:admin/opensearch/flow_framework/workflow/search",
+     "cluster:admin/opensearch/flow_framework/workflow_state/get",
+     "cluster:admin/opensearch/flow_framework/workflow_state/search",
+     "cluster:admin/opensearch/flow_framework/workflow_step/get"
+    ],
+    "hidden": false,
+    "index_permissions": [],
+    "reserved": true,
+    "static": false,
+    "tenant_permissions": []
+   },
+   "forecast_full_access": {
+    "cluster_permissions": [
+     "cluster:admin/plugin/forecast/*",
+     "cluster:admin/settings/update",
+     "cluster_monitor"
+    ],
+    "hidden": false,
+    "index_permissions": [
+     {
+      "allowed_actions": [
+       "indices:admin/aliases/get",
+       "indices:admin/mapping/get",
+       "indices:admin/mapping/put",
+       "indices:admin/mappings/fields/get*",
+       "indices:admin/mappings/get",
+       "indices:admin/resolve/index",
+       "indices:data/read*",
+       "indices:data/read/field_caps*",
+       "indices:data/read/search",
+       "indices:data/write*",
+       "indices_monitor"
+      ],
+      "fls": [],
+      "index_patterns": [
+       "*"
+      ],
+      "masked_fields": []
+     }
+    ],
+    "reserved": true,
+    "static": false,
+    "tenant_permissions": []
+   },
+   "forecast_read_access": {
+    "cluster_permissions": [
+     "cluster:admin/plugin/forecast/forecaster/info",
+     "cluster:admin/plugin/forecast/forecaster/stats",
+     "cluster:admin/plugin/forecast/forecaster/suggest",
+     "cluster:admin/plugin/forecast/forecaster/validate",
+     "cluster:admin/plugin/forecast/forecasters/get",
+     "cluster:admin/plugin/forecast/forecasters/info",
+     "cluster:admin/plugin/forecast/forecasters/search",
+     "cluster:admin/plugin/forecast/result/topForecasts",
+     "cluster:admin/plugin/forecast/tasks/search"
+    ],
+    "hidden": false,
+    "index_permissions": [
+     {
+      "allowed_actions": [
+       "indices:admin/mappings/fields/get*",
+       "indices:admin/resolve/index",
+       "indices:data/read*"
+      ],
+      "fls": [],
+      "index_patterns": [
+       "opensearch-forecast-result*"
+      ],
+      "masked_fields": []
+     }
+    ],
+    "reserved": true,
+    "static": false,
+    "tenant_permissions": []
+   },
+   "index_management_full_access": {
+    "cluster_permissions": [
+     "cluster:admin/opendistro/ism/*",
+     "cluster:admin/opendistro/rollup/*",
+     "cluster:admin/opendistro/transform/*",
+     "cluster:admin/opensearch/controlcenter/lron/*",
+     "cluster:admin/opensearch/notifications/channels/get",
+     "cluster:admin/opensearch/notifications/feature/publish"
+    ],
+    "hidden": false,
+    "index_permissions": [
+     {
+      "allowed_actions": [
+       "indices:admin/opensearch/ism/*",
+       "indices:internal/plugins/replication/index/stop"
+      ],
+      "fls": [],
+      "index_patterns": [
+       "*"
+      ],
+      "masked_fields": []
+     }
+    ],
+    "reserved": true,
+    "static": false,
+    "tenant_permissions": []
+   },
+   "ip2geo_datasource_full_access": {
+    "cluster_permissions": [
+     "cluster:admin/geospatial/datasource/*"
+    ],
+    "hidden": false,
+    "index_permissions": [],
+    "reserved": true,
+    "static": false,
+    "tenant_permissions": []
+   },
+   "ip2geo_datasource_read_access": {
+    "cluster_permissions": [
+     "cluster:admin/geospatial/datasource/get"
+    ],
+    "hidden": false,
+    "index_permissions": [],
+    "reserved": true,
+    "static": false,
+    "tenant_permissions": []
+   },
+   "kibana_read_only": {
+    "cluster_permissions": [],
+    "hidden": false,
+    "index_permissions": [],
+    "reserved": true,
+    "static": false,
+    "tenant_permissions": []
+   },
+   "kibana_server": {
+    "cluster_permissions": [
+     "cluster_composite_ops",
+     "cluster_monitor",
+     "indices:admin/index_template*",
+     "indices:admin/template*",
+     "indices:data/read/scroll*",
+     "manage_point_in_time"
+    ],
+    "description": "Provide the minimum permissions for the Kibana server",
+    "hidden": false,
+    "index_permissions": [
+     {
+      "allowed_actions": [
+       "indices_all"
+      ],
+      "fls": [],
+      "index_patterns": [
+       ".kibana",
+       ".opensearch_dashboards"
+      ],
+      "masked_fields": []
+     },
+     {
+      "allowed_actions": [
+       "indices_all"
+      ],
+      "fls": [],
+      "index_patterns": [
+       ".kibana-6",
+       ".opensearch_dashboards-6"
+      ],
+      "masked_fields": []
+     },
+     {
+      "allowed_actions": [
+       "indices_all"
+      ],
+      "fls": [],
+      "index_patterns": [
+       ".kibana_*",
+       ".opensearch_dashboards_*"
+      ],
+      "masked_fields": []
+     },
+     {
+      "allowed_actions": [
+       "indices_all"
+      ],
+      "fls": [],
+      "index_patterns": [
+       ".tasks"
+      ],
+      "masked_fields": []
+     },
+     {
+      "allowed_actions": [
+       "indices_all"
+      ],
+      "fls": [],
+      "index_patterns": [
+       ".management-beats*"
+      ],
+      "masked_fields": []
+     },
+     {
+      "allowed_actions": [
+       "indices:admin/aliases*",
+       "indices:admin/get"
+      ],
+      "fls": [],
+      "index_patterns": [
+       "*"
+      ],
+      "masked_fields": []
+     }
+    ],
+    "reserved": true,
+    "static": true,
+    "tenant_permissions": []
+   },
+   "kibana_user": {
+    "cluster_permissions": [
+     "cluster_composite_ops"
+    ],
+    "description": "Provide the minimum permissions for a kibana user",
+    "hidden": false,
+    "index_permissions": [
+     {
+      "allowed_actions": [
+       "delete",
+       "index",
+       "manage",
+       "read"
+      ],
+      "fls": [],
+      "index_patterns": [
+       ".kibana",
+       ".kibana-6",
+       ".kibana_*",
+       ".opensearch_dashboards",
+       ".opensearch_dashboards-6",
+       ".opensearch_dashboards_*"
+      ],
+      "masked_fields": []
+     },
+     {
+      "allowed_actions": [
+       "indices_all"
+      ],
+      "fls": [],
+      "index_patterns": [
+       ".tasks",
+       ".management-beats",
+       "*:.tasks",
+       "*:.management-beats"
+      ],
+      "masked_fields": []
+     }
+    ],
+    "reserved": true,
+    "static": true,
+    "tenant_permissions": []
+   },
+   "knn_full_access": {
+    "cluster_permissions": [
+     "cluster:admin/knn_delete_model_action",
+     "cluster:admin/knn_get_model_action",
+     "cluster:admin/knn_remove_model_from_cache_action",
+     "cluster:admin/knn_search_model_action",
+     "cluster:admin/knn_stats_action",
+     "cluster:admin/knn_training_job_route_decision_info_action",
+     "cluster:admin/knn_training_job_router_action",
+     "cluster:admin/knn_training_model_action",
+     "cluster:admin/knn_update_model_graveyard_action",
+     "cluster:admin/knn_warmup_action"
+    ],
+    "hidden": false,
+    "index_permissions": [],
+    "reserved": true,
+    "static": false,
+    "tenant_permissions": []
+   },
+   "knn_read_access": {
+    "cluster_permissions": [
+     "cluster:admin/knn_get_model_action",
+     "cluster:admin/knn_search_model_action",
+     "cluster:admin/knn_stats_action"
+    ],
+    "hidden": false,
+    "index_permissions": [],
+    "reserved": true,
+    "static": false,
+    "tenant_permissions": []
+   },
+   "logstash": {
+    "cluster_permissions": [
+     "cluster:admin/ingest/pipeline/get",
+     "cluster:admin/ingest/pipeline/put",
+     "cluster_composite_ops",
+     "cluster_monitor",
+     "indices:admin/template/get",
+     "indices:admin/template/put"
+    ],
+    "description": "Provide the minimum permissions for logstash and beats",
+    "hidden": false,
+    "index_permissions": [
+     {
+      "allowed_actions": [
+       "create_index",
+       "crud"
+      ],
+      "fls": [],
+      "index_patterns": [
+       "logstash-*",
+       "ecs-logstash-*"
+      ],
+      "masked_fields": []
+     },
+     {
+      "allowed_actions": [
+       "crud",
+       "create_index"
+      ],
+      "fls": [],
+      "index_patterns": [
+       "*beat*"
+      ],
+      "masked_fields": []
+     }
+    ],
+    "reserved": true,
+    "static": true,
+    "tenant_permissions": []
+   },
+   "ltr_full_access": {
+    "cluster_permissions": [
+     "cluster:admin/ltr/*"
+    ],
+    "hidden": false,
+    "index_permissions": [],
+    "reserved": true,
+    "static": false,
+    "tenant_permissions": []
+   },
+   "ltr_read_access": {
+    "cluster_permissions": [
+     "cluster:admin/ltr/caches/stats",
+     "cluster:admin/ltr/featurestore/list",
+     "cluster:admin/ltr/stats"
+    ],
+    "hidden": false,
+    "index_permissions": [],
+    "reserved": true,
+    "static": false,
+    "tenant_permissions": []
+   },
+   "manage_snapshots": {
+    "cluster_permissions": [
+     "manage_snapshots"
+    ],
+    "description": "Provide the minimum permissions for managing snapshots",
+    "hidden": false,
+    "index_permissions": [
+     {
+      "allowed_actions": [
+       "indices:admin/create",
+       "indices:data/write/index"
+      ],
+      "fls": [],
+      "index_patterns": [
+       "*"
+      ],
+      "masked_fields": []
+     }
+    ],
+    "reserved": true,
+    "static": true,
+    "tenant_permissions": []
+   },
+   "ml_full_access": {
+    "cluster_permissions": [
+     "cluster:admin/opensearch/ml/*",
+     "cluster_monitor"
+    ],
+    "hidden": false,
+    "index_permissions": [
+     {
+      "allowed_actions": [
+       "indices_monitor"
+      ],
+      "fls": [],
+      "index_patterns": [
+       "*"
+      ],
+      "masked_fields": []
+     }
+    ],
+    "reserved": true,
+    "static": false,
+    "tenant_permissions": []
+   },
+   "ml_read_access": {
+    "cluster_permissions": [
+     "cluster:admin/opensearch/ml/config/get",
+     "cluster:admin/opensearch/ml/connectors/get",
+     "cluster:admin/opensearch/ml/connectors/search",
+     "cluster:admin/opensearch/ml/controllers/get",
+     "cluster:admin/opensearch/ml/memory/conversation/get",
+     "cluster:admin/opensearch/ml/memory/conversation/interaction/search",
+     "cluster:admin/opensearch/ml/memory/conversation/list",
+     "cluster:admin/opensearch/ml/memory/conversation/search",
+     "cluster:admin/opensearch/ml/memory/interaction/get",
+     "cluster:admin/opensearch/ml/memory/interaction/list",
+     "cluster:admin/opensearch/ml/memory/trace/get",
+     "cluster:admin/opensearch/ml/model_groups/get",
+     "cluster:admin/opensearch/ml/model_groups/search",
+     "cluster:admin/opensearch/ml/models/get",
+     "cluster:admin/opensearch/ml/models/search",
+     "cluster:admin/opensearch/ml/profile/nodes",
+     "cluster:admin/opensearch/ml/stats/nodes",
+     "cluster:admin/opensearch/ml/tasks/get",
+     "cluster:admin/opensearch/ml/tasks/search",
+     "cluster:admin/opensearch/ml/tools/get",
+     "cluster:admin/opensearch/ml/tools/list"
+    ],
+    "hidden": false,
+    "index_permissions": [],
+    "reserved": true,
+    "static": false,
+    "tenant_permissions": []
+   },
+   "notebooks_full_access": {
+    "cluster_permissions": [
+     "cluster:admin/opendistro/notebooks/create",
+     "cluster:admin/opendistro/notebooks/delete",
+     "cluster:admin/opendistro/notebooks/get",
+     "cluster:admin/opendistro/notebooks/list",
+     "cluster:admin/opendistro/notebooks/update"
+    ],
+    "hidden": false,
+    "index_permissions": [],
+    "reserved": true,
+    "static": false,
+    "tenant_permissions": []
+   },
+   "notebooks_read_access": {
+    "cluster_permissions": [
+     "cluster:admin/opendistro/notebooks/get",
+     "cluster:admin/opendistro/notebooks/list"
+    ],
+    "hidden": false,
+    "index_permissions": [],
+    "reserved": true,
+    "static": false,
+    "tenant_permissions": []
+   },
+   "notifications_full_access": {
+    "cluster_permissions": [
+     "cluster:admin/opensearch/notifications/*"
+    ],
+    "hidden": false,
+    "index_permissions": [],
+    "reserved": true,
+    "static": false,
+    "tenant_permissions": []
+   },
+   "notifications_read_access": {
+    "cluster_permissions": [
+     "cluster:admin/opensearch/notifications/channels/get",
+     "cluster:admin/opensearch/notifications/configs/get",
+     "cluster:admin/opensearch/notifications/features"
+    ],
+    "hidden": false,
+    "index_permissions": [],
+    "reserved": true,
+    "static": false,
+    "tenant_permissions": []
+   },
+   "notifications_send_access": {
+    "cluster_permissions": [
+     "cluster:admin/opensearch/notifications/channel/send",
+     "cluster:admin/opensearch/notifications/channels/get",
+     "cluster:admin/opensearch/notifications/features"
+    ],
+    "hidden": false,
+    "index_permissions": [],
+    "reserved": true,
+    "static": false,
+    "tenant_permissions": []
+   },
+   "observability_full_access": {
+    "cluster_permissions": [
+     "cluster:admin/opensearch/observability/create",
+     "cluster:admin/opensearch/observability/delete",
+     "cluster:admin/opensearch/observability/get",
+     "cluster:admin/opensearch/observability/update"
+    ],
+    "hidden": false,
+    "index_permissions": [],
+    "reserved": true,
+    "static": false,
+    "tenant_permissions": []
+   },
+   "observability_read_access": {
+    "cluster_permissions": [
+     "cluster:admin/opensearch/observability/get"
+    ],
+    "hidden": false,
+    "index_permissions": [],
+    "reserved": true,
+    "static": false,
+    "tenant_permissions": []
+   },
+   "own_index": {
+    "cluster_permissions": [
+     "cluster_composite_ops"
+    ],
+    "description": "Allow all for indices named like the current user",
+    "hidden": false,
+    "index_permissions": [
+     {
+      "allowed_actions": [
+       "indices_all"
+      ],
+      "fls": [],
+      "index_patterns": [
+       "${user_name}"
+      ],
+      "masked_fields": []
+     }
+    ],
+    "reserved": true,
+    "static": true,
+    "tenant_permissions": []
+   },
+   "point_in_time_full_access": {
+    "cluster_permissions": [],
+    "hidden": false,
+    "index_permissions": [
+     {
+      "allowed_actions": [
+       "manage_point_in_time"
+      ],
+      "fls": [],
+      "index_patterns": [
+       "*"
+      ],
+      "masked_fields": []
+     }
+    ],
+    "reserved": true,
+    "static": false,
+    "tenant_permissions": []
+   },
+   "ppl_full_access": {
+    "cluster_permissions": [
+     "cluster:admin/opensearch/ppl"
+    ],
+    "hidden": false,
+    "index_permissions": [
+     {
+      "allowed_actions": [
+       "indices:admin/mappings/get",
+       "indices:admin/resolve/index",
+       "indices:data/read/field_caps*",
+       "indices:data/read/point_in_time/create",
+       "indices:data/read/point_in_time/delete",
+       "indices:data/read/search*",
+       "indices:monitor/settings/get"
+      ],
+      "fls": [],
+      "index_patterns": [
+       "*"
+      ],
+      "masked_fields": []
+     }
+    ],
+    "reserved": true,
+    "static": false,
+    "tenant_permissions": []
+   },
+   "query_assistant_access": {
+    "cluster_permissions": [
+     "cluster:admin/opensearch/ml/config/get",
+     "cluster:admin/opensearch/ml/execute",
+     "cluster:admin/opensearch/ml/predict",
+     "cluster:admin/opensearch/ppl"
+    ],
+    "hidden": false,
+    "index_permissions": [],
+    "reserved": true,
+    "static": false,
+    "tenant_permissions": []
+   },
+   "query_insights_full_access": {
+    "cluster_permissions": [
+     "cluster:admin/opensearch/insights/*"
+    ],
+    "hidden": false,
+    "index_permissions": [
+     {
+      "allowed_actions": [
+       "indices_all"
+      ],
+      "fls": [],
+      "index_patterns": [
+       "top_queries-*"
+      ],
+      "masked_fields": []
+     }
+    ],
+    "reserved": true,
+    "static": false,
+    "tenant_permissions": []
+   },
+   "readall": {
+    "cluster_permissions": [
+     "cluster_composite_ops_ro"
+    ],
+    "description": "Provide the minimum permissions for to readall indices",
+    "hidden": false,
+    "index_permissions": [
+     {
+      "allowed_actions": [
+       "read"
+      ],
+      "fls": [],
+      "index_patterns": [
+       "*"
+      ],
+      "masked_fields": []
+     }
+    ],
+    "reserved": true,
+    "static": true,
+    "tenant_permissions": []
+   },
+   "readall_and_monitor": {
+    "cluster_permissions": [
+     "cluster_composite_ops_ro",
+     "cluster_monitor"
+    ],
+    "description": "Provide the minimum permissions for to readall indices and monitor the cluster",
+    "hidden": false,
+    "index_permissions": [
+     {
+      "allowed_actions": [
+       "read"
+      ],
+      "fls": [],
+      "index_patterns": [
+       "*"
+      ],
+      "masked_fields": []
+     }
+    ],
+    "reserved": true,
+    "static": true,
+    "tenant_permissions": []
+   },
+   "reports_full_access": {
+    "cluster_permissions": [
+     "cluster:admin/opendistro/reports/definition/create",
+     "cluster:admin/opendistro/reports/definition/delete",
+     "cluster:admin/opendistro/reports/definition/get",
+     "cluster:admin/opendistro/reports/definition/list",
+     "cluster:admin/opendistro/reports/definition/on_demand",
+     "cluster:admin/opendistro/reports/definition/update",
+     "cluster:admin/opendistro/reports/instance/get",
+     "cluster:admin/opendistro/reports/instance/list",
+     "cluster:admin/opendistro/reports/menu/download"
+    ],
+    "hidden": false,
+    "index_permissions": [],
+    "reserved": true,
+    "static": false,
+    "tenant_permissions": []
+   },
+   "reports_instances_read_access": {
+    "cluster_permissions": [
+     "cluster:admin/opendistro/reports/instance/get",
+     "cluster:admin/opendistro/reports/instance/list",
+     "cluster:admin/opendistro/reports/menu/download"
+    ],
+    "hidden": false,
+    "index_permissions": [],
+    "reserved": true,
+    "static": false,
+    "tenant_permissions": []
+   },
+   "reports_read_access": {
+    "cluster_permissions": [
+     "cluster:admin/opendistro/reports/definition/get",
+     "cluster:admin/opendistro/reports/definition/list",
+     "cluster:admin/opendistro/reports/instance/get",
+     "cluster:admin/opendistro/reports/instance/list",
+     "cluster:admin/opendistro/reports/menu/download"
+    ],
+    "hidden": false,
+    "index_permissions": [],
+    "reserved": true,
+    "static": false,
+    "tenant_permissions": []
+   },
+   "search_relevance_full_access": {
+    "cluster_permissions": [
+     "cluster:admin/opensearch/search_relevance/*"
+    ],
+    "hidden": false,
+    "index_permissions": [
+     {
+      "allowed_actions": [
+       "indices:admin/mappings/get",
+       "indices:data/read/*"
+      ],
+      "fls": [],
+      "index_patterns": [
+       "*"
+      ],
+      "masked_fields": []
+     }
+    ],
+    "reserved": true,
+    "static": false,
+    "tenant_permissions": []
+   },
+   "search_relevance_read_access": {
+    "cluster_permissions": [
+     "cluster:admin/opensearch/search_relevance/experiment/get",
+     "cluster:admin/opensearch/search_relevance/judgment/get",
+     "cluster:admin/opensearch/search_relevance/queryset/get",
+     "cluster:admin/opensearch/search_relevance/search_configuration/get"
+    ],
+    "hidden": false,
+    "index_permissions": [
+     {
+      "allowed_actions": [
+       "indices:admin/mappings/get",
+       "indices:data/read/*"
+      ],
+      "fls": [],
+      "index_patterns": [
+       "search-relevance-*"
+      ],
+      "masked_fields": []
+     }
+    ],
+    "reserved": true,
+    "static": false,
+    "tenant_permissions": []
+   },
+   "security_analytics_ack_alerts": {
+    "cluster_permissions": [
+     "cluster:admin/opensearch/securityanalytics/alerts/*",
+     "cluster:admin/opensearch/securityanalytics/correlationAlerts/*",
+     "cluster:admin/opensearch/securityanalytics/threatintel/alerts/*"
+    ],
+    "hidden": false,
+    "index_permissions": [],
+    "reserved": true,
+    "static": false,
+    "tenant_permissions": []
+   },
+   "security_analytics_full_access": {
+    "cluster_permissions": [
+     "cluster:admin/opensearch/securityanalytics/alerts/*",
+     "cluster:admin/opensearch/securityanalytics/connections/*",
+     "cluster:admin/opensearch/securityanalytics/correlationAlerts/*",
+     "cluster:admin/opensearch/securityanalytics/correlations/*",
+     "cluster:admin/opensearch/securityanalytics/detector/*",
+     "cluster:admin/opensearch/securityanalytics/findings/*",
+     "cluster:admin/opensearch/securityanalytics/logtype/*",
+     "cluster:admin/opensearch/securityanalytics/mapping/*",
+     "cluster:admin/opensearch/securityanalytics/rule/*",
+     "cluster:admin/opensearch/securityanalytics/threatintel/*"
+    ],
+    "hidden": false,
+    "index_permissions": [
+     {
+      "allowed_actions": [
+       "indices:admin/mapping/put",
+       "indices:admin/mappings/get"
+      ],
+      "fls": [],
+      "index_patterns": [
+       "*"
+      ],
+      "masked_fields": []
+     }
+    ],
+    "reserved": true,
+    "static": false,
+    "tenant_permissions": []
+   },
+   "security_analytics_read_access": {
+    "cluster_permissions": [
+     "cluster:admin/opensearch/securityanalytics/alerts/get",
+     "cluster:admin/opensearch/securityanalytics/alerts/get_page",
+     "cluster:admin/opensearch/securityanalytics/correlationAlerts/get",
+     "cluster:admin/opensearch/securityanalytics/correlations/findings",
+     "cluster:admin/opensearch/securityanalytics/correlations/list",
+     "cluster:admin/opensearch/securityanalytics/detector/get",
+     "cluster:admin/opensearch/securityanalytics/detector/search",
+     "cluster:admin/opensearch/securityanalytics/findings/get",
+     "cluster:admin/opensearch/securityanalytics/logtype/search",
+     "cluster:admin/opensearch/securityanalytics/mapping/get",
+     "cluster:admin/opensearch/securityanalytics/mapping/view/get",
+     "cluster:admin/opensearch/securityanalytics/rule/get",
+     "cluster:admin/opensearch/securityanalytics/rule/search",
+     "cluster:admin/opensearch/securityanalytics/threatintel/alerts/get",
+     "cluster:admin/opensearch/securityanalytics/threatintel/iocs/findings/get",
+     "cluster:admin/opensearch/securityanalytics/threatintel/iocs/list",
+     "cluster:admin/opensearch/securityanalytics/threatintel/monitors/search",
+     "cluster:admin/opensearch/securityanalytics/threatintel/sources/get",
+     "cluster:admin/opensearch/securityanalytics/threatintel/sources/search"
+    ],
+    "hidden": false,
+    "index_permissions": [],
+    "reserved": true,
+    "static": false,
+    "tenant_permissions": []
+   },
+   "security_rest_api_access": {
+    "cluster_permissions": [],
+    "hidden": false,
+    "index_permissions": [],
+    "reserved": true,
+    "static": false,
+    "tenant_permissions": []
+   },
+   "security_rest_api_full_access": {
+    "cluster_permissions": [
+     "restapi:admin/actiongroups",
+     "restapi:admin/allowlist",
+     "restapi:admin/config/update",
+     "restapi:admin/internalusers",
+     "restapi:admin/nodesdn",
+     "restapi:admin/resource_sharing/migrate",
+     "restapi:admin/roles",
+     "restapi:admin/rolesmapping",
+     "restapi:admin/ssl/certs/info",
+     "restapi:admin/ssl/certs/reload",
+     "restapi:admin/tenants"
+    ],
+    "hidden": false,
+    "index_permissions": [],
+    "reserved": true,
+    "static": false,
+    "tenant_permissions": []
+   },
+   "snapshot_management_full_access": {
+    "cluster_permissions": [
+     "cluster:admin/opensearch/notifications/feature/publish",
+     "cluster:admin/opensearch/snapshot_management/*",
+     "cluster:admin/repository/*",
+     "cluster:admin/snapshot/*"
+    ],
+    "hidden": false,
+    "index_permissions": [],
+    "reserved": true,
+    "static": false,
+    "tenant_permissions": []
+   },
+   "snapshot_management_read_access": {
+    "cluster_permissions": [
+     "cluster:admin/opensearch/snapshot_management/policy/explain",
+     "cluster:admin/opensearch/snapshot_management/policy/get",
+     "cluster:admin/opensearch/snapshot_management/policy/search",
+     "cluster:admin/repository/get",
+     "cluster:admin/snapshot/get"
+    ],
+    "hidden": false,
+    "index_permissions": [],
+    "reserved": true,
+    "static": false,
+    "tenant_permissions": []
+   }
+  }
+ },
+ "get_rolesmapping": {
+  "status": 200,
+  "body": {
+   "all_access": {
+    "and_backend_roles": [],
+    "backend_roles": [
+     "admin"
+    ],
+    "description": "Maps admin to all_access",
+    "hidden": false,
+    "hosts": [],
+    "reserved": false,
+    "users": []
+   },
+   "kibana_server": {
+    "and_backend_roles": [],
+    "backend_roles": [],
+    "hidden": false,
+    "hosts": [],
+    "reserved": true,
+    "users": [
+     "kibanaserver"
+    ]
+   },
+   "kibana_user": {
+    "and_backend_roles": [],
+    "backend_roles": [
+     "kibanauser"
+    ],
+    "description": "Maps kibanauser to kibana_user",
+    "hidden": false,
+    "hosts": [],
+    "reserved": false,
+    "users": []
+   },
+   "logstash": {
+    "and_backend_roles": [],
+    "backend_roles": [
+     "logstash"
+    ],
+    "hidden": false,
+    "hosts": [],
+    "reserved": false,
+    "users": []
+   },
+   "manage_snapshots": {
+    "and_backend_roles": [],
+    "backend_roles": [
+     "snapshotrestore"
+    ],
+    "hidden": false,
+    "hosts": [],
+    "reserved": false,
+    "users": []
+   },
+   "readall": {
+    "and_backend_roles": [],
+    "backend_roles": [
+     "readall"
+    ],
+    "hidden": false,
+    "hosts": [],
+    "reserved": false,
+    "users": []
+   }
+  }
+ },
+ "get_securityconfig": {
+  "status": 200,
+  "body": {
+   "config": {
+    "dynamic": {
+     "api_tokens": {
+      "enabled": false,
+      "max_duration_seconds": 7776000,
+      "max_tokens": 100
+     },
+     "auth_failure_listeners": {},
+     "authc": {
+      "basic_internal_auth_domain": {
+       "authentication_backend": {
+        "config": {},
+        "type": "intern"
+       },
+       "description": "Authenticate via HTTP Basic against internal users database",
+       "http_authenticator": {
+        "challenge": true,
+        "config": {},
+        "type": "basic"
+       },
+       "http_enabled": true,
+       "order": 4
+      },
+      "clientcert_auth_domain": {
+       "authentication_backend": {
+        "config": {},
+        "type": "noop"
+       },
+       "description": "Authenticate via SSL client certificates",
+       "http_authenticator": {
+        "challenge": false,
+        "config": {
+         "username_attribute": "cn"
+        },
+        "type": "clientcert"
+       },
+       "http_enabled": false,
+       "order": 2
+      },
+      "jwt_auth_domain": {
+       "authentication_backend": {
+        "config": {},
+        "type": "noop"
+       },
+       "description": "Authenticate via Json Web Token",
+       "http_authenticator": {
+        "challenge": false,
+        "config": {
+         "jwks_uri": "https://your-jwks-endpoint.com/.well-known/jwks.json",
+         "jwt_clock_skew_tolerance_seconds": 30,
+         "jwt_header": "Authorization",
+         "signing_key": "base64 encoded HMAC key or public RSA/ECDSA pem key"
+        },
+        "type": "jwt"
+       },
+       "http_enabled": false,
+       "order": 0
+      },
+      "kerberos_auth_domain": {
+       "authentication_backend": {
+        "config": {},
+        "type": "noop"
+       },
+       "http_authenticator": {
+        "challenge": true,
+        "config": {
+         "krb_debug": false,
+         "strip_realm_from_principal": true
+        },
+        "type": "kerberos"
+       },
+       "http_enabled": false,
+       "order": 6
+      },
+      "ldap": {
+       "authentication_backend": {
+        "config": {
+         "enable_ssl": false,
+         "enable_ssl_client_auth": false,
+         "enable_start_tls": false,
+         "hosts": [
+          "localhost:8389"
+         ],
+         "userbase": "ou=people,dc=example,dc=com",
+         "usersearch": "(sAMAccountName={0})",
+         "verify_hostnames": true
+        },
+        "type": "ldap"
+       },
+       "description": "Authenticate via LDAP or Active Directory",
+       "http_authenticator": {
+        "challenge": false,
+        "config": {},
+        "type": "basic"
+       },
+       "http_enabled": false,
+       "order": 5
+      },
+      "proxy_auth_domain": {
+       "authentication_backend": {
+        "config": {},
+        "type": "noop"
+       },
+       "description": "Authenticate via proxy",
+       "http_authenticator": {
+        "challenge": false,
+        "config": {
+         "roles_header": "x-proxy-roles",
+         "user_header": "x-proxy-user"
+        },
+        "type": "proxy"
+       },
+       "http_enabled": false,
+       "order": 3
+      }
+     },
+     "authz": {
+      "roles_from_another_ldap": {
+       "authorization_backend": {
+        "config": {},
+        "type": "ldap"
+       },
+       "description": "Authorize via another Active Directory",
+       "http_enabled": false
+      },
+      "roles_from_myldap": {
+       "authorization_backend": {
+        "config": {
+         "enable_ssl": false,
+         "enable_ssl_client_auth": false,
+         "enable_start_tls": false,
+         "hosts": [
+          "localhost:8389"
+         ],
+         "resolve_nested_roles": true,
+         "rolebase": "ou=groups,dc=example,dc=com",
+         "rolename": "cn",
+         "rolesearch": "(member={0})",
+         "userbase": "ou=people,dc=example,dc=com",
+         "userrolename": "disabled",
+         "usersearch": "(uid={0})",
+         "verify_hostnames": true
+        },
+        "type": "ldap"
+       },
+       "description": "Authorize via LDAP or Active Directory",
+       "http_enabled": false
+      }
+     },
+     "disable_intertransport_auth": false,
+     "disable_rest_auth": false,
+     "do_not_fail_on_forbidden": false,
+     "do_not_fail_on_forbidden_empty": false,
+     "filtered_alias_mode": "warn",
+     "hosts_resolver_mode": "ip-only",
+     "http": {
+      "anonymous_auth_enabled": false,
+      "xff": {
+       "enabled": false,
+       "internalProxies": "192\\.168\\.0\\.10|192\\.168\\.0\\.11",
+       "remoteIpHeader": "X-Forwarded-For"
+      }
+     },
+     "kibana": {
+      "default_tenant": "",
+      "index": ".kibana",
+      "multitenancy_enabled": true,
+      "preferred_tenants": [],
+      "private_tenant_enabled": true,
+      "server_username": "kibanaserver"
+     },
+     "multi_rolespan_enabled": true,
+     "on_behalf_of": {
+      "enabled": false
+     },
+     "privileges_evaluation_ignore_unauthorized_indices": true,
+     "respect_request_indices_options": false
+    }
+   }
+  }
+ },
+ "get_tenant_global": {
+  "status": 200,
+  "body": {
+   "global_tenant": {
+    "description": "Global tenant",
+    "hidden": false,
+    "reserved": true,
+    "static": true
+   }
+  }
+ },
+ "get_tenants": {
+  "status": 200,
+  "body": {
+   "admin_tenant": {
+    "description": "Demo tenant for admin user",
+    "hidden": false,
+    "reserved": false,
+    "static": false
+   },
+   "global_tenant": {
+    "description": "Global tenant",
+    "hidden": false,
+    "reserved": true,
+    "static": true
+   }
+  }
+ },
+ "get_user_admin": {
+  "status": 200,
+  "body": {
+   "admin": {
+    "attributes": {},
+    "backend_roles": [
+     "admin"
+    ],
+    "description": "Demo admin user",
+    "hash": "",
+    "hidden": false,
+    "opendistro_security_roles": [],
+    "reserved": true,
+    "static": false
+   }
+  }
+ },
+ "get_user_nope": {
+  "status": 404,
+  "body": {
+   "message": "user 'nope' not found.",
+   "status": "NOT_FOUND"
+  }
+ },
+ "kibanaro_authinfo": {
+  "status": 200,
+  "body": {
+   "backend_roles": [
+    "kibanauser",
+    "readall"
+   ],
+   "custom_attribute_names": [
+    "attr.internal.attribute1",
+    "attr.internal.attribute2",
+    "attr.internal.attribute3"
+   ],
+   "peer_certificates": "0",
+   "principal": null,
+   "remote_address": "127.0.0.1:35572",
+   "roles": [
+    "kibana_user",
+    "readall"
+   ],
+   "sso_logout_url": null,
+   "tenants": {
+    "global_tenant": true,
+    "kibanaro": true
+   },
+   "user": "User [name=kibanaro, backend_roles=[kibanauser, readall], requestedTenant=null]",
+   "user_name": "kibanaro",
+   "user_requested_tenant": null
+  }
+ },
+ "kibanaserver_authinfo": {
+  "status": 200,
+  "body": {
+   "backend_roles": [],
+   "custom_attribute_names": [],
+   "peer_certificates": "0",
+   "principal": null,
+   "remote_address": "127.0.0.1:35560",
+   "roles": [
+    "kibana_server"
+   ],
+   "sso_logout_url": null,
+   "tenants": {
+    "kibanaserver": true
+   },
+   "user": "User [name=kibanaserver, backend_roles=[], requestedTenant=null]",
+   "user_name": "kibanaserver",
+   "user_requested_tenant": null
+  }
+ },
+ "mapping_create": {
+  "status": 201,
+  "body": {
+   "message": "'r_logs' created.",
+   "status": "CREATED"
+  }
+ },
+ "mapping_delete_missing": {
+  "status": 404,
+  "body": {
+   "message": "rolesmapping 'nope' not found.",
+   "status": "NOT_FOUND"
+  }
+ },
+ "mapping_get": {
+  "status": 200,
+  "body": {
+   "r_logs": {
+    "and_backend_roles": [],
+    "backend_roles": [
+     "dev"
+    ],
+    "hidden": false,
+    "hosts": [],
+    "reserved": false,
+    "users": []
+   }
+  }
+ },
+ "mapping_invalid_key": {
+  "status": 400,
+  "body": {
+   "invalid_keys": {
+    "keys": "foo"
+   },
+   "reason": "Invalid configuration",
+   "specify_one_of": {
+    "keys": "backend_roles,hosts,and_backend_roles,users"
+   },
+   "status": "error"
+  }
+ },
+ "mapping_reserved": {
+  "status": 403,
+  "body": {
+   "message": "Resource 'kibana_server' is reserved.",
+   "status": "FORBIDDEN"
+  }
+ },
+ "mapping_unknown_role": {
+  "status": 404,
+  "body": {
+   "message": "role 'nope_role' not found.",
+   "status": "NOT_FOUND"
+  }
+ },
+ "mapping_wrong_datatype": {
+  "status": 400,
+  "body": {
+   "backend_roles": "Array expected",
+   "reason": "Wrong datatype",
+   "status": "error"
+  }
+ },
+ "noauth_health": {
+  "status": 200,
+  "body": {
+   "message": null,
+   "mode": "strict",
+   "settings": {
+    "plugins.security.cache.ttl_minutes": 60
+   },
+   "status": "UP"
+  }
+ },
+ "noauth_root": {
+  "status": 401,
+  "text": "Unauthorized",
+  "www_authenticate": "Basic realm=\"OpenSearch Security\"",
+  "text_plain": true
+ },
+ "noauth_unrouted": {
+  "status": 400,
+  "body": {
+   "error": "no handler found for uri [/_nope/x] and method [GET]"
+  }
+ },
+ "nobody_alias_get": {
+  "status": 403,
+  "body": {
+   "error": {
+    "reason": "no permissions for [indices:admin/aliases/get] and User [name=nobody, backend_roles=[], requestedTenant=null]",
+    "root_cause": [
+     {
+      "reason": "no permissions for [indices:admin/aliases/get] and User [name=nobody, backend_roles=[], requestedTenant=null]",
+      "type": "security_exception"
+     }
+    ],
+    "type": "security_exception"
+   },
+   "status": 403
+  }
+ },
+ "nobody_aliases_post": {
+  "status": 403,
+  "body": {
+   "error": {
+    "reason": "no permissions for [indices:admin/aliases] and User [name=nobody, backend_roles=[], requestedTenant=null]",
+    "root_cause": [
+     {
+      "reason": "no permissions for [indices:admin/aliases] and User [name=nobody, backend_roles=[], requestedTenant=null]",
+      "type": "security_exception"
+     }
+    ],
+    "type": "security_exception"
+   },
+   "status": 403
+  }
+ },
+ "nobody_autocreate_denied": {
+  "status": 403,
+  "body": {
+   "error": {
+    "reason": "no permissions for [indices:admin/create] and User [name=nobody, backend_roles=[], requestedTenant=null]",
+    "root_cause": [
+     {
+      "reason": "no permissions for [indices:admin/create] and User [name=nobody, backend_roles=[], requestedTenant=null]",
+      "type": "security_exception"
+     }
+    ],
+    "type": "security_exception"
+   },
+   "status": 403
+  }
+ },
+ "nobody_block": {
+  "status": 403,
+  "body": {
+   "error": {
+    "reason": "no permissions for [indices:admin/block/add] and User [name=nobody, backend_roles=[], requestedTenant=null]",
+    "root_cause": [
+     {
+      "reason": "no permissions for [indices:admin/block/add] and User [name=nobody, backend_roles=[], requestedTenant=null]",
+      "type": "security_exception"
+     }
+    ],
+    "type": "security_exception"
+   },
+   "status": 403
+  }
+ },
+ "nobody_bulk_items": {
+  "status": 200,
+  "body": {
+   "errors": true,
+   "items": [
+    {
+     "index": {
+      "_id": "b1",
+      "_index": "logs-1",
+      "_primary_term": 1,
+      "_seq_no": 1,
+      "_shards": {
+       "failed": 0,
+       "successful": 1,
+       "total": 2
+      },
+      "_version": 1,
+      "result": "created",
+      "status": 201
+     }
+    },
+    {
+     "index": {
+      "_id": "b2",
+      "_index": "other",
+      "error": {
+       "reason": "no permissions for [indices:data/write/bulk[s], indices:data/write/index, indices:data/write/delete] and User [name=nobody, backend_roles=[], requestedTenant=null]",
+       "type": "security_exception"
+      },
+      "status": 403
+     }
+    },
+    {
+     "delete": {
+      "_id": "zz",
+      "_index": "other",
+      "error": {
+       "reason": "no permissions for [indices:data/write/bulk[s], indices:data/write/index, indices:data/write/delete] and User [name=nobody, backend_roles=[], requestedTenant=null]",
+       "type": "security_exception"
+      },
+      "status": 403
+     }
+    }
+   ],
+   "took": 31
+  }
+ },
+ "nobody_cat_aliases": {
+  "status": 403,
+  "body": {
+   "error": {
+    "reason": "no permissions for [indices:admin/aliases/get] and User [name=nobody, backend_roles=[], requestedTenant=null]",
+    "root_cause": [
+     {
+      "reason": "no permissions for [indices:admin/aliases/get] and User [name=nobody, backend_roles=[], requestedTenant=null]",
+      "type": "security_exception"
+     }
+    ],
+    "type": "security_exception"
+   },
+   "status": 403
+  }
+ },
+ "nobody_cat_plugins": {
+  "status": 403,
+  "body": {
+   "error": {
+    "reason": "no permissions for [cluster:monitor/state] and User [name=nobody, backend_roles=[], requestedTenant=null]",
+    "root_cause": [
+     {
+      "reason": "no permissions for [cluster:monitor/state] and User [name=nobody, backend_roles=[], requestedTenant=null]",
+      "type": "security_exception"
+     }
+    ],
+    "type": "security_exception"
+   },
+   "status": 403
+  }
+ },
+ "nobody_cat_shards": {
+  "status": 403,
+  "body": {
+   "error": {
+    "reason": "no permissions for [cluster:monitor/shards] and User [name=nobody, backend_roles=[], requestedTenant=null]",
+    "root_cause": [
+     {
+      "reason": "no permissions for [cluster:monitor/shards] and User [name=nobody, backend_roles=[], requestedTenant=null]",
+      "type": "security_exception"
+     }
+    ],
+    "type": "security_exception"
+   },
+   "status": 403
+  }
+ },
+ "nobody_cat_templates": {
+  "status": 403,
+  "body": {
+   "error": {
+    "reason": "no permissions for [cluster:monitor/state] and User [name=nobody, backend_roles=[], requestedTenant=null]",
+    "root_cause": [
+     {
+      "reason": "no permissions for [cluster:monitor/state] and User [name=nobody, backend_roles=[], requestedTenant=null]",
+      "type": "security_exception"
+     }
+    ],
+    "type": "security_exception"
+   },
+   "status": 403
+  }
+ },
+ "nobody_cluster_health_idx": {
+  "status": 403,
+  "body": {
+   "error": {
+    "reason": "no permissions for [cluster:monitor/health] and User [name=nobody, backend_roles=[], requestedTenant=null]",
+    "root_cause": [
+     {
+      "reason": "no permissions for [cluster:monitor/health] and User [name=nobody, backend_roles=[], requestedTenant=null]",
+      "type": "security_exception"
+     }
+    ],
+    "type": "security_exception"
+   },
+   "status": 403
+  }
+ },
+ "nobody_cluster_settings": {
+  "status": 403,
+  "body": {
+   "error": {
+    "reason": "no permissions for [cluster:monitor/state] and User [name=nobody, backend_roles=[], requestedTenant=null]",
+    "root_cause": [
+     {
+      "reason": "no permissions for [cluster:monitor/state] and User [name=nobody, backend_roles=[], requestedTenant=null]",
+      "type": "security_exception"
+     }
+    ],
+    "type": "security_exception"
+   },
+   "status": 403
+  }
+ },
+ "nobody_cluster_state": {
+  "status": 403,
+  "body": {
+   "error": {
+    "reason": "no permissions for [cluster:monitor/state] and User [name=nobody, backend_roles=[], requestedTenant=null]",
+    "root_cause": [
+     {
+      "reason": "no permissions for [cluster:monitor/state] and User [name=nobody, backend_roles=[], requestedTenant=null]",
+      "type": "security_exception"
+     }
+    ],
+    "type": "security_exception"
+   },
+   "status": 403
+  }
+ },
+ "nobody_cluster_stats": {
+  "status": 403,
+  "body": {
+   "error": {
+    "reason": "no permissions for [cluster:monitor/stats] and User [name=nobody, backend_roles=[], requestedTenant=null]",
+    "root_cause": [
+     {
+      "reason": "no permissions for [cluster:monitor/stats] and User [name=nobody, backend_roles=[], requestedTenant=null]",
+      "type": "security_exception"
+     }
+    ],
+    "type": "security_exception"
+   },
+   "status": 403
+  }
+ },
+ "nobody_component_template": {
+  "status": 403,
+  "body": {
+   "error": {
+    "reason": "no permissions for [cluster:admin/component_template/get] and User [name=nobody, backend_roles=[], requestedTenant=null]",
+    "root_cause": [
+     {
+      "reason": "no permissions for [cluster:admin/component_template/get] and User [name=nobody, backend_roles=[], requestedTenant=null]",
+      "type": "security_exception"
+     }
+    ],
+    "type": "security_exception"
+   },
+   "status": 403
+  }
+ },
+ "nobody_data_stream": {
+  "status": 403,
+  "body": {
+   "error": {
+    "reason": "no permissions for [indices:admin/data_stream/get] and User [name=nobody, backend_roles=[], requestedTenant=null]",
+    "root_cause": [
+     {
+      "reason": "no permissions for [indices:admin/data_stream/get] and User [name=nobody, backend_roles=[], requestedTenant=null]",
+      "type": "security_exception"
+     }
+    ],
+    "type": "security_exception"
+   },
+   "status": 403
+  }
+ },
+ "nobody_dbq": {
+  "status": 403,
+  "body": {
+   "error": {
+    "reason": "no permissions for [indices:data/write/delete/byquery] and User [name=nobody, backend_roles=[], requestedTenant=null]",
+    "root_cause": [
+     {
+      "reason": "no permissions for [indices:data/write/delete/byquery] and User [name=nobody, backend_roles=[], requestedTenant=null]",
+      "type": "security_exception"
+     }
+    ],
+    "type": "security_exception"
+   },
+   "status": 403
+  }
+ },
+ "nobody_doc_create": {
+  "status": 403,
+  "body": {
+   "error": {
+    "reason": "no permissions for [indices:data/write/index] and User [name=nobody, backend_roles=[], requestedTenant=null]",
+    "root_cause": [
+     {
+      "reason": "no permissions for [indices:data/write/index] and User [name=nobody, backend_roles=[], requestedTenant=null]",
+      "type": "security_exception"
+     }
+    ],
+    "type": "security_exception"
+   },
+   "status": 403
+  }
+ },
+ "nobody_doc_delete": {
+  "status": 403,
+  "body": {
+   "error": {
+    "reason": "no permissions for [indices:data/write/delete] and User [name=nobody, backend_roles=[], requestedTenant=null]",
+    "root_cause": [
+     {
+      "reason": "no permissions for [indices:data/write/delete] and User [name=nobody, backend_roles=[], requestedTenant=null]",
+      "type": "security_exception"
+     }
+    ],
+    "type": "security_exception"
+   },
+   "status": 403
+  }
+ },
+ "nobody_field_caps": {
+  "status": 403,
+  "body": {
+   "error": {
+    "reason": "no permissions for [indices:data/read/field_caps] and User [name=nobody, backend_roles=[], requestedTenant=null]",
+    "root_cause": [
+     {
+      "reason": "no permissions for [indices:data/read/field_caps] and User [name=nobody, backend_roles=[], requestedTenant=null]",
+      "type": "security_exception"
+     }
+    ],
+    "type": "security_exception"
+   },
+   "status": 403
+  }
+ },
+ "nobody_field_mapping": {
+  "status": 403,
+  "body": {
+   "error": {
+    "reason": "no permissions for [indices:admin/mappings/fields/get] and User [name=nobody, backend_roles=[], requestedTenant=null]",
+    "root_cause": [
+     {
+      "reason": "no permissions for [indices:admin/mappings/fields/get] and User [name=nobody, backend_roles=[], requestedTenant=null]",
+      "type": "security_exception"
+     }
+    ],
+    "type": "security_exception"
+   },
+   "status": 403
+  }
+ },
+ "nobody_flush": {
+  "status": 403,
+  "body": {
+   "error": {
+    "reason": "no permissions for [indices:admin/flush] and User [name=nobody, backend_roles=[], requestedTenant=null]",
+    "root_cause": [
+     {
+      "reason": "no permissions for [indices:admin/flush] and User [name=nobody, backend_roles=[], requestedTenant=null]",
+      "type": "security_exception"
+     }
+    ],
+    "type": "security_exception"
+   },
+   "status": 403
+  }
+ },
+ "nobody_get_index": {
+  "status": 403,
+  "body": {
+   "error": {
+    "reason": "no permissions for [indices:admin/get] and User [name=nobody, backend_roles=[], requestedTenant=null]",
+    "root_cause": [
+     {
+      "reason": "no permissions for [indices:admin/get] and User [name=nobody, backend_roles=[], requestedTenant=null]",
+      "type": "security_exception"
+     }
+    ],
+    "type": "security_exception"
+   },
+   "status": 403
+  }
+ },
+ "nobody_index_template_put": {
+  "status": 403,
+  "body": {
+   "error": {
+    "reason": "no permissions for [indices:admin/index_template/put] and User [name=nobody, backend_roles=[], requestedTenant=null]",
+    "root_cause": [
+     {
+      "reason": "no permissions for [indices:admin/index_template/put] and User [name=nobody, backend_roles=[], requestedTenant=null]",
+      "type": "security_exception"
+     }
+    ],
+    "type": "security_exception"
+   },
+   "status": 403
+  }
+ },
+ "nobody_ism_explain": {
+  "status": 403,
+  "body": {
+   "error": {
+    "reason": "no permissions for [cluster:admin/opendistro/ism/managedindex/explain] and User [name=nobody, backend_roles=[], requestedTenant=null]",
+    "root_cause": [
+     {
+      "reason": "no permissions for [cluster:admin/opendistro/ism/managedindex/explain] and User [name=nobody, backend_roles=[], requestedTenant=null]",
+      "type": "security_exception"
+     }
+    ],
+    "type": "security_exception"
+   },
+   "status": 403
+  }
+ },
+ "nobody_ism_policies": {
+  "status": 403,
+  "body": {
+   "error": {
+    "reason": "no permissions for [cluster:admin/opendistro/ism/policy/search] and User [name=nobody, backend_roles=[], requestedTenant=null]",
+    "root_cause": [
+     {
+      "reason": "no permissions for [cluster:admin/opendistro/ism/policy/search] and User [name=nobody, backend_roles=[], requestedTenant=null]",
+      "type": "security_exception"
+     }
+    ],
+    "type": "security_exception"
+   },
+   "status": 403
+  }
+ },
+ "nobody_mget": {
+  "status": 403,
+  "body": {
+   "error": {
+    "reason": "no permissions for [indices:data/read/mget] and User [name=nobody, backend_roles=[], requestedTenant=null]",
+    "root_cause": [
+     {
+      "reason": "no permissions for [indices:data/read/mget] and User [name=nobody, backend_roles=[], requestedTenant=null]",
+      "type": "security_exception"
+     }
+    ],
+    "type": "security_exception"
+   },
+   "status": 403
+  }
+ },
+ "nobody_mget_items": {
+  "status": 200,
+  "body": {
+   "docs": [
+    {
+     "_id": "1",
+     "_index": "logs-1",
+     "_primary_term": 1,
+     "_seq_no": 0,
+     "_source": {
+      "msg": "hello"
+     },
+     "_version": 1,
+     "found": true
+    },
+    {
+     "_id": "1",
+     "_index": "other",
+     "error": {
+      "reason": "no permissions for [indices:data/read/mget[shard]] and User [name=nobody, backend_roles=[], requestedTenant=null]",
+      "root_cause": [
+       {
+        "reason": "no permissions for [indices:data/read/mget[shard]] and User [name=nobody, backend_roles=[], requestedTenant=null]",
+        "type": "security_exception"
+       }
+      ],
+      "type": "security_exception"
+     }
+    }
+   ]
+  }
+ },
+ "nobody_nodes": {
+  "status": 403,
+  "body": {
+   "error": {
+    "reason": "no permissions for [cluster:monitor/nodes/info] and User [name=nobody, backend_roles=[], requestedTenant=null]",
+    "root_cause": [
+     {
+      "reason": "no permissions for [cluster:monitor/nodes/info] and User [name=nobody, backend_roles=[], requestedTenant=null]",
+      "type": "security_exception"
+     }
+    ],
+    "type": "security_exception"
+   },
+   "status": 403
+  }
+ },
+ "nobody_nodes_stats": {
+  "status": 403,
+  "body": {
+   "error": {
+    "reason": "no permissions for [cluster:monitor/nodes/stats] and User [name=nobody, backend_roles=[], requestedTenant=null]",
+    "root_cause": [
+     {
+      "reason": "no permissions for [cluster:monitor/nodes/stats] and User [name=nobody, backend_roles=[], requestedTenant=null]",
+      "type": "security_exception"
+     }
+    ],
+    "type": "security_exception"
+   },
+   "status": 403
+  }
+ },
+ "nobody_obs_get": {
+  "status": 403,
+  "body": {
+   "error": {
+    "reason": "no permissions for [cluster:admin/opensearch/observability/get] and User [name=nobody, backend_roles=[], requestedTenant=null]",
+    "root_cause": [
+     {
+      "reason": "no permissions for [cluster:admin/opensearch/observability/get] and User [name=nobody, backend_roles=[], requestedTenant=null]",
+      "type": "security_exception"
+     }
+    ],
+    "type": "security_exception"
+   },
+   "status": 403
+  }
+ },
+ "nobody_pipeline_get": {
+  "status": 403,
+  "body": {
+   "error": {
+    "reason": "no permissions for [cluster:admin/ingest/pipeline/get] and User [name=nobody, backend_roles=[], requestedTenant=null]",
+    "root_cause": [
+     {
+      "reason": "no permissions for [cluster:admin/ingest/pipeline/get] and User [name=nobody, backend_roles=[], requestedTenant=null]",
+      "type": "security_exception"
+     }
+    ],
+    "type": "security_exception"
+   },
+   "status": 403
+  }
+ },
+ "nobody_pit_all": {
+  "status": 403,
+  "body": {
+   "error": {
+    "reason": "no permissions for [indices:data/read/point_in_time/readall] and User [name=nobody, backend_roles=[], requestedTenant=null]",
+    "root_cause": [
+     {
+      "reason": "no permissions for [indices:data/read/point_in_time/readall] and User [name=nobody, backend_roles=[], requestedTenant=null]",
+      "type": "security_exception"
+     }
+    ],
+    "type": "security_exception"
+   },
+   "status": 403
+  }
+ },
+ "nobody_pit_create": {
+  "status": 403,
+  "body": {
+   "error": {
+    "reason": "no permissions for [indices:data/read/point_in_time/create] and User [name=nobody, backend_roles=[], requestedTenant=null]",
+    "root_cause": [
+     {
+      "reason": "no permissions for [indices:data/read/point_in_time/create] and User [name=nobody, backend_roles=[], requestedTenant=null]",
+      "type": "security_exception"
+     }
+    ],
+    "type": "security_exception"
+   },
+   "status": 403
+  }
+ },
+ "nobody_pit_delete_all": {
+  "status": 403,
+  "body": {
+   "error": {
+    "reason": "no permissions for [indices:data/read/point_in_time/delete] and User [name=nobody, backend_roles=[], requestedTenant=null]",
+    "root_cause": [
+     {
+      "reason": "no permissions for [indices:data/read/point_in_time/delete] and User [name=nobody, backend_roles=[], requestedTenant=null]",
+      "type": "security_exception"
+     }
+    ],
+    "type": "security_exception"
+   },
+   "status": 403
+  }
+ },
+ "nobody_put_mapping": {
+  "status": 403,
+  "body": {
+   "error": {
+    "reason": "no permissions for [indices:admin/mapping/put] and User [name=nobody, backend_roles=[], requestedTenant=null]",
+    "root_cause": [
+     {
+      "reason": "no permissions for [indices:admin/mapping/put] and User [name=nobody, backend_roles=[], requestedTenant=null]",
+      "type": "security_exception"
+     }
+    ],
+    "type": "security_exception"
+   },
+   "status": 403
+  }
+ },
+ "nobody_put_settings": {
+  "status": 403,
+  "body": {
+   "error": {
+    "reason": "no permissions for [indices:admin/settings/update] and User [name=nobody, backend_roles=[], requestedTenant=null]",
+    "root_cause": [
+     {
+      "reason": "no permissions for [indices:admin/settings/update] and User [name=nobody, backend_roles=[], requestedTenant=null]",
+      "type": "security_exception"
+     }
+    ],
+    "type": "security_exception"
+   },
+   "status": 403
+  }
+ },
+ "nobody_refresh": {
+  "status": 403,
+  "body": {
+   "error": {
+    "reason": "no permissions for [indices:admin/refresh] and User [name=nobody, backend_roles=[], requestedTenant=null]",
+    "root_cause": [
+     {
+      "reason": "no permissions for [indices:admin/refresh] and User [name=nobody, backend_roles=[], requestedTenant=null]",
+      "type": "security_exception"
+     }
+    ],
+    "type": "security_exception"
+   },
+   "status": 403
+  }
+ },
+ "nobody_refresh_get": {
+  "status": 403,
+  "body": {
+   "error": {
+    "reason": "no permissions for [indices:admin/refresh] and User [name=nobody, backend_roles=[], requestedTenant=null]",
+    "root_cause": [
+     {
+      "reason": "no permissions for [indices:admin/refresh] and User [name=nobody, backend_roles=[], requestedTenant=null]",
+      "type": "security_exception"
+     }
+    ],
+    "type": "security_exception"
+   },
+   "status": 403
+  }
+ },
+ "nobody_resolve": {
+  "status": 403,
+  "body": {
+   "error": {
+    "reason": "no permissions for [indices:admin/resolve/index] and User [name=nobody, backend_roles=[], requestedTenant=null]",
+    "root_cause": [
+     {
+      "reason": "no permissions for [indices:admin/resolve/index] and User [name=nobody, backend_roles=[], requestedTenant=null]",
+      "type": "security_exception"
+     }
+    ],
+    "type": "security_exception"
+   },
+   "status": 403
+  }
+ },
+ "nobody_rollover": {
+  "status": 403,
+  "body": {
+   "error": {
+    "reason": "no permissions for [indices:admin/rollover] and User [name=nobody, backend_roles=[], requestedTenant=null]",
+    "root_cause": [
+     {
+      "reason": "no permissions for [indices:admin/rollover] and User [name=nobody, backend_roles=[], requestedTenant=null]",
+      "type": "security_exception"
+     }
+    ],
+    "type": "security_exception"
+   },
+   "status": 403
+  }
+ },
+ "nobody_root": {
+  "status": 403,
+  "body": {
+   "error": {
+    "reason": "no permissions for [cluster:monitor/main] and User [name=nobody, backend_roles=[], requestedTenant=null]",
+    "root_cause": [
+     {
+      "reason": "no permissions for [cluster:monitor/main] and User [name=nobody, backend_roles=[], requestedTenant=null]",
+      "type": "security_exception"
+     }
+    ],
+    "type": "security_exception"
+   },
+   "status": 403
+  }
+ },
+ "nobody_scroll": {
+  "status": 403,
+  "body": {
+   "error": {
+    "reason": "no permissions for [indices:data/read/scroll] and User [name=nobody, backend_roles=[], requestedTenant=null]",
+    "root_cause": [
+     {
+      "reason": "no permissions for [indices:data/read/scroll] and User [name=nobody, backend_roles=[], requestedTenant=null]",
+      "type": "security_exception"
+     }
+    ],
+    "type": "security_exception"
+   },
+   "status": 403
+  }
+ },
+ "nobody_scroll_clear": {
+  "status": 403,
+  "body": {
+   "error": {
+    "reason": "no permissions for [indices:data/read/scroll/clear] and User [name=nobody, backend_roles=[], requestedTenant=null]",
+    "root_cause": [
+     {
+      "reason": "no permissions for [indices:data/read/scroll/clear] and User [name=nobody, backend_roles=[], requestedTenant=null]",
+      "type": "security_exception"
+     }
+    ],
+    "type": "security_exception"
+   },
+   "status": 403
+  }
+ },
+ "nobody_settings": {
+  "status": 403,
+  "body": {
+   "error": {
+    "reason": "no permissions for [indices:monitor/settings/get] and User [name=nobody, backend_roles=[], requestedTenant=null]",
+    "root_cause": [
+     {
+      "reason": "no permissions for [indices:monitor/settings/get] and User [name=nobody, backend_roles=[], requestedTenant=null]",
+      "type": "security_exception"
+     }
+    ],
+    "type": "security_exception"
+   },
+   "status": 403
+  }
+ },
+ "nobody_snapshot_get": {
+  "status": 403,
+  "body": {
+   "error": {
+    "reason": "no permissions for [cluster:admin/repository/get] and User [name=nobody, backend_roles=[], requestedTenant=null]",
+    "root_cause": [
+     {
+      "reason": "no permissions for [cluster:admin/repository/get] and User [name=nobody, backend_roles=[], requestedTenant=null]",
+      "type": "security_exception"
+     }
+    ],
+    "type": "security_exception"
+   },
+   "status": 403
+  }
+ },
+ "nobody_stats": {
+  "status": 403,
+  "body": {
+   "error": {
+    "reason": "no permissions for [indices:monitor/stats] and User [name=nobody, backend_roles=[], requestedTenant=null]",
+    "root_cause": [
+     {
+      "reason": "no permissions for [indices:monitor/stats] and User [name=nobody, backend_roles=[], requestedTenant=null]",
+      "type": "security_exception"
+     }
+    ],
+    "type": "security_exception"
+   },
+   "status": 403
+  }
+ },
+ "nobody_tasks": {
+  "status": 403,
+  "body": {
+   "error": {
+    "reason": "no permissions for [cluster:monitor/tasks/lists] and User [name=nobody, backend_roles=[], requestedTenant=null]",
+    "root_cause": [
+     {
+      "reason": "no permissions for [cluster:monitor/tasks/lists] and User [name=nobody, backend_roles=[], requestedTenant=null]",
+      "type": "security_exception"
+     }
+    ],
+    "type": "security_exception"
+   },
+   "status": 403
+  }
+ },
+ "nobody_template_get": {
+  "status": 403,
+  "body": {
+   "error": {
+    "reason": "no permissions for [indices:admin/template/get] and User [name=nobody, backend_roles=[], requestedTenant=null]",
+    "root_cause": [
+     {
+      "reason": "no permissions for [indices:admin/template/get] and User [name=nobody, backend_roles=[], requestedTenant=null]",
+      "type": "security_exception"
+     }
+    ],
+    "type": "security_exception"
+   },
+   "status": 403
+  }
+ },
+ "nobody_template_put": {
+  "status": 403,
+  "body": {
+   "error": {
+    "reason": "no permissions for [indices:admin/template/put] and User [name=nobody, backend_roles=[], requestedTenant=null]",
+    "root_cause": [
+     {
+      "reason": "no permissions for [indices:admin/template/put] and User [name=nobody, backend_roles=[], requestedTenant=null]",
+      "type": "security_exception"
+     }
+    ],
+    "type": "security_exception"
+   },
+   "status": 403
+  }
+ },
+ "nobody_ubq": {
+  "status": 403,
+  "body": {
+   "error": {
+    "reason": "no permissions for [indices:data/write/update/byquery] and User [name=nobody, backend_roles=[], requestedTenant=null]",
+    "root_cause": [
+     {
+      "reason": "no permissions for [indices:data/write/update/byquery] and User [name=nobody, backend_roles=[], requestedTenant=null]",
+      "type": "security_exception"
+     }
+    ],
+    "type": "security_exception"
+   },
+   "status": 403
+  }
+ },
+ "nobody_update": {
+  "status": 403,
+  "body": {
+   "error": {
+    "reason": "no permissions for [indices:data/write/update] and User [name=nobody, backend_roles=[], requestedTenant=null]",
+    "root_cause": [
+     {
+      "reason": "no permissions for [indices:data/write/update] and User [name=nobody, backend_roles=[], requestedTenant=null]",
+      "type": "security_exception"
+     }
+    ],
+    "type": "security_exception"
+   },
+   "status": 403
+  }
+ },
+ "nobody_write_allowed": {
+  "status": 201,
+  "body": {
+   "_id": "w1",
+   "_index": "logs-1",
+   "_primary_term": 1,
+   "_seq_no": 2,
+   "_shards": {
+    "failed": 0,
+    "successful": 1,
+    "total": 2
+   },
+   "_version": 1,
+   "result": "created"
+  }
+ },
+ "patch_role_add": {
+  "status": 200,
+  "body": {
+   "message": "'r_logs' updated.",
+   "status": "OK"
+  }
+ },
+ "patch_role_get": {
+  "status": 200,
+  "body": {
+   "r_logs": {
+    "cluster_permissions": [
+     "cluster_composite_ops_ro"
+    ],
+    "description": "logs reader",
+    "hidden": false,
+    "index_permissions": [
+     {
+      "allowed_actions": [
+       "read"
+      ],
+      "fls": [],
+      "index_patterns": [
+       "logs-*"
+      ],
+      "masked_fields": []
+     }
+    ],
+    "reserved": false,
+    "static": false,
+    "tenant_permissions": [
+     {
+      "allowed_actions": [
+       "kibana_all_write"
+      ],
+      "tenant_patterns": [
+       "team1"
+      ]
+     }
+    ]
+   }
+  }
+ },
+ "patch_role_missing": {
+  "status": 404,
+  "body": {
+   "message": "role 'nope' not found.",
+   "status": "NOT_FOUND"
+  }
+ },
+ "patch_role_missing_field": {
+  "status": 400,
+  "body": {
+   "message": "Missing field \"nope\"",
+   "status": "BAD_REQUEST"
+  }
+ },
+ "patch_role_replace_missing": {
+  "status": 400,
+  "body": {
+   "message": "Missing field \"description\"",
+   "status": "BAD_REQUEST"
+  }
+ },
+ "patch_roles_add": {
+  "status": 200,
+  "body": {
+   "message": "Resource updated.",
+   "status": "OK"
+  }
+ },
+ "patch_roles_bad_body": {
+  "status": 400,
+  "body": {
+   "message": "Wrong request body",
+   "status": "BAD_REQUEST"
+  }
+ },
+ "patch_roles_delete_r2": {
+  "status": 200,
+  "body": {
+   "message": "'r2' deleted.",
+   "status": "OK"
+  }
+ },
+ "patch_roles_get_r2": {
+  "status": 200,
+  "body": {
+   "r2": {
+    "cluster_permissions": [
+     "cluster_monitor"
+    ],
+    "hidden": false,
+    "index_permissions": [],
+    "reserved": false,
+    "static": false,
+    "tenant_permissions": []
+   }
+  }
+ },
+ "patch_roles_noop": {
+  "status": 200,
+  "body": {
+   "message": "No updates required",
+   "status": "OK"
+  }
+ },
+ "patch_roles_remove_static": {
+  "status": 403,
+  "body": {
+   "message": "Resource 'all_access' is static.",
+   "status": "FORBIDDEN"
+  }
+ },
+ "patch_roles_wrong_datatype": {
+  "status": 400,
+  "body": {
+   "cluster_permissions": "Array expected",
+   "reason": "Wrong datatype",
+   "status": "error"
+  }
+ },
+ "patch_users_add": {
+  "status": 200,
+  "body": {
+   "message": "Resource updated.",
+   "status": "OK"
+  }
+ },
+ "patch_users_carol_auth": {
+  "status": 200,
+  "body": {
+   "backend_roles": [
+    "dev"
+   ],
+   "custom_attribute_names": [],
+   "is_hidden": false,
+   "is_internal_user": true,
+   "is_reserved": false,
+   "roles": [
+    "r_logs"
+   ],
+   "tenants": {
+    "carol": true,
+    "team1": true
+   },
+   "user_name": "carol",
+   "user_requested_tenant": null
+  }
+ },
+ "patch_users_delete_carol": {
+  "status": 200,
+  "body": {
+   "message": "'carol' deleted.",
+   "status": "OK"
+  }
+ },
+ "patch_users_weak": {
+  "status": 400,
+  "body": {
+   "reason": "Weak password",
+   "status": "error"
+  }
+ },
+ "post_role_405": {
+  "status": 405,
+  "body": {
+   "error": "Incorrect HTTP method for uri [/_plugins/_security/api/roles/x] and method [POST], allowed: [DELETE, PATCH, GET, PUT]",
+   "status": 405
+  }
+ },
+ "readall_authinfo": {
+  "status": 200,
+  "body": {
+   "backend_roles": [
+    "readall"
+   ],
+   "custom_attribute_names": [],
+   "peer_certificates": "0",
+   "principal": null,
+   "remote_address": "127.0.0.1:35588",
+   "roles": [
+    "readall"
+   ],
+   "sso_logout_url": null,
+   "tenants": {
+    "readall": true
+   },
+   "user": "User [name=readall, backend_roles=[readall], requestedTenant=null]",
+   "user_name": "readall",
+   "user_requested_tenant": null
+  }
+ },
+ "role_bad_cluster_group": {
+  "status": 400,
+  "body": {
+   "invalid_permissions": [
+    "/cluster_permissions/0: \"nonexistent_group\""
+   ],
+   "reason": "Unknown or invalid role permissions",
+   "status": "error"
+  }
+ },
+ "role_bad_cluster_perm": {
+  "status": 400,
+  "body": {
+   "invalid_permissions": [
+    "/cluster_permissions/0: \"cluster:foo/bar\""
+   ],
+   "reason": "Unknown or invalid role permissions",
+   "status": "error"
+  }
+ },
+ "role_bad_index_perms": {
+  "status": 400,
+  "body": {
+   "invalid_permissions": [
+    "/index_permissions/0/allowed_actions/0: \"indices:nope/x\"",
+    "/index_permissions/0/allowed_actions/1: \"bogus\""
+   ],
+   "reason": "Unknown or invalid role permissions",
+   "status": "error"
+  }
+ },
+ "role_create": {
+  "status": 201,
+  "body": {
+   "message": "'r_logs' created.",
+   "status": "CREATED"
+  }
+ },
+ "role_delete_missing": {
+  "status": 404,
+  "body": {
+   "message": "role 'nope' not found.",
+   "status": "NOT_FOUND"
+  }
+ },
+ "role_delete_r3": {
+  "status": 200,
+  "body": {
+   "message": "'r3' deleted.",
+   "status": "OK"
+  }
+ },
+ "role_delete_static": {
+  "status": 403,
+  "body": {
+   "message": "Resource 'all_access' is static.",
+   "status": "FORBIDDEN"
+  }
+ },
+ "role_delete_static2": {
+  "status": 403,
+  "body": {
+   "message": "Resource 'kibana_user' is static.",
+   "status": "FORBIDDEN"
+  }
+ },
+ "role_empty_body": {
+  "status": 400,
+  "body": {
+   "reason": "Request body required for this action.",
+   "status": "error"
+  }
+ },
+ "role_get": {
+  "status": 200,
+  "body": {
+   "r_logs": {
+    "cluster_permissions": [
+     "cluster_composite_ops_ro"
+    ],
+    "hidden": false,
+    "index_permissions": [
+     {
+      "allowed_actions": [
+       "read"
+      ],
+      "fls": [],
+      "index_patterns": [
+       "logs-*"
+      ],
+      "masked_fields": []
+     }
+    ],
+    "reserved": false,
+    "static": false,
+    "tenant_permissions": [
+     {
+      "allowed_actions": [
+       "kibana_all_write"
+      ],
+      "tenant_patterns": [
+       "team1"
+      ]
+     }
+    ]
+   }
+  }
+ },
+ "role_get_r3": {
+  "status": 200,
+  "body": {
+   "r3": {
+    "cluster_permissions": [],
+    "hidden": false,
+    "index_permissions": [],
+    "reserved": false,
+    "static": false,
+    "tenant_permissions": [
+     {
+      "allowed_actions": [
+       "bogus"
+      ],
+      "tenant_patterns": [
+       "x"
+      ]
+     }
+    ]
+   }
+  }
+ },
+ "role_index_actions_string": {
+  "status": 400,
+  "body": {
+   "invalid_permissions": [
+    "/index_permissions/0/allowed_actions: expected an array of permissions"
+   ],
+   "reason": "Unknown or invalid role permissions",
+   "status": "error"
+  }
+ },
+ "role_invalid_key": {
+  "status": 400,
+  "body": {
+   "invalid_keys": {
+    "keys": "foo"
+   },
+   "reason": "Invalid configuration",
+   "status": "error"
+  }
+ },
+ "role_no_body": {
+  "status": 400,
+  "body": {
+   "reason": "Request body required for this action.",
+   "status": "error"
+  }
+ },
+ "role_not_json": {
+  "status": 400,
+  "body": {
+   "reason": "Could not parse content of request.",
+   "status": "error"
+  }
+ },
+ "role_put_static": {
+  "status": 403,
+  "body": {
+   "message": "Resource 'all_access' is static.",
+   "status": "FORBIDDEN"
+  }
+ },
+ "role_reserved_key": {
+  "status": 400,
+  "body": {
+   "invalid_keys": {
+    "keys": "reserved"
+   },
+   "reason": "Invalid configuration",
+   "status": "error"
+  }
+ },
+ "role_tenant_perms_free": {
+  "status": 200,
+  "body": {
+   "message": "'r3' updated.",
+   "status": "OK"
+  }
+ },
+ "role_update": {
+  "status": 200,
+  "body": {
+   "message": "'r_logs' updated.",
+   "status": "OK"
+  }
+ },
+ "role_wildcard_perm": {
+  "status": 201,
+  "body": {
+   "message": "'r3' created.",
+   "status": "CREATED"
+  }
+ },
+ "role_wrong_datatype": {
+  "status": 400,
+  "body": {
+   "cluster_permissions": "Array expected",
+   "reason": "Wrong datatype",
+   "status": "error"
+  }
+ },
+ "setup_alias": {
+  "status": 200,
+  "body": {
+   "acknowledged": true
+  }
+ },
+ "setup_logs": {
+  "status": 201,
+  "body": {
+   "_id": "1",
+   "_index": "logs-1",
+   "_primary_term": 1,
+   "_seq_no": 0,
+   "_shards": {
+    "failed": 0,
+    "successful": 1,
+    "total": 2
+   },
+   "_version": 1,
+   "forced_refresh": true,
+   "result": "created"
+  }
+ },
+ "setup_other": {
+  "status": 201,
+  "body": {
+   "_id": "1",
+   "_index": "other",
+   "_primary_term": 1,
+   "_seq_no": 0,
+   "_shards": {
+    "failed": 0,
+    "successful": 1,
+    "total": 2
+   },
+   "_version": 1,
+   "forced_refresh": true,
+   "result": "created"
+  }
+ },
+ "tenant_admin_global_missing": {
+  "status": 404,
+  "body": {
+   "error": {
+    "index": ".kibana",
+    "index_uuid": "_na_",
+    "reason": "no such index [.kibana]",
+    "resource.id": ".kibana",
+    "resource.type": "index_expression",
+    "root_cause": [
+     {
+      "index": ".kibana",
+      "index_uuid": "_na_",
+      "reason": "no such index [.kibana]",
+      "resource.id": ".kibana",
+      "resource.type": "index_expression",
+      "type": "index_not_found_exception"
+     }
+    ],
+    "type": "index_not_found_exception"
+   },
+   "status": 404
+  }
+ },
+ "tenant_admin_read": {
+  "status": 200,
+  "body": {
+   "_id": "t1",
+   "_index": ".kibana_-152937574_admintenant_1",
+   "_primary_term": 1,
+   "_seq_no": 0,
+   "_source": {
+    "a": 1
+   },
+   "_version": 1,
+   "found": true
+  }
+ },
+ "tenant_admin_write": {
+  "status": 201,
+  "body": {
+   "_id": "t1",
+   "_index": ".kibana_-152937574_admintenant_1",
+   "_primary_term": 1,
+   "_seq_no": 0,
+   "_shards": {
+    "failed": 0,
+    "successful": 1,
+    "total": 1
+   },
+   "_version": 1,
+   "forced_refresh": true,
+   "result": "created"
+  }
+ },
+ "tenant_alice_no_tenant": {
+  "status": 403,
+  "body": {
+   "error": {
+    "reason": "no permissions for [indices:data/read/get] and User [name=alice, backend_roles=[dev], requestedTenant=null]",
+    "root_cause": [
+     {
+      "reason": "no permissions for [indices:data/read/get] and User [name=alice, backend_roles=[dev], requestedTenant=null]",
+      "type": "security_exception"
+     }
+    ],
+    "type": "security_exception"
+   },
+   "status": 403
+  }
+ },
+ "tenant_alice_other_tenant": {
+  "status": 403,
+  "body": {
+   "error": {
+    "reason": "no permissions for [indices:data/write/index] and User [name=alice, backend_roles=[dev], requestedTenant=admin_tenant]",
+    "root_cause": [
+     {
+      "reason": "no permissions for [indices:data/write/index] and User [name=alice, backend_roles=[dev], requestedTenant=admin_tenant]",
+      "type": "security_exception"
+     }
+    ],
+    "type": "security_exception"
+   },
+   "status": 403
+  }
+ },
+ "tenant_alice_team_search": {
+  "status": 404,
+  "body": {
+   "error": {
+    "index": ".kibana_110233972_team1",
+    "index_uuid": "_na_",
+    "reason": "no such index [.kibana_110233972_team1]",
+    "resource.id": ".kibana_110233972_team1",
+    "resource.type": "index_or_alias",
+    "root_cause": [
+     {
+      "index": ".kibana_110233972_team1",
+      "index_uuid": "_na_",
+      "reason": "no such index [.kibana_110233972_team1]",
+      "resource.id": ".kibana_110233972_team1",
+      "resource.type": "index_or_alias",
+      "type": "index_not_found_exception"
+     }
+    ],
+    "type": "index_not_found_exception"
+   },
+   "status": 404
+  }
+ },
+ "tenant_create": {
+  "status": 201,
+  "body": {
+   "message": "'team1' created.",
+   "status": "CREATED"
+  }
+ },
+ "tenant_delete": {
+  "status": 200,
+  "body": {
+   "message": "'team1' deleted.",
+   "status": "OK"
+  }
+ },
+ "tenant_get": {
+  "status": 200,
+  "body": {
+   "team1": {
+    "description": "Team one",
+    "hidden": false,
+    "reserved": false,
+    "static": false
+   }
+  }
+ },
+ "tenant_indices": {
+  "status": 200,
+  "text": ".kibana_-152937574_admintenant_1\n",
+  "text_plain": true
+ },
+ "tenant_invalid_key": {
+  "status": 400,
+  "body": {
+   "invalid_keys": {
+    "keys": "foo"
+   },
+   "reason": "Invalid configuration",
+   "status": "error"
+  }
+ },
+ "tenant_recreate": {
+  "status": 201,
+  "body": {
+   "message": "'team1' created.",
+   "status": "CREATED"
+  }
+ },
+ "tenant_static": {
+  "status": 403,
+  "body": {
+   "message": "Resource 'global_tenant' is static.",
+   "status": "FORBIDDEN"
+  }
+ },
+ "tenant_wrong_datatype": {
+  "status": 400,
+  "body": {
+   "description": "String expected",
+   "reason": "Wrong datatype",
+   "status": "error"
+  }
+ },
+ "unknown_user": {
+  "status": 401,
+  "text": "Unauthorized",
+  "www_authenticate": "Basic realm=\"OpenSearch Security\"",
+  "text_plain": true
+ },
+ "user_create": {
+  "status": 201,
+  "body": {
+   "message": "'alice' created.",
+   "status": "CREATED"
+  }
+ },
+ "user_delete_bob": {
+  "status": 200,
+  "body": {
+   "message": "'bob' deleted.",
+   "status": "OK"
+  }
+ },
+ "user_delete_bob_again": {
+  "status": 404,
+  "body": {
+   "message": "user 'bob' not found.",
+   "status": "NOT_FOUND"
+  }
+ },
+ "user_delete_reserved": {
+  "status": 403,
+  "body": {
+   "message": "Resource 'admin' is reserved.",
+   "status": "FORBIDDEN"
+  }
+ },
+ "user_empty": {
+  "status": 400,
+  "body": {
+   "reason": "Request body required for this action.",
+   "status": "error"
+  }
+ },
+ "user_get": {
+  "status": 200,
+  "body": {
+   "alice": {
+    "attributes": {
+     "team": "a"
+    },
+    "backend_roles": [
+     "dev"
+    ],
+    "hash": "",
+    "hidden": false,
+    "opendistro_security_roles": [],
+    "reserved": false,
+    "static": false
+   }
+  }
+ },
+ "user_get_bob": {
+  "status": 200,
+  "body": {
+   "bob": {
+    "attributes": {},
+    "backend_roles": [],
+    "hash": "",
+    "hidden": false,
+    "opendistro_security_roles": [],
+    "reserved": false,
+    "static": false
+   }
+  }
+ },
+ "user_hash_only": {
+  "status": 201,
+  "body": {
+   "message": "'bob' created.",
+   "status": "CREATED"
+  }
+ },
+ "user_hidden_key": {
+  "status": 400,
+  "body": {
+   "invalid_keys": {
+    "keys": "hidden"
+   },
+   "reason": "Invalid configuration",
+   "status": "error"
+  }
+ },
+ "user_nobody": {
+  "status": 201,
+  "body": {
+   "message": "'nobody' created.",
+   "status": "CREATED"
+  }
+ },
+ "user_put_reserved": {
+  "status": 403,
+  "body": {
+   "message": "Resource 'admin' is reserved.",
+   "status": "FORBIDDEN"
+  }
+ },
+ "user_reserved_key": {
+  "status": 400,
+  "body": {
+   "invalid_keys": {
+    "keys": "reserved"
+   },
+   "reason": "Invalid configuration",
+   "status": "error"
+  }
+ },
+ "user_restricted_char": {
+  "status": 400,
+  "body": {
+   "message": "A restricted character(s) was detected in the account name. Please remove: ':'",
+   "status": "BAD_REQUEST"
+  }
+ },
+ "user_unknown_role": {
+  "status": 404,
+  "body": {
+   "message": "role 'nope_role' not found.",
+   "status": "NOT_FOUND"
+  }
+ },
+ "user_update": {
+  "status": 200,
+  "body": {
+   "message": "'alice' updated.",
+   "status": "OK"
+  }
+ },
+ "user_weak": {
+  "status": 400,
+  "body": {
+   "reason": "Weak password",
+   "status": "error"
+  }
+ }
+}
