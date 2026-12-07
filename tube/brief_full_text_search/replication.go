@@ -19,6 +19,12 @@ import (
 // the sender must start with a Hello.
 var ErrNeedSync = errors.New("brief: replica needs resync for this term")
 
+// ErrOutcomeUnknown: the primary applied the write but could not commit
+// it (it lost its lease or primaryship, or closed, while waiting for its
+// backups). A backup may hold it and become primary, so the write may or
+// may not survive. Not retryable: a retry could apply it twice.
+var ErrOutcomeUnknown = errors.New("brief: write applied on the primary but not committed; outcome unknown")
+
 // Replication frame kinds (ReplicateReq.Kind).
 const (
 	KindAppend = iota + 1
@@ -121,6 +127,9 @@ type ReplicaConfig struct {
 type writeJob struct {
 	barrier int64 // > 0: a block barrier for this term (BlockWait), no writes
 	unblock bool  // the barrier waits for the block to be cleared instead
+	// read, if set: a realtime read, run on the writer goroutine once
+	// every op applied here is on every in-sync backup (ReadCommitted)
+	read    func()
 	reqs    []WriteReq
 	res     []WriteResult
 	err     error
@@ -463,9 +472,12 @@ func (r *Replica) processBatch(stop chan struct{}, jobs []*writeJob) {
 		cfgTerm = r.cfg.Term
 	}
 	r.mu.Unlock()
-	var writes []*writeJob
+	var writes, reads []*writeJob
+	defer func() { r.serveReads(stop, reads) }() // after this batch's writes commit or fail
 	for _, j := range jobs {
 		switch {
+		case j.read != nil:
+			reads = append(reads, j)
 		case j.barrier > 0:
 			if blocked == j.unblock || cfgTerm < j.barrier {
 				j.err = errNotBlockedYet
@@ -503,7 +515,9 @@ func (r *Replica) processBatch(stop chan struct{}, jobs []*writeJob) {
 		end := ops[len(ops)-1].Seq
 		r.wakePumps()
 		if err := r.waitInSync(stop, end); err != nil {
-			finish(jobs, err)
+			// the ops are applied here and may be on a backup that
+			// becomes primary: a retry could apply them twice
+			finish(jobs, fmt.Errorf("%w (%v)", ErrOutcomeUnknown, err))
 			return
 		}
 	}
@@ -513,6 +527,63 @@ func (r *Replica) processBatch(stop chan struct{}, jobs []*writeJob) {
 		j.res = res[i : i+len(j.reqs)]
 		i += len(j.reqs)
 		close(j.done)
+	}
+}
+
+// serveReads runs realtime reads on the writer goroutine, between
+// batches: once every op this primary has applied is on every in-sync
+// backup in its term, its document store holds exactly the committed
+// writes, so a read sees no write that a failover could still lose.
+func (r *Replica) serveReads(stop chan struct{}, reads []*writeJob) {
+	if len(reads) == 0 {
+		return
+	}
+	var err error
+	if !r.rc.Env.LeaseValid() {
+		err = ErrNotPrimary{}
+	} else if werr := r.waitInSync(stop, r.rc.Shard.Meta().LCP); werr != nil {
+		err = ErrNotPrimary{} // nothing was applied: retry on the next primary
+	}
+	for _, j := range reads {
+		if err != nil {
+			j.err = err
+		} else {
+			j.read()
+		}
+		close(j.done)
+	}
+}
+
+// ReadCommitted runs read on the primary's writer goroutine once every
+// op applied here is committed (on every in-sync backup), with no write
+// applied in between: a realtime get that sees only committed writes.
+// read must not block. ErrNotPrimary if this replica is not, or stops
+// being, the primary.
+func (r *Replica) ReadCommitted(ctx context.Context, read func()) error {
+	r.mu.Lock()
+	if !r.primary {
+		hint := ""
+		if r.cfg != nil {
+			hint = r.cfg.Primary
+		}
+		r.mu.Unlock()
+		return ErrNotPrimary{Primary: hint}
+	}
+	q, stop := r.queue, r.stop
+	r.mu.Unlock()
+	job := &writeJob{read: read, done: make(chan struct{})}
+	select {
+	case q <- job:
+	case <-stop:
+		return ErrNotPrimary{}
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+	select {
+	case <-job.done:
+		return job.err
+	case <-ctx.Done():
+		return ctx.Err()
 	}
 }
 
@@ -1276,6 +1347,25 @@ func (r *Replica) ServesReads() bool {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	return r.cfg != nil && r.cfg.IsInSync(r.rc.Self)
+}
+
+// ServesPrimaryReads is nil if this replica may answer a realtime get:
+// it is the primary of its current config and holds a valid membership
+// lease (the fence a new primary's promotion waits out). A deposed
+// primary whose view has not caught up, a zombie cut off from Tube,
+// must not answer with values older than the new primary's writes.
+func (r *Replica) ServesPrimaryReads() error {
+	r.mu.Lock()
+	ok := r.primary && r.cfg != nil && r.cfg.Primary == r.rc.Self
+	hint := ""
+	if r.cfg != nil && r.cfg.Primary != r.rc.Self {
+		hint = r.cfg.Primary
+	}
+	r.mu.Unlock()
+	if !ok || !r.rc.Env.LeaseValid() {
+		return ErrNotPrimary{Primary: hint}
+	}
+	return nil
 }
 
 // Close stops the replica (not the shard).

@@ -74,6 +74,8 @@ func toWire(err error) *WireErr {
 		return &WireErr{Code: "no_replica", Hint: nr.Shard, Msg: err.Error()}
 	case errors.Is(err, ErrOpsTruncated):
 		return &WireErr{Code: "ops_truncated", Msg: err.Error()}
+	case errors.Is(err, ErrOutcomeUnknown):
+		return &WireErr{Code: "outcome_unknown", Msg: err.Error()}
 	case errors.Is(err, ErrNeedSync):
 		return &WireErr{Code: "need_sync", Msg: err.Error()}
 	case errors.Is(err, ErrNoFileCopy):
@@ -106,6 +108,8 @@ func (w *WireErr) toErr() error {
 		return ErrNoReplica{Shard: w.Hint}
 	case "ops_truncated":
 		return ErrOpsTruncated
+	case "outcome_unknown":
+		return fmt.Errorf("%w: %s", ErrOutcomeUnknown, w.Msg)
 	case "need_sync":
 		return ErrNeedSync
 	case "no_file_copy":

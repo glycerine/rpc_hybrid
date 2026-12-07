@@ -497,18 +497,32 @@ func (n *Node) handle(ctx context.Context, from NodeID, method string, req []byt
 		if lr == nil {
 			return nil, ErrNoReplica{Shard: q.Shard.String()}
 		}
-		if !lr.rep.ServesReads() {
-			return nil, ErrNeedSync
+		// realtime get: the primary only (coordinators send "get" with
+		// readPrimary), and only while it holds its lease
+		if err := lr.rep.ServesPrimaryReads(); err != nil {
+			return nil, err
 		}
+		// and of committed writes only: a write applied here but not yet
+		// on the backups could still be lost by a failover
 		var out GetRPCResp
-		for _, id := range q.IDs {
-			d, err := lr.sh.Get(id)
-			if err != nil {
-				return nil, err
+		var gerr error
+		read := func() {
+			for _, id := range q.IDs {
+				d, err := lr.sh.Get(id)
+				if err != nil {
+					gerr = err
+					return
+				}
+				if d != nil {
+					out.Docs = append(out.Docs, *d)
+				}
 			}
-			if d != nil {
-				out.Docs = append(out.Docs, *d)
-			}
+		}
+		if err := lr.rep.ReadCommitted(ctx, read); err != nil {
+			return nil, err
+		}
+		if gerr != nil {
+			return nil, gerr
 		}
 		return encode(&out)
 	case "search":
