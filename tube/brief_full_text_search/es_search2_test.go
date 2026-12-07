@@ -455,3 +455,30 @@ func TestES_AsyncSearchRunningHeader(t *testing.T) {
 		t.Fatalf("running: %v", h)
 	}
 }
+
+// TestES_BuiltinILMPolicies: the x-pack default policies Kibana reads
+// exist as in real ES 9.5.0 (es_builtin_ilm.json, from it); a stored
+// policy of the same name wins; others are 404.
+func TestES_BuiltinILMPolicies(t *testing.T) {
+	e := newES(t)
+	b := e.must(200, "GET", "/_ilm/policy/logs", "")
+	if get(b, "logs.policy._meta.description") != "default policy for the logs index template installed by x-pack" ||
+		get(b, "logs.policy.phases.hot.actions.rollover.max_age") != "30d" {
+		t.Fatalf("logs: %v", b)
+	}
+	b = e.must(200, "GET", "/_ilm/policy/metrics@lifecycle,synthetics", "")
+	if len(b) != 2 || b["synthetics"] == nil || b["metrics@lifecycle"] == nil {
+		t.Fatalf("list: %v", b)
+	}
+	e.mustErr(404, "resource_not_found_exception", "GET", "/_ilm/policy/kibana-reporting", "")
+	e.must(200, "PUT", "/_ilm/policy/logs", `{"policy":{"phases":{"hot":{"actions":{}}}}}`)
+	if get(e.must(200, "GET", "/_ilm/policy/logs", ""), "logs.policy._meta") != nil {
+		t.Fatal("stored policy should replace the built-in")
+	}
+	all := e.must(200, "GET", "/_ilm/policy", "")
+	for _, n := range []string{"logs", "logs@lifecycle", "metrics", "metrics@lifecycle", "synthetics", "synthetics@lifecycle"} {
+		if all[n] == nil {
+			t.Fatalf("GET /_ilm/policy lacks %s", n)
+		}
+	}
+}

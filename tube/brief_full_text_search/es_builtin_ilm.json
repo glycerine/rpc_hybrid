@@ -1,0 +1,128 @@
+{
+ "logs": {
+  "policy": {
+   "_meta": {
+    "description": "default policy for the logs index template installed by x-pack",
+    "managed": true
+   },
+   "deprecated": true,
+   "phases": {
+    "hot": {
+     "actions": {
+      "rollover": {
+       "max_age": "30d",
+       "max_primary_shard_size": "50gb"
+      }
+     },
+     "min_age": "0ms"
+    }
+   }
+  },
+  "version": 1
+ },
+ "logs@lifecycle": {
+  "policy": {
+   "_meta": {
+    "description": "default policy for the logs index template installed by x-pack",
+    "managed": true
+   },
+   "deprecated": false,
+   "phases": {
+    "hot": {
+     "actions": {
+      "rollover": {
+       "max_age": "30d",
+       "max_primary_shard_size": "50gb"
+      }
+     },
+     "min_age": "0ms"
+    }
+   }
+  },
+  "version": 1
+ },
+ "metrics": {
+  "policy": {
+   "_meta": {
+    "description": "default policy for the metrics index template installed by x-pack",
+    "managed": true
+   },
+   "deprecated": true,
+   "phases": {
+    "hot": {
+     "actions": {
+      "rollover": {
+       "max_age": "30d",
+       "max_primary_shard_size": "50gb"
+      }
+     },
+     "min_age": "0ms"
+    }
+   }
+  },
+  "version": 1
+ },
+ "metrics@lifecycle": {
+  "policy": {
+   "_meta": {
+    "description": "default policy for the metrics index template installed by x-pack",
+    "managed": true
+   },
+   "deprecated": false,
+   "phases": {
+    "hot": {
+     "actions": {
+      "rollover": {
+       "max_age": "30d",
+       "max_primary_shard_size": "50gb"
+      }
+     },
+     "min_age": "0ms"
+    }
+   }
+  },
+  "version": 1
+ },
+ "synthetics": {
+  "policy": {
+   "_meta": {
+    "description": "default policy for the synthetics index template installed by x-pack",
+    "managed": true
+   },
+   "deprecated": true,
+   "phases": {
+    "hot": {
+     "actions": {
+      "rollover": {
+       "max_age": "30d",
+       "max_primary_shard_size": "50gb"
+      }
+     },
+     "min_age": "0ms"
+    }
+   }
+  },
+  "version": 1
+ },
+ "synthetics@lifecycle": {
+  "policy": {
+   "_meta": {
+    "description": "default policy for the synthetics index template installed by x-pack",
+    "managed": true
+   },
+   "deprecated": false,
+   "phases": {
+    "hot": {
+     "actions": {
+      "rollover": {
+       "max_age": "30d",
+       "max_primary_shard_size": "50gb"
+      }
+     },
+     "min_age": "0ms"
+    }
+   }
+  },
+  "version": 1
+ }
+}
