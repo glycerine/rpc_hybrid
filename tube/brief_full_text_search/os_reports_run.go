@@ -39,6 +39,7 @@ type reportsRT struct {
 	offset time.Duration    // the test clock's advance
 	manual bool             // tests: only reportsTick runs passes
 	last   map[string]int64 // definition id -> its last fire time run, epoch ms
+	stamp  int64            // the last update stamp handed out, epoch ms
 }
 
 var reportsRTs sync.Map // *esAPI -> *reportsRT
@@ -54,6 +55,19 @@ func reportsNow(a *esAPI) time.Time {
 	rt.mu.Lock()
 	defer rt.mu.Unlock()
 	return time.Now().Add(rt.offset)
+}
+
+// reportsStamp is the time to record as a document's lastUpdatedTimeMs
+// (and createdTimeMs): the reports clock, but strictly after every stamp
+// handed out before, so lists sorted by update time keep the order of the
+// writes even when the clock stands still between them (two requests in
+// one millisecond; a synctest bubble), as OpenSearch's moving clock does.
+func reportsStamp(a *esAPI) int64 {
+	rt := reportsRuntime(a)
+	rt.mu.Lock()
+	defer rt.mu.Unlock()
+	rt.stamp = max(time.Now().Add(rt.offset).UnixMilli(), rt.stamp+1)
+	return rt.stamp
 }
 
 // reportsAdvance moves a's reports clock forward by d (tests).
@@ -208,7 +222,8 @@ func (a *esAPI) reportsRunJob(ctx context.Context, rt *reportsRT, h reportsHit) 
 	if !ok {
 		return nil
 	}
-	in := &rpInst{updated: now, created: now,
+	stamp := reportsStamp(a)
+	in := &rpInst{updated: stamp, created: stamp,
 		begin: time.UnixMilli(fire).Add(-time.Duration(d.def.format.duration)).UnixMilli(), end: fire,
 		tenant: d.tenant, access: d.access, details: d, status: "Success"}
 	if _, err := a.reportsStoreInst(ctx, reportsRunID(d.id, fire), in); err != nil {

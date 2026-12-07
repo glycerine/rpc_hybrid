@@ -1180,7 +1180,7 @@ func (a *esAPI) reportsDefCreate(q *esReq) error {
 	if err != nil {
 		return err
 	}
-	now := reportsNow(a).UnixMilli()
+	now := reportsStamp(a)
 	d := &rpDetails{updated: now, created: now, tenant: "", access: []string{}, def: def}
 	id, err := a.reportsCreate(q.ctx, reportsDefIndex, "", d.render(false))
 	if err != nil {
@@ -1217,7 +1217,7 @@ func (a *esAPI) reportsDefUpdate(q *esReq) error {
 		reportsCount("report_definition.update.user_error.missing_report_def_details")
 		return reportsDefNotFound(id)
 	}
-	d := &rpDetails{id: id, updated: reportsNow(a).UnixMilli(), created: cur.created, tenant: cur.tenant, access: cur.access, def: def}
+	d := &rpDetails{id: id, updated: reportsStamp(a), created: cur.created, tenant: cur.tenant, access: cur.access, def: def}
 	if err := a.reportsUpdate(q.ctx, reportsDefIndex, id, d.render(false)); err != nil {
 		var ee *esError
 		if errors.As(err, &ee) && ee.Status == 404 {
@@ -1339,7 +1339,8 @@ func (a *esAPI) reportsOnDemand(q *esReq) error {
 		return reportsDefNotFound(id)
 	}
 	now := reportsNow(a)
-	in := &rpInst{updated: now.UnixMilli(), created: now.UnixMilli(),
+	stamp := reportsStamp(a)
+	in := &rpInst{updated: stamp, created: stamp,
 		begin: now.Add(-time.Duration(d.def.format.duration)).UnixMilli(), end: now.UnixMilli(),
 		tenant: d.tenant, access: d.access, details: d, status: "Success"}
 	if _, err := a.reportsStoreInst(q.ctx, "", in); err != nil {
@@ -1389,7 +1390,7 @@ func (a *esAPI) reportsInContext(q *esReq) error {
 			return rpAbsent(n)
 		}
 	}
-	now := reportsNow(a).UnixMilli()
+	now := reportsStamp(a)
 	in.updated, in.created = now, now
 	if _, err := a.reportsStoreInst(q.ctx, "", in); err != nil {
 		return err
@@ -1450,7 +1451,7 @@ func (a *esAPI) reportsInstUpdate(q *esReq) error {
 		reportsCount("report_instance.update.user_error.missing_report_instance")
 		return reportsInstNotFound(id)
 	}
-	doc := obsObj{{"lastUpdatedTimeMs", reportsNow(a).UnixMilli()}, {"status", status}}
+	doc := obsObj{{"lastUpdatedTimeMs", reportsStamp(a)}, {"status", status}}
 	if text != nil {
 		doc = append(doc, obsKV{"statusText", *text})
 	}
