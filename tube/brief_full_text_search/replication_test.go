@@ -385,9 +385,9 @@ func TestReplication_FarBehindBackupDoesFullCopyThenJoins(t *testing.T) {
 	for i := 0; i < 40; i++ {
 		h.mustWrite("a", idx(fmt.Sprintf("d%d", i)), del("old"))
 	}
-	if low := h.shards["a"].Meta().OplogLow; low < 10 {
-		t.Fatalf("primary did not truncate (low %d)", low)
-	}
+	// truncation runs on the writer loop's heartbeat tick, not per write:
+	// the 40 writes can all land between two ticks
+	eventually(t, "primary truncates its op log", func() bool { return h.shards["a"].Meta().OplogLow >= 10 })
 	h.net.Heal()
 	eventually(t, "c rejoins after full copy", func() bool { return h.cfg().IsInSync("c") })
 	m := h.shards["c"].Meta()
