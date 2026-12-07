@@ -33,7 +33,7 @@ real rpc_hybrid sockets.
 |---|---|---|---|---|---|
 | M | TLA+ model of shard replication | `tla/BriefReplication.tla` | TLC: safety invariants (§1.3) | TLC configs `StaleController`, lease fencing | DONE (§1.3) |
 | 1 | Routing and copyset placement (pure) | `routing.go`, `copyset.go` | `routing_test.go`, `copyset_test.go` | `TestBuildCopysets_RandomClustersProperty`, loss-probability table | DONE |
-| 2 | Control-plane records and store | `records.go`, `ctlplane.go`, `memctl.go` | `ctlplane_test.go`, `records_test.go` | fault injection; one conformance suite run against Mem, File and a real 3-node Tube cluster (`tubectl_test.go`) | DONE |
+| 2 | Control-plane records and store | `records.go`, `ctlplane.go`, `memctl.go` | `ctlplane_test.go`, `records_test.go` | fault injection; one conformance suite, including concurrency drives (6 racing creates -> 1 winner; 32 racing increments -> none lost), run against Mem, File and a real 3-node Tube cluster (`tubectl_test.go`) | DONE |
 | 3 | Shard storage: yogadb doc store + oplog + bleve indexer | `shard.go` | `shard_test.go` | `shard_drive_test.go` (random ops vs. a model, random divergence then resync, large docs, strange ids, use-after-close) | DONE |
 | 4 | Transport | `transport.go`, `rpctransport.go` | `transport_test.go`, `rpctransport_test.go` | partitions, drops, cancel; a full cluster over TCP | DONE |
 | 5 | Replication: primary pumps, backup apply, resync, copy, shrink/join | `replication.go` | `replication_test.go` | chaos drive (12); a mutation check of the ack rule | DONE |
@@ -42,7 +42,7 @@ real rpc_hybrid sockets.
 | 8 | Coordinator: routing, bulk, get, scatter-gather search, fetch | `coordinator.go` | `cluster_test.go` | `TestCluster_SearchMatchesSingleIndexOracle`; chaos drive's search-equals-primaries check | DONE |
 | 9 | HTTP API + web demo page | `httpapi.go`, `webdemo.go`, `webdemo.html` | `httpapi_test.go`, `webdemo_test.go` | `httpapi_drive_test.go` (30 malformed or edge requests -> 4xx and never 5xx; optimistic concurrency; random ops vs. a model) | DONE |
 | 10 | Tube bindings: control plane over Tube KV, membership from RMember | `tubectl.go`, `tubemember.go` | `tubectl_test.go` | the conformance suite on a real Tube cluster via a follower; lease-grant ordering | DONE |
-| 11 | `tube/cmd/brief`: `serve`, `admin`, `webdemo` | `tube/cmd/brief/`, `local.go`, `sample.go` | `cmd/brief/main_test.go`, `local_test.go` | every command against live local clusters; an on-disk restart | DONE |
+| 11 | `tube/cmd/brief`: `serve`, `admin`, `webdemo` | `tube/cmd/brief/`, `local.go`, `sample.go` | `cmd/brief/main_test.go`, `local_test.go` | every command against live local clusters; an on-disk restart; a live run on a real Tube cluster with kill -9 failover and rejoin (§17) | DONE |
 | 12 | Cluster chaos test drive (cross-cutting: 5, 6, 8, 13) | `chaos_test.go` | — | `TestChaos_NoAckedWriteLost`: 12/12 soak runs under `-race`; validated by a mutant (§13.8) | DONE |
 | 13 | File-level shard copy via storesync/jsync (§15) | `filecopy.go` | `filecopy_test.go` | concurrent ingest, an injected push failure, a second-outage delta; a livelock found and FIXED (§15.3) | DONE |
 
@@ -805,9 +805,65 @@ test-drive phase.
     spares were never used: a liveness bug. The dry-run applier
     overwrote the live copyset and its shards.
   - `form` now takes the next free `-N` suffix, deterministically.
+- FIXED (shard/replication, found by TLC; pre-existing since the page
+  copy of sub-system 5): `FinishCopy` set the op-log floor at the copy's
+  LCP, but the copy holds ops above its GCP that may be uncommitted.
+  Resync keeps every op below the floor as "committed and identical
+  everywhere", so after a failover to a member that never had those ops,
+  the copied replica kept phantom writes and diverged. The trace is
+  `BriefReplication_PageFloorBug.cfg`, invariant `FloorIsCommitted`.
+  - The floor is now the GCP. The copy-end frame carries the op records
+    (GCP, LCP] with their before-images, so they stay rollbackable.
+  - The primary pins its op log at the copy's GCP, not its LCP.
+  - `InstallDocStore` (file copy) refuses an image whose floor is above
+    its GCP. A file image carries the giver's own op log and floor, and
+    the giver's floor is never above its GCP, so file copy was already
+    safe.
+  - Regression test: `TestShard_PageCopyKeepsUncommittedOpsRollbackable`.
+    Without the fix the taker ends with `[x1 x2 x3]` against the new
+    primary's `[x1 y2]`.
+  - The chaos drive never hit this: it needs a copy taken while ops are
+    uncommitted, then a failover to the one member that lacks them.
+- FIXED (`brief serve`, found by the live Tube run in §17): an invalid
+  Tube client config panicked inside Tube's validation. It is now an
+  error (`loadTubeConfig`), covered by
+  `TestServe_BadTubeConfigIsAnErrorNotAPanic`.
 - WORKAROUND (rpc_hybrid, not fixed there): `Client.SendAndGetReply` with
   a cancel channel copies `req.HDR` on cancel while the client send loop
   may still be writing `HDR.Seqno` (`cli.go` ~2377 vs ~833): a data race
   under `-race`. `RPCTransport` never passes a cancel channel. It sets
   `HDR.Deadline`, waits in a goroutine (bounded by rpc_hybrid's 20 s
   default), and returns early to the caller on context end.
+
+---
+
+## 17. Live run on a real Tube cluster (outside tests)
+
+`scripts/tube_demo.sh` starts a single-replica Tube server on
+127.0.0.1:17000 and three `brief serve` nodes (n1..n3, domains rack1..3)
+under one demo directory. It points `XDG_CONFIG_HOME`/`XDG_DATA_HOME`
+there, so the user's `~/.config/tube` is never touched. `DEMO=dir
+scripts/tube_demo.sh stop` stops it.
+
+Bootstrap notes (Tube):
+- The config directory is `$XDG_CONFIG_HOME/.config/tube`.
+- A fresh cluster's membership is empty, so even a one-node cluster
+  never elects itself. `tubeadd -f node_0 -c node_0` (which reads
+  `tup.default.config`) forces node_0 in once.
+
+Run on 2026-12-06:
+1. All three nodes joined as Tube members, formed one copyset and
+   elected n3 controller. Health was green.
+2. `brief admin load code <brief source dir> -shards 4` indexed 54
+   files. `brief admin search` returned ranked hits. `brief admin shards`
+   showed every shard with in-sync {n1,n2,n3} and equal LCPs.
+3. `kill -9` of n1, the primary of code/0. Tube's membership lease lapsed
+   about 7 s later. Every shard failed over to term 2 with in-sync
+   {n2,n3}, the cluster went yellow, and search through n2 kept working.
+4. A write during the outage was acknowledged. n1 restarted on its data
+   directory, caught up from the op log, and the cluster was green within
+   about 2 s. Search through n1 found the outage write.
+5. `brief webdemo -backend http://127.0.0.1:19201 -index code` served the
+   search page and `/api/search` with highlighted snippets.
+6. The script was then re-run from scratch, unattended: the cluster came
+   up, and load and search worked through a different node.
