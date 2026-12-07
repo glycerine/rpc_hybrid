@@ -51,7 +51,7 @@ real rpc_hybrid sockets.
 | 16 | Snapshots and restore (`_snapshot`, ARCHITECTURE §10, §21) | `snapshot.go`, `snapshot_http.go`, `snapshot_wire.go` | `snapshot_test.go` | TLC `BriefSnapshot` complete with no error; its five bug configs each violate their invariant (§21.8) | DONE |
 | 17 | Search: point-in-time + `search_after`, global-BM25 pre-search (DFS) | `es_scan.go`, `es_search.go`, `shard.go` (op-log pins) | `es_search2_test.go` (`TestES_PointInTime`) | PIT isolation under adds, deletes and updates; `_shard_doc` paging exactly once; close → 404; `TestES_DFS`: 4-shard DFS scores equal 1-shard scores | DONE |
 | 18 | Elasticsearch wire compatibility for Kibana (`KIBANA_SPEC.md`, §20) | `es_*.go` | `es_api_test.go`, `es_search_test.go`, `es_search2_test.go`, `es_replay_test.go`, `es_painless_test.go` | real Kibana 9.5.0 reaches `available` on `brief serve` and the drive matches real ES's golden line; boot compared route by route with the real-ES capture | DONE for T0-T4; ES\|QL (T5) out of scope, advertised disabled |
-| 19 | OpenSearch wire compatibility for OpenSearch-Dashboards (`OPENSEARCH_DASH_SPEC.md`, §20.10) | `es_*.go`, `os_*.go` | `os_*_test.go`, `testdata/replay/os_*.json` | real OSD (core and full image) reaches green on `brief serve`; boot compared with the real-OpenSearch capture | IN PROGRESS |
+| 19 | OpenSearch wire compatibility for OpenSearch-Dashboards (`OPENSEARCH_DASH_SPEC.md`, §20.10) | `es_*.go`, `os_*.go` | `os_*_test.go`, `test_vectors/replay/os_*.json` | real OSD (core and full image) reaches green on `brief serve`; boot compared with the real-OpenSearch capture | IN PROGRESS |
 | — | API sketch leftovers: `_cat/recovery`, `min_seqno`, `durability` setting, aggregations beyond facets, highlight tests | — | — | — | TODO (aggregations under 18) |
 | — | Deterministic simulation (`synctest` + simnet) and porcupine linearizability (ARCHITECTURE §1) | — | — | — | DEFERRED: the chaos drive covers the faults on the real clock |
 
@@ -909,12 +909,6 @@ test-drive phase.
     index's map (`TestPlacement_StaleAssignNeverReplacesALiveMap`).
   - Leftovers are never served and are pruned
     (`TestPlacement_LeftoversAreNotServedAndArePruned`).
-- WORKAROUND (rpc_hybrid, not fixed there): `Client.SendAndGetReply` with
-  a cancel channel copies `req.HDR` on cancel while the client send loop
-  may still be writing `HDR.Seqno` (`cli.go` ~2377 vs ~833): a data race
-  under `-race`. `RPCTransport` never passes a cancel channel. It sets
-  `HDR.Deadline`, waits in a goroutine (bounded by rpc_hybrid's 20 s
-  default), and returns early to the caller on context end.
 
 ---
 
@@ -1188,19 +1182,19 @@ The tooling:
 
 - `tools/esproxy` logs every exchange between Kibana and a real ES 9.5.0
   (docker, single node, security off) as JSON lines.
-- `testdata/capture/9.5.0/fresh_boot.jsonl` is a fresh boot plus a
+- `test_vectors/capture/9.5.0/fresh_boot.jsonl` is a fresh boot plus a
   Discover-style session.
 - `tools/inventory.py` turns it into `inventory.txt`: 62 distinct
   (method, path shape) pairs.
 - `tools/kibana/drive.sh` is the test drive:
   - it waits for Kibana `available`;
-  - bulk-loads `testdata/weblogs.ndjson`;
+  - bulk-loads `test_vectors/weblogs.ndjson`;
   - creates a data view;
   - runs a Discover search through Kibana's own `/internal/search/ese`
     (a time range, `multi_match` free text, `date_histogram`, `terms` on
     `host.keyword`).
 
-  Against real ES it prints `testdata/kibana_drive_golden_es.json`. The
+  Against real ES it prints `test_vectors/kibana_drive_golden_es.json`. The
   same script against Brief must print the same line.
 
 What the capture says Kibana's own traffic needs:
@@ -1472,7 +1466,7 @@ nothing) answers 200 without compiling them, as ES does.
    goldens recorded from real ES 9.5.0 (`tools/esgolden.py`); scores
    within 1e-3.
 7. **Replay** (`es_replay_test.go`): request sequences with real ES's
-   answers (`testdata/replay/*.json`), either cut from Kibana's boot
+   answers (`test_vectors/replay/*.json`), either cut from Kibana's boot
    capture or recorded from real ES with `tools/esreplay_record.py`
    (Kibana's own mappings and requests over sample documents). Brief
    must give the same status and body, volatile fields scrubbed.

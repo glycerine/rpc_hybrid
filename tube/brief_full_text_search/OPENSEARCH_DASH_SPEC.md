@@ -36,7 +36,7 @@ Core OSD boots against OpenSearch with **9 distinct calls** (§2.9). The extra l
 Each requirement is tagged with its source:
 - **[osd]** read in the OSD 3.11.0 source. The path is relative to the OSD checkout.
 - **[os]** read in the OpenSearch 3.11.0 source. The path is relative to the OpenSearch checkout, usually under `server/src/main/java/org/opensearch/`.
-- **[cap]** seen in a capture of real OSD talking to real OpenSearch (§8.2). The captures are under `testdata/capture/os3.10.1/`.
+- **[cap]** seen in a capture of real OSD talking to real OpenSearch (§8.2). The captures are under `test_vectors/capture/os3.10.1/`.
 - **[infer]** inferred and not yet confirmed. Confirm with a capture before treating it as final.
 
 As with Kibana, **the capture is the source of truth**. The set of calls depends on the OSD version, its bundled plugins and its configuration.
@@ -532,7 +532,7 @@ Each one is a UI for an OpenSearch server plugin of the same family, reached und
 - security-analytics, skills, sql, system-templates;
 - ubi, query-insights [cap: `_cat/plugins`].
 
-The boot traffic of the full image is in `testdata/capture/os3.10.1/osd_full_boot.jsonl`; §6.1 lists it.
+The boot traffic of the full image is in `test_vectors/capture/os3.10.1/osd_full_boot.jsonl`; §6.1 lists it.
 
 **Policy.** Brief implements a plugin's server API only when the plugin's dashboards are wanted. Until then:
 - `_cat/plugins` does not list the plugin;
@@ -593,10 +593,10 @@ They are OpenSearch API surface and belong in "OpenSearch-compatible", but they 
 
 The same layout as KIBANA_SPEC §11.1:
 - `es_*_test.go` unit and golden tests;
-- `testdata/replay/*.json` golden steps;
-- `testdata/capture/<product><version>/*.jsonl` raw captures.
+- `test_vectors/replay/*.json` golden steps;
+- `test_vectors/capture/<product><version>/*.jsonl` raw captures.
 
-OpenSearch goldens go in `testdata/replay/os_*.json` so the two dialects never mix.
+OpenSearch goldens go in `test_vectors/replay/os_*.json` so the two dialects never mix.
 
 ### 8.2 Capture
 
@@ -611,7 +611,7 @@ To capture user actions, drive OSD's HTTP API (`/api/...`, `/internal/search/...
 
 ### 8.3 Differential goldens
 
-`tools/esreplay_record.py --target http://127.0.0.1:9278` records a steps file against real OpenSearch: method, path, query, request body, status, response body. `TestES_KibanaReplay` replays every `testdata/replay/*.json` against Brief and compares status and the scrubbed body.
+`tools/esreplay_record.py --target http://127.0.0.1:9278` records a steps file against real OpenSearch: method, path, query, request body, status, response body. `TestES_KibanaReplay` replays every `test_vectors/replay/*.json` against Brief and compares status and the scrubbed body.
 
 For OpenSearch steps:
 - the test runner sends no Elasticsearch headers, so Brief answers in the OpenSearch dialect;
@@ -677,7 +677,7 @@ Status: ✅ Brief serves it with the OpenSearch shape; 🟡 served, but the shap
 
 Boot: OSD 3.10.1, core-only and the full official image with all 16
 plugins, reaches `dashboards overall: green` on Brief with the same calls
-and statuses as on OpenSearch (`testdata/capture/os3.10.1/osd_*_on_brief.jsonl`).
+and statuses as on OpenSearch (`test_vectors/capture/os3.10.1/osd_*_on_brief.jsonl`).
 Checked by probing a Brief build on 2026-12-06 with OSD's headers.
 
 ---

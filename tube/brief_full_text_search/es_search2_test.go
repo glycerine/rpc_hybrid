@@ -298,14 +298,14 @@ func TestES_RuntimeFieldFromSource(t *testing.T) {
 }
 
 // TestES_PainlessActionPolicyUsage: Kibana's alerting telemetry search,
-// verbatim (testdata/kibana_ap_usage_search.json), with its four
+// verbatim (test_vectors/kibana_ap_usage_search.json), with its four
 // params._source runtime fields feeding terms, avg, filter and
 // cardinality aggregations. On an empty index ES 9.5.0 answers with empty
 // aggregations (capture); with documents, the values follow the scripts.
 func TestES_PainlessActionPolicyUsage(t *testing.T) {
 	e := newES(t)
 	var req map[string]any
-	readJSON(t, "testdata/kibana_ap_usage_search.json", &req)
+	readJSON(t, "test_vectors/kibana_ap_usage_search.json", &req)
 	body := js(req)
 	e.must(200, "PUT", "/.kibana_alerting_cases", `{"mappings":{"dynamic":false,"properties":{"type":{"type":"keyword"},"alerting_action_policy":{"dynamic":false,"properties":{"tags":{"type":"keyword"}}}}}}`)
 	b := e.must(200, "POST", "/.kibana_alerting_cases/_search", body)
@@ -356,7 +356,7 @@ func TestES_NoHandler(t *testing.T) {
 func TestES_ZeroShardSearch(t *testing.T) {
 	e := newES(t)
 	var req map[string]any
-	readJSON(t, "testdata/kibana_fleet_agent_status.json", &req)
+	readJSON(t, "test_vectors/kibana_fleet_agent_status.json", &req)
 	req["runtime_mappings"].(map[string]any)["other"] = map[string]any{"type": "keyword", "script": map[string]any{"source": "emit(Math.random())"}}
 	b := e.must(200, "POST", "/.fleet-agents/_search?ignore_unavailable=true", js(req))
 	want := `{"_shards":{"failed":0,"skipped":0,"successful":0,"total":0},"hits":{"hits":[],"max_score":0,"total":{"relation":"eq","value":0}},"timed_out":false}`
@@ -374,12 +374,12 @@ func scrubTook(b map[string]any) map[string]any {
 }
 
 // TestES_PainlessFleetAgentStatus: Fleet's agent status runtime field,
-// verbatim (testdata/kibana_fleet_agent_status.json; its offline cutoff is
+// verbatim (test_vectors/kibana_fleet_agent_status.json; its offline cutoff is
 // 1796615066586 ms), aggregated by terms.
 func TestES_PainlessFleetAgentStatus(t *testing.T) {
 	e := newES(t)
 	var req map[string]any
-	readJSON(t, "testdata/kibana_fleet_agent_status.json", &req)
+	readJSON(t, "test_vectors/kibana_fleet_agent_status.json", &req)
 	e.must(200, "PUT", "/.fleet-agents", `{"mappings":{"dynamic":false,"properties":{"active":{"type":"boolean"},"last_checkin":{"type":"date"},"enrolled_at":{"type":"date"},"last_checkin_status":{"type":"keyword"},"audit_unenrolled_reason":{"type":"keyword"},"policy_revision_idx":{"type":"integer"},"upgrade_started_at":{"type":"date"},"upgraded_at":{"type":"date"},"unenrollment_started_at":{"type":"date"}}}}`)
 	late := "2026-12-07T04:00:00Z" // after the cutoff (2026-12-07T03:44:26Z)
 	early := "2026-12-07T03:00:00Z"

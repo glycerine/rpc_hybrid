@@ -3,14 +3,14 @@
 
   tools/esgolden.py http://127.0.0.1:9200
 
-Runs testdata/search/setup.json, then every case of
-testdata/search/cases.json, and writes testdata/search/golden.json:
+Runs test_vectors/search/setup.json, then every case of
+test_vectors/search/cases.json, and writes test_vectors/search/golden.json:
 {name: {"status": N, "body": response}} with volatile fields (took,
 _shards, pit ids) removed. es_search_test.go requires Brief to match.
 """
 import json, os, sys, urllib.request, urllib.error
 
-here = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "testdata", "search")
+here = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "test_vectors", "search")
 es = sys.argv[1].rstrip("/") if len(sys.argv) > 1 else "http://127.0.0.1:9200"
 
 def call(method, path, body=None, ndjson=None):

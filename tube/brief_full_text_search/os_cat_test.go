@@ -23,7 +23,7 @@ type osCapRow struct {
 
 func loadOSCapture(t *testing.T, name string) []osCapRow {
 	t.Helper()
-	f, err := os.Open("testdata/capture/os3.10.1/" + name)
+	f, err := os.Open("test_vectors/capture/os3.10.1/" + name)
 	if err != nil {
 		t.Fatal(err)
 	}

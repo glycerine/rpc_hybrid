@@ -2,7 +2,7 @@
 # Kibana test drive (KIBANA_SPEC §11.4) against whatever Elasticsearch
 # (real, or Brief's ES API) the Kibana at $KBN talks to.
 #   tools/kibana/drive.sh <es-url> <kibana-url>
-# Waits for Kibana to be available, loads testdata/weblogs.ndjson through
+# Waits for Kibana to be available, loads test_vectors/weblogs.ndjson through
 # the ES API, creates a data view and runs a Discover-style search
 # (KQL free text + time range + date_histogram + terms) through Kibana's
 # own search API. Prints one JSON summary line; exit 0 on success.
@@ -14,7 +14,7 @@ for i in $(seq 180); do
   [ "$lvl" = available ] && break; sleep 2
 done
 echo "kibana overall: $lvl" >&2
-curl -sf -XPOST "$ES/_bulk?refresh=true" -H 'Content-Type: application/x-ndjson' --data-binary @"$here/testdata/weblogs.ndjson" >/dev/null
+curl -sf -XPOST "$ES/_bulk?refresh=true" -H 'Content-Type: application/x-ndjson' --data-binary @"$here/test_vectors/weblogs.ndjson" >/dev/null
 H=(-H kbn-xsrf:1 -H Content-Type:application/json)
 curl -sf -XPOST "$KBN/api/data_views/data_view" "${H[@]}" -d '{"data_view":{"title":"weblogs","timeFieldName":"@timestamp"},"override":true}' >/dev/null
 curl -sf -XPOST "$KBN/internal/search/ese" "${H[@]}" -H 'elastic-api-version: 1' -H 'x-elastic-internal-origin: kibana' \

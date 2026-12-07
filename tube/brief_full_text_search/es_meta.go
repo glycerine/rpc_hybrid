@@ -1409,7 +1409,7 @@ func osIndexSettings(s map[string]string) {
 
 // osMappings renders mappings as OpenSearch 3.x does. For everything OSD
 // sends (the .kibana_<N> mapping) that is exactly ES 9's canonical form:
-// checked against testdata/os_meta/kibana_1_mappings.json.
+// checked against test_vectors/os_meta/kibana_1_mappings.json.
 func osMappings(m map[string]any) map[string]any { return canonicalMappings(m) }
 
 // osMetaCaps is OpenSearch 3.10.1's _field_caps entry for each metadata

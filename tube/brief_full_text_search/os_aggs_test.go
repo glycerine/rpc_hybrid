@@ -20,14 +20,14 @@ import (
 // OpenSearch 3.10.1 gave on the same documents.
 //
 // The corpus is a slice of OSD's sample data (every 26th flight, every
-// 28th log line) under testdata/os_aggs/, with OSD's own field mappings.
+// 28th log line) under test_vectors/os_aggs/, with OSD's own field mappings.
 // The search bodies in cases.json follow the data plugin's agg types
 // (src/plugins/data/common/search/aggs/*: toDsl and the param writers):
 // "osd" cases are wrapped the way SearchSource wraps a visualization's aggs
 // (size 0, stored_fields, docvalue_fields, a time-range bool filter) and are
 // sent with the search strategy's query parameters.
 //
-// Goldens: testdata/os_aggs/golden.json. To re-record them against a real
+// Goldens: test_vectors/os_aggs/golden.json. To re-record them against a real
 // OpenSearch (it creates and deletes aggs-flights and aggs-logs there, or
 // <OS_AGGS_RECORD_PREFIX>flights and ...logs):
 //
@@ -42,7 +42,7 @@ func TestOS_AggsDifferential(t *testing.T) {
 		osAggsRecord(t, rec, cases)
 	}
 	var golden map[string]osAggsGolden
-	readJSON(t, "testdata/os_aggs/golden.json", &golden)
+	readJSON(t, "test_vectors/os_aggs/golden.json", &golden)
 
 	e := newOS(t)
 	for _, ix := range []string{"flights", "logs"} {
@@ -138,19 +138,19 @@ func (c osAggsCase) request() (string, string) {
 
 func osAggsCases(t *testing.T) []osAggsCase {
 	var cases []osAggsCase
-	readJSON(t, "testdata/os_aggs/cases.json", &cases)
+	readJSON(t, "test_vectors/os_aggs/cases.json", &cases)
 	return cases
 }
 
 func osAggsFile(t *testing.T, name string) string {
-	b, err := os.ReadFile("testdata/os_aggs/" + name)
+	b, err := os.ReadFile("test_vectors/os_aggs/" + name)
 	if err != nil {
 		t.Fatal(err)
 	}
 	return string(b)
 }
 
-// osAggsBulk is the _bulk body loading testdata/os_aggs/<ix>.ndjson into
+// osAggsBulk is the _bulk body loading test_vectors/os_aggs/<ix>.ndjson into
 // aggs-<ix> with ids <ix>-<line>.
 func osAggsBulk(t *testing.T, ix string) string {
 	var b strings.Builder
@@ -163,7 +163,7 @@ func osAggsBulk(t *testing.T, ix string) string {
 }
 
 // osAggsRecord loads the corpus into a real OpenSearch at base and writes
-// its answers to testdata/os_aggs/golden.json.
+// its answers to test_vectors/os_aggs/golden.json.
 func osAggsRecord(t *testing.T, base string, cases []osAggsCase) {
 	// the indices' names there, mapped back in the answers
 	prefix := os.Getenv("OS_AGGS_RECORD_PREFIX")
@@ -220,7 +220,7 @@ func osAggsRecord(t *testing.T, base string, cases []osAggsCase) {
 	if err := enc.Encode(golden); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile("testdata/os_aggs/golden.json", buf.Bytes(), 0644); err != nil {
+	if err := os.WriteFile("test_vectors/os_aggs/golden.json", buf.Bytes(), 0644); err != nil {
 		t.Fatal(err)
 	}
 	for _, ix := range []string{"flights", "logs"} {

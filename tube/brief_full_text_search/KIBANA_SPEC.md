@@ -1219,7 +1219,7 @@ Option B is a substantial project: realms, roles and per-index privilege evaluat
 
 ```
 internal/esapi/            # one handler file per endpoint family
-internal/esapi/testdata/   # golden request/response pairs, fixtures, corpora
+internal/esapi/test_vectors/   # golden request/response pairs, fixtures, corpora
 internal/esapi/*_test.go   # unit + handler tests (fast, hermetic, default `go test`)
 test/differential/         # build tag `differential`: needs Docker ES
 test/kibana/               # build tag `kibana`: needs Docker Kibana + ES
@@ -1247,7 +1247,7 @@ tools/scriptextract/       # Painless registry extractor (§8)
 
 Build `tools/esproxy`, a ~150-line `httputil.ReverseProxy` between Kibana and **real** Elasticsearch of the matching version. It logs each exchange as one JSON line: `{ts, method, path, query, reqHeaders(subset), reqBody, status, respHeaders(subset), respBody, durationMs}`. Decompress gzip, and split NDJSON bodies into arrays for readability.
 
-Run the following capture scenarios and check the logs in as `testdata/capture/<kibanaVersion>/<scenario>.jsonl`:
+Run the following capture scenarios and check the logs in as `test_vectors/capture/<kibanaVersion>/<scenario>.jsonl`:
 
 1. Fresh boot on an empty cluster: idle 10 minutes (startup + task-manager steady state).
 2. Upgrade boot: start Kibana N-1 minor, create sample data (Kibana "Add sample data": flights, logs, ecommerce), stop it, start Kibana N.

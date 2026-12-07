@@ -16,7 +16,7 @@ import (
 // osdKibana1Body is OSD's PUT /.kibana_1 body from the core boot capture.
 func osdKibana1Body(t *testing.T) string {
 	t.Helper()
-	f, err := os.Open("testdata/capture/os3.10.1/osd_core_boot.jsonl")
+	f, err := os.Open("test_vectors/capture/os3.10.1/osd_core_boot.jsonl")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -77,14 +77,14 @@ func osMetaMerge(t *testing.T, docs ...string) map[string]any {
 }
 
 // The .kibana_1 mappings come back exactly as OpenSearch 3.10.1 gives
-// them (testdata/os_meta/kibana_1_mappings.json: GET after the captured
+// them (test_vectors/os_meta/kibana_1_mappings.json: GET after the captured
 // PUT). ES 9.5.0 renders this mapping identically, so both dialects must
 // match the golden: "dynamic" as strings ("strict", and "true" on
 // migrationVersion, which keeps its "type":"object" since it has no
 // properties), "type":"object" dropped where an object has properties,
 // and an empty "properties":{} rendered as "type":"object".
 func TestOSMeta_Kibana1MappingsRoundTrip(t *testing.T) {
-	want := osMetaReadJSON(t, "testdata/os_meta/kibana_1_mappings.json")
+	want := osMetaReadJSON(t, "test_vectors/os_meta/kibana_1_mappings.json")
 	for _, dialect := range []string{"os", "es"} {
 		t.Run(dialect, func(t *testing.T) {
 			var e *esClient

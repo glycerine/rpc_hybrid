@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Writes testdata/os_query/setup.json and cases.json (the OSD-shaped
+"""Writes test_vectors/os_query/setup.json and cases.json (the OSD-shaped
 query corpus of os_query_test.go):
 
-  python3 testdata/os_query/gen.py testdata/os_query
+  python3 test_vectors/os_query/gen.py test_vectors/os_query
 
 then re-record golden.json against a real OpenSearch with
 OS_QUERY_RECORD=http://127.0.0.1:9278 go test -run TestOS_QueryDifferential .

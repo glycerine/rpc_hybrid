@@ -16,7 +16,7 @@ import (
 )
 
 // TestES_KibanaReplay replays request sequences recorded from a real
-// server (testdata/replay/*.json, each a list of {method, path, query,
+// server (test_vectors/replay/*.json, each a list of {method, path, query,
 // reqBody, status, respBody[, check]}) and requires the recorded status
 // and body from Brief, scrubbed as the differential test does.
 //
@@ -40,7 +40,7 @@ import (
 //     feature has not landed): a failure is logged, and a pass fails the
 //     test, so that the entry gets removed.
 func TestES_KibanaReplay(t *testing.T) {
-	files, _ := filepath.Glob("testdata/replay/*.json")
+	files, _ := filepath.Glob("test_vectors/replay/*.json")
 	if len(files) == 0 {
 		t.Fatal("no replay fixtures")
 	}
@@ -75,12 +75,12 @@ func TestES_KibanaReplay(t *testing.T) {
 	}
 	for n := range pending {
 		if !have[n] {
-			t.Errorf("os_replay_pending.txt names %s, which has no testdata/replay/%s.json", n, n)
+			t.Errorf("os_replay_pending.txt names %s, which has no test_vectors/replay/%s.json", n, n)
 		}
 	}
 	for n := range only {
 		if !have[n] {
-			t.Errorf("REPLAY names %s, which has no testdata/replay/%s.json", n, n)
+			t.Errorf("REPLAY names %s, which has no test_vectors/replay/%s.json", n, n)
 		}
 	}
 }

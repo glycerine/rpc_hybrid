@@ -15,10 +15,10 @@ import (
 // TestOS_QueryDifferential runs the query DSL that OpenSearch-Dashboards
 // generates (OPENSEARCH_DASH_SPEC §3.5, §4.1, §6.1) against Brief in the
 // OpenSearch dialect, and requires the answers real OpenSearch 3.10.1 gave
-// (testdata/os_query/golden.json): same hits, totals, sort values and
+// (test_vectors/os_query/golden.json): same hits, totals, sort values and
 // scores (relative 1e-3).
 //
-// The corpus (testdata/os_query/setup.json) is a .kibana-like index
+// The corpus (test_vectors/os_query/setup.json) is a .kibana-like index
 // (saved-object finds: types, namespaces, references, simple_query_string
 // over "*", match_phrase_prefix, the boot's queries on unmapped fields) and
 // a user-data index (DQL and Lucene query-bar output, filters).
@@ -28,8 +28,8 @@ import (
 //	OS_QUERY_RECORD=http://127.0.0.1:9278 go test -count=1 -run TestOS_QueryDifferential .
 func TestOS_QueryDifferential(t *testing.T) {
 	var setup, cases []osQueryCase
-	readJSON(t, "testdata/os_query/setup.json", &setup)
-	readJSON(t, "testdata/os_query/cases.json", &cases)
+	readJSON(t, "test_vectors/os_query/setup.json", &setup)
+	readJSON(t, "test_vectors/os_query/cases.json", &cases)
 	if url := os.Getenv("OS_QUERY_RECORD"); url != "" {
 		osQueryRecord(t, strings.TrimRight(url, "/"), setup, cases)
 	}
@@ -41,7 +41,7 @@ func TestOS_QueryDifferential(t *testing.T) {
 		}
 	}
 	var golden map[string]osGolden
-	readJSON(t, "testdata/os_query/golden.json", &golden)
+	readJSON(t, "test_vectors/os_query/golden.json", &golden)
 	wired := osScoringWired()
 	if !wired {
 		t.Log("the shard scan does not carry the dialect yet (ESScanRPC.OS): comparing hits without scores; TestOS_QueryScores checks them")
@@ -118,10 +118,10 @@ func osUnscored(b map[string]any, sorted bool) map[string]any {
 // and requires OpenSearch's hits in OpenSearch's order with its scores.
 func TestOS_QueryScores(t *testing.T) {
 	var setup, cases []osQueryCase
-	readJSON(t, "testdata/os_query/setup.json", &setup)
-	readJSON(t, "testdata/os_query/cases.json", &cases)
+	readJSON(t, "test_vectors/os_query/setup.json", &setup)
+	readJSON(t, "test_vectors/os_query/cases.json", &cases)
 	var golden map[string]osGolden
-	readJSON(t, "testdata/os_query/golden.json", &golden)
+	readJSON(t, "test_vectors/os_query/golden.json", &golden)
 	e := newOS(t)
 	docs := map[string][]DocRec{}
 	for _, s := range setup {
@@ -196,7 +196,7 @@ type osGolden struct {
 }
 
 // osQueryRecord replays setup and cases against a real OpenSearch and
-// writes testdata/os_query/golden.json.
+// writes test_vectors/os_query/golden.json.
 func osQueryRecord(t *testing.T, url string, setup, cases []osQueryCase) {
 	call := func(c osQueryCase) (int, map[string]any) {
 		req, err := http.NewRequest(c.Method, url+c.Path, strings.NewReader(c.body()))
@@ -232,7 +232,7 @@ func osQueryRecord(t *testing.T, url string, setup, cases []osQueryCase) {
 		out[c.Name] = osGolden{Status: st, Body: scrubES(b)}
 	}
 	raw, _ := json.MarshalIndent(out, "", " ")
-	if err := os.WriteFile("testdata/os_query/golden.json", append(raw, '\n'), 0o644); err != nil {
+	if err := os.WriteFile("test_vectors/os_query/golden.json", append(raw, '\n'), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	t.Logf("recorded %d cases from %s", len(out), url)

@@ -10,9 +10,9 @@ import (
 	"testing"
 )
 
-// TestES_SearchDifferential runs every case of testdata/search/cases.json
+// TestES_SearchDifferential runs every case of test_vectors/search/cases.json
 // against Brief and requires the answer real Elasticsearch 9.5.0 gave
-// (testdata/search/golden.json, recorded by tools/esgolden.py): same
+// (test_vectors/search/golden.json, recorded by tools/esgolden.py): same
 // status, same keys, same values, scores within a relative 1e-3. Hits with
 // equal scores may come in either order (Lucene breaks ties by indexing
 // order, Brief by id).
@@ -24,7 +24,7 @@ func TestES_SearchDifferential(t *testing.T) {
 		Body   map[string]any `json:"body"`
 		NDJSON string         `json:"ndjson"`
 	}
-	readJSON(t, "testdata/search/setup.json", &setup)
+	readJSON(t, "test_vectors/search/setup.json", &setup)
 	for _, s := range setup {
 		body := s.NDJSON
 		if s.Body != nil {
@@ -43,12 +43,12 @@ func TestES_SearchDifferential(t *testing.T) {
 		Body   map[string]any `json:"body"`
 		NDJSON string         `json:"ndjson"`
 	}
-	readJSON(t, "testdata/search/cases.json", &cases)
+	readJSON(t, "test_vectors/search/cases.json", &cases)
 	var golden map[string]struct {
 		Status int            `json:"status"`
 		Body   map[string]any `json:"body"`
 	}
-	readJSON(t, "testdata/search/golden.json", &golden)
+	readJSON(t, "test_vectors/search/golden.json", &golden)
 	for _, c := range cases {
 		t.Run(c.Name, func(t *testing.T) {
 			want, ok := golden[c.Name]
