@@ -1,6 +1,7 @@
 package jsync
 
 import (
+	"context"
 	"fmt"
 	"testing"
 
@@ -13,7 +14,11 @@ import (
 func TestIsNormalShutdown_PeerContextCancelled(t *testing.T) {
 	for _, err := range []error{rpc.ErrContextCancelled, rpc.ErrContextCancelledCkt,
 		rpc.ErrContextCancelledPeer, rpc.ErrHaltRequested,
-		fmt.Errorf("wrapped: %w", rpc.ErrContextCancelledPeer)} {
+		fmt.Errorf("wrapped: %w", rpc.ErrContextCancelledPeer),
+		// a client or connection closing under a transfer (a taker
+		// panicked with "shutting down" as a brief cluster tore down)
+		rpc.ErrShutdown2, rpc.ErrNetRpcShutdown, rpc.ErrCancelChanClosed,
+		context.Canceled, fmt.Errorf("wrapped: %w", context.Canceled)} {
 		if !isNormalShutdown(err) {
 			t.Fatalf("not seen as a normal shutdown: %v", err)
 		}
