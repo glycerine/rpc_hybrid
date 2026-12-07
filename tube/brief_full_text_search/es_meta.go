@@ -361,7 +361,7 @@ func checkValue(path, typ string, fm map[string]any, v any) error {
 	}
 	if _, isObj := v.(map[string]any); isObj {
 		switch typ {
-		case "flattened", "object", "nested", "geo_point", "geo_shape", "join", "date_range", "integer_range",
+		case "flattened", "flat_object", "object", "nested", "geo_point", "geo_shape", "join", "date_range", "integer_range",
 			"long_range", "float_range", "double_range", "ip_range", "aggregate_metric_double", "histogram",
 			"dense_vector", "sparse_vector", "semantic_text", "rank_features", "passthrough":
 			return nil
