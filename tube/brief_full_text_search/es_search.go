@@ -172,6 +172,11 @@ func parseSearchReq(q *esReq, body map[string]any) (*esSearchReq, error) {
 		return nil, err
 	}
 	for _, k := range r.sortKeys {
+		if k.field == "_script" {
+			if _, err := compileDocScript(k.script); err != nil {
+				return nil, err
+			}
+		}
 		if k.field == "_id" {
 			e := esErr(400, "illegal_argument_exception", "Fielddata access on the _id field is disallowed, you can re-enable it by updating the dynamic cluster setting: indices.id_field_data.enabled")
 			return nil, e
@@ -182,6 +187,11 @@ func parseSearchReq(q *esReq, body map[string]any) (*esSearchReq, error) {
 	}
 	if len(r.searchAfter) > 0 && len(r.searchAfter) != len(r.sortKeys) {
 		return nil, esErr(400, "illegal_argument_exception", "search_after has %d value(s) but sort has %d.", len(r.searchAfter), len(r.sortKeys))
+	}
+	if r.runtime != nil {
+		if _, _, err := runtimeFields(r.runtime); err != nil {
+			return nil, err
+		}
 	}
 	// validate the query and aggs up front: shards would fail one by one
 	if _, err := compileQuery(r.query); err != nil {
