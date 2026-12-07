@@ -1,0 +1,1596 @@
+{
+ "steps": [
+  {
+   "method": "DELETE",
+   "path": "/alert-logs",
+   "body": null,
+   "status": 404,
+   "resp": {
+    "error": {
+     "root_cause": [
+      {
+       "type": "index_not_found_exception",
+       "reason": "no such index [alert-logs]",
+       "index": "alert-logs",
+       "resource.id": "alert-logs",
+       "resource.type": "index_or_alias",
+       "index_uuid": "_na_"
+      }
+     ],
+     "type": "index_not_found_exception",
+     "reason": "no such index [alert-logs]",
+     "index": "alert-logs",
+     "resource.id": "alert-logs",
+     "resource.type": "index_or_alias",
+     "index_uuid": "_na_"
+    },
+    "status": 404
+   },
+   "ignore": [
+    ""
+   ]
+  },
+  {
+   "method": "PUT",
+   "path": "/alert-logs",
+   "body": {
+    "mappings": {
+     "properties": {
+      "ts": {
+       "type": "date"
+      },
+      "level": {
+       "type": "keyword"
+      },
+      "msg": {
+       "type": "text"
+      },
+      "bytes": {
+       "type": "double"
+      },
+      "host": {
+       "type": "keyword"
+      }
+     }
+    }
+   },
+   "status": 200,
+   "resp": {
+    "acknowledged": true,
+    "shards_acknowledged": true,
+    "index": "alert-logs"
+   },
+   "ignore": [
+    ""
+   ]
+  },
+  {
+   "method": "PUT",
+   "path": "/alert-logs/_doc/1?refresh=true",
+   "body": {
+    "ts": "2026-12-07T00:00:00Z",
+    "level": "error",
+    "msg": "disk full",
+    "bytes": 100,
+    "host": "h1"
+   },
+   "status": 201,
+   "resp": {
+    "_index": "alert-logs",
+    "_id": "1",
+    "_version": 1,
+    "result": "created",
+    "forced_refresh": true,
+    "_shards": {
+     "total": 2,
+     "successful": 1,
+     "failed": 0
+    },
+    "_seq_no": 0,
+    "_primary_term": 1
+   },
+   "ignore": [
+    ""
+   ]
+  },
+  {
+   "method": "PUT",
+   "path": "/alert-logs/_doc/2?refresh=true",
+   "body": {
+    "ts": "2026-12-07T00:01:00Z",
+    "level": "info",
+    "msg": "ok",
+    "bytes": 50,
+    "host": "h2"
+   },
+   "status": 201,
+   "resp": {
+    "_index": "alert-logs",
+    "_id": "2",
+    "_version": 1,
+    "result": "created",
+    "forced_refresh": true,
+    "_shards": {
+     "total": 2,
+     "successful": 1,
+     "failed": 0
+    },
+    "_seq_no": 1,
+    "_primary_term": 1
+   },
+   "ignore": [
+    ""
+   ]
+  },
+  {
+   "method": "PUT",
+   "path": "/alert-logs/_doc/3?refresh=true",
+   "body": {
+    "ts": "2026-12-07T00:02:00Z",
+    "level": "error",
+    "msg": "cpu hot",
+    "bytes": 70,
+    "host": "h1"
+   },
+   "status": 201,
+   "resp": {
+    "_index": "alert-logs",
+    "_id": "3",
+    "_version": 1,
+    "result": "created",
+    "forced_refresh": true,
+    "_shards": {
+     "total": 2,
+     "successful": 1,
+     "failed": 0
+    },
+    "_seq_no": 2,
+    "_primary_term": 1
+   },
+   "ignore": [
+    ""
+   ]
+  },
+  {
+   "method": "PUT",
+   "path": "/alert-logs/_doc/4?refresh=true",
+   "body": {
+    "ts": "2026-12-07T00:03:00Z",
+    "level": "warn",
+    "msg": "say \"hi\" <b>&amp;",
+    "bytes": 7.5,
+    "host": "h3"
+   },
+   "status": 201,
+   "resp": {
+    "_index": "alert-logs",
+    "_id": "4",
+    "_version": 1,
+    "result": "created",
+    "forced_refresh": true,
+    "_shards": {
+     "total": 2,
+     "successful": 1,
+     "failed": 0
+    },
+    "_seq_no": 3,
+    "_primary_term": 1
+   },
+   "ignore": [
+    ""
+   ]
+  },
+  {
+   "method": "POST",
+   "path": "/_plugins/_notifications/configs",
+   "body": {
+    "config_id": "alert-wh",
+    "config": {
+     "name": "alert wh",
+     "description": "desc alert wh",
+     "config_type": "webhook",
+     "is_enabled": true,
+     "webhook": {
+      "url": "$HOOK/hook"
+     }
+    }
+   },
+   "status": 200,
+   "resp": {
+    "config_id": "alert-wh"
+   },
+   "ignore": [
+    ""
+   ]
+  },
+  {
+   "method": "GET",
+   "path": "/_plugins/_alerting/monitors/alert-nope",
+   "body": null,
+   "status": 404,
+   "resp": {
+    "error": {
+     "root_cause": [
+      {
+       "type": "alerting_exception",
+       "reason": "Monitor not found."
+      }
+     ],
+     "type": "alerting_exception",
+     "reason": "Monitor not found.",
+     "caused_by": {
+      "type": "exception",
+      "reason": "org.opensearch.OpenSearchStatusException: Monitor not found."
+     }
+    },
+    "status": 404
+   }
+  },
+  {
+   "method": "DELETE",
+   "path": "/_plugins/_alerting/monitors/alert-nope",
+   "body": null,
+   "status": 404,
+   "resp": {
+    "error": {
+     "root_cause": [
+      {
+       "type": "status_exception",
+       "reason": "Monitor with alert-nope is not found"
+      }
+     ],
+     "type": "status_exception",
+     "reason": "Monitor with alert-nope is not found"
+    },
+    "status": 404
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/_plugins/_alerting/monitors",
+   "body": {
+    "type": "monitor",
+    "name": "alert-bad"
+   },
+   "status": 400,
+   "resp": {
+    "error": {
+     "root_cause": [
+      {
+       "type": "alerting_exception",
+       "reason": "Monitor schedule is null"
+      }
+     ],
+     "type": "alerting_exception",
+     "reason": "Monitor schedule is null",
+     "caused_by": {
+      "type": "exception",
+      "reason": "java.lang.IllegalArgumentException: Monitor schedule is null"
+     }
+    },
+    "status": 400
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/_plugins/_alerting/monitors",
+   "body": {
+    "type": "monitor",
+    "monitor_type": "query_level_monitor",
+    "schedule": {
+     "period": {
+      "interval": 1,
+      "unit": "MINUTES"
+     }
+    },
+    "inputs": []
+   },
+   "status": 400,
+   "resp": {
+    "error": {
+     "root_cause": [
+      {
+       "type": "alerting_exception",
+       "reason": "Monitor name is null"
+      }
+     ],
+     "type": "alerting_exception",
+     "reason": "Monitor name is null",
+     "caused_by": {
+      "type": "exception",
+      "reason": "java.lang.IllegalArgumentException: Monitor name is null"
+     }
+    },
+    "status": 400
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/_plugins/_alerting/monitors",
+   "body": {
+    "type": "monitor",
+    "monitor_type": "query_level_monitor",
+    "name": "alert-bad",
+    "schedule": {
+     "period": {
+      "interval": 0,
+      "unit": "MINUTES"
+     }
+    },
+    "inputs": []
+   },
+   "status": 400,
+   "resp": {
+    "error": {
+     "root_cause": [
+      {
+       "type": "alerting_exception",
+       "reason": "Interval is not allowed to be 0 or negative"
+      }
+     ],
+     "type": "alerting_exception",
+     "reason": "Interval is not allowed to be 0 or negative",
+     "caused_by": {
+      "type": "exception",
+      "reason": "java.lang.IllegalArgumentException: Interval is not allowed to be 0 or negative"
+     }
+    },
+    "status": 400
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/_plugins/_alerting/monitors",
+   "body": {
+    "type": "monitor",
+    "monitor_type": "query_level_monitor",
+    "name": "alert-bad",
+    "schedule": {
+     "cron": {
+      "expression": "bad",
+      "timezone": "UTC"
+     }
+    },
+    "inputs": []
+   },
+   "status": 400,
+   "resp": {
+    "error": {
+     "root_cause": [
+      {
+       "type": "alerting_exception",
+       "reason": "Cron expression contains 1 parts but we expect one of [5]"
+      }
+     ],
+     "type": "alerting_exception",
+     "reason": "Cron expression contains 1 parts but we expect one of [5]",
+     "caused_by": {
+      "type": "exception",
+      "reason": "java.lang.IllegalArgumentException: Cron expression contains 1 parts but we expect one of [5]"
+     }
+    },
+    "status": 400
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/_plugins/_alerting/monitors?refresh=true",
+   "body": {
+    "type": "monitor",
+    "monitor_type": "query_level_monitor",
+    "name": "alert-m1",
+    "enabled": true,
+    "schedule": {
+     "period": {
+      "interval": 1,
+      "unit": "DAYS"
+     }
+    },
+    "inputs": [
+     {
+      "search": {
+       "indices": [
+        "alert-logs"
+       ],
+       "query": {
+        "size": 0,
+        "query": {
+         "term": {
+          "level": "error"
+         }
+        }
+       }
+      }
+     }
+    ],
+    "triggers": [
+     {
+      "query_level_trigger": {
+       "name": "t1",
+       "severity": "1",
+       "condition": {
+        "script": {
+         "source": "ctx.results[0].hits.total.value > 0",
+         "lang": "painless"
+        }
+       },
+       "actions": [
+        {
+         "name": "a1",
+         "destination_id": "alert-wh",
+         "message_template": {
+          "source": "Monitor {{ctx.monitor.name}} found {{ctx.results.0.hits.total.value}} errors"
+         },
+         "subject_template": {
+          "source": "subj {{ctx.trigger.name}}"
+         },
+         "throttle_enabled": false
+        }
+       ]
+      }
+     }
+    ]
+   },
+   "status": 201,
+   "resp": {
+    "_id": "CkS1T6IBLr9Fc_o-cYEU",
+    "_version": 1,
+    "_seq_no": 47,
+    "_primary_term": 1,
+    "monitor": {
+     "type": "monitor",
+     "schema_version": 0,
+     "name": "alert-m1",
+     "monitor_type": "query_level_monitor",
+     "enabled": true,
+     "enabled_time": 1796633620753,
+     "schedule": {
+      "period": {
+       "interval": 1,
+       "unit": "DAYS"
+      }
+     },
+     "inputs": [
+      {
+       "search": {
+        "indices": [
+         "alert-logs"
+        ],
+        "query": {
+         "size": 0,
+         "query": {
+          "term": {
+           "level": {
+            "value": "error",
+            "boost": 1.0
+           }
+          }
+         }
+        }
+       }
+      }
+     ],
+     "triggers": [
+      {
+       "query_level_trigger": {
+        "id": "CES1T6IBLr9Fc_o-cYER",
+        "name": "t1",
+        "severity": "1",
+        "condition": {
+         "script": {
+          "source": "ctx.results[0].hits.total.value > 0",
+          "lang": "painless"
+         }
+        },
+        "actions": [
+         {
+          "id": "CUS1T6IBLr9Fc_o-cYER",
+          "name": "a1",
+          "destination_id": "alert-wh",
+          "message_template": {
+           "source": "Monitor {{ctx.monitor.name}} found {{ctx.results.0.hits.total.value}} errors",
+           "lang": "mustache"
+          },
+          "throttle_enabled": false,
+          "subject_template": {
+           "source": "subj {{ctx.trigger.name}}",
+           "lang": "mustache"
+          }
+         }
+        ]
+       }
+      }
+     ],
+     "last_update_time": 1796633620753,
+     "data_sources": {
+      "query_index": ".opensearch-alerting-queries",
+      "findings_index": ".opensearch-alerting-finding-history-write",
+      "findings_index_pattern": "<.opensearch-alerting-finding-history-{now/d}-1>",
+      "alerts_index": ".opendistro-alerting-alerts",
+      "alerts_history_index": ".opendistro-alerting-alert-history-write",
+      "alerts_history_index_pattern": "<.opendistro-alerting-alert-history-{now/d}-1>",
+      "comments_index": ".opensearch-alerting-comments-history-write",
+      "comments_index_pattern": "<.opensearch-alerting-comments-history-{now/d}-1>",
+      "query_index_mappings_by_type": {},
+      "findings_enabled": false
+     },
+     "delete_query_index_in_every_run": false,
+     "should_create_single_alert_for_findings": false,
+     "owner": "alerting"
+    }
+   },
+   "save": {
+    "M1": "_id",
+    "T1": "monitor.triggers.0.query_level_trigger.id",
+    "A1": "monitor.triggers.0.query_level_trigger.actions.0.id"
+   },
+   "saved": {
+    "M1": "CkS1T6IBLr9Fc_o-cYEU",
+    "T1": "CES1T6IBLr9Fc_o-cYER",
+    "A1": "CUS1T6IBLr9Fc_o-cYER"
+   }
+  },
+  {
+   "method": "GET",
+   "path": "/_plugins/_alerting/monitors/$M1",
+   "body": null,
+   "status": 200,
+   "resp": {
+    "_id": "CkS1T6IBLr9Fc_o-cYEU",
+    "_version": 1,
+    "_seq_no": 47,
+    "_primary_term": 1,
+    "monitor": {
+     "type": "monitor",
+     "schema_version": 0,
+     "name": "alert-m1",
+     "monitor_type": "query_level_monitor",
+     "enabled": true,
+     "enabled_time": 1796633620753,
+     "schedule": {
+      "period": {
+       "interval": 1,
+       "unit": "DAYS"
+      }
+     },
+     "inputs": [
+      {
+       "search": {
+        "indices": [
+         "alert-logs"
+        ],
+        "query": {
+         "size": 0,
+         "query": {
+          "term": {
+           "level": {
+            "value": "error",
+            "boost": 1.0
+           }
+          }
+         }
+        }
+       }
+      }
+     ],
+     "triggers": [
+      {
+       "query_level_trigger": {
+        "id": "CES1T6IBLr9Fc_o-cYER",
+        "name": "t1",
+        "severity": "1",
+        "condition": {
+         "script": {
+          "source": "ctx.results[0].hits.total.value > 0",
+          "lang": "painless"
+         }
+        },
+        "actions": [
+         {
+          "id": "CUS1T6IBLr9Fc_o-cYER",
+          "name": "a1",
+          "destination_id": "alert-wh",
+          "message_template": {
+           "source": "Monitor {{ctx.monitor.name}} found {{ctx.results.0.hits.total.value}} errors",
+           "lang": "mustache"
+          },
+          "throttle_enabled": false,
+          "subject_template": {
+           "source": "subj {{ctx.trigger.name}}",
+           "lang": "mustache"
+          }
+         }
+        ]
+       }
+      }
+     ],
+     "last_update_time": 1796633620753,
+     "data_sources": {
+      "query_index": ".opensearch-alerting-queries",
+      "findings_index": ".opensearch-alerting-finding-history-write",
+      "findings_index_pattern": "<.opensearch-alerting-finding-history-{now/d}-1>",
+      "alerts_index": ".opendistro-alerting-alerts",
+      "alerts_history_index": ".opendistro-alerting-alert-history-write",
+      "alerts_history_index_pattern": "<.opendistro-alerting-alert-history-{now/d}-1>",
+      "comments_index": ".opensearch-alerting-comments-history-write",
+      "comments_index_pattern": "<.opensearch-alerting-comments-history-{now/d}-1>",
+      "query_index_mappings_by_type": {},
+      "findings_enabled": false
+     },
+     "delete_query_index_in_every_run": false,
+     "should_create_single_alert_for_findings": false,
+     "owner": "alerting"
+    },
+    "associated_workflows": []
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/_plugins/_alerting/monitors?refresh=true",
+   "body": {
+    "type": "monitor",
+    "monitor_type": "query_level_monitor",
+    "name": "alert-m2",
+    "enabled": false,
+    "schedule": {
+     "cron": {
+      "expression": "*/5 * * * *",
+      "timezone": "UTC"
+     }
+    },
+    "inputs": [
+     {
+      "search": {
+       "indices": [
+        "alert-logs"
+       ],
+       "query": {
+        "size": 3,
+        "query": {
+         "bool": {
+          "filter": [
+           {
+            "range": {
+             "ts": {
+              "gte": "2026-01-01",
+              "lt": "2027-01-01"
+             }
+            }
+           },
+           {
+            "match": {
+             "msg": "disk"
+            }
+           }
+          ],
+          "must_not": [
+           {
+            "exists": {
+             "field": "zzz"
+            }
+           }
+          ],
+          "should": [
+           {
+            "terms": {
+             "host": [
+              "h1",
+              "h2"
+             ]
+            }
+           },
+           {
+            "match_all": {}
+           }
+          ]
+         }
+        },
+        "sort": [
+         {
+          "ts": "desc"
+         }
+        ],
+        "aggs": {
+         "mx": {
+          "max": {
+           "field": "bytes"
+          }
+         },
+         "av": {
+          "avg": {
+           "field": "bytes"
+          }
+         }
+        }
+       }
+      }
+     }
+    ],
+    "triggers": []
+   },
+   "status": 201,
+   "resp": {
+    "_id": "D0S1T6IBLr9Fc_o-cYFU",
+    "_version": 1,
+    "_seq_no": 50,
+    "_primary_term": 1,
+    "monitor": {
+     "type": "monitor",
+     "schema_version": 0,
+     "name": "alert-m2",
+     "monitor_type": "query_level_monitor",
+     "enabled": false,
+     "enabled_time": null,
+     "schedule": {
+      "cron": {
+       "expression": "*/5 * * * *",
+       "timezone": "UTC"
+      }
+     },
+     "inputs": [
+      {
+       "search": {
+        "indices": [
+         "alert-logs"
+        ],
+        "query": {
+         "size": 3,
+         "query": {
+          "bool": {
+           "filter": [
+            {
+             "range": {
+              "ts": {
+               "from": "2026-01-01",
+               "to": "2027-01-01",
+               "include_lower": true,
+               "include_upper": false,
+               "boost": 1.0
+              }
+             }
+            },
+            {
+             "match": {
+              "msg": {
+               "query": "disk",
+               "operator": "OR",
+               "prefix_length": 0,
+               "max_expansions": 50,
+               "fuzzy_transpositions": true,
+               "lenient": false,
+               "zero_terms_query": "NONE",
+               "auto_generate_synonyms_phrase_query": true,
+               "boost": 1.0
+              }
+             }
+            }
+           ],
+           "must_not": [
+            {
+             "exists": {
+              "field": "zzz",
+              "boost": 1.0
+             }
+            }
+           ],
+           "should": [
+            {
+             "terms": {
+              "host": [
+               "h1",
+               "h2"
+              ],
+              "boost": 1.0
+             }
+            },
+            {
+             "match_all": {
+              "boost": 1.0
+             }
+            }
+           ],
+           "adjust_pure_negative": true,
+           "boost": 1.0
+          }
+         },
+         "sort": [
+          {
+           "ts": {
+            "order": "desc"
+           }
+          }
+         ],
+         "aggregations": {
+          "mx": {
+           "max": {
+            "field": "bytes"
+           }
+          },
+          "av": {
+           "avg": {
+            "field": "bytes"
+           }
+          }
+         }
+        }
+       }
+      }
+     ],
+     "triggers": [],
+     "last_update_time": 1796633620817,
+     "data_sources": {
+      "query_index": ".opensearch-alerting-queries",
+      "findings_index": ".opensearch-alerting-finding-history-write",
+      "findings_index_pattern": "<.opensearch-alerting-finding-history-{now/d}-1>",
+      "alerts_index": ".opendistro-alerting-alerts",
+      "alerts_history_index": ".opendistro-alerting-alert-history-write",
+      "alerts_history_index_pattern": "<.opendistro-alerting-alert-history-{now/d}-1>",
+      "comments_index": ".opensearch-alerting-comments-history-write",
+      "comments_index_pattern": "<.opensearch-alerting-comments-history-{now/d}-1>",
+      "query_index_mappings_by_type": {},
+      "findings_enabled": false
+     },
+     "delete_query_index_in_every_run": false,
+     "should_create_single_alert_for_findings": false,
+     "owner": "alerting"
+    }
+   },
+   "save": {
+    "M2": "_id"
+   },
+   "saved": {
+    "M2": "D0S1T6IBLr9Fc_o-cYFU"
+   }
+  },
+  {
+   "method": "GET",
+   "path": "/_plugins/_alerting/monitors/$M2",
+   "body": null,
+   "status": 200,
+   "resp": {
+    "_id": "D0S1T6IBLr9Fc_o-cYFU",
+    "_version": 1,
+    "_seq_no": 50,
+    "_primary_term": 1,
+    "monitor": {
+     "type": "monitor",
+     "schema_version": 0,
+     "name": "alert-m2",
+     "monitor_type": "query_level_monitor",
+     "enabled": false,
+     "enabled_time": null,
+     "schedule": {
+      "cron": {
+       "expression": "*/5 * * * *",
+       "timezone": "UTC"
+      }
+     },
+     "inputs": [
+      {
+       "search": {
+        "indices": [
+         "alert-logs"
+        ],
+        "query": {
+         "size": 3,
+         "query": {
+          "bool": {
+           "filter": [
+            {
+             "range": {
+              "ts": {
+               "from": "2026-01-01",
+               "to": "2027-01-01",
+               "include_lower": true,
+               "include_upper": false,
+               "boost": 1.0
+              }
+             }
+            },
+            {
+             "match": {
+              "msg": {
+               "query": "disk",
+               "operator": "OR",
+               "prefix_length": 0,
+               "max_expansions": 50,
+               "fuzzy_transpositions": true,
+               "lenient": false,
+               "zero_terms_query": "NONE",
+               "auto_generate_synonyms_phrase_query": true,
+               "boost": 1.0
+              }
+             }
+            }
+           ],
+           "must_not": [
+            {
+             "exists": {
+              "field": "zzz",
+              "boost": 1.0
+             }
+            }
+           ],
+           "should": [
+            {
+             "terms": {
+              "host": [
+               "h1",
+               "h2"
+              ],
+              "boost": 1.0
+             }
+            },
+            {
+             "match_all": {
+              "boost": 1.0
+             }
+            }
+           ],
+           "adjust_pure_negative": true,
+           "boost": 1.0
+          }
+         },
+         "sort": [
+          {
+           "ts": {
+            "order": "desc"
+           }
+          }
+         ],
+         "aggregations": {
+          "mx": {
+           "max": {
+            "field": "bytes"
+           }
+          },
+          "av": {
+           "avg": {
+            "field": "bytes"
+           }
+          }
+         }
+        }
+       }
+      }
+     ],
+     "triggers": [],
+     "last_update_time": 1796633620817,
+     "data_sources": {
+      "query_index": ".opensearch-alerting-queries",
+      "findings_index": ".opensearch-alerting-finding-history-write",
+      "findings_index_pattern": "<.opensearch-alerting-finding-history-{now/d}-1>",
+      "alerts_index": ".opendistro-alerting-alerts",
+      "alerts_history_index": ".opendistro-alerting-alert-history-write",
+      "alerts_history_index_pattern": "<.opendistro-alerting-alert-history-{now/d}-1>",
+      "comments_index": ".opensearch-alerting-comments-history-write",
+      "comments_index_pattern": "<.opensearch-alerting-comments-history-{now/d}-1>",
+      "query_index_mappings_by_type": {},
+      "findings_enabled": false
+     },
+     "delete_query_index_in_every_run": false,
+     "should_create_single_alert_for_findings": false,
+     "owner": "alerting"
+    },
+    "associated_workflows": []
+   }
+  },
+  {
+   "method": "PUT",
+   "path": "/_plugins/_alerting/monitors/$M2?refresh=true",
+   "body": {
+    "type": "monitor",
+    "monitor_type": "query_level_monitor",
+    "name": "alert-m2b",
+    "enabled": true,
+    "schedule": {
+     "period": {
+      "interval": 2,
+      "unit": "HOURS"
+     }
+    },
+    "inputs": [
+     {
+      "search": {
+       "indices": [
+        "alert-logs"
+       ],
+       "query": {
+        "size": 0,
+        "query": {
+         "match_all": {}
+        }
+       }
+      }
+     }
+    ],
+    "triggers": []
+   },
+   "status": 200,
+   "resp": {
+    "_id": "D0S1T6IBLr9Fc_o-cYFU",
+    "_version": 2,
+    "_seq_no": 53,
+    "_primary_term": 1,
+    "monitor": {
+     "type": "monitor",
+     "schema_version": 9,
+     "name": "alert-m2b",
+     "monitor_type": "query_level_monitor",
+     "enabled": true,
+     "enabled_time": 1796633620913,
+     "schedule": {
+      "period": {
+       "interval": 2,
+       "unit": "HOURS"
+      }
+     },
+     "inputs": [
+      {
+       "search": {
+        "indices": [
+         "alert-logs"
+        ],
+        "query": {
+         "size": 0,
+         "query": {
+          "match_all": {
+           "boost": 1.0
+          }
+         }
+        }
+       }
+      }
+     ],
+     "triggers": [],
+     "last_update_time": 1796633620913,
+     "data_sources": {
+      "query_index": ".opensearch-alerting-queries",
+      "findings_index": ".opensearch-alerting-finding-history-write",
+      "findings_index_pattern": "<.opensearch-alerting-finding-history-{now/d}-1>",
+      "alerts_index": ".opendistro-alerting-alerts",
+      "alerts_history_index": ".opendistro-alerting-alert-history-write",
+      "alerts_history_index_pattern": "<.opendistro-alerting-alert-history-{now/d}-1>",
+      "comments_index": ".opensearch-alerting-comments-history-write",
+      "comments_index_pattern": "<.opensearch-alerting-comments-history-{now/d}-1>",
+      "query_index_mappings_by_type": {},
+      "findings_enabled": false
+     },
+     "delete_query_index_in_every_run": false,
+     "should_create_single_alert_for_findings": false,
+     "owner": "alerting"
+    }
+   }
+  },
+  {
+   "method": "GET",
+   "path": "/_plugins/_alerting/monitors/$M2",
+   "body": null,
+   "status": 200,
+   "resp": {
+    "_id": "D0S1T6IBLr9Fc_o-cYFU",
+    "_version": 2,
+    "_seq_no": 53,
+    "_primary_term": 1,
+    "monitor": {
+     "type": "monitor",
+     "schema_version": 9,
+     "name": "alert-m2b",
+     "monitor_type": "query_level_monitor",
+     "enabled": true,
+     "enabled_time": 1796633620913,
+     "schedule": {
+      "period": {
+       "interval": 2,
+       "unit": "HOURS"
+      }
+     },
+     "inputs": [
+      {
+       "search": {
+        "indices": [
+         "alert-logs"
+        ],
+        "query": {
+         "size": 0,
+         "query": {
+          "match_all": {
+           "boost": 1.0
+          }
+         }
+        }
+       }
+      }
+     ],
+     "triggers": [],
+     "last_update_time": 1796633620913,
+     "data_sources": {
+      "query_index": ".opensearch-alerting-queries",
+      "findings_index": ".opensearch-alerting-finding-history-write",
+      "findings_index_pattern": "<.opensearch-alerting-finding-history-{now/d}-1>",
+      "alerts_index": ".opendistro-alerting-alerts",
+      "alerts_history_index": ".opendistro-alerting-alert-history-write",
+      "alerts_history_index_pattern": "<.opendistro-alerting-alert-history-{now/d}-1>",
+      "comments_index": ".opensearch-alerting-comments-history-write",
+      "comments_index_pattern": "<.opensearch-alerting-comments-history-{now/d}-1>",
+      "query_index_mappings_by_type": {},
+      "findings_enabled": false
+     },
+     "delete_query_index_in_every_run": false,
+     "should_create_single_alert_for_findings": false,
+     "owner": "alerting"
+    },
+    "associated_workflows": []
+   }
+  },
+  {
+   "method": "PUT",
+   "path": "/_plugins/_alerting/monitors/$M2?if_seq_no=0&if_primary_term=1",
+   "body": {
+    "type": "monitor",
+    "monitor_type": "query_level_monitor",
+    "name": "alert-m2c",
+    "enabled": true,
+    "schedule": {
+     "period": {
+      "interval": 1,
+      "unit": "DAYS"
+     }
+    },
+    "inputs": [
+     {
+      "search": {
+       "indices": [
+        "alert-logs"
+       ],
+       "query": {
+        "size": 0,
+        "query": {
+         "match_all": {}
+        }
+       }
+      }
+     }
+    ],
+    "triggers": []
+   },
+   "status": 409,
+   "resp": {
+    "error": {
+     "root_cause": [
+      {
+       "type": "alerting_exception",
+       "reason": "Document version conflict putting D0S1T6IBLr9Fc_o-cYFU in index .opendistro-alerting-config"
+      }
+     ],
+     "type": "alerting_exception",
+     "reason": "Document version conflict putting D0S1T6IBLr9Fc_o-cYFU in index .opendistro-alerting-config",
+     "caused_by": {
+      "type": "exception",
+      "reason": "org.opensearch.OpenSearchStatusException: Document version conflict putting D0S1T6IBLr9Fc_o-cYFU in index .opendistro-alerting-config"
+     }
+    },
+    "status": 409
+   }
+  },
+  {
+   "method": "PUT",
+   "path": "/_plugins/_alerting/monitors/alert-nope",
+   "body": {
+    "type": "monitor",
+    "monitor_type": "query_level_monitor",
+    "name": "alert-x",
+    "enabled": true,
+    "schedule": {
+     "period": {
+      "interval": 1,
+      "unit": "DAYS"
+     }
+    },
+    "inputs": [
+     {
+      "search": {
+       "indices": [
+        "alert-logs"
+       ],
+       "query": {
+        "size": 0,
+        "query": {
+         "match_all": {}
+        }
+       }
+      }
+     }
+    ],
+    "triggers": []
+   },
+   "status": 404,
+   "resp": {
+    "error": {
+     "root_cause": [
+      {
+       "type": "alerting_exception",
+       "reason": "Monitor with alert-nope is not found"
+      }
+     ],
+     "type": "alerting_exception",
+     "reason": "Monitor with alert-nope is not found",
+     "caused_by": {
+      "type": "exception",
+      "reason": "org.opensearch.OpenSearchStatusException: Monitor with alert-nope is not found"
+     }
+    },
+    "status": 404
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/_plugins/_alerting/monitors/_search",
+   "body": {
+    "query": {
+     "terms": {
+      "_id": [
+       "$M1",
+       "$M2"
+      ]
+     }
+    },
+    "sort": [
+     {
+      "monitor.name.keyword": "asc"
+     }
+    ]
+   },
+   "status": 200,
+   "resp": {
+    "took": 2,
+    "timed_out": false,
+    "_shards": {
+     "total": 1,
+     "successful": 1,
+     "skipped": 0,
+     "failed": 0
+    },
+    "hits": {
+     "total": {
+      "value": 2,
+      "relation": "eq"
+     },
+     "max_score": null,
+     "hits": [
+      {
+       "_index": ".opendistro-alerting-config",
+       "_id": "CkS1T6IBLr9Fc_o-cYEU",
+       "_version": 1,
+       "_seq_no": 47,
+       "_primary_term": 1,
+       "_score": null,
+       "_source": {
+        "type": "monitor",
+        "schema_version": 0,
+        "name": "alert-m1",
+        "monitor_type": "query_level_monitor",
+        "enabled": true,
+        "enabled_time": 1796633620753,
+        "schedule": {
+         "period": {
+          "interval": 1,
+          "unit": "DAYS"
+         }
+        },
+        "inputs": [
+         {
+          "search": {
+           "indices": [
+            "alert-logs"
+           ],
+           "query": {
+            "size": 0,
+            "query": {
+             "term": {
+              "level": {
+               "value": "error",
+               "boost": 1.0
+              }
+             }
+            }
+           }
+          }
+         }
+        ],
+        "triggers": [
+         {
+          "query_level_trigger": {
+           "id": "CES1T6IBLr9Fc_o-cYER",
+           "name": "t1",
+           "severity": "1",
+           "condition": {
+            "script": {
+             "source": "ctx.results[0].hits.total.value > 0",
+             "lang": "painless"
+            }
+           },
+           "actions": [
+            {
+             "id": "CUS1T6IBLr9Fc_o-cYER",
+             "name": "a1",
+             "destination_id": "alert-wh",
+             "message_template": {
+              "source": "Monitor {{ctx.monitor.name}} found {{ctx.results.0.hits.total.value}} errors",
+              "lang": "mustache"
+             },
+             "throttle_enabled": false,
+             "subject_template": {
+              "source": "subj {{ctx.trigger.name}}",
+              "lang": "mustache"
+             }
+            }
+           ]
+          }
+         }
+        ],
+        "last_update_time": 1796633620753,
+        "data_sources": {
+         "query_index": ".opensearch-alerting-queries",
+         "findings_index": ".opensearch-alerting-finding-history-write",
+         "findings_index_pattern": "<.opensearch-alerting-finding-history-{now/d}-1>",
+         "alerts_index": ".opendistro-alerting-alerts",
+         "alerts_history_index": ".opendistro-alerting-alert-history-write",
+         "alerts_history_index_pattern": "<.opendistro-alerting-alert-history-{now/d}-1>",
+         "comments_index": ".opensearch-alerting-comments-history-write",
+         "comments_index_pattern": "<.opensearch-alerting-comments-history-{now/d}-1>",
+         "query_index_mappings_by_type": {},
+         "findings_enabled": false
+        },
+        "delete_query_index_in_every_run": false,
+        "should_create_single_alert_for_findings": false,
+        "owner": "alerting"
+       },
+       "sort": [
+        "alert-m1"
+       ]
+      },
+      {
+       "_index": ".opendistro-alerting-config",
+       "_id": "D0S1T6IBLr9Fc_o-cYFU",
+       "_version": 2,
+       "_seq_no": 53,
+       "_primary_term": 1,
+       "_score": null,
+       "_source": {
+        "type": "monitor",
+        "schema_version": 9,
+        "name": "alert-m2b",
+        "monitor_type": "query_level_monitor",
+        "enabled": true,
+        "enabled_time": 1796633620913,
+        "schedule": {
+         "period": {
+          "interval": 2,
+          "unit": "HOURS"
+         }
+        },
+        "inputs": [
+         {
+          "search": {
+           "indices": [
+            "alert-logs"
+           ],
+           "query": {
+            "size": 0,
+            "query": {
+             "match_all": {
+              "boost": 1.0
+             }
+            }
+           }
+          }
+         }
+        ],
+        "triggers": [],
+        "last_update_time": 1796633620913,
+        "data_sources": {
+         "query_index": ".opensearch-alerting-queries",
+         "findings_index": ".opensearch-alerting-finding-history-write",
+         "findings_index_pattern": "<.opensearch-alerting-finding-history-{now/d}-1>",
+         "alerts_index": ".opendistro-alerting-alerts",
+         "alerts_history_index": ".opendistro-alerting-alert-history-write",
+         "alerts_history_index_pattern": "<.opendistro-alerting-alert-history-{now/d}-1>",
+         "comments_index": ".opensearch-alerting-comments-history-write",
+         "comments_index_pattern": "<.opensearch-alerting-comments-history-{now/d}-1>",
+         "query_index_mappings_by_type": {},
+         "findings_enabled": false
+        },
+        "delete_query_index_in_every_run": false,
+        "should_create_single_alert_for_findings": false,
+        "owner": "alerting"
+       },
+       "sort": [
+        "alert-m2b"
+       ]
+      }
+     ]
+    }
+   },
+   "ignore": [
+    "took"
+   ]
+  },
+  {
+   "method": "GET",
+   "path": "/_plugins/_alerting/monitors/_search",
+   "body": {
+    "size": 1,
+    "query": {
+     "bool": {
+      "must": [
+       {
+        "match": {
+         "monitor.name": "alert-m2b"
+        }
+       },
+       {
+        "terms": {
+         "_id": [
+          "$M1",
+          "$M2"
+         ]
+        }
+       }
+      ]
+     }
+    }
+   },
+   "status": 200,
+   "resp": {
+    "took": 2,
+    "timed_out": false,
+    "_shards": {
+     "total": 1,
+     "successful": 1,
+     "skipped": 0,
+     "failed": 0
+    },
+    "hits": {
+     "total": {
+      "value": 2,
+      "relation": "eq"
+     },
+     "max_score": 2.829846,
+     "hits": [
+      {
+       "_index": ".opendistro-alerting-config",
+       "_id": "D0S1T6IBLr9Fc_o-cYFU",
+       "_version": 2,
+       "_seq_no": 53,
+       "_primary_term": 1,
+       "_score": 2.829846,
+       "_source": {
+        "type": "monitor",
+        "schema_version": 9,
+        "name": "alert-m2b",
+        "monitor_type": "query_level_monitor",
+        "enabled": true,
+        "enabled_time": 1796633620913,
+        "schedule": {
+         "period": {
+          "interval": 2,
+          "unit": "HOURS"
+         }
+        },
+        "inputs": [
+         {
+          "search": {
+           "indices": [
+            "alert-logs"
+           ],
+           "query": {
+            "size": 0,
+            "query": {
+             "match_all": {
+              "boost": 1.0
+             }
+            }
+           }
+          }
+         }
+        ],
+        "triggers": [],
+        "last_update_time": 1796633620913,
+        "data_sources": {
+         "query_index": ".opensearch-alerting-queries",
+         "findings_index": ".opensearch-alerting-finding-history-write",
+         "findings_index_pattern": "<.opensearch-alerting-finding-history-{now/d}-1>",
+         "alerts_index": ".opendistro-alerting-alerts",
+         "alerts_history_index": ".opendistro-alerting-alert-history-write",
+         "alerts_history_index_pattern": "<.opendistro-alerting-alert-history-{now/d}-1>",
+         "comments_index": ".opensearch-alerting-comments-history-write",
+         "comments_index_pattern": "<.opensearch-alerting-comments-history-{now/d}-1>",
+         "query_index_mappings_by_type": {},
+         "findings_enabled": false
+        },
+        "delete_query_index_in_every_run": false,
+        "should_create_single_alert_for_findings": false,
+        "owner": "alerting"
+       }
+      }
+     ]
+    }
+   },
+   "ignore": [
+    "took",
+    "hits.max_score",
+    "hits.hits.0._score"
+   ]
+  },
+  {
+   "method": "DELETE",
+   "path": "/_plugins/_alerting/monitors/$M2?refresh=true",
+   "body": null,
+   "status": 200,
+   "resp": {
+    "_id": "D0S1T6IBLr9Fc_o-cYFU",
+    "_version": 3
+   }
+  },
+  {
+   "method": "GET",
+   "path": "/_plugins/_alerting/monitors/$M2",
+   "body": null,
+   "status": 404,
+   "resp": {
+    "error": {
+     "root_cause": [
+      {
+       "type": "alerting_exception",
+       "reason": "Monitor not found."
+      }
+     ],
+     "type": "alerting_exception",
+     "reason": "Monitor not found.",
+     "caused_by": {
+      "type": "exception",
+      "reason": "org.opensearch.OpenSearchStatusException: Monitor not found."
+     }
+    },
+    "status": 404
+   }
+  },
+  {
+   "method": "DELETE",
+   "path": "/_plugins/_alerting/monitors/$M1?refresh=true",
+   "body": null,
+   "status": 200,
+   "resp": {
+    "_id": "CkS1T6IBLr9Fc_o-cYEU",
+    "_version": 2
+   }
+  },
+  {
+   "method": "DELETE",
+   "path": "/_plugins/_notifications/configs/alert-wh",
+   "body": null,
+   "status": 200,
+   "resp": {
+    "delete_response_list": {
+     "alert-wh": "OK"
+    }
+   },
+   "ignore": [
+    ""
+   ]
+  },
+  {
+   "method": "DELETE",
+   "path": "/alert-logs",
+   "body": null,
+   "status": 200,
+   "resp": {
+    "acknowledged": true
+   },
+   "ignore": [
+    ""
+   ]
+  }
+ ]
+}

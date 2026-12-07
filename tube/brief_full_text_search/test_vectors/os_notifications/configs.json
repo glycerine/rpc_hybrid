@@ -1,0 +1,1380 @@
+{
+ "steps": [
+  {
+   "method": "GET",
+   "path": "/_plugins/_notifications/features",
+   "body": null,
+   "status": 200,
+   "resp": {
+    "allowed_config_type_list": [
+     "slack",
+     "chime",
+     "microsoft_teams",
+     "webhook",
+     "email",
+     "sns",
+     "ses_account",
+     "smtp_account",
+     "email_group"
+    ],
+    "plugin_features": {
+     "tooltip_support": "true"
+    }
+   }
+  },
+  {
+   "method": "GET",
+   "path": "/_plugins/_notifications/configs/alert-n-wh",
+   "body": null,
+   "status": 404,
+   "resp": {
+    "error": {
+     "root_cause": [
+      {
+       "type": "status_exception",
+       "reason": "NotificationConfig alert-n-wh not found"
+      }
+     ],
+     "type": "status_exception",
+     "reason": "NotificationConfig alert-n-wh not found"
+    },
+    "status": 404
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/_plugins/_notifications/configs",
+   "body": {
+    "config_id": "alert-n-wh",
+    "config": {
+     "name": "alert n wh",
+     "description": "desc alert n wh",
+     "config_type": "webhook",
+     "is_enabled": true,
+     "webhook": {
+      "url": "$HOOK/hook",
+      "header_params": {
+       "X-A": "b"
+      },
+      "method": "POST"
+     }
+    }
+   },
+   "status": 200,
+   "resp": {
+    "config_id": "alert-n-wh"
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/_plugins/_notifications/configs",
+   "body": {
+    "config_id": "alert-n-wh",
+    "config": {
+     "name": "alert n wh",
+     "description": "desc alert n wh",
+     "config_type": "webhook",
+     "is_enabled": true,
+     "webhook": {
+      "url": "$HOOK/hook"
+     }
+    }
+   },
+   "status": 409,
+   "resp": {
+    "error": {
+     "root_cause": [
+      {
+       "type": "status_exception",
+       "reason": "Document version conflict putting alert-n-wh in index .opensearch-notifications-config"
+      }
+     ],
+     "type": "status_exception",
+     "reason": "Document version conflict putting alert-n-wh in index .opensearch-notifications-config"
+    },
+    "status": 409
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/_plugins/_notifications/configs",
+   "body": {
+    "config": {
+     "name": "alert n auto",
+     "config_type": "webhook",
+     "webhook": {
+      "url": "$HOOK/auto"
+     }
+    }
+   },
+   "status": 200,
+   "resp": {
+    "config_id": "oUSwT6IBLr9Fc_o-OHyb"
+   },
+   "save": {
+    "AUTO": "config_id"
+   },
+   "saved": {
+    "AUTO": "oUSwT6IBLr9Fc_o-OHyb"
+   }
+  },
+  {
+   "method": "GET",
+   "path": "/_plugins/_notifications/configs/alert-n-wh",
+   "body": null,
+   "status": 200,
+   "resp": {
+    "start_index": 0,
+    "total_hits": 1,
+    "total_hit_relation": "eq",
+    "config_list": [
+     {
+      "config_id": "alert-n-wh",
+      "last_updated_time_ms": 1796633278590,
+      "created_time_ms": 1796633278590,
+      "config": {
+       "name": "alert n wh",
+       "description": "desc alert n wh",
+       "config_type": "webhook",
+       "is_enabled": true,
+       "webhook": {
+        "url": "http://127.0.0.1:40357/hook",
+        "header_params": {
+         "X-A": "b"
+        },
+        "method": "POST"
+       }
+      }
+     }
+    ]
+   }
+  },
+  {
+   "method": "GET",
+   "path": "/_plugins/_notifications/configs/$AUTO",
+   "body": null,
+   "status": 200,
+   "resp": {
+    "start_index": 0,
+    "total_hits": 1,
+    "total_hit_relation": "eq",
+    "config_list": [
+     {
+      "config_id": "oUSwT6IBLr9Fc_o-OHyb",
+      "last_updated_time_ms": 1796633278619,
+      "created_time_ms": 1796633278619,
+      "config": {
+       "name": "alert n auto",
+       "description": "",
+       "config_type": "webhook",
+       "is_enabled": true,
+       "webhook": {
+        "url": "http://127.0.0.1:40357/auto",
+        "header_params": {},
+        "method": "POST"
+       }
+      }
+     }
+    ]
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/_plugins/_notifications/configs",
+   "body": {
+    "config": {
+     "name": "x",
+     "webhook": {
+      "url": "http://a/"
+     }
+    }
+   },
+   "status": 400,
+   "resp": {
+    "error": {
+     "root_cause": [
+      {
+       "type": "illegal_argument_exception",
+       "reason": "config_type field absent"
+      }
+     ],
+     "type": "illegal_argument_exception",
+     "reason": "config_type field absent"
+    },
+    "status": 400
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/_plugins/_notifications/configs",
+   "body": {
+    "config": {
+     "config_type": "webhook",
+     "webhook": {
+      "url": "http://a/"
+     }
+    }
+   },
+   "status": 400,
+   "resp": {
+    "error": {
+     "root_cause": [
+      {
+       "type": "illegal_argument_exception",
+       "reason": "name field absent"
+      }
+     ],
+     "type": "illegal_argument_exception",
+     "reason": "name field absent"
+    },
+    "status": 400
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/_plugins/_notifications/configs",
+   "body": {
+    "config": {
+     "name": "x",
+     "config_type": "webhook"
+    }
+   },
+   "status": 400,
+   "resp": {
+    "error": {
+     "root_cause": [
+      {
+       "type": "illegal_argument_exception",
+       "reason": "ConfigType: webhook and data doesn't match"
+      }
+     ],
+     "type": "illegal_argument_exception",
+     "reason": "ConfigType: webhook and data doesn't match"
+    },
+    "status": 400
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/_plugins/_notifications/configs",
+   "body": {
+    "config": {
+     "name": "x",
+     "config_type": "bogus"
+    }
+   },
+   "status": 406,
+   "resp": {
+    "error": {
+     "root_cause": [
+      {
+       "type": "status_exception",
+       "reason": "NotificationConfig with type NONE is not acceptable"
+      }
+     ],
+     "type": "status_exception",
+     "reason": "NotificationConfig with type NONE is not acceptable"
+    },
+    "status": 406
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/_plugins/_notifications/configs",
+   "body": {
+    "config": {
+     "name": "x",
+     "config_type": "webhook",
+     "webhook": {
+      "url": "ftp://a/"
+     }
+    }
+   },
+   "status": 400,
+   "resp": {
+    "error": {
+     "root_cause": [
+      {
+       "type": "illegal_argument_exception",
+       "reason": "Invalid URL or unsupported"
+      }
+     ],
+     "type": "illegal_argument_exception",
+     "reason": "Invalid URL or unsupported"
+    },
+    "status": 400
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/_plugins/_notifications/configs",
+   "body": {
+    "config": {
+     "name": "x",
+     "config_type": "slack",
+     "slack": {
+      "url": "http://127.0.0.1/x"
+     }
+    }
+   },
+   "status": 400,
+   "resp": {
+    "error": {
+     "root_cause": [
+      {
+       "type": "status_exception",
+       "reason": "Wrong Slack url. Should contain \"hooks.slack.com/services/\" or \"hooks.gov-slack.com/services/\""
+      }
+     ],
+     "type": "status_exception",
+     "reason": "Wrong Slack url. Should contain \"hooks.slack.com/services/\" or \"hooks.gov-slack.com/services/\""
+    },
+    "status": 400
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/_plugins/_notifications/configs",
+   "body": {
+    "config": {
+     "name": "x",
+     "config_type": "chime",
+     "chime": {
+      "url": "http://127.0.0.1/x"
+     }
+    }
+   },
+   "status": 400,
+   "resp": {
+    "error": {
+     "root_cause": [
+      {
+       "type": "status_exception",
+       "reason": "Wrong Chime url. Should contain \"hooks.chime.aws/incomingwebhooks/\" and \"?token=\""
+      }
+     ],
+     "type": "status_exception",
+     "reason": "Wrong Chime url. Should contain \"hooks.chime.aws/incomingwebhooks/\" and \"?token=\""
+    },
+    "status": 400
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/_plugins/_notifications/configs",
+   "body": {
+    "config": {
+     "name": "x",
+     "config_type": "microsoft_teams",
+     "microsoft_teams": {
+      "url": "http://127.0.0.1/x"
+     }
+    }
+   },
+   "status": 400,
+   "resp": {
+    "error": {
+     "root_cause": [
+      {
+       "type": "status_exception",
+       "reason": "Wrong Microsoft Teams URL. Allowed domains: webhook.office.com, powerplatform.com, logic.azure.com"
+      }
+     ],
+     "type": "status_exception",
+     "reason": "Wrong Microsoft Teams URL. Allowed domains: webhook.office.com, powerplatform.com, logic.azure.com"
+    },
+    "status": 400
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/_plugins/_notifications/configs",
+   "body": {
+    "config_id": "alert-n-slack",
+    "config": {
+     "name": "alert n slack",
+     "config_type": "slack",
+     "slack": {
+      "url": "https://hooks.slack.com/services/T0/B0/xyz"
+     }
+    }
+   },
+   "status": 200,
+   "resp": {
+    "config_id": "alert-n-slack"
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/_plugins/_notifications/configs",
+   "body": {
+    "config_id": "alert-n-chime",
+    "config": {
+     "name": "alert n chime",
+     "config_type": "chime",
+     "chime": {
+      "url": "https://hooks.chime.aws/incomingwebhooks/abc?token=def"
+     }
+    }
+   },
+   "status": 200,
+   "resp": {
+    "config_id": "alert-n-chime"
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/_plugins/_notifications/configs",
+   "body": {
+    "config_id": "alert-n-teams",
+    "config": {
+     "name": "alert n teams",
+     "config_type": "microsoft_teams",
+     "microsoft_teams": {
+      "url": "https://example.webhook.office.com/webhookb2/abc"
+     }
+    }
+   },
+   "status": 200,
+   "resp": {
+    "config_id": "alert-n-teams"
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/_plugins/_notifications/configs",
+   "body": {
+    "config_id": "alert-n-sns",
+    "config": {
+     "name": "alert n sns",
+     "config_type": "sns",
+     "sns": {
+      "topic_arn": "arn:aws:sns:us-east-1:123456789012:t",
+      "role_arn": "arn:aws:iam::123456789012:role/r"
+     }
+    }
+   },
+   "status": 200,
+   "resp": {
+    "config_id": "alert-n-sns"
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/_plugins/_notifications/configs",
+   "body": {
+    "config_id": "alert-n-smtp",
+    "config": {
+     "name": "alert n smtp",
+     "config_type": "smtp_account",
+     "smtp_account": {
+      "host": "127.0.0.1",
+      "port": 1,
+      "method": "none",
+      "from_address": "a@b.com"
+     }
+    }
+   },
+   "status": 200,
+   "resp": {
+    "config_id": "alert-n-smtp"
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/_plugins/_notifications/configs",
+   "body": {
+    "config_id": "alert-n-email",
+    "config": {
+     "name": "alert n email",
+     "config_type": "email",
+     "email": {
+      "email_account_id": "alert-n-smtp",
+      "recipient_list": [
+       {
+        "recipient": "x@y.com"
+       }
+      ],
+      "email_group_id_list": []
+     }
+    }
+   },
+   "status": 200,
+   "resp": {
+    "config_id": "alert-n-email"
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/_plugins/_notifications/configs",
+   "body": {
+    "config_id": "alert-n-grp",
+    "config": {
+     "name": "alert n grp",
+     "config_type": "email_group",
+     "email_group": {
+      "recipient_list": [
+       {
+        "recipient": "z@y.com"
+       }
+      ]
+     }
+    }
+   },
+   "status": 200,
+   "resp": {
+    "config_id": "alert-n-grp"
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/_plugins/_notifications/configs",
+   "body": {
+    "config_id": "alert-n-ses",
+    "config": {
+     "name": "alert n ses",
+     "config_type": "ses_account",
+     "ses_account": {
+      "region": "us-east-1",
+      "role_arn": "arn:aws:iam::123456789012:role/r",
+      "from_address": "a@b.com"
+     }
+    }
+   },
+   "status": 200,
+   "resp": {
+    "config_id": "alert-n-ses"
+   }
+  },
+  {
+   "method": "GET",
+   "path": "/_plugins/_notifications/configs?config_id_list=alert-n-slack,alert-n-chime,alert-n-teams,alert-n-sns,alert-n-smtp,alert-n-email,alert-n-grp,alert-n-ses",
+   "body": null,
+   "status": 200,
+   "resp": {
+    "start_index": 0,
+    "total_hits": 8,
+    "total_hit_relation": "eq",
+    "config_list": [
+     {
+      "config_id": "alert-n-slack",
+      "last_updated_time_ms": 1796633278654,
+      "created_time_ms": 1796633278654,
+      "config": {
+       "name": "alert n slack",
+       "description": "",
+       "config_type": "slack",
+       "is_enabled": true,
+       "slack": {
+        "url": "https://hooks.slack.com/services/T0/B0/xyz"
+       }
+      }
+     },
+     {
+      "config_id": "alert-n-chime",
+      "last_updated_time_ms": 1796633278674,
+      "created_time_ms": 1796633278674,
+      "config": {
+       "name": "alert n chime",
+       "description": "",
+       "config_type": "chime",
+       "is_enabled": true,
+       "chime": {
+        "url": "https://hooks.chime.aws/incomingwebhooks/abc?token=def"
+       }
+      }
+     },
+     {
+      "config_id": "alert-n-teams",
+      "last_updated_time_ms": 1796633278694,
+      "created_time_ms": 1796633278694,
+      "config": {
+       "name": "alert n teams",
+       "description": "",
+       "config_type": "microsoft_teams",
+       "is_enabled": true,
+       "microsoft_teams": {
+        "url": "https://example.webhook.office.com/webhookb2/abc"
+       }
+      }
+     },
+     {
+      "config_id": "alert-n-sns",
+      "last_updated_time_ms": 1796633278715,
+      "created_time_ms": 1796633278715,
+      "config": {
+       "name": "alert n sns",
+       "description": "",
+       "config_type": "sns",
+       "is_enabled": true,
+       "sns": {
+        "topic_arn": "arn:aws:sns:us-east-1:123456789012:t",
+        "role_arn": "arn:aws:iam::123456789012:role/r"
+       }
+      }
+     },
+     {
+      "config_id": "alert-n-smtp",
+      "last_updated_time_ms": 1796633278775,
+      "created_time_ms": 1796633278775,
+      "config": {
+       "name": "alert n smtp",
+       "description": "",
+       "config_type": "smtp_account",
+       "is_enabled": true,
+       "smtp_account": {
+        "host": "127.0.0.1",
+        "port": 1,
+        "method": "none",
+        "from_address": "a@b.com"
+       }
+      }
+     },
+     {
+      "config_id": "alert-n-email",
+      "last_updated_time_ms": 1796633278795,
+      "created_time_ms": 1796633278795,
+      "config": {
+       "name": "alert n email",
+       "description": "",
+       "config_type": "email",
+       "is_enabled": true,
+       "email": {
+        "email_account_id": "alert-n-smtp",
+        "recipient_list": [
+         {
+          "recipient": "x@y.com"
+         }
+        ],
+        "email_group_id_list": []
+       }
+      }
+     },
+     {
+      "config_id": "alert-n-grp",
+      "last_updated_time_ms": 1796633278815,
+      "created_time_ms": 1796633278815,
+      "config": {
+       "name": "alert n grp",
+       "description": "",
+       "config_type": "email_group",
+       "is_enabled": true,
+       "email_group": {
+        "recipient_list": [
+         {
+          "recipient": "z@y.com"
+         }
+        ]
+       }
+      }
+     },
+     {
+      "config_id": "alert-n-ses",
+      "last_updated_time_ms": 1796633278835,
+      "created_time_ms": 1796633278835,
+      "config": {
+       "name": "alert n ses",
+       "description": "",
+       "config_type": "ses_account",
+       "is_enabled": true,
+       "ses_account": {
+        "region": "us-east-1",
+        "role_arn": "arn:aws:iam::123456789012:role/r",
+        "from_address": "a@b.com"
+       }
+      }
+     }
+    ]
+   }
+  },
+  {
+   "method": "PUT",
+   "path": "/_plugins/_notifications/configs/alert-n-wh",
+   "body": {
+    "config": {
+     "name": "alert n wh v2",
+     "config_type": "webhook",
+     "webhook": {
+      "url": "$HOOK/hook2"
+     }
+    }
+   },
+   "status": 200,
+   "resp": {
+    "config_id": "alert-n-wh"
+   }
+  },
+  {
+   "method": "GET",
+   "path": "/_plugins/_notifications/configs/alert-n-wh",
+   "body": null,
+   "status": 200,
+   "resp": {
+    "start_index": 0,
+    "total_hits": 1,
+    "total_hit_relation": "eq",
+    "config_list": [
+     {
+      "config_id": "alert-n-wh",
+      "last_updated_time_ms": 1796633278857,
+      "created_time_ms": 1796633278590,
+      "config": {
+       "name": "alert n wh v2",
+       "description": "",
+       "config_type": "webhook",
+       "is_enabled": true,
+       "webhook": {
+        "url": "http://127.0.0.1:40357/hook2",
+        "header_params": {},
+        "method": "POST"
+       }
+      }
+     }
+    ]
+   }
+  },
+  {
+   "method": "PUT",
+   "path": "/_plugins/_notifications/configs/alert-n-wh",
+   "body": {
+    "config": {
+     "name": "x",
+     "config_type": "slack",
+     "slack": {
+      "url": "https://hooks.slack.com/services/x"
+     }
+    }
+   },
+   "status": 409,
+   "resp": {
+    "error": {
+     "root_cause": [
+      {
+       "type": "status_exception",
+       "reason": "Config type cannot be changed after creation"
+      }
+     ],
+     "type": "status_exception",
+     "reason": "Config type cannot be changed after creation"
+    },
+    "status": 409
+   }
+  },
+  {
+   "method": "PUT",
+   "path": "/_plugins/_notifications/configs/alert-n-nope",
+   "body": {
+    "config": {
+     "name": "x",
+     "config_type": "webhook",
+     "webhook": {
+      "url": "http://a/"
+     }
+    }
+   },
+   "status": 404,
+   "resp": {
+    "error": {
+     "root_cause": [
+      {
+       "type": "status_exception",
+       "reason": "NotificationConfig alert-n-nope not found"
+      }
+     ],
+     "type": "status_exception",
+     "reason": "NotificationConfig alert-n-nope not found"
+    },
+    "status": 404
+   }
+  },
+  {
+   "method": "GET",
+   "path": "/_plugins/_notifications/configs?config_id_list=alert-n-wh,$AUTO,alert-n-slack&sort_field=name&sort_order=desc",
+   "body": null,
+   "status": 200,
+   "resp": {
+    "start_index": 0,
+    "total_hits": 3,
+    "total_hit_relation": "eq",
+    "config_list": [
+     {
+      "config_id": "alert-n-wh",
+      "last_updated_time_ms": 1796633278857,
+      "created_time_ms": 1796633278590,
+      "config": {
+       "name": "alert n wh v2",
+       "description": "",
+       "config_type": "webhook",
+       "is_enabled": true,
+       "webhook": {
+        "url": "http://127.0.0.1:40357/hook2",
+        "header_params": {},
+        "method": "POST"
+       }
+      }
+     },
+     {
+      "config_id": "oUSwT6IBLr9Fc_o-OHyb",
+      "last_updated_time_ms": 1796633278619,
+      "created_time_ms": 1796633278619,
+      "config": {
+       "name": "alert n auto",
+       "description": "",
+       "config_type": "webhook",
+       "is_enabled": true,
+       "webhook": {
+        "url": "http://127.0.0.1:40357/auto",
+        "header_params": {},
+        "method": "POST"
+       }
+      }
+     },
+     {
+      "config_id": "alert-n-slack",
+      "last_updated_time_ms": 1796633278654,
+      "created_time_ms": 1796633278654,
+      "config": {
+       "name": "alert n slack",
+       "description": "",
+       "config_type": "slack",
+       "is_enabled": true,
+       "slack": {
+        "url": "https://hooks.slack.com/services/T0/B0/xyz"
+       }
+      }
+     }
+    ]
+   }
+  },
+  {
+   "method": "GET",
+   "path": "/_plugins/_notifications/configs?config_id_list=alert-n-wh,$AUTO,alert-n-slack&sort_field=name&sort_order=asc&from_index=1&max_items=1",
+   "body": null,
+   "status": 200,
+   "resp": {
+    "start_index": 0,
+    "total_hits": 3,
+    "total_hit_relation": "eq",
+    "config_list": [
+     {
+      "config_id": "alert-n-wh",
+      "last_updated_time_ms": 1796633278857,
+      "created_time_ms": 1796633278590,
+      "config": {
+       "name": "alert n wh v2",
+       "description": "",
+       "config_type": "webhook",
+       "is_enabled": true,
+       "webhook": {
+        "url": "http://127.0.0.1:40357/hook2",
+        "header_params": {},
+        "method": "POST"
+       }
+      }
+     },
+     {
+      "config_id": "oUSwT6IBLr9Fc_o-OHyb",
+      "last_updated_time_ms": 1796633278619,
+      "created_time_ms": 1796633278619,
+      "config": {
+       "name": "alert n auto",
+       "description": "",
+       "config_type": "webhook",
+       "is_enabled": true,
+       "webhook": {
+        "url": "http://127.0.0.1:40357/auto",
+        "header_params": {},
+        "method": "POST"
+       }
+      }
+     },
+     {
+      "config_id": "alert-n-slack",
+      "last_updated_time_ms": 1796633278654,
+      "created_time_ms": 1796633278654,
+      "config": {
+       "name": "alert n slack",
+       "description": "",
+       "config_type": "slack",
+       "is_enabled": true,
+       "slack": {
+        "url": "https://hooks.slack.com/services/T0/B0/xyz"
+       }
+      }
+     }
+    ]
+   }
+  },
+  {
+   "method": "GET",
+   "path": "/_plugins/_notifications/configs?config_id_list=alert-n-wh,$AUTO,alert-n-slack&config_type=webhook",
+   "body": null,
+   "status": 200,
+   "resp": {
+    "start_index": 0,
+    "total_hits": 3,
+    "total_hit_relation": "eq",
+    "config_list": [
+     {
+      "config_id": "alert-n-wh",
+      "last_updated_time_ms": 1796633278857,
+      "created_time_ms": 1796633278590,
+      "config": {
+       "name": "alert n wh v2",
+       "description": "",
+       "config_type": "webhook",
+       "is_enabled": true,
+       "webhook": {
+        "url": "http://127.0.0.1:40357/hook2",
+        "header_params": {},
+        "method": "POST"
+       }
+      }
+     },
+     {
+      "config_id": "oUSwT6IBLr9Fc_o-OHyb",
+      "last_updated_time_ms": 1796633278619,
+      "created_time_ms": 1796633278619,
+      "config": {
+       "name": "alert n auto",
+       "description": "",
+       "config_type": "webhook",
+       "is_enabled": true,
+       "webhook": {
+        "url": "http://127.0.0.1:40357/auto",
+        "header_params": {},
+        "method": "POST"
+       }
+      }
+     },
+     {
+      "config_id": "alert-n-slack",
+      "last_updated_time_ms": 1796633278654,
+      "created_time_ms": 1796633278654,
+      "config": {
+       "name": "alert n slack",
+       "description": "",
+       "config_type": "slack",
+       "is_enabled": true,
+       "slack": {
+        "url": "https://hooks.slack.com/services/T0/B0/xyz"
+       }
+      }
+     }
+    ]
+   }
+  },
+  {
+   "method": "GET",
+   "path": "/_plugins/_notifications/configs?config_id_list=alert-n-wh,alert-n-zz",
+   "body": null,
+   "status": 404,
+   "resp": {
+    "error": {
+     "root_cause": [
+      {
+       "type": "status_exception",
+       "reason": "NotificationConfig [alert-n-zz] not found"
+      }
+     ],
+     "type": "status_exception",
+     "reason": "NotificationConfig [alert-n-zz] not found"
+    },
+    "status": 404
+   }
+  },
+  {
+   "method": "GET",
+   "path": "/_plugins/_notifications/configs?bogus=1",
+   "body": null,
+   "status": 400,
+   "resp": {
+    "error": {
+     "root_cause": [
+      {
+       "type": "illegal_argument_exception",
+       "reason": "request [/_plugins/_notifications/configs] contains unrecognized parameter: [bogus]"
+      }
+     ],
+     "type": "illegal_argument_exception",
+     "reason": "request [/_plugins/_notifications/configs] contains unrecognized parameter: [bogus]"
+    },
+    "status": 400
+   }
+  },
+  {
+   "method": "GET",
+   "path": "/_plugins/_notifications/channels",
+   "body": null,
+   "status": 200,
+   "resp": {
+    "start_index": 0,
+    "total_hits": 7,
+    "total_hit_relation": "eq",
+    "channel_list": [
+     {
+      "config_id": "oUSwT6IBLr9Fc_o-OHyb",
+      "name": "alert n auto",
+      "description": "",
+      "config_type": "webhook",
+      "is_enabled": true
+     },
+     {
+      "config_id": "alert-n-slack",
+      "name": "alert n slack",
+      "description": "",
+      "config_type": "slack",
+      "is_enabled": true
+     },
+     {
+      "config_id": "alert-n-chime",
+      "name": "alert n chime",
+      "description": "",
+      "config_type": "chime",
+      "is_enabled": true
+     },
+     {
+      "config_id": "alert-n-teams",
+      "name": "alert n teams",
+      "description": "",
+      "config_type": "microsoft_teams",
+      "is_enabled": true
+     },
+     {
+      "config_id": "alert-n-sns",
+      "name": "alert n sns",
+      "description": "",
+      "config_type": "sns",
+      "is_enabled": true
+     },
+     {
+      "config_id": "alert-n-email",
+      "name": "alert n email",
+      "description": "",
+      "config_type": "email",
+      "is_enabled": true
+     },
+     {
+      "config_id": "alert-n-wh",
+      "name": "alert n wh v2",
+      "description": "",
+      "config_type": "webhook",
+      "is_enabled": true
+     }
+    ]
+   },
+   "pick": {
+    "channel_list": "config_id"
+   },
+   "ignore": [
+    "total_hits"
+   ]
+  },
+  {
+   "method": "POST",
+   "path": "/_plugins/_notifications/feature/test/alert-n-wh",
+   "body": null,
+   "status": 200,
+   "resp": {
+    "event_source": {
+     "title": "Test Message Title-alert-n-wh",
+     "reference_id": "alert-n-wh",
+     "severity": "info",
+     "tags": []
+    },
+    "status_list": [
+     {
+      "config_id": "alert-n-wh",
+      "config_type": "webhook",
+      "config_name": "alert n wh v2",
+      "email_recipient_status": [],
+      "delivery_status": {
+       "status_code": "200",
+       "status_text": "ok-reply"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "hooks": [
+    {
+     "method": "POST",
+     "path": "/hook2",
+     "content_type": "text/plain; charset=UTF-8",
+     "body": "Test message content body for config id alert-n-wh",
+     "x_a": null
+    }
+   ]
+  },
+  {
+   "method": "GET",
+   "path": "/_plugins/_notifications/feature/test/$AUTO",
+   "body": null,
+   "status": 200,
+   "resp": {
+    "event_source": {
+     "title": "Test Message Title-oUSwT6IBLr9Fc_o-OHyb",
+     "reference_id": "oUSwT6IBLr9Fc_o-OHyb",
+     "severity": "info",
+     "tags": []
+    },
+    "status_list": [
+     {
+      "config_id": "oUSwT6IBLr9Fc_o-OHyb",
+      "config_type": "webhook",
+      "config_name": "alert n auto",
+      "email_recipient_status": [],
+      "delivery_status": {
+       "status_code": "200",
+       "status_text": "ok-reply"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "hooks": [
+    {
+     "method": "POST",
+     "path": "/auto",
+     "content_type": "text/plain; charset=UTF-8",
+     "body": "Test message content body for config id oUSwT6IBLr9Fc_o-OHyb",
+     "x_a": null
+    }
+   ]
+  },
+  {
+   "method": "POST",
+   "path": "/_plugins/_notifications/configs",
+   "body": {
+    "config_id": "alert-n-fail",
+    "config": {
+     "name": "alert n fail",
+     "description": "desc alert n fail",
+     "config_type": "webhook",
+     "is_enabled": true,
+     "webhook": {
+      "url": "$HOOK/fail"
+     }
+    }
+   },
+   "status": 200,
+   "resp": {
+    "config_id": "alert-n-fail"
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/_plugins/_notifications/feature/test/alert-n-fail",
+   "body": null,
+   "status": 500,
+   "resp": {
+    "error": {
+     "root_cause": [
+      {
+       "type": "status_exception",
+       "reason": "{\"event_status_list\": [{\"config_id\":\"alert-n-fail\",\"config_type\":\"webhook\",\"config_name\":\"alert n fail\",\"email_recipient_status\":[],\"delivery_status\":{\"status_code\":\"500\",\"status_text\":\"Failed to send webhook message Failed: Internal Server Error\"}}]}"
+      }
+     ],
+     "type": "status_exception",
+     "reason": "{\"event_status_list\": [{\"config_id\":\"alert-n-fail\",\"config_type\":\"webhook\",\"config_name\":\"alert n fail\",\"email_recipient_status\":[],\"delivery_status\":{\"status_code\":\"500\",\"status_text\":\"Failed to send webhook message Failed: Internal Server Error\"}}]}"
+    },
+    "status": 500
+   }
+  },
+  {
+   "hooks": [
+    {
+     "method": "POST",
+     "path": "/fail",
+     "content_type": "text/plain; charset=UTF-8",
+     "body": "Test message content body for config id alert-n-fail",
+     "x_a": null
+    }
+   ]
+  },
+  {
+   "method": "POST",
+   "path": "/_plugins/_notifications/feature/test/alert-n-nope",
+   "body": null,
+   "status": 404,
+   "resp": {
+    "error": {
+     "root_cause": [
+      {
+       "type": "status_exception",
+       "reason": "{\"event_status_list\": [{\"config_id\":\"alert-n-nope\",\"config_type\":\"none\",\"config_name\":\"invalid-config\",\"email_recipient_status\":[],\"delivery_status\":{\"status_code\":\"404\",\"status_text\":\"Channel alert-n-nope not found\"}}]}"
+      }
+     ],
+     "type": "status_exception",
+     "reason": "{\"event_status_list\": [{\"config_id\":\"alert-n-nope\",\"config_type\":\"none\",\"config_name\":\"invalid-config\",\"email_recipient_status\":[],\"delivery_status\":{\"status_code\":\"404\",\"status_text\":\"Channel alert-n-nope not found\"}}]}"
+    },
+    "status": 404
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/_plugins/_notifications/feature/test/alert-n-sns",
+   "body": null,
+   "status": 424,
+   "resp": {
+    "error": {
+     "root_cause": [
+      {
+       "type": "status_exception",
+       "reason": "{\"event_status_list\": [{\"config_id\":\"alert-n-sns\",\"config_type\":\"sns\",\"config_name\":\"alert n sns\",\"email_recipient_status\":[],\"delivery_status\":{\"status_code\":\"424\",\"status_text\":\"Failed to send notification\"}}]}"
+      }
+     ],
+     "type": "status_exception",
+     "reason": "{\"event_status_list\": [{\"config_id\":\"alert-n-sns\",\"config_type\":\"sns\",\"config_name\":\"alert n sns\",\"email_recipient_status\":[],\"delivery_status\":{\"status_code\":\"424\",\"status_text\":\"Failed to send notification\"}}]}"
+    },
+    "status": 424
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/_plugins/_notifications/feature/test/alert-n-smtp",
+   "body": null,
+   "status": 404,
+   "resp": {
+    "error": {
+     "root_cause": [
+      {
+       "type": "status_exception",
+       "reason": "{\"event_status_list\": [{\"config_id\":\"alert-n-smtp\",\"config_type\":\"smtp_account\",\"config_name\":\"alert n smtp\",\"email_recipient_status\":[],\"delivery_status\":{\"status_code\":\"404\",\"status_text\":\"Channel not found\"}}]}"
+      }
+     ],
+     "type": "status_exception",
+     "reason": "{\"event_status_list\": [{\"config_id\":\"alert-n-smtp\",\"config_type\":\"smtp_account\",\"config_name\":\"alert n smtp\",\"email_recipient_status\":[],\"delivery_status\":{\"status_code\":\"404\",\"status_text\":\"Channel not found\"}}]}"
+    },
+    "status": 404
+   }
+  },
+  {
+   "method": "PUT",
+   "path": "/_plugins/_notifications/configs/alert-n-fail",
+   "body": {
+    "config": {
+     "name": "alert n fail",
+     "config_type": "webhook",
+     "is_enabled": false,
+     "webhook": {
+      "url": "$HOOK/fail"
+     }
+    }
+   },
+   "status": 200,
+   "resp": {
+    "config_id": "alert-n-fail"
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/_plugins/_notifications/feature/test/alert-n-fail",
+   "body": null,
+   "status": 423,
+   "resp": {
+    "error": {
+     "root_cause": [
+      {
+       "type": "status_exception",
+       "reason": "{\"event_status_list\": [{\"config_id\":\"alert-n-fail\",\"config_type\":\"webhook\",\"config_name\":\"alert n fail\",\"email_recipient_status\":[],\"delivery_status\":{\"status_code\":\"423\",\"status_text\":\"The channel is muted\"}}]}"
+      }
+     ],
+     "type": "status_exception",
+     "reason": "{\"event_status_list\": [{\"config_id\":\"alert-n-fail\",\"config_type\":\"webhook\",\"config_name\":\"alert n fail\",\"email_recipient_status\":[],\"delivery_status\":{\"status_code\":\"423\",\"status_text\":\"The channel is muted\"}}]}"
+    },
+    "status": 423
+   }
+  },
+  {
+   "method": "DELETE",
+   "path": "/_plugins/_notifications/configs/alert-n-nope",
+   "body": null,
+   "status": 404,
+   "resp": {
+    "error": {
+     "root_cause": [
+      {
+       "type": "status_exception",
+       "reason": "NotificationConfig alert-n-nope not found"
+      }
+     ],
+     "type": "status_exception",
+     "reason": "NotificationConfig alert-n-nope not found"
+    },
+    "status": 404
+   }
+  },
+  {
+   "method": "DELETE",
+   "path": "/_plugins/_notifications/configs?config_id_list=alert-n-slack,alert-n-zz",
+   "body": null,
+   "status": 404,
+   "resp": {
+    "error": {
+     "root_cause": [
+      {
+       "type": "status_exception",
+       "reason": "NotificationConfig [alert-n-zz] not found"
+      }
+     ],
+     "type": "status_exception",
+     "reason": "NotificationConfig [alert-n-zz] not found"
+    },
+    "status": 404
+   }
+  },
+  {
+   "method": "DELETE",
+   "path": "/_plugins/_notifications/configs/$AUTO",
+   "body": null,
+   "status": 200,
+   "resp": {
+    "delete_response_list": {
+     "oUSwT6IBLr9Fc_o-OHyb": "OK"
+    }
+   }
+  },
+  {
+   "method": "DELETE",
+   "path": "/_plugins/_notifications/configs?config_id_list=alert-n-wh,alert-n-slack,alert-n-chime,alert-n-teams,alert-n-sns,alert-n-smtp,alert-n-email,alert-n-grp,alert-n-ses,alert-n-fail",
+   "body": null,
+   "status": 200,
+   "resp": {
+    "delete_response_list": {
+     "alert-n-wh": "OK",
+     "alert-n-slack": "OK",
+     "alert-n-chime": "OK",
+     "alert-n-teams": "OK",
+     "alert-n-sns": "OK",
+     "alert-n-smtp": "OK",
+     "alert-n-email": "OK",
+     "alert-n-grp": "OK",
+     "alert-n-ses": "OK",
+     "alert-n-fail": "OK"
+    }
+   }
+  },
+  {
+   "method": "GET",
+   "path": "/_plugins/_notifications/configs/alert-n-wh",
+   "body": null,
+   "status": 404,
+   "resp": {
+    "error": {
+     "root_cause": [
+      {
+       "type": "status_exception",
+       "reason": "NotificationConfig alert-n-wh not found"
+      }
+     ],
+     "type": "status_exception",
+     "reason": "NotificationConfig alert-n-wh not found"
+    },
+    "status": 404
+   }
+  }
+ ]
+}

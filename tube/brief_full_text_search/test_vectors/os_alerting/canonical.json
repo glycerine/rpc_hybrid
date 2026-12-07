@@ -1,0 +1,719 @@
+{
+ "note": "search sources as given to POST _plugins/_alerting/monitors, and as OpenSearch 3.10.1 stores and returns them",
+ "cases": [
+  {
+   "in": {
+    "from": 2,
+    "size": 5,
+    "query": {
+     "bool": {
+      "must": [
+       {
+        "query_string": {
+         "query": "level:error"
+        }
+       },
+       {
+        "wildcard": {
+         "host": "h*"
+        }
+       },
+       {
+        "prefix": {
+         "host": "h"
+        }
+       },
+       {
+        "match_phrase": {
+         "msg": "disk full"
+        }
+       },
+       {
+        "term": {
+         "level": {
+          "value": "x",
+          "boost": 2
+         }
+        }
+       },
+       {
+        "range": {
+         "ts": {
+          "gte": "{{period_end}}||-1h",
+          "lte": "{{period_end}}",
+          "format": "epoch_millis"
+         }
+        }
+       },
+       {
+        "ids": {
+         "values": [
+          "1"
+         ]
+        }
+       },
+       {
+        "multi_match": {
+         "query": "x",
+         "fields": [
+          "msg"
+         ]
+        }
+       }
+      ],
+      "minimum_should_match": 1
+     }
+    },
+    "_source": [
+     "msg"
+    ],
+    "track_total_hits": true,
+    "sort": [
+     "_score",
+     {
+      "ts": {
+       "order": "asc"
+      }
+     }
+    ],
+    "aggs": {
+     "t": {
+      "terms": {
+       "field": "host",
+       "size": 3
+      }
+     },
+     "dh": {
+      "date_histogram": {
+       "field": "ts",
+       "fixed_interval": "1m"
+      }
+     },
+     "f": {
+      "filter": {
+       "term": {
+        "level": "error"
+       }
+      },
+      "aggs": {
+       "c": {
+        "value_count": {
+         "field": "host"
+        }
+       }
+      }
+     },
+     "card": {
+      "cardinality": {
+       "field": "host"
+      }
+     },
+     "mn": {
+      "min": {
+       "field": "bytes"
+      }
+     },
+     "st": {
+      "stats": {
+       "field": "bytes"
+      }
+     },
+     "h": {
+      "histogram": {
+       "field": "bytes",
+       "interval": 10
+      }
+     },
+     "r": {
+      "range": {
+       "field": "bytes",
+       "ranges": [
+        {
+         "to": 50
+        },
+        {
+         "from": 50
+        }
+       ]
+      }
+     },
+     "th": {
+      "top_hits": {
+       "size": 1
+      }
+     }
+    }
+   },
+   "out": {
+    "from": 2,
+    "size": 5,
+    "query": {
+     "bool": {
+      "must": [
+       {
+        "query_string": {
+         "query": "level:error",
+         "fields": [],
+         "type": "best_fields",
+         "default_operator": "or",
+         "max_determinized_states": 10000,
+         "enable_position_increments": true,
+         "fuzziness": "AUTO",
+         "fuzzy_prefix_length": 0,
+         "fuzzy_max_expansions": 50,
+         "phrase_slop": 0,
+         "escape": false,
+         "auto_generate_synonyms_phrase_query": true,
+         "fuzzy_transpositions": true,
+         "boost": 1.0
+        }
+       },
+       {
+        "wildcard": {
+         "host": {
+          "wildcard": "h*",
+          "boost": 1.0
+         }
+        }
+       },
+       {
+        "prefix": {
+         "host": {
+          "value": "h",
+          "boost": 1.0
+         }
+        }
+       },
+       {
+        "match_phrase": {
+         "msg": {
+          "query": "disk full",
+          "slop": 0,
+          "zero_terms_query": "NONE",
+          "boost": 1.0
+         }
+        }
+       },
+       {
+        "term": {
+         "level": {
+          "value": "x",
+          "boost": 2.0
+         }
+        }
+       },
+       {
+        "range": {
+         "ts": {
+          "from": "{{period_end}}||-1h",
+          "to": "{{period_end}}",
+          "include_lower": true,
+          "include_upper": true,
+          "format": "epoch_millis",
+          "boost": 1.0
+         }
+        }
+       },
+       {
+        "ids": {
+         "values": [
+          "1"
+         ],
+         "boost": 1.0
+        }
+       },
+       {
+        "multi_match": {
+         "query": "x",
+         "fields": [
+          "msg^1.0"
+         ],
+         "type": "best_fields",
+         "operator": "OR",
+         "slop": 0,
+         "prefix_length": 0,
+         "max_expansions": 50,
+         "zero_terms_query": "NONE",
+         "auto_generate_synonyms_phrase_query": true,
+         "fuzzy_transpositions": true,
+         "boost": 1.0
+        }
+       }
+      ],
+      "adjust_pure_negative": true,
+      "minimum_should_match": "1",
+      "boost": 1.0
+     }
+    },
+    "_source": {
+     "includes": [
+      "msg"
+     ]
+    },
+    "sort": [
+     {
+      "_score": {
+       "order": "desc"
+      }
+     },
+     {
+      "ts": {
+       "order": "asc"
+      }
+     }
+    ],
+    "track_total_hits": 2147483647,
+    "aggregations": {
+     "t": {
+      "terms": {
+       "field": "host",
+       "size": 3,
+       "min_doc_count": 1,
+       "shard_min_doc_count": 0,
+       "show_term_doc_count_error": false,
+       "order": [
+        {
+         "_count": "desc"
+        },
+        {
+         "_key": "asc"
+        }
+       ]
+      }
+     },
+     "dh": {
+      "date_histogram": {
+       "field": "ts",
+       "fixed_interval": "1m",
+       "offset": 0,
+       "order": {
+        "_key": "asc"
+       },
+       "keyed": false,
+       "min_doc_count": 0
+      }
+     },
+     "f": {
+      "filter": {
+       "term": {
+        "level": {
+         "value": "error",
+         "boost": 1.0
+        }
+       }
+      },
+      "aggregations": {
+       "c": {
+        "value_count": {
+         "field": "host"
+        }
+       }
+      }
+     },
+     "card": {
+      "cardinality": {
+       "field": "host"
+      }
+     },
+     "mn": {
+      "min": {
+       "field": "bytes"
+      }
+     },
+     "st": {
+      "stats": {
+       "field": "bytes"
+      }
+     },
+     "h": {
+      "histogram": {
+       "field": "bytes",
+       "interval": 10.0,
+       "offset": 0.0,
+       "order": {
+        "_key": "asc"
+       },
+       "keyed": false,
+       "min_doc_count": 0
+      }
+     },
+     "r": {
+      "range": {
+       "field": "bytes",
+       "ranges": [
+        {
+         "to": 50.0
+        },
+        {
+         "from": 50.0
+        }
+       ],
+       "keyed": false
+      }
+     },
+     "th": {
+      "top_hits": {
+       "from": 0,
+       "size": 1,
+       "version": false,
+       "seq_no_primary_term": false,
+       "explain": false
+      }
+     }
+    }
+   }
+  },
+  {
+   "in": {
+    "query": {
+     "match": {
+      "msg": {
+       "query": "x",
+       "operator": "and",
+       "fuzziness": "AUTO",
+       "analyzer": "standard",
+       "minimum_should_match": "1"
+      }
+     }
+    },
+    "aggregations": {
+     "dh2": {
+      "date_histogram": {
+       "field": "ts",
+       "calendar_interval": "1d",
+       "min_doc_count": 1
+      }
+     }
+    }
+   },
+   "out": {
+    "query": {
+     "match": {
+      "msg": {
+       "query": "x",
+       "operator": "AND",
+       "analyzer": "standard",
+       "fuzziness": "AUTO",
+       "prefix_length": 0,
+       "max_expansions": 50,
+       "minimum_should_match": "1",
+       "fuzzy_transpositions": true,
+       "lenient": false,
+       "zero_terms_query": "NONE",
+       "auto_generate_synonyms_phrase_query": true,
+       "boost": 1.0
+      }
+     }
+    },
+    "aggregations": {
+     "dh2": {
+      "date_histogram": {
+       "field": "ts",
+       "calendar_interval": "1d",
+       "offset": 0,
+       "order": {
+        "_key": "asc"
+       },
+       "keyed": false,
+       "min_doc_count": 1
+      }
+     }
+    }
+   }
+  },
+  {
+   "in": {
+    "size": 0,
+    "query": {
+     "term": {
+      "level": "error"
+     }
+    }
+   },
+   "out": {
+    "size": 0,
+    "query": {
+     "term": {
+      "level": {
+       "value": "error",
+       "boost": 1.0
+      }
+     }
+    }
+   }
+  },
+  {
+   "in": {
+    "size": 3,
+    "query": {
+     "bool": {
+      "filter": [
+       {
+        "range": {
+         "ts": {
+          "gte": "2026-01-01",
+          "lt": "2027-01-01"
+         }
+        }
+       },
+       {
+        "match": {
+         "msg": "disk"
+        }
+       }
+      ],
+      "must_not": [
+       {
+        "exists": {
+         "field": "zzz"
+        }
+       }
+      ],
+      "should": [
+       {
+        "terms": {
+         "host": [
+          "h1",
+          "h2"
+         ]
+        }
+       },
+       {
+        "match_all": {}
+       }
+      ]
+     }
+    },
+    "sort": [
+     {
+      "ts": "desc"
+     }
+    ],
+    "aggs": {
+     "mx": {
+      "max": {
+       "field": "bytes"
+      }
+     },
+     "av": {
+      "avg": {
+       "field": "bytes"
+      }
+     }
+    }
+   },
+   "out": {
+    "size": 3,
+    "query": {
+     "bool": {
+      "filter": [
+       {
+        "range": {
+         "ts": {
+          "from": "2026-01-01",
+          "to": "2027-01-01",
+          "include_lower": true,
+          "include_upper": false,
+          "boost": 1.0
+         }
+        }
+       },
+       {
+        "match": {
+         "msg": {
+          "query": "disk",
+          "operator": "OR",
+          "prefix_length": 0,
+          "max_expansions": 50,
+          "fuzzy_transpositions": true,
+          "lenient": false,
+          "zero_terms_query": "NONE",
+          "auto_generate_synonyms_phrase_query": true,
+          "boost": 1.0
+         }
+        }
+       }
+      ],
+      "must_not": [
+       {
+        "exists": {
+         "field": "zzz",
+         "boost": 1.0
+        }
+       }
+      ],
+      "should": [
+       {
+        "terms": {
+         "host": [
+          "h1",
+          "h2"
+         ],
+         "boost": 1.0
+        }
+       },
+       {
+        "match_all": {
+         "boost": 1.0
+        }
+       }
+      ],
+      "adjust_pure_negative": true,
+      "boost": 1.0
+     }
+    },
+    "sort": [
+     {
+      "ts": {
+       "order": "desc"
+      }
+     }
+    ],
+    "aggregations": {
+     "mx": {
+      "max": {
+       "field": "bytes"
+      }
+     },
+     "av": {
+      "avg": {
+       "field": "bytes"
+      }
+     }
+    }
+   }
+  },
+  {
+   "in": {
+    "size": 0,
+    "query": {
+     "match_all": {}
+    }
+   },
+   "out": {
+    "size": 0,
+    "query": {
+     "match_all": {
+      "boost": 1.0
+     }
+    }
+   }
+  },
+  {
+   "in": {
+    "size": 0,
+    "query": {
+     "term": {
+      "level": "error"
+     }
+    }
+   },
+   "out": {
+    "size": 0,
+    "query": {
+     "term": {
+      "level": {
+       "value": "error",
+       "boost": 1.0
+      }
+     }
+    }
+   }
+  },
+  {
+   "in": {
+    "size": 0,
+    "query": {
+     "match_all": {}
+    }
+   },
+   "out": {
+    "size": 0,
+    "query": {
+     "match_all": {
+      "boost": 1.0
+     }
+    }
+   }
+  },
+  {
+   "in": {
+    "size": 0,
+    "query": {
+     "match_all": {}
+    }
+   },
+   "out": {
+    "size": 0,
+    "query": {
+     "match_all": {
+      "boost": 1.0
+     }
+    }
+   }
+  },
+  {
+   "in": {
+    "size": 0,
+    "query": {
+     "match_all": {}
+    },
+    "aggregations": {
+     "comp": {
+      "composite": {
+       "sources": [
+        {
+         "host": {
+          "terms": {
+           "field": "host"
+          }
+         }
+        }
+       ]
+      },
+      "aggs": {
+       "sb": {
+        "sum": {
+         "field": "bytes"
+        }
+       }
+      }
+     }
+    }
+   },
+   "out": {
+    "size": 0,
+    "query": {
+     "match_all": {
+      "boost": 1.0
+     }
+    },
+    "aggregations": {
+     "comp": {
+      "composite": {
+       "size": 10,
+       "sources": [
+        {
+         "host": {
+          "terms": {
+           "field": "host",
+           "missing_bucket": false,
+           "order": "asc"
+          }
+         }
+        }
+       ]
+      },
+      "aggregations": {
+       "sb": {
+        "sum": {
+         "field": "bytes"
+        }
+       }
+      }
+     }
+    }
+   }
+  }
+ ]
+}

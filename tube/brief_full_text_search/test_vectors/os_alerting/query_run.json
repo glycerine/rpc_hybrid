@@ -1,0 +1,2884 @@
+{
+ "steps": [
+  {
+   "method": "DELETE",
+   "path": "/alert-logs",
+   "body": null,
+   "status": 404,
+   "resp": {
+    "error": {
+     "root_cause": [
+      {
+       "type": "index_not_found_exception",
+       "reason": "no such index [alert-logs]",
+       "index": "alert-logs",
+       "resource.id": "alert-logs",
+       "resource.type": "index_or_alias",
+       "index_uuid": "_na_"
+      }
+     ],
+     "type": "index_not_found_exception",
+     "reason": "no such index [alert-logs]",
+     "index": "alert-logs",
+     "resource.id": "alert-logs",
+     "resource.type": "index_or_alias",
+     "index_uuid": "_na_"
+    },
+    "status": 404
+   },
+   "ignore": [
+    ""
+   ]
+  },
+  {
+   "method": "PUT",
+   "path": "/alert-logs",
+   "body": {
+    "mappings": {
+     "properties": {
+      "ts": {
+       "type": "date"
+      },
+      "level": {
+       "type": "keyword"
+      },
+      "msg": {
+       "type": "text"
+      },
+      "bytes": {
+       "type": "double"
+      },
+      "host": {
+       "type": "keyword"
+      }
+     }
+    }
+   },
+   "status": 200,
+   "resp": {
+    "acknowledged": true,
+    "shards_acknowledged": true,
+    "index": "alert-logs"
+   },
+   "ignore": [
+    ""
+   ]
+  },
+  {
+   "method": "PUT",
+   "path": "/alert-logs/_doc/1?refresh=true",
+   "body": {
+    "ts": "2026-12-07T00:00:00Z",
+    "level": "error",
+    "msg": "disk full",
+    "bytes": 100,
+    "host": "h1"
+   },
+   "status": 201,
+   "resp": {
+    "_index": "alert-logs",
+    "_id": "1",
+    "_version": 1,
+    "result": "created",
+    "forced_refresh": true,
+    "_shards": {
+     "total": 2,
+     "successful": 1,
+     "failed": 0
+    },
+    "_seq_no": 0,
+    "_primary_term": 1
+   },
+   "ignore": [
+    ""
+   ]
+  },
+  {
+   "method": "PUT",
+   "path": "/alert-logs/_doc/2?refresh=true",
+   "body": {
+    "ts": "2026-12-07T00:01:00Z",
+    "level": "info",
+    "msg": "ok",
+    "bytes": 50,
+    "host": "h2"
+   },
+   "status": 201,
+   "resp": {
+    "_index": "alert-logs",
+    "_id": "2",
+    "_version": 1,
+    "result": "created",
+    "forced_refresh": true,
+    "_shards": {
+     "total": 2,
+     "successful": 1,
+     "failed": 0
+    },
+    "_seq_no": 1,
+    "_primary_term": 1
+   },
+   "ignore": [
+    ""
+   ]
+  },
+  {
+   "method": "PUT",
+   "path": "/alert-logs/_doc/3?refresh=true",
+   "body": {
+    "ts": "2026-12-07T00:02:00Z",
+    "level": "error",
+    "msg": "cpu hot",
+    "bytes": 70,
+    "host": "h1"
+   },
+   "status": 201,
+   "resp": {
+    "_index": "alert-logs",
+    "_id": "3",
+    "_version": 1,
+    "result": "created",
+    "forced_refresh": true,
+    "_shards": {
+     "total": 2,
+     "successful": 1,
+     "failed": 0
+    },
+    "_seq_no": 2,
+    "_primary_term": 1
+   },
+   "ignore": [
+    ""
+   ]
+  },
+  {
+   "method": "PUT",
+   "path": "/alert-logs/_doc/4?refresh=true",
+   "body": {
+    "ts": "2026-12-07T00:03:00Z",
+    "level": "warn",
+    "msg": "say \"hi\" <b>&amp;",
+    "bytes": 7.5,
+    "host": "h3"
+   },
+   "status": 201,
+   "resp": {
+    "_index": "alert-logs",
+    "_id": "4",
+    "_version": 1,
+    "result": "created",
+    "forced_refresh": true,
+    "_shards": {
+     "total": 2,
+     "successful": 1,
+     "failed": 0
+    },
+    "_seq_no": 3,
+    "_primary_term": 1
+   },
+   "ignore": [
+    ""
+   ]
+  },
+  {
+   "method": "POST",
+   "path": "/_plugins/_notifications/configs",
+   "body": {
+    "config_id": "alert-wh",
+    "config": {
+     "name": "alert wh",
+     "description": "desc alert wh",
+     "config_type": "webhook",
+     "is_enabled": true,
+     "webhook": {
+      "url": "$HOOK/hook"
+     }
+    }
+   },
+   "status": 200,
+   "resp": {
+    "config_id": "alert-wh"
+   },
+   "ignore": [
+    ""
+   ]
+  },
+  {
+   "method": "POST",
+   "path": "/_plugins/_notifications/configs",
+   "body": {
+    "config_id": "alert-whfail",
+    "config": {
+     "name": "alert whfail",
+     "description": "desc alert whfail",
+     "config_type": "webhook",
+     "is_enabled": true,
+     "webhook": {
+      "url": "$HOOK/fail"
+     }
+    }
+   },
+   "status": 200,
+   "resp": {
+    "config_id": "alert-whfail"
+   },
+   "ignore": [
+    ""
+   ]
+  },
+  {
+   "method": "POST",
+   "path": "/_plugins/_alerting/monitors/_execute?dryrun=true",
+   "body": {
+    "type": "monitor",
+    "monitor_type": "query_level_monitor",
+    "name": "alert-dry\"q",
+    "enabled": true,
+    "schedule": {
+     "period": {
+      "interval": 1,
+      "unit": "DAYS"
+     }
+    },
+    "inputs": [
+     {
+      "search": {
+       "indices": [
+        "alert-logs"
+       ],
+       "query": {
+        "size": 3,
+        "query": {
+         "term": {
+          "host": "h3"
+         }
+        },
+        "aggs": {
+         "mx": {
+          "max": {
+           "field": "bytes"
+          }
+         }
+        }
+       }
+      }
+     }
+    ],
+    "triggers": [
+     {
+      "query_level_trigger": {
+       "name": "t1",
+       "severity": "1",
+       "condition": {
+        "script": {
+         "source": "ctx.results[0].aggregations.mx.value * 2 > 10",
+         "lang": "painless"
+        }
+       },
+       "actions": [
+        {
+         "name": "a1",
+         "destination_id": "alert-wh",
+         "message_template": {
+          "source": "A={{ctx.results.0.hits.hits.0._source.msg}}|B={{{ctx.results.0.hits.hits.0._source.msg}}}|C={{ctx.results.0.hits.total}}|D={{ctx.results.0.aggregations.mx.value}}|E={{ctx.trigger.severity}}|F={{ctx.monitor.name}}|G={{#ctx.results.0.hits.hits}}{{_id}},{{/ctx.results.0.hits.hits}}|H={{^ctx.alert}}noalert{{/ctx.alert}}|I={{ctx.results.0.hits.hits.0._source.bytes}}|M={{ctx.error}}|N={{ctx.results.0.hits.hits.0._source}}|O={{ctx.monitor.enabled}}|Q={{ctx.results.0.hits.total.value}}|R={{ctx.alert.id}}|L={{ctx.monitor.schedule}}"
+         }
+        }
+       ]
+      }
+     },
+     {
+      "query_level_trigger": {
+       "name": "t2",
+       "severity": "3",
+       "condition": {
+        "script": {
+         "source": "return ctx.results[0].hits.hits.size() > 5",
+         "lang": "painless"
+        }
+       },
+       "actions": []
+      }
+     }
+    ]
+   },
+   "status": 200,
+   "resp": {
+    "monitor_name": "alert-dry\"q",
+    "period_start": 1796546882882,
+    "period_end": 1796633282882,
+    "error": null,
+    "input_results": {
+     "results": [
+      {
+       "_shards": {
+        "total": 1,
+        "failed": 0,
+        "successful": 1,
+        "skipped": 0
+       },
+       "hits": {
+        "hits": [
+         {
+          "_index": "alert-logs",
+          "_source": {
+           "msg": "say \"hi\" <b>&amp;",
+           "level": "warn",
+           "bytes": 7.5,
+           "host": "h3",
+           "ts": "2026-12-07T00:03:00Z"
+          },
+          "_id": "4",
+          "_score": 1.0
+         }
+        ],
+        "total": {
+         "value": 1,
+         "relation": "eq"
+        },
+        "max_score": 1.0
+       },
+       "took": 2,
+       "timed_out": false,
+       "aggregations": {
+        "mx": {
+         "value": 7.5
+        }
+       }
+      }
+     ],
+     "ppl_query_results": [],
+     "ppl_num_results": null,
+     "error": null
+    },
+    "trigger_results": {
+     "uESwT6IBLr9Fc_o-SXxD": {
+      "name": "t1",
+      "triggered": true,
+      "action_results": {
+       "uUSwT6IBLr9Fc_o-SXxD": {
+        "id": "uUSwT6IBLr9Fc_o-SXxD",
+        "name": "a1",
+        "output": {
+         "subject": "",
+         "message": "A=say \\\"hi\\\" <b>&amp;|B=say \"hi\" <b>&amp;|C={value=1, relation=eq}|D=7.5|E=1|F=alert-dry\\\"q|G=4,|H=noalert|I=7.5|M=|N={msg=say \\\"hi\\\" <b>&amp;, level=warn, bytes=7.5, host=h3, ts=2026-12-07T00:03:00Z}|O=true|Q=1|R=|L={period={interval=1, unit=Days}}"
+        },
+        "throttled": false,
+        "executionTime": 1796633282859,
+        "error": null
+       }
+      },
+      "ppl_query_results": [],
+      "error": null
+     },
+     "ukSwT6IBLr9Fc_o-SXxD": {
+      "name": "t2",
+      "triggered": false,
+      "action_results": {},
+      "ppl_query_results": [],
+      "error": null
+     }
+    }
+   },
+   "ignore": [
+    "input_results.results.0.took"
+   ]
+  },
+  {
+   "hooks": []
+  },
+  {
+   "method": "POST",
+   "path": "/_plugins/_alerting/monitors/_execute?dryrun=true",
+   "body": {
+    "type": "monitor",
+    "monitor_type": "query_level_monitor",
+    "name": "alert-dry2",
+    "enabled": true,
+    "schedule": {
+     "period": {
+      "interval": 1,
+      "unit": "DAYS"
+     }
+    },
+    "inputs": [
+     {
+      "search": {
+       "indices": [
+        "alert-logs"
+       ],
+       "query": {
+        "size": 0,
+        "query": {
+         "match_all": {}
+        }
+       }
+      }
+     }
+    ],
+    "triggers": [
+     {
+      "query_level_trigger": {
+       "name": "t1",
+       "severity": "1",
+       "condition": {
+        "script": {
+         "source": "ctx.results[0].hits.total.value > ",
+         "lang": "painless"
+        }
+       },
+       "actions": []
+      }
+     }
+    ]
+   },
+   "status": 200,
+   "resp": {
+    "monitor_name": "alert-dry2",
+    "period_start": 1796546883196,
+    "period_end": 1796633283196,
+    "error": null,
+    "input_results": {
+     "results": [
+      {
+       "_shards": {
+        "total": 1,
+        "failed": 0,
+        "successful": 1,
+        "skipped": 0
+       },
+       "hits": {
+        "hits": [],
+        "total": {
+         "value": 4,
+         "relation": "eq"
+        },
+        "max_score": null
+       },
+       "took": 1,
+       "timed_out": false
+      }
+     ],
+     "ppl_query_results": [],
+     "ppl_num_results": null,
+     "error": null
+    },
+    "trigger_results": {
+     "u0SwT6IBLr9Fc_o-Snx9": {
+      "name": "t1",
+      "triggered": true,
+      "action_results": {},
+      "ppl_query_results": [],
+      "error": "{\n  \"type\" : \"script_exception\",\n  \"reason\" : \"compile error\",\n  \"script_stack\" : [\n    \"... ts[0].hits.total.value > \",\n    \"                             ^---- HERE\"\n  ],\n  \"script\" : \"ctx.results[0].hits.total.value > \",\n  \"lang\" : \"painless\",\n  \"position\" : {\n    \"offset\" : 34,\n    \"start\" : 9,\n    \"end\" : 34\n  },\n  \"caused_by\" : {\n    \"type\" : \"illegal_argument_exception\",\n    \"reason\" : \"unexpected end of script.\",\n    \"caused_by\" : {\n      \"type\" : \"no_viable_alt_exception\",\n      \"reason\" : null\n    }\n  }\n}"
+     }
+    }
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/_plugins/_alerting/monitors/_execute?dryrun=true",
+   "body": {
+    "type": "monitor",
+    "monitor_type": "query_level_monitor",
+    "name": "alert-dry3",
+    "enabled": true,
+    "schedule": {
+     "period": {
+      "interval": 1,
+      "unit": "DAYS"
+     }
+    },
+    "inputs": [
+     {
+      "search": {
+       "indices": [
+        "alert-logs"
+       ],
+       "query": {
+        "size": 0,
+        "query": {
+         "match_all": {}
+        }
+       }
+      }
+     }
+    ],
+    "triggers": [
+     {
+      "query_level_trigger": {
+       "name": "t1",
+       "severity": "1",
+       "condition": {
+        "script": {
+         "source": "ctx.results[0].nope.value > 0",
+         "lang": "painless"
+        }
+       },
+       "actions": []
+      }
+     }
+    ]
+   },
+   "status": 200,
+   "resp": {
+    "monitor_name": "alert-dry3",
+    "period_start": 1796546883206,
+    "period_end": 1796633283206,
+    "error": null,
+    "input_results": {
+     "results": [
+      {
+       "_shards": {
+        "total": 1,
+        "failed": 0,
+        "successful": 1,
+        "skipped": 0
+       },
+       "hits": {
+        "hits": [],
+        "total": {
+         "value": 4,
+         "relation": "eq"
+        },
+        "max_score": null
+       },
+       "took": 0,
+       "timed_out": false
+      }
+     ],
+     "ppl_query_results": [],
+     "ppl_num_results": null,
+     "error": null
+    },
+    "trigger_results": {
+     "vESwT6IBLr9Fc_o-SnyG": {
+      "name": "t1",
+      "triggered": true,
+      "action_results": {},
+      "ppl_query_results": [],
+      "error": "{\n  \"type\" : \"script_exception\",\n  \"reason\" : \"runtime error\",\n  \"script_stack\" : [\n    \"ctx.results[0].nope.value > 0\",\n    \"                   ^---- HERE\"\n  ],\n  \"script\" : \"ctx.results[0].nope.value > 0\",\n  \"lang\" : \"painless\",\n  \"position\" : {\n    \"offset\" : 19,\n    \"start\" : 0,\n    \"end\" : 29\n  },\n  \"caused_by\" : {\n    \"type\" : \"null_pointer_exception\",\n    \"reason\" : \"Cannot invoke \\\"Object.getClass()\\\" because \\\"callArgs[0]\\\" is null\"\n  }\n}"
+     }
+    }
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/_plugins/_alerting/monitors/_execute",
+   "body": {
+    "type": "monitor",
+    "monitor_type": "query_level_monitor",
+    "name": "alert-dry4",
+    "enabled": true,
+    "schedule": {
+     "period": {
+      "interval": 1,
+      "unit": "DAYS"
+     }
+    },
+    "inputs": [
+     {
+      "search": {
+       "indices": [
+        "alert-logs"
+       ],
+       "query": {
+        "size": 0,
+        "query": {
+         "match_all": {}
+        }
+       }
+      }
+     }
+    ],
+    "triggers": [
+     {
+      "query_level_trigger": {
+       "name": "t1",
+       "severity": "1",
+       "condition": {
+        "script": {
+         "source": "true",
+         "lang": "painless"
+        }
+       },
+       "actions": [
+        {
+         "name": "a1",
+         "destination_id": "alert-wh",
+         "message_template": {
+          "source": "inline {{ctx.monitor.name}}"
+         }
+        }
+       ]
+      }
+     }
+    ]
+   },
+   "status": 200,
+   "resp": {
+    "monitor_name": "alert-dry4",
+    "period_start": 1796546883215,
+    "period_end": 1796633283215,
+    "error": null,
+    "input_results": {
+     "results": [
+      {
+       "_shards": {
+        "total": 1,
+        "failed": 0,
+        "successful": 1,
+        "skipped": 0
+       },
+       "hits": {
+        "hits": [],
+        "total": {
+         "value": 4,
+         "relation": "eq"
+        },
+        "max_score": null
+       },
+       "took": 0,
+       "timed_out": false
+      }
+     ],
+     "ppl_query_results": [],
+     "ppl_num_results": null,
+     "error": null
+    },
+    "trigger_results": {
+     "vUSwT6IBLr9Fc_o-SnyP": {
+      "name": "t1",
+      "triggered": true,
+      "action_results": {
+       "vkSwT6IBLr9Fc_o-SnyP": {
+        "id": "vkSwT6IBLr9Fc_o-SnyP",
+        "name": "a1",
+        "output": {
+         "subject": "",
+         "message": "inline alert-dry4",
+         "messageId": "{\"event_source\":{\"title\":\"Alerting-Notification Action\",\"reference_id\":\"alert-wh\",\"severity\":\"info\",\"tags\":[]},\"status_list\":[{\"config_id\":\"alert-wh\",\"config_type\":\"webhook\",\"config_name\":\"alert wh\",\"email_recipient_status\":[],\"delivery_status\":{\"status_code\":\"200\",\"status_text\":\"ok-reply\"}}]}"
+        },
+        "throttled": false,
+        "executionTime": 1796633283059,
+        "error": null
+       }
+      },
+      "ppl_query_results": [],
+      "error": null
+     }
+    }
+   },
+   "ignore": [
+    "input_results.results.0.took",
+    "trigger_results"
+   ]
+  },
+  {
+   "hooks": [
+    {
+     "method": "POST",
+     "path": "/hook",
+     "content_type": "text/plain; charset=UTF-8",
+     "body": "inline alert-dry4",
+     "x_a": null
+    }
+   ]
+  },
+  {
+   "method": "POST",
+   "path": "/_plugins/_alerting/monitors?refresh=true",
+   "body": {
+    "type": "monitor",
+    "monitor_type": "query_level_monitor",
+    "name": "alert-q1",
+    "enabled": true,
+    "schedule": {
+     "period": {
+      "interval": 1,
+      "unit": "DAYS"
+     }
+    },
+    "inputs": [
+     {
+      "search": {
+       "indices": [
+        "alert-logs"
+       ],
+       "query": {
+        "size": 0,
+        "query": {
+         "term": {
+          "level": "error"
+         }
+        }
+       }
+      }
+     }
+    ],
+    "triggers": [
+     {
+      "query_level_trigger": {
+       "name": "t1",
+       "severity": "1",
+       "condition": {
+        "script": {
+         "source": "ctx.results[0].hits.total.value > 0",
+         "lang": "painless"
+        }
+       },
+       "actions": [
+        {
+         "name": "a1",
+         "destination_id": "alert-wh",
+         "message_template": {
+          "source": "Monitor {{ctx.monitor.name}} found {{ctx.results.0.hits.total.value}} errors"
+         },
+         "subject_template": {
+          "source": "subj {{ctx.trigger.name}}"
+         },
+         "throttle_enabled": false
+        }
+       ]
+      }
+     }
+    ]
+   },
+   "status": 201,
+   "resp": {
+    "_id": "wUSwT6IBLr9Fc_o-S3zO",
+    "_version": 1,
+    "_seq_no": 29,
+    "_primary_term": 1,
+    "monitor": {
+     "type": "monitor",
+     "schema_version": 0,
+     "name": "alert-q1",
+     "monitor_type": "query_level_monitor",
+     "enabled": true,
+     "enabled_time": 1796633283530,
+     "schedule": {
+      "period": {
+       "interval": 1,
+       "unit": "DAYS"
+      }
+     },
+     "inputs": [
+      {
+       "search": {
+        "indices": [
+         "alert-logs"
+        ],
+        "query": {
+         "size": 0,
+         "query": {
+          "term": {
+           "level": {
+            "value": "error",
+            "boost": 1.0
+           }
+          }
+         }
+        }
+       }
+      }
+     ],
+     "triggers": [
+      {
+       "query_level_trigger": {
+        "id": "v0SwT6IBLr9Fc_o-S3zK",
+        "name": "t1",
+        "severity": "1",
+        "condition": {
+         "script": {
+          "source": "ctx.results[0].hits.total.value > 0",
+          "lang": "painless"
+         }
+        },
+        "actions": [
+         {
+          "id": "wESwT6IBLr9Fc_o-S3zK",
+          "name": "a1",
+          "destination_id": "alert-wh",
+          "message_template": {
+           "source": "Monitor {{ctx.monitor.name}} found {{ctx.results.0.hits.total.value}} errors",
+           "lang": "mustache"
+          },
+          "throttle_enabled": false,
+          "subject_template": {
+           "source": "subj {{ctx.trigger.name}}",
+           "lang": "mustache"
+          }
+         }
+        ]
+       }
+      }
+     ],
+     "last_update_time": 1796633283530,
+     "data_sources": {
+      "query_index": ".opensearch-alerting-queries",
+      "findings_index": ".opensearch-alerting-finding-history-write",
+      "findings_index_pattern": "<.opensearch-alerting-finding-history-{now/d}-1>",
+      "alerts_index": ".opendistro-alerting-alerts",
+      "alerts_history_index": ".opendistro-alerting-alert-history-write",
+      "alerts_history_index_pattern": "<.opendistro-alerting-alert-history-{now/d}-1>",
+      "comments_index": ".opensearch-alerting-comments-history-write",
+      "comments_index_pattern": "<.opensearch-alerting-comments-history-{now/d}-1>",
+      "query_index_mappings_by_type": {},
+      "findings_enabled": false
+     },
+     "delete_query_index_in_every_run": false,
+     "should_create_single_alert_for_findings": false,
+     "owner": "alerting"
+    }
+   },
+   "save": {
+    "M1": "_id",
+    "T1": "monitor.triggers.0.query_level_trigger.id",
+    "A1": "monitor.triggers.0.query_level_trigger.actions.0.id"
+   },
+   "saved": {
+    "M1": "wUSwT6IBLr9Fc_o-S3zO",
+    "T1": "v0SwT6IBLr9Fc_o-S3zK",
+    "A1": "wESwT6IBLr9Fc_o-S3zK"
+   }
+  },
+  {
+   "method": "GET",
+   "path": "/_plugins/_alerting/monitors/alerts?monitorId=$M1",
+   "body": null,
+   "status": 200,
+   "resp": {
+    "alerts": [],
+    "totalAlerts": 0
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/_plugins/_alerting/monitors/$M1/_execute?dryrun=true",
+   "body": null,
+   "status": 200,
+   "resp": {
+    "monitor_name": "alert-q1",
+    "period_start": 1796546883642,
+    "period_end": 1796633283642,
+    "error": null,
+    "input_results": {
+     "results": [
+      {
+       "_shards": {
+        "total": 1,
+        "failed": 0,
+        "successful": 1,
+        "skipped": 0
+       },
+       "hits": {
+        "hits": [],
+        "total": {
+         "value": 2,
+         "relation": "eq"
+        },
+        "max_score": null
+       },
+       "took": 1,
+       "timed_out": false
+      }
+     ],
+     "ppl_query_results": [],
+     "ppl_num_results": null,
+     "error": null
+    },
+    "trigger_results": {
+     "v0SwT6IBLr9Fc_o-S3zK": {
+      "name": "t1",
+      "triggered": true,
+      "action_results": {
+       "wESwT6IBLr9Fc_o-S3zK": {
+        "id": "wESwT6IBLr9Fc_o-S3zK",
+        "name": "a1",
+        "output": {
+         "subject": "subj t1",
+         "message": "Monitor alert-q1 found 2 errors"
+        },
+        "throttled": false,
+        "executionTime": 1796633283459,
+        "error": null
+       }
+      },
+      "ppl_query_results": [],
+      "error": null
+     }
+    }
+   },
+   "ignore": [
+    "input_results.results.0.took"
+   ]
+  },
+  {
+   "hooks": []
+  },
+  {
+   "method": "GET",
+   "path": "/_plugins/_alerting/monitors/alerts?monitorId=$M1",
+   "body": null,
+   "status": 200,
+   "resp": {
+    "alerts": [],
+    "totalAlerts": 0
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/_plugins/_alerting/monitors/$M1/_execute",
+   "body": null,
+   "status": 200,
+   "resp": {
+    "monitor_name": "alert-q1",
+    "period_start": 1796546883955,
+    "period_end": 1796633283955,
+    "error": null,
+    "input_results": {
+     "results": [
+      {
+       "_shards": {
+        "total": 1,
+        "failed": 0,
+        "successful": 1,
+        "skipped": 0
+       },
+       "hits": {
+        "hits": [],
+        "total": {
+         "value": 2,
+         "relation": "eq"
+        },
+        "max_score": null
+       },
+       "took": 1,
+       "timed_out": false
+      }
+     ],
+     "ppl_query_results": [],
+     "ppl_num_results": null,
+     "error": null
+    },
+    "trigger_results": {
+     "v0SwT6IBLr9Fc_o-S3zK": {
+      "name": "t1",
+      "triggered": true,
+      "action_results": {
+       "wESwT6IBLr9Fc_o-S3zK": {
+        "id": "wESwT6IBLr9Fc_o-S3zK",
+        "name": "a1",
+        "output": {
+         "subject": "subj t1",
+         "message": "Monitor alert-q1 found 2 errors",
+         "messageId": "{\"event_source\":{\"title\":\"subj t1\",\"reference_id\":\"alert-wh\",\"severity\":\"info\",\"tags\":[]},\"status_list\":[{\"config_id\":\"alert-wh\",\"config_type\":\"webhook\",\"config_name\":\"alert wh\",\"email_recipient_status\":[],\"delivery_status\":{\"status_code\":\"200\",\"status_text\":\"ok-reply\"}}]}"
+        },
+        "throttled": false,
+        "executionTime": 1796633283859,
+        "error": null
+       }
+      },
+      "ppl_query_results": [],
+      "error": null
+     }
+    }
+   },
+   "ignore": [
+    "input_results.results.0.took"
+   ]
+  },
+  {
+   "hooks": [
+    {
+     "method": "POST",
+     "path": "/hook",
+     "content_type": "text/plain; charset=UTF-8",
+     "body": "Monitor alert-q1 found 2 errors",
+     "x_a": null
+    }
+   ]
+  },
+  {
+   "method": "GET",
+   "path": "/_plugins/_alerting/monitors/alerts?monitorId=$M1",
+   "body": null,
+   "status": 200,
+   "resp": {
+    "alerts": [
+     {
+      "id": "zESwT6IBLr9Fc_o-TXx-",
+      "version": 1,
+      "monitor_id": "wUSwT6IBLr9Fc_o-S3zO",
+      "workflow_id": "",
+      "workflow_name": "",
+      "associated_alert_ids": [],
+      "schema_version": 6,
+      "monitor_version": 1,
+      "monitor_name": "alert-q1",
+      "execution_id": "wUSwT6IBLr9Fc_o-S3zO_2026-12-07T08:48:03.956841091_8e5aea01-f08c-4821-b697-d454f3c44b14",
+      "trigger_id": "v0SwT6IBLr9Fc_o-S3zK",
+      "trigger_name": "t1",
+      "finding_ids": [],
+      "related_doc_ids": [],
+      "state": "ACTIVE",
+      "error_message": null,
+      "alert_history": [],
+      "severity": "1",
+      "action_execution_results": [
+       {
+        "action_id": "wESwT6IBLr9Fc_o-S3zK",
+        "last_execution_time": 1796633283859,
+        "throttled_count": 0
+       }
+      ],
+      "start_time": 1796633283966,
+      "last_notification_time": 1796633283966,
+      "end_time": null,
+      "acknowledged_time": null
+     }
+    ],
+    "totalAlerts": 1
+   },
+   "save": {
+    "AL1": "alerts.0.id"
+   },
+   "saved": {
+    "AL1": "zESwT6IBLr9Fc_o-TXx-"
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/.opendistro-alerting-alerts/_search?expand_wildcards=all",
+   "body": {
+    "query": {
+     "term": {
+      "monitor_id": "$M1"
+     }
+    }
+   },
+   "status": 200,
+   "resp": {
+    "took": 0,
+    "timed_out": false,
+    "_shards": {
+     "total": 1,
+     "successful": 1,
+     "skipped": 0,
+     "failed": 0
+    },
+    "hits": {
+     "total": {
+      "value": 1,
+      "relation": "eq"
+     },
+     "max_score": 1.0,
+     "hits": [
+      {
+       "_index": ".opendistro-alerting-alerts",
+       "_id": "zESwT6IBLr9Fc_o-TXx-",
+       "_score": 1.0,
+       "_routing": "wUSwT6IBLr9Fc_o-S3zO",
+       "_source": {
+        "id": "",
+        "version": -1,
+        "monitor_id": "wUSwT6IBLr9Fc_o-S3zO",
+        "workflow_id": "",
+        "workflow_name": "",
+        "associated_alert_ids": [],
+        "schema_version": 6,
+        "monitor_version": 1,
+        "monitor_name": "alert-q1",
+        "execution_id": "wUSwT6IBLr9Fc_o-S3zO_2026-12-07T08:48:03.956841091_8e5aea01-f08c-4821-b697-d454f3c44b14",
+        "monitor_user": {
+         "name": "",
+         "backend_roles": [],
+         "roles": [],
+         "user_requested_tenant": null,
+         "user_requested_tenant_access": null,
+         "custom_attribute_names": []
+        },
+        "trigger_id": "v0SwT6IBLr9Fc_o-S3zK",
+        "trigger_name": "t1",
+        "finding_ids": [],
+        "related_doc_ids": [],
+        "state": "ACTIVE",
+        "error_message": null,
+        "alert_history": [],
+        "severity": "1",
+        "action_execution_results": [
+         {
+          "action_id": "wESwT6IBLr9Fc_o-S3zK",
+          "last_execution_time": 1796633283859,
+          "throttled_count": 0
+         }
+        ],
+        "start_time": 1796633283966,
+        "last_notification_time": 1796633283966,
+        "end_time": null,
+        "acknowledged_time": null
+       }
+      }
+     ]
+    }
+   },
+   "ignore": [
+    "took",
+    "hits.max_score",
+    "hits.hits.0._score"
+   ]
+  },
+  {
+   "method": "POST",
+   "path": "/_plugins/_alerting/monitors/$M1/_execute",
+   "body": null,
+   "status": 200,
+   "resp": {
+    "monitor_name": "alert-q1",
+    "period_start": 1796546884295,
+    "period_end": 1796633284295,
+    "error": null,
+    "input_results": {
+     "results": [
+      {
+       "_shards": {
+        "total": 1,
+        "failed": 0,
+        "successful": 1,
+        "skipped": 0
+       },
+       "hits": {
+        "hits": [],
+        "total": {
+         "value": 2,
+         "relation": "eq"
+        },
+        "max_score": null
+       },
+       "took": 0,
+       "timed_out": false
+      }
+     ],
+     "ppl_query_results": [],
+     "ppl_num_results": null,
+     "error": null
+    },
+    "trigger_results": {
+     "v0SwT6IBLr9Fc_o-S3zK": {
+      "name": "t1",
+      "triggered": true,
+      "action_results": {
+       "wESwT6IBLr9Fc_o-S3zK": {
+        "id": "wESwT6IBLr9Fc_o-S3zK",
+        "name": "a1",
+        "output": {
+         "subject": "subj t1",
+         "message": "Monitor alert-q1 found 2 errors",
+         "messageId": "{\"event_source\":{\"title\":\"subj t1\",\"reference_id\":\"alert-wh\",\"severity\":\"info\",\"tags\":[]},\"status_list\":[{\"config_id\":\"alert-wh\",\"config_type\":\"webhook\",\"config_name\":\"alert wh\",\"email_recipient_status\":[],\"delivery_status\":{\"status_code\":\"200\",\"status_text\":\"ok-reply\"}}]}"
+        },
+        "throttled": false,
+        "executionTime": 1796633284259,
+        "error": null
+       }
+      },
+      "ppl_query_results": [],
+      "error": null
+     }
+    }
+   },
+   "ignore": [
+    "input_results.results.0.took"
+   ]
+  },
+  {
+   "hooks": [
+    {
+     "method": "POST",
+     "path": "/hook",
+     "content_type": "text/plain; charset=UTF-8",
+     "body": "Monitor alert-q1 found 2 errors",
+     "x_a": null
+    }
+   ]
+  },
+  {
+   "method": "GET",
+   "path": "/_plugins/_alerting/monitors/alerts?monitorId=$M1",
+   "body": null,
+   "status": 200,
+   "resp": {
+    "alerts": [
+     {
+      "id": "zESwT6IBLr9Fc_o-TXx-",
+      "version": 2,
+      "monitor_id": "wUSwT6IBLr9Fc_o-S3zO",
+      "workflow_id": "",
+      "workflow_name": "",
+      "associated_alert_ids": [],
+      "schema_version": 6,
+      "monitor_version": 1,
+      "monitor_name": "alert-q1",
+      "execution_id": "wUSwT6IBLr9Fc_o-S3zO_2026-12-07T08:48:03.956841091_8e5aea01-f08c-4821-b697-d454f3c44b14",
+      "trigger_id": "v0SwT6IBLr9Fc_o-S3zK",
+      "trigger_name": "t1",
+      "finding_ids": [],
+      "related_doc_ids": [],
+      "state": "ACTIVE",
+      "error_message": null,
+      "alert_history": [],
+      "severity": "1",
+      "action_execution_results": [
+       {
+        "action_id": "wESwT6IBLr9Fc_o-S3zK",
+        "last_execution_time": 1796633284259,
+        "throttled_count": 0
+       }
+      ],
+      "start_time": 1796633283966,
+      "last_notification_time": 1796633284305,
+      "end_time": null,
+      "acknowledged_time": null
+     }
+    ],
+    "totalAlerts": 1
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/_plugins/_alerting/monitors/$M1/_acknowledge/alerts",
+   "body": {
+    "alerts": [
+     "$AL1",
+     "alert-zz"
+    ]
+   },
+   "status": 200,
+   "resp": {
+    "success": [
+     "zESwT6IBLr9Fc_o-TXx-"
+    ],
+    "failed": [
+     {
+      "alert-zz": {
+       "failed_reason": "Alert: alert-zz does not exist (it may have already completed)."
+      }
+     }
+    ]
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/_plugins/_alerting/monitors/$M1/_acknowledge/alerts",
+   "body": {
+    "alerts": [
+     "$AL1"
+    ]
+   },
+   "status": 200,
+   "resp": {
+    "success": [],
+    "failed": [
+     {
+      "zESwT6IBLr9Fc_o-TXx-": {
+       "failed_reason": "Alert has already been acknowledged."
+      }
+     }
+    ]
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/_plugins/_alerting/monitors/$M1/_acknowledge/alerts",
+   "body": {},
+   "status": 400,
+   "resp": {
+    "error": {
+     "root_cause": [
+      {
+       "type": "illegal_argument_exception",
+       "reason": "You must provide at least one alert id."
+      }
+     ],
+     "type": "illegal_argument_exception",
+     "reason": "You must provide at least one alert id."
+    },
+    "status": 400
+   }
+  },
+  {
+   "method": "GET",
+   "path": "/_plugins/_alerting/monitors/alerts?monitorId=$M1&alertState=ACKNOWLEDGED",
+   "body": null,
+   "status": 200,
+   "resp": {
+    "alerts": [
+     {
+      "id": "zESwT6IBLr9Fc_o-TXx-",
+      "version": 3,
+      "monitor_id": "wUSwT6IBLr9Fc_o-S3zO",
+      "workflow_id": "",
+      "workflow_name": "",
+      "associated_alert_ids": [],
+      "schema_version": 6,
+      "monitor_version": 1,
+      "monitor_name": "alert-q1",
+      "execution_id": "wUSwT6IBLr9Fc_o-S3zO_2026-12-07T08:48:03.956841091_8e5aea01-f08c-4821-b697-d454f3c44b14",
+      "trigger_id": "v0SwT6IBLr9Fc_o-S3zK",
+      "trigger_name": "t1",
+      "finding_ids": [],
+      "related_doc_ids": [],
+      "state": "ACKNOWLEDGED",
+      "error_message": null,
+      "alert_history": [],
+      "severity": "1",
+      "action_execution_results": [
+       {
+        "action_id": "wESwT6IBLr9Fc_o-S3zK",
+        "last_execution_time": 1796633284259,
+        "throttled_count": 0
+       }
+      ],
+      "start_time": 1796633283966,
+      "last_notification_time": 1796633284305,
+      "end_time": null,
+      "acknowledged_time": 1796633284643
+     }
+    ],
+    "totalAlerts": 1
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/_plugins/_alerting/monitors/$M1/_execute",
+   "body": null,
+   "status": 200,
+   "resp": {
+    "monitor_name": "alert-q1",
+    "period_start": 1796546884684,
+    "period_end": 1796633284684,
+    "error": null,
+    "input_results": {
+     "results": [
+      {
+       "_shards": {
+        "total": 1,
+        "failed": 0,
+        "successful": 1,
+        "skipped": 0
+       },
+       "hits": {
+        "hits": [],
+        "total": {
+         "value": 2,
+         "relation": "eq"
+        },
+        "max_score": null
+       },
+       "took": 1,
+       "timed_out": false
+      }
+     ],
+     "ppl_query_results": [],
+     "ppl_num_results": null,
+     "error": null
+    },
+    "trigger_results": {
+     "v0SwT6IBLr9Fc_o-S3zK": {
+      "name": "t1",
+      "triggered": true,
+      "action_results": {},
+      "ppl_query_results": [],
+      "error": null
+     }
+    }
+   },
+   "ignore": [
+    "input_results.results.0.took"
+   ]
+  },
+  {
+   "hooks": []
+  },
+  {
+   "method": "POST",
+   "path": "/alert-logs/_update/1?refresh=true",
+   "body": {
+    "doc": {
+     "level": "fixed"
+    }
+   },
+   "status": 200,
+   "resp": {
+    "_index": "alert-logs",
+    "_id": "1",
+    "_version": 2,
+    "result": "updated",
+    "forced_refresh": true,
+    "_shards": {
+     "total": 2,
+     "successful": 1,
+     "failed": 0
+    },
+    "_seq_no": 4,
+    "_primary_term": 1
+   },
+   "ignore": [
+    ""
+   ]
+  },
+  {
+   "method": "POST",
+   "path": "/alert-logs/_update/3?refresh=true",
+   "body": {
+    "doc": {
+     "level": "fixed"
+    }
+   },
+   "status": 200,
+   "resp": {
+    "_index": "alert-logs",
+    "_id": "3",
+    "_version": 2,
+    "result": "updated",
+    "forced_refresh": true,
+    "_shards": {
+     "total": 2,
+     "successful": 1,
+     "failed": 0
+    },
+    "_seq_no": 5,
+    "_primary_term": 1
+   },
+   "ignore": [
+    ""
+   ]
+  },
+  {
+   "method": "POST",
+   "path": "/_plugins/_alerting/monitors/$M1/_execute",
+   "body": null,
+   "status": 200,
+   "resp": {
+    "monitor_name": "alert-q1",
+    "period_start": 1796546885029,
+    "period_end": 1796633285029,
+    "error": null,
+    "input_results": {
+     "results": [
+      {
+       "_shards": {
+        "total": 1,
+        "failed": 0,
+        "successful": 1,
+        "skipped": 0
+       },
+       "hits": {
+        "hits": [],
+        "total": {
+         "value": 0,
+         "relation": "eq"
+        },
+        "max_score": null
+       },
+       "took": 1,
+       "timed_out": false
+      }
+     ],
+     "ppl_query_results": [],
+     "ppl_num_results": null,
+     "error": null
+    },
+    "trigger_results": {
+     "v0SwT6IBLr9Fc_o-S3zK": {
+      "name": "t1",
+      "triggered": false,
+      "action_results": {},
+      "ppl_query_results": [],
+      "error": null
+     }
+    }
+   },
+   "ignore": [
+    "input_results.results.0.took"
+   ]
+  },
+  {
+   "hooks": []
+  },
+  {
+   "method": "GET",
+   "path": "/_plugins/_alerting/monitors/alerts?monitorId=$M1",
+   "body": null,
+   "status": 200,
+   "resp": {
+    "alerts": [
+     {
+      "id": "zESwT6IBLr9Fc_o-TXx-",
+      "version": 1,
+      "monitor_id": "wUSwT6IBLr9Fc_o-S3zO",
+      "workflow_id": "",
+      "workflow_name": "",
+      "associated_alert_ids": [],
+      "schema_version": 6,
+      "monitor_version": 1,
+      "monitor_name": "alert-q1",
+      "execution_id": "wUSwT6IBLr9Fc_o-S3zO_2026-12-07T08:48:03.956841091_8e5aea01-f08c-4821-b697-d454f3c44b14",
+      "trigger_id": "v0SwT6IBLr9Fc_o-S3zK",
+      "trigger_name": "t1",
+      "finding_ids": [],
+      "related_doc_ids": [],
+      "state": "COMPLETED",
+      "error_message": null,
+      "alert_history": [],
+      "severity": "1",
+      "action_execution_results": [
+       {
+        "action_id": "wESwT6IBLr9Fc_o-S3zK",
+        "last_execution_time": 1796633284259,
+        "throttled_count": 0
+       }
+      ],
+      "start_time": 1796633283966,
+      "last_notification_time": 1796633284305,
+      "end_time": 1796633285034,
+      "acknowledged_time": 1796633284643
+     }
+    ],
+    "totalAlerts": 1
+   }
+  },
+  {
+   "method": "GET",
+   "path": "/_plugins/_alerting/monitors/alerts?monitorId=$M1&alertState=ACTIVE",
+   "body": null,
+   "status": 200,
+   "resp": {
+    "alerts": [],
+    "totalAlerts": 0
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/.opendistro-alerting-alerts/_search?expand_wildcards=all",
+   "body": {
+    "query": {
+     "term": {
+      "monitor_id": "$M1"
+     }
+    }
+   },
+   "status": 200,
+   "resp": {
+    "took": 0,
+    "timed_out": false,
+    "_shards": {
+     "total": 1,
+     "successful": 1,
+     "skipped": 0,
+     "failed": 0
+    },
+    "hits": {
+     "total": {
+      "value": 0,
+      "relation": "eq"
+     },
+     "max_score": null,
+     "hits": []
+    }
+   },
+   "ignore": [
+    "took"
+   ]
+  },
+  {
+   "method": "POST",
+   "path": "/.opendistro-alerting-alert-history-write/_search?expand_wildcards=all",
+   "body": {
+    "query": {
+     "term": {
+      "monitor_id": "$M1"
+     }
+    }
+   },
+   "status": 200,
+   "resp": {
+    "took": 1,
+    "timed_out": false,
+    "_shards": {
+     "total": 1,
+     "successful": 1,
+     "skipped": 0,
+     "failed": 0
+    },
+    "hits": {
+     "total": {
+      "value": 1,
+      "relation": "eq"
+     },
+     "max_score": 1.0,
+     "hits": [
+      {
+       "_index": ".opendistro-alerting-alert-history-2026.12.07-1",
+       "_id": "zESwT6IBLr9Fc_o-TXx-",
+       "_score": 1.0,
+       "_routing": "wUSwT6IBLr9Fc_o-S3zO",
+       "_source": {
+        "id": "zESwT6IBLr9Fc_o-TXx-",
+        "version": -1,
+        "monitor_id": "wUSwT6IBLr9Fc_o-S3zO",
+        "workflow_id": "",
+        "workflow_name": "",
+        "associated_alert_ids": [],
+        "schema_version": 6,
+        "monitor_version": 1,
+        "monitor_name": "alert-q1",
+        "execution_id": "wUSwT6IBLr9Fc_o-S3zO_2026-12-07T08:48:03.956841091_8e5aea01-f08c-4821-b697-d454f3c44b14",
+        "monitor_user": {
+         "name": "",
+         "backend_roles": [],
+         "roles": [],
+         "user_requested_tenant": null,
+         "user_requested_tenant_access": null,
+         "custom_attribute_names": []
+        },
+        "trigger_id": "v0SwT6IBLr9Fc_o-S3zK",
+        "trigger_name": "t1",
+        "finding_ids": [],
+        "related_doc_ids": [],
+        "state": "COMPLETED",
+        "error_message": null,
+        "alert_history": [],
+        "severity": "1",
+        "action_execution_results": [
+         {
+          "action_id": "wESwT6IBLr9Fc_o-S3zK",
+          "last_execution_time": 1796633284259,
+          "throttled_count": 0
+         }
+        ],
+        "start_time": 1796633283966,
+        "last_notification_time": 1796633284305,
+        "end_time": 1796633285034,
+        "acknowledged_time": 1796633284643
+       }
+      }
+     ]
+    }
+   },
+   "ignore": [
+    "took",
+    "hits.max_score",
+    "hits.hits.0._score"
+   ]
+  },
+  {
+   "method": "POST",
+   "path": "/alert-logs/_update/1?refresh=true",
+   "body": {
+    "doc": {
+     "level": "error"
+    }
+   },
+   "status": 200,
+   "resp": {
+    "_index": "alert-logs",
+    "_id": "1",
+    "_version": 3,
+    "result": "updated",
+    "forced_refresh": true,
+    "_shards": {
+     "total": 2,
+     "successful": 1,
+     "failed": 0
+    },
+    "_seq_no": 6,
+    "_primary_term": 1
+   },
+   "ignore": [
+    ""
+   ]
+  },
+  {
+   "method": "POST",
+   "path": "/_plugins/_alerting/monitors/$M1/_execute",
+   "body": null,
+   "status": 200,
+   "resp": {
+    "monitor_name": "alert-q1",
+    "period_start": 1796546885398,
+    "period_end": 1796633285398,
+    "error": null,
+    "input_results": {
+     "results": [
+      {
+       "_shards": {
+        "total": 1,
+        "failed": 0,
+        "successful": 1,
+        "skipped": 0
+       },
+       "hits": {
+        "hits": [],
+        "total": {
+         "value": 1,
+         "relation": "eq"
+        },
+        "max_score": null
+       },
+       "took": 1,
+       "timed_out": false
+      }
+     ],
+     "ppl_query_results": [],
+     "ppl_num_results": null,
+     "error": null
+    },
+    "trigger_results": {
+     "v0SwT6IBLr9Fc_o-S3zK": {
+      "name": "t1",
+      "triggered": true,
+      "action_results": {
+       "wESwT6IBLr9Fc_o-S3zK": {
+        "id": "wESwT6IBLr9Fc_o-S3zK",
+        "name": "a1",
+        "output": {
+         "subject": "subj t1",
+         "message": "Monitor alert-q1 found 1 errors",
+         "messageId": "{\"event_source\":{\"title\":\"subj t1\",\"reference_id\":\"alert-wh\",\"severity\":\"info\",\"tags\":[]},\"status_list\":[{\"config_id\":\"alert-wh\",\"config_type\":\"webhook\",\"config_name\":\"alert wh\",\"email_recipient_status\":[],\"delivery_status\":{\"status_code\":\"200\",\"status_text\":\"ok-reply\"}}]}"
+        },
+        "throttled": false,
+        "executionTime": 1796633285260,
+        "error": null
+       }
+      },
+      "ppl_query_results": [],
+      "error": null
+     }
+    }
+   },
+   "ignore": [
+    "input_results.results.0.took"
+   ]
+  },
+  {
+   "hooks": [
+    {
+     "method": "POST",
+     "path": "/hook",
+     "content_type": "text/plain; charset=UTF-8",
+     "body": "Monitor alert-q1 found 1 errors",
+     "x_a": null
+    }
+   ]
+  },
+  {
+   "method": "GET",
+   "path": "/_plugins/_alerting/monitors/alerts?monitorId=$M1&sortString=start_time&sortOrder=desc",
+   "body": null,
+   "status": 200,
+   "resp": {
+    "alerts": [
+     {
+      "id": "40SwT6IBLr9Fc_o-U3wh",
+      "version": 1,
+      "monitor_id": "wUSwT6IBLr9Fc_o-S3zO",
+      "workflow_id": "",
+      "workflow_name": "",
+      "associated_alert_ids": [],
+      "schema_version": 6,
+      "monitor_version": 1,
+      "monitor_name": "alert-q1",
+      "execution_id": "wUSwT6IBLr9Fc_o-S3zO_2026-12-07T08:48:05.399526922_746a4a07-4ecc-4f86-8ba5-2ad9817a4cd2",
+      "trigger_id": "v0SwT6IBLr9Fc_o-S3zK",
+      "trigger_name": "t1",
+      "finding_ids": [],
+      "related_doc_ids": [],
+      "state": "ACTIVE",
+      "error_message": null,
+      "alert_history": [],
+      "severity": "1",
+      "action_execution_results": [
+       {
+        "action_id": "wESwT6IBLr9Fc_o-S3zK",
+        "last_execution_time": 1796633285260,
+        "throttled_count": 0
+       }
+      ],
+      "start_time": 1796633285409,
+      "last_notification_time": 1796633285409,
+      "end_time": null,
+      "acknowledged_time": null
+     },
+     {
+      "id": "zESwT6IBLr9Fc_o-TXx-",
+      "version": 1,
+      "monitor_id": "wUSwT6IBLr9Fc_o-S3zO",
+      "workflow_id": "",
+      "workflow_name": "",
+      "associated_alert_ids": [],
+      "schema_version": 6,
+      "monitor_version": 1,
+      "monitor_name": "alert-q1",
+      "execution_id": "wUSwT6IBLr9Fc_o-S3zO_2026-12-07T08:48:03.956841091_8e5aea01-f08c-4821-b697-d454f3c44b14",
+      "trigger_id": "v0SwT6IBLr9Fc_o-S3zK",
+      "trigger_name": "t1",
+      "finding_ids": [],
+      "related_doc_ids": [],
+      "state": "COMPLETED",
+      "error_message": null,
+      "alert_history": [],
+      "severity": "1",
+      "action_execution_results": [
+       {
+        "action_id": "wESwT6IBLr9Fc_o-S3zK",
+        "last_execution_time": 1796633284259,
+        "throttled_count": 0
+       }
+      ],
+      "start_time": 1796633283966,
+      "last_notification_time": 1796633284305,
+      "end_time": 1796633285034,
+      "acknowledged_time": 1796633284643
+     }
+    ],
+    "totalAlerts": 2
+   }
+  },
+  {
+   "method": "GET",
+   "path": "/_plugins/_alerting/monitors/alerts?monitorId=$M1&sortString=start_time&sortOrder=desc&size=1&startIndex=1",
+   "body": null,
+   "status": 200,
+   "resp": {
+    "alerts": [
+     {
+      "id": "zESwT6IBLr9Fc_o-TXx-",
+      "version": 1,
+      "monitor_id": "wUSwT6IBLr9Fc_o-S3zO",
+      "workflow_id": "",
+      "workflow_name": "",
+      "associated_alert_ids": [],
+      "schema_version": 6,
+      "monitor_version": 1,
+      "monitor_name": "alert-q1",
+      "execution_id": "wUSwT6IBLr9Fc_o-S3zO_2026-12-07T08:48:03.956841091_8e5aea01-f08c-4821-b697-d454f3c44b14",
+      "trigger_id": "v0SwT6IBLr9Fc_o-S3zK",
+      "trigger_name": "t1",
+      "finding_ids": [],
+      "related_doc_ids": [],
+      "state": "COMPLETED",
+      "error_message": null,
+      "alert_history": [],
+      "severity": "1",
+      "action_execution_results": [
+       {
+        "action_id": "wESwT6IBLr9Fc_o-S3zK",
+        "last_execution_time": 1796633284259,
+        "throttled_count": 0
+       }
+      ],
+      "start_time": 1796633283966,
+      "last_notification_time": 1796633284305,
+      "end_time": 1796633285034,
+      "acknowledged_time": 1796633284643
+     }
+    ],
+    "totalAlerts": 2
+   }
+  },
+  {
+   "method": "GET",
+   "path": "/_plugins/_alerting/monitors/alerts?monitorId=$M1&severityLevel=2",
+   "body": null,
+   "status": 200,
+   "resp": {
+    "alerts": [],
+    "totalAlerts": 0
+   }
+  },
+  {
+   "method": "GET",
+   "path": "/_plugins/_alerting/monitors/alerts?monitorId=$M1&searchString=alert-q1",
+   "body": null,
+   "status": 200,
+   "resp": {
+    "alerts": [
+     {
+      "id": "zESwT6IBLr9Fc_o-TXx-",
+      "version": 1,
+      "monitor_id": "wUSwT6IBLr9Fc_o-S3zO",
+      "workflow_id": "",
+      "workflow_name": "",
+      "associated_alert_ids": [],
+      "schema_version": 6,
+      "monitor_version": 1,
+      "monitor_name": "alert-q1",
+      "execution_id": "wUSwT6IBLr9Fc_o-S3zO_2026-12-07T08:48:03.956841091_8e5aea01-f08c-4821-b697-d454f3c44b14",
+      "trigger_id": "v0SwT6IBLr9Fc_o-S3zK",
+      "trigger_name": "t1",
+      "finding_ids": [],
+      "related_doc_ids": [],
+      "state": "COMPLETED",
+      "error_message": null,
+      "alert_history": [],
+      "severity": "1",
+      "action_execution_results": [
+       {
+        "action_id": "wESwT6IBLr9Fc_o-S3zK",
+        "last_execution_time": 1796633284259,
+        "throttled_count": 0
+       }
+      ],
+      "start_time": 1796633283966,
+      "last_notification_time": 1796633284305,
+      "end_time": 1796633285034,
+      "acknowledged_time": 1796633284643
+     },
+     {
+      "id": "40SwT6IBLr9Fc_o-U3wh",
+      "version": 1,
+      "monitor_id": "wUSwT6IBLr9Fc_o-S3zO",
+      "workflow_id": "",
+      "workflow_name": "",
+      "associated_alert_ids": [],
+      "schema_version": 6,
+      "monitor_version": 1,
+      "monitor_name": "alert-q1",
+      "execution_id": "wUSwT6IBLr9Fc_o-S3zO_2026-12-07T08:48:05.399526922_746a4a07-4ecc-4f86-8ba5-2ad9817a4cd2",
+      "trigger_id": "v0SwT6IBLr9Fc_o-S3zK",
+      "trigger_name": "t1",
+      "finding_ids": [],
+      "related_doc_ids": [],
+      "state": "ACTIVE",
+      "error_message": null,
+      "alert_history": [],
+      "severity": "1",
+      "action_execution_results": [
+       {
+        "action_id": "wESwT6IBLr9Fc_o-S3zK",
+        "last_execution_time": 1796633285260,
+        "throttled_count": 0
+       }
+      ],
+      "start_time": 1796633285409,
+      "last_notification_time": 1796633285409,
+      "end_time": null,
+      "acknowledged_time": null
+     }
+    ],
+    "totalAlerts": 2
+   }
+  },
+  {
+   "method": "GET",
+   "path": "/_plugins/_alerting/monitors/alerts?bogus=1",
+   "body": null,
+   "status": 400,
+   "resp": {
+    "error": {
+     "root_cause": [
+      {
+       "type": "illegal_argument_exception",
+       "reason": "request [/_plugins/_alerting/monitors/alerts] contains unrecognized parameter: [bogus]"
+      }
+     ],
+     "type": "illegal_argument_exception",
+     "reason": "request [/_plugins/_alerting/monitors/alerts] contains unrecognized parameter: [bogus]"
+    },
+    "status": 400
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/_plugins/_alerting/monitors?refresh=true",
+   "body": {
+    "type": "monitor",
+    "monitor_type": "query_level_monitor",
+    "name": "alert-q2",
+    "enabled": true,
+    "schedule": {
+     "period": {
+      "interval": 1,
+      "unit": "DAYS"
+     }
+    },
+    "inputs": [
+     {
+      "search": {
+       "indices": [
+        "alert-logs"
+       ],
+       "query": {
+        "size": 0,
+        "query": {
+         "match_all": {}
+        }
+       }
+      }
+     }
+    ],
+    "triggers": [
+     {
+      "query_level_trigger": {
+       "name": "t1",
+       "severity": "1",
+       "condition": {
+        "script": {
+         "source": "ctx.results[0].hits.total.value > 1",
+         "lang": "painless"
+        }
+       },
+       "actions": [
+        {
+         "name": "a1",
+         "destination_id": "alert-wh",
+         "message_template": {
+          "source": "throttled {{ctx.monitor.name}} {{ctx.alert.state}}"
+         },
+         "throttle_enabled": true,
+         "throttle": {
+          "value": 10,
+          "unit": "MINUTES"
+         }
+        },
+        {
+         "name": "a2",
+         "destination_id": "alert-whfail",
+         "message_template": {
+          "source": "fails"
+         }
+        }
+       ]
+      }
+     }
+    ]
+   },
+   "status": 201,
+   "resp": {
+    "_id": "70SwT6IBLr9Fc_o-VHx_",
+    "_version": 1,
+    "_seq_no": 32,
+    "_primary_term": 1,
+    "monitor": {
+     "type": "monitor",
+     "schema_version": 0,
+     "name": "alert-q2",
+     "monitor_type": "query_level_monitor",
+     "enabled": true,
+     "enabled_time": 1796633285756,
+     "schedule": {
+      "period": {
+       "interval": 1,
+       "unit": "DAYS"
+      }
+     },
+     "inputs": [
+      {
+       "search": {
+        "indices": [
+         "alert-logs"
+        ],
+        "query": {
+         "size": 0,
+         "query": {
+          "match_all": {
+           "boost": 1.0
+          }
+         }
+        }
+       }
+      }
+     ],
+     "triggers": [
+      {
+       "query_level_trigger": {
+        "id": "7ESwT6IBLr9Fc_o-VHx5",
+        "name": "t1",
+        "severity": "1",
+        "condition": {
+         "script": {
+          "source": "ctx.results[0].hits.total.value > 1",
+          "lang": "painless"
+         }
+        },
+        "actions": [
+         {
+          "id": "7USwT6IBLr9Fc_o-VHx5",
+          "name": "a1",
+          "destination_id": "alert-wh",
+          "message_template": {
+           "source": "throttled {{ctx.monitor.name}} {{ctx.alert.state}}",
+           "lang": "mustache"
+          },
+          "throttle_enabled": true,
+          "throttle": {
+           "value": 10,
+           "unit": "MINUTES"
+          }
+         },
+         {
+          "id": "7kSwT6IBLr9Fc_o-VHx8",
+          "name": "a2",
+          "destination_id": "alert-whfail",
+          "message_template": {
+           "source": "fails",
+           "lang": "mustache"
+          },
+          "throttle_enabled": false
+         }
+        ]
+       }
+      }
+     ],
+     "last_update_time": 1796633285756,
+     "data_sources": {
+      "query_index": ".opensearch-alerting-queries",
+      "findings_index": ".opensearch-alerting-finding-history-write",
+      "findings_index_pattern": "<.opensearch-alerting-finding-history-{now/d}-1>",
+      "alerts_index": ".opendistro-alerting-alerts",
+      "alerts_history_index": ".opendistro-alerting-alert-history-write",
+      "alerts_history_index_pattern": "<.opendistro-alerting-alert-history-{now/d}-1>",
+      "comments_index": ".opensearch-alerting-comments-history-write",
+      "comments_index_pattern": "<.opensearch-alerting-comments-history-{now/d}-1>",
+      "query_index_mappings_by_type": {},
+      "findings_enabled": false
+     },
+     "delete_query_index_in_every_run": false,
+     "should_create_single_alert_for_findings": false,
+     "owner": "alerting"
+    }
+   },
+   "save": {
+    "M2": "_id",
+    "T2": "monitor.triggers.0.query_level_trigger.id",
+    "A2": "monitor.triggers.0.query_level_trigger.actions.0.id",
+    "A3": "monitor.triggers.0.query_level_trigger.actions.1.id"
+   },
+   "saved": {
+    "M2": "70SwT6IBLr9Fc_o-VHx_",
+    "T2": "7ESwT6IBLr9Fc_o-VHx5",
+    "A2": "7USwT6IBLr9Fc_o-VHx5",
+    "A3": "7kSwT6IBLr9Fc_o-VHx8"
+   }
+  },
+  {
+   "method": "GET",
+   "path": "/_plugins/_alerting/monitors/$M2",
+   "body": null,
+   "status": 200,
+   "resp": {
+    "_id": "70SwT6IBLr9Fc_o-VHx_",
+    "_version": 1,
+    "_seq_no": 32,
+    "_primary_term": 1,
+    "monitor": {
+     "type": "monitor",
+     "schema_version": 0,
+     "name": "alert-q2",
+     "monitor_type": "query_level_monitor",
+     "enabled": true,
+     "enabled_time": 1796633285756,
+     "schedule": {
+      "period": {
+       "interval": 1,
+       "unit": "DAYS"
+      }
+     },
+     "inputs": [
+      {
+       "search": {
+        "indices": [
+         "alert-logs"
+        ],
+        "query": {
+         "size": 0,
+         "query": {
+          "match_all": {
+           "boost": 1.0
+          }
+         }
+        }
+       }
+      }
+     ],
+     "triggers": [
+      {
+       "query_level_trigger": {
+        "id": "7ESwT6IBLr9Fc_o-VHx5",
+        "name": "t1",
+        "severity": "1",
+        "condition": {
+         "script": {
+          "source": "ctx.results[0].hits.total.value > 1",
+          "lang": "painless"
+         }
+        },
+        "actions": [
+         {
+          "id": "7USwT6IBLr9Fc_o-VHx5",
+          "name": "a1",
+          "destination_id": "alert-wh",
+          "message_template": {
+           "source": "throttled {{ctx.monitor.name}} {{ctx.alert.state}}",
+           "lang": "mustache"
+          },
+          "throttle_enabled": true,
+          "throttle": {
+           "value": 10,
+           "unit": "MINUTES"
+          }
+         },
+         {
+          "id": "7kSwT6IBLr9Fc_o-VHx8",
+          "name": "a2",
+          "destination_id": "alert-whfail",
+          "message_template": {
+           "source": "fails",
+           "lang": "mustache"
+          },
+          "throttle_enabled": false
+         }
+        ]
+       }
+      }
+     ],
+     "last_update_time": 1796633285756,
+     "data_sources": {
+      "query_index": ".opensearch-alerting-queries",
+      "findings_index": ".opensearch-alerting-finding-history-write",
+      "findings_index_pattern": "<.opensearch-alerting-finding-history-{now/d}-1>",
+      "alerts_index": ".opendistro-alerting-alerts",
+      "alerts_history_index": ".opendistro-alerting-alert-history-write",
+      "alerts_history_index_pattern": "<.opendistro-alerting-alert-history-{now/d}-1>",
+      "comments_index": ".opensearch-alerting-comments-history-write",
+      "comments_index_pattern": "<.opensearch-alerting-comments-history-{now/d}-1>",
+      "query_index_mappings_by_type": {},
+      "findings_enabled": false
+     },
+     "delete_query_index_in_every_run": false,
+     "should_create_single_alert_for_findings": false,
+     "owner": "alerting"
+    },
+    "associated_workflows": []
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/_plugins/_alerting/monitors/$M2/_execute",
+   "body": null,
+   "status": 200,
+   "resp": {
+    "monitor_name": "alert-q2",
+    "period_start": 1796546885825,
+    "period_end": 1796633285825,
+    "error": null,
+    "input_results": {
+     "results": [
+      {
+       "_shards": {
+        "total": 1,
+        "failed": 0,
+        "successful": 1,
+        "skipped": 0
+       },
+       "hits": {
+        "hits": [],
+        "total": {
+         "value": 4,
+         "relation": "eq"
+        },
+        "max_score": null
+       },
+       "took": 0,
+       "timed_out": false
+      }
+     ],
+     "ppl_query_results": [],
+     "ppl_num_results": null,
+     "error": null
+    },
+    "trigger_results": {
+     "7ESwT6IBLr9Fc_o-VHx5": {
+      "name": "t1",
+      "triggered": true,
+      "action_results": {
+       "7USwT6IBLr9Fc_o-VHx5": {
+        "id": "7USwT6IBLr9Fc_o-VHx5",
+        "name": "a1",
+        "output": {
+         "subject": "",
+         "message": "throttled alert-q2 ",
+         "messageId": "{\"event_source\":{\"title\":\"Alerting-Notification Action\",\"reference_id\":\"alert-wh\",\"severity\":\"info\",\"tags\":[]},\"status_list\":[{\"config_id\":\"alert-wh\",\"config_type\":\"webhook\",\"config_name\":\"alert wh\",\"email_recipient_status\":[],\"delivery_status\":{\"status_code\":\"200\",\"status_text\":\"ok-reply\"}}]}"
+        },
+        "throttled": false,
+        "executionTime": 1796633285660,
+        "error": null
+       },
+       "7kSwT6IBLr9Fc_o-VHx8": {
+        "id": "7kSwT6IBLr9Fc_o-VHx8",
+        "name": "a2",
+        "output": {},
+        "throttled": false,
+        "executionTime": 1796633285660,
+        "error": "{\"event_status_list\": [{\"config_id\":\"alert-whfail\",\"config_type\":\"webhook\",\"config_name\":\"alert whfail\",\"email_recipient_status\":[],\"delivery_status\":{\"status_code\":\"500\",\"status_text\":\"Failed to send webhook message Failed: Internal Server Error\"}}]}"
+       }
+      },
+      "ppl_query_results": [],
+      "error": null
+     }
+    }
+   },
+   "ignore": [
+    "input_results.results.0.took"
+   ]
+  },
+  {
+   "hooks": [
+    {
+     "method": "POST",
+     "path": "/hook",
+     "content_type": "text/plain; charset=UTF-8",
+     "body": "throttled alert-q2 ",
+     "x_a": null
+    },
+    {
+     "method": "POST",
+     "path": "/fail",
+     "content_type": "text/plain; charset=UTF-8",
+     "body": "fails",
+     "x_a": null
+    }
+   ]
+  },
+  {
+   "method": "POST",
+   "path": "/_plugins/_alerting/monitors/$M2/_execute",
+   "body": null,
+   "status": 200,
+   "resp": {
+    "monitor_name": "alert-q2",
+    "period_start": 1796546886215,
+    "period_end": 1796633286215,
+    "error": null,
+    "input_results": {
+     "results": [
+      {
+       "_shards": {
+        "total": 1,
+        "failed": 0,
+        "successful": 1,
+        "skipped": 0
+       },
+       "hits": {
+        "hits": [],
+        "total": {
+         "value": 4,
+         "relation": "eq"
+        },
+        "max_score": null
+       },
+       "took": 1,
+       "timed_out": false
+      }
+     ],
+     "ppl_query_results": [],
+     "ppl_num_results": null,
+     "error": null
+    },
+    "trigger_results": {
+     "7ESwT6IBLr9Fc_o-VHx5": {
+      "name": "t1",
+      "triggered": true,
+      "action_results": {
+       "7USwT6IBLr9Fc_o-VHx5": {
+        "id": "7USwT6IBLr9Fc_o-VHx5",
+        "name": "a1",
+        "output": {},
+        "throttled": true,
+        "executionTime": null,
+        "error": null
+       },
+       "7kSwT6IBLr9Fc_o-VHx8": {
+        "id": "7kSwT6IBLr9Fc_o-VHx8",
+        "name": "a2",
+        "output": {},
+        "throttled": false,
+        "executionTime": 1796633286060,
+        "error": "{\"event_status_list\": [{\"config_id\":\"alert-whfail\",\"config_type\":\"webhook\",\"config_name\":\"alert whfail\",\"email_recipient_status\":[],\"delivery_status\":{\"status_code\":\"500\",\"status_text\":\"Failed to send webhook message Failed: Internal Server Error\"}}]}"
+       }
+      },
+      "ppl_query_results": [],
+      "error": null
+     }
+    }
+   },
+   "ignore": [
+    "input_results.results.0.took"
+   ]
+  },
+  {
+   "hooks": [
+    {
+     "method": "POST",
+     "path": "/fail",
+     "content_type": "text/plain; charset=UTF-8",
+     "body": "fails",
+     "x_a": null
+    }
+   ]
+  },
+  {
+   "method": "GET",
+   "path": "/_plugins/_alerting/monitors/alerts?monitorId=$M2",
+   "body": null,
+   "status": 200,
+   "resp": {
+    "alerts": [
+     {
+      "id": "-USwT6IBLr9Fc_o-VHzW",
+      "version": 2,
+      "monitor_id": "70SwT6IBLr9Fc_o-VHx_",
+      "workflow_id": "",
+      "workflow_name": "",
+      "associated_alert_ids": [],
+      "schema_version": 6,
+      "monitor_version": 1,
+      "monitor_name": "alert-q2",
+      "execution_id": "70SwT6IBLr9Fc_o-VHx__2026-12-07T08:48:05.826414736_bc16c20c-26d0-4ea0-a4fd-3b8934d5ae70",
+      "trigger_id": "7ESwT6IBLr9Fc_o-VHx5",
+      "trigger_name": "t1",
+      "finding_ids": [],
+      "related_doc_ids": [],
+      "state": "ERROR",
+      "error_message": "Failed running action:\nOpenSearchStatusException[{\"event_status_list\": [{\"config_id\":\"alert-whfail\",\"config_type\":\"webhook\",\"config_name\":\"alert whfail\",\"email_recipient_status\":[],\"delivery_status\":{\"status_code\":\"500\",\"status_text\":\"Failed to send webhook message Failed: Internal Server Error\"}}]}]",
+      "alert_history": [
+       {
+        "timestamp": 1796633286227,
+        "message": "Failed running action:\nOpenSearchStatusException[{\"event_status_list\": [{\"config_id\":\"alert-whfail\",\"config_type\":\"webhook\",\"config_name\":\"alert whfail\",\"email_recipient_status\":[],\"delivery_status\":{\"status_code\":\"500\",\"status_text\":\"Failed to send webhook message Failed: Internal Server Error\"}}]}]"
+       },
+       {
+        "timestamp": 1796633285846,
+        "message": "Failed running action:\nOpenSearchStatusException[{\"event_status_list\": [{\"config_id\":\"alert-whfail\",\"config_type\":\"webhook\",\"config_name\":\"alert whfail\",\"email_recipient_status\":[],\"delivery_status\":{\"status_code\":\"500\",\"status_text\":\"Failed to send webhook message Failed: Internal Server Error\"}}]}]"
+       }
+      ],
+      "severity": "1",
+      "action_execution_results": [
+       {
+        "action_id": "7USwT6IBLr9Fc_o-VHx5",
+        "last_execution_time": 1796633285660,
+        "throttled_count": 1
+       },
+       {
+        "action_id": "7kSwT6IBLr9Fc_o-VHx8",
+        "last_execution_time": 1796633286060,
+        "throttled_count": 0
+       }
+      ],
+      "start_time": 1796633285846,
+      "last_notification_time": 1796633286227,
+      "end_time": null,
+      "acknowledged_time": null
+     }
+    ],
+    "totalAlerts": 1
+   }
+  },
+  {
+   "method": "PUT",
+   "path": "/_plugins/_alerting/monitors/$M2?refresh=true",
+   "body": {
+    "type": "monitor",
+    "monitor_type": "query_level_monitor",
+    "name": "alert-q2",
+    "enabled": true,
+    "schedule": {
+     "period": {
+      "interval": 1,
+      "unit": "DAYS"
+     }
+    },
+    "inputs": [
+     {
+      "search": {
+       "indices": [
+        "alert-logs"
+       ],
+       "query": {
+        "size": 0,
+        "query": {
+         "match_all": {}
+        }
+       }
+      }
+     }
+    ],
+    "triggers": [
+     {
+      "query_level_trigger": {
+       "name": "t1",
+       "severity": "1",
+       "condition": {
+        "script": {
+         "source": "ctx.results[0].nope.value > 1",
+         "lang": "painless"
+        }
+       },
+       "actions": [
+        {
+         "name": "a1",
+         "destination_id": "alert-wh",
+         "message_template": {
+          "source": "err {{ctx.error}}"
+         }
+        }
+       ]
+      }
+     }
+    ]
+   },
+   "status": 200,
+   "resp": {
+    "_id": "70SwT6IBLr9Fc_o-VHx_",
+    "_version": 2,
+    "_seq_no": 35,
+    "_primary_term": 1,
+    "monitor": {
+     "type": "monitor",
+     "schema_version": 9,
+     "name": "alert-q2",
+     "monitor_type": "query_level_monitor",
+     "enabled": true,
+     "enabled_time": 1796633285756,
+     "schedule": {
+      "period": {
+       "interval": 1,
+       "unit": "DAYS"
+      }
+     },
+     "inputs": [
+      {
+       "search": {
+        "indices": [
+         "alert-logs"
+        ],
+        "query": {
+         "size": 0,
+         "query": {
+          "match_all": {
+           "boost": 1.0
+          }
+         }
+        }
+       }
+      }
+     ],
+     "triggers": [
+      {
+       "query_level_trigger": {
+        "id": "AESwT6IBLr9Fc_o-V32j",
+        "name": "t1",
+        "severity": "1",
+        "condition": {
+         "script": {
+          "source": "ctx.results[0].nope.value > 1",
+          "lang": "painless"
+         }
+        },
+        "actions": [
+         {
+          "id": "AUSwT6IBLr9Fc_o-V32j",
+          "name": "a1",
+          "destination_id": "alert-wh",
+          "message_template": {
+           "source": "err {{ctx.error}}",
+           "lang": "mustache"
+          },
+          "throttle_enabled": false
+         }
+        ]
+       }
+      }
+     ],
+     "last_update_time": 1796633286563,
+     "data_sources": {
+      "query_index": ".opensearch-alerting-queries",
+      "findings_index": ".opensearch-alerting-finding-history-write",
+      "findings_index_pattern": "<.opensearch-alerting-finding-history-{now/d}-1>",
+      "alerts_index": ".opendistro-alerting-alerts",
+      "alerts_history_index": ".opendistro-alerting-alert-history-write",
+      "alerts_history_index_pattern": "<.opendistro-alerting-alert-history-{now/d}-1>",
+      "comments_index": ".opensearch-alerting-comments-history-write",
+      "comments_index_pattern": "<.opensearch-alerting-comments-history-{now/d}-1>",
+      "query_index_mappings_by_type": {},
+      "findings_enabled": false
+     },
+     "delete_query_index_in_every_run": false,
+     "should_create_single_alert_for_findings": false,
+     "owner": "alerting"
+    }
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/_plugins/_alerting/monitors/$M2/_execute",
+   "body": null,
+   "status": 200,
+   "resp": {
+    "monitor_name": "alert-q2",
+    "period_start": 1796546886594,
+    "period_end": 1796633286594,
+    "error": null,
+    "input_results": {
+     "results": [
+      {
+       "_shards": {
+        "total": 1,
+        "failed": 0,
+        "successful": 1,
+        "skipped": 0
+       },
+       "hits": {
+        "hits": [],
+        "total": {
+         "value": 4,
+         "relation": "eq"
+        },
+        "max_score": null
+       },
+       "took": 1,
+       "timed_out": false
+      }
+     ],
+     "ppl_query_results": [],
+     "ppl_num_results": null,
+     "error": null
+    },
+    "trigger_results": {
+     "AESwT6IBLr9Fc_o-V32j": {
+      "name": "t1",
+      "triggered": true,
+      "action_results": {
+       "AUSwT6IBLr9Fc_o-V32j": {
+        "id": "AUSwT6IBLr9Fc_o-V32j",
+        "name": "a1",
+        "output": {
+         "subject": "",
+         "message": "err ScriptException[runtime error]; nested: NullPointerException[Cannot invoke \\\"Object.getClass()\\\" because \\\"callArgs[0]\\\" is null];",
+         "messageId": "{\"event_source\":{\"title\":\"Alerting-Notification Action\",\"reference_id\":\"alert-wh\",\"severity\":\"info\",\"tags\":[]},\"status_list\":[{\"config_id\":\"alert-wh\",\"config_type\":\"webhook\",\"config_name\":\"alert wh\",\"email_recipient_status\":[],\"delivery_status\":{\"status_code\":\"200\",\"status_text\":\"ok-reply\"}}]}"
+        },
+        "throttled": false,
+        "executionTime": 1796633286460,
+        "error": null
+       }
+      },
+      "ppl_query_results": [],
+      "error": "{\n  \"type\" : \"script_exception\",\n  \"reason\" : \"runtime error\",\n  \"script_stack\" : [\n    \"ctx.results[0].nope.value > 1\",\n    \"                   ^---- HERE\"\n  ],\n  \"script\" : \"ctx.results[0].nope.value > 1\",\n  \"lang\" : \"painless\",\n  \"position\" : {\n    \"offset\" : 19,\n    \"start\" : 0,\n    \"end\" : 29\n  },\n  \"caused_by\" : {\n    \"type\" : \"null_pointer_exception\",\n    \"reason\" : \"Cannot invoke \\\"Object.getClass()\\\" because \\\"callArgs[0]\\\" is null\"\n  }\n}"
+     }
+    }
+   },
+   "ignore": [
+    "input_results.results.0.took"
+   ]
+  },
+  {
+   "hooks": [
+    {
+     "method": "POST",
+     "path": "/hook",
+     "content_type": "text/plain; charset=UTF-8",
+     "body": "err ScriptException[runtime error]; nested: NullPointerException[Cannot invoke \\\"Object.getClass()\\\" because \\\"callArgs[0]\\\" is null];",
+     "x_a": null
+    }
+   ]
+  },
+  {
+   "method": "GET",
+   "path": "/_plugins/_alerting/monitors/alerts?monitorId=$M2&sortString=start_time&sortOrder=asc",
+   "body": null,
+   "status": 200,
+   "resp": {
+    "alerts": [
+     {
+      "id": "CUSwT6IBLr9Fc_o-V33R",
+      "version": 1,
+      "monitor_id": "70SwT6IBLr9Fc_o-VHx_",
+      "workflow_id": "",
+      "workflow_name": "",
+      "associated_alert_ids": [],
+      "schema_version": 6,
+      "monitor_version": 2,
+      "monitor_name": "alert-q2",
+      "execution_id": "70SwT6IBLr9Fc_o-VHx__2026-12-07T08:48:06.595178399_885db18b-c3ce-4381-b0f2-a6dff23b512e",
+      "trigger_id": "AESwT6IBLr9Fc_o-V32j",
+      "trigger_name": "t1",
+      "finding_ids": [],
+      "related_doc_ids": [],
+      "state": "ERROR",
+      "error_message": "Failed evaluating trigger:\nctx.results[0].nope.value > 1\n                   ^---- HERE",
+      "alert_history": [
+       {
+        "timestamp": 1796633286609,
+        "message": "Failed evaluating trigger:\nctx.results[0].nope.value > 1\n                   ^---- HERE"
+       }
+      ],
+      "severity": "1",
+      "action_execution_results": [
+       {
+        "action_id": "AUSwT6IBLr9Fc_o-V32j",
+        "last_execution_time": 1796633286460,
+        "throttled_count": 0
+       }
+      ],
+      "start_time": 1796633286609,
+      "last_notification_time": 1796633286609,
+      "end_time": null,
+      "acknowledged_time": null
+     }
+    ],
+    "totalAlerts": 1
+   }
+  },
+  {
+   "method": "DELETE",
+   "path": "/_plugins/_alerting/monitors/$M1?refresh=true",
+   "body": null,
+   "status": 200,
+   "resp": {
+    "_id": "wUSwT6IBLr9Fc_o-S3zO",
+    "_version": 2
+   }
+  },
+  {
+   "method": "GET",
+   "path": "/_plugins/_alerting/monitors/alerts?monitorId=$M1&sortString=start_time&sortOrder=asc",
+   "body": null,
+   "status": 200,
+   "resp": {
+    "alerts": [
+     {
+      "id": "zESwT6IBLr9Fc_o-TXx-",
+      "version": 1,
+      "monitor_id": "wUSwT6IBLr9Fc_o-S3zO",
+      "workflow_id": "",
+      "workflow_name": "",
+      "associated_alert_ids": [],
+      "schema_version": 6,
+      "monitor_version": 1,
+      "monitor_name": "alert-q1",
+      "execution_id": "wUSwT6IBLr9Fc_o-S3zO_2026-12-07T08:48:03.956841091_8e5aea01-f08c-4821-b697-d454f3c44b14",
+      "trigger_id": "v0SwT6IBLr9Fc_o-S3zK",
+      "trigger_name": "t1",
+      "finding_ids": [],
+      "related_doc_ids": [],
+      "state": "COMPLETED",
+      "error_message": null,
+      "alert_history": [],
+      "severity": "1",
+      "action_execution_results": [
+       {
+        "action_id": "wESwT6IBLr9Fc_o-S3zK",
+        "last_execution_time": 1796633284259,
+        "throttled_count": 0
+       }
+      ],
+      "start_time": 1796633283966,
+      "last_notification_time": 1796633284305,
+      "end_time": 1796633285034,
+      "acknowledged_time": 1796633284643
+     },
+     {
+      "id": "40SwT6IBLr9Fc_o-U3wh",
+      "version": 1,
+      "monitor_id": "wUSwT6IBLr9Fc_o-S3zO",
+      "workflow_id": "",
+      "workflow_name": "",
+      "associated_alert_ids": [],
+      "schema_version": 6,
+      "monitor_version": 1,
+      "monitor_name": "alert-q1",
+      "execution_id": "wUSwT6IBLr9Fc_o-S3zO_2026-12-07T08:48:05.399526922_746a4a07-4ecc-4f86-8ba5-2ad9817a4cd2",
+      "trigger_id": "v0SwT6IBLr9Fc_o-S3zK",
+      "trigger_name": "t1",
+      "finding_ids": [],
+      "related_doc_ids": [],
+      "state": "ACTIVE",
+      "error_message": null,
+      "alert_history": [],
+      "severity": "1",
+      "action_execution_results": [
+       {
+        "action_id": "wESwT6IBLr9Fc_o-S3zK",
+        "last_execution_time": 1796633285260,
+        "throttled_count": 0
+       }
+      ],
+      "start_time": 1796633285409,
+      "last_notification_time": 1796633285409,
+      "end_time": null,
+      "acknowledged_time": null
+     }
+    ],
+    "totalAlerts": 2
+   }
+  },
+  {
+   "method": "DELETE",
+   "path": "/_plugins/_alerting/monitors/$M2?refresh=true",
+   "body": null,
+   "status": 200,
+   "resp": {
+    "_id": "70SwT6IBLr9Fc_o-VHx_",
+    "_version": 3
+   }
+  },
+  {
+   "method": "GET",
+   "path": "/_plugins/_alerting/monitors/alerts?monitorId=$M2&alertState=DELETED",
+   "body": null,
+   "status": 200,
+   "resp": {
+    "alerts": [],
+    "totalAlerts": 0
+   }
+  },
+  {
+   "method": "DELETE",
+   "path": "/_plugins/_notifications/configs/alert-wh",
+   "body": null,
+   "status": 200,
+   "resp": {
+    "delete_response_list": {
+     "alert-wh": "OK"
+    }
+   },
+   "ignore": [
+    ""
+   ]
+  },
+  {
+   "method": "DELETE",
+   "path": "/_plugins/_notifications/configs/alert-whfail",
+   "body": null,
+   "status": 200,
+   "resp": {
+    "delete_response_list": {
+     "alert-whfail": "OK"
+    }
+   },
+   "ignore": [
+    ""
+   ]
+  },
+  {
+   "method": "DELETE",
+   "path": "/alert-logs",
+   "body": null,
+   "status": 200,
+   "resp": {
+    "acknowledged": true
+   },
+   "ignore": [
+    ""
+   ]
+  }
+ ]
+}
