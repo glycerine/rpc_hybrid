@@ -1,0 +1,10 @@
+{"index":{"_id":"1"}}
+{"title":"quick brown fox","cat":"a","n":1,"tags":["z","b","m"],"csv":"x,y,,"}
+{"index":{"_id":"2"}}
+{"title":"lazy brown dog","cat":"b","n":2,"tags":["c","a"],"csv":"p q"}
+{"index":{"_id":"3"}}
+{"title":"quick red fox","cat":"a","n":3,"tags":["q"]}
+{"index":{"_id":"4"}}
+{"title":"slow green turtle","cat":"c","n":4}
+{"index":{"_id":"5"}}
+{"title":"brown bear","cat":"b","n":5,"tags":[]}

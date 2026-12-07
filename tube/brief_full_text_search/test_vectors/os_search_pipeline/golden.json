@@ -1,0 +1,2871 @@
+{
+ "cleanup_docs": {
+  "status": 200,
+  "body": {
+   "acknowledged": true
+  }
+ },
+ "cleanup_dp": {
+  "status": 200,
+  "body": {
+   "acknowledged": true
+  }
+ },
+ "cleanup_dp2": {
+  "status": 200,
+  "body": {
+   "acknowledged": true
+  }
+ },
+ "cleanup_dp3": {
+  "status": 200,
+  "body": {
+   "acknowledged": true
+  }
+ },
+ "count_param_unknown": {
+  "status": 400,
+  "body": {
+   "error": {
+    "reason": "request [/sp-docs/_count] contains unrecognized parameter: [search_pipeline]",
+    "root_cause": [
+     {
+      "reason": "request [/sp-docs/_count] contains unrecognized parameter: [search_pipeline]",
+      "type": "illegal_argument_exception"
+     }
+    ],
+    "type": "illegal_argument_exception"
+   },
+   "status": 400
+  }
+ },
+ "default_after_unset": {
+  "status": 200,
+  "body": {
+   "hits": {
+    "total": {
+     "relation": "eq",
+     "value": 4
+    }
+   }
+  }
+ },
+ "default_agree": {
+  "status": 200,
+  "body": {
+   "hits": {
+    "total": {
+     "relation": "eq",
+     "value": 4
+    }
+   }
+  }
+ },
+ "default_conflict": {
+  "status": 200,
+  "body": {
+   "hits": {
+    "total": {
+     "relation": "eq",
+     "value": 10
+    }
+   }
+  }
+ },
+ "default_conflict_with_missing": {
+  "status": 200,
+  "body": {
+   "hits": {
+    "total": {
+     "relation": "eq",
+     "value": 5
+    }
+   }
+  }
+ },
+ "default_count": {
+  "status": 200,
+  "body": {
+   "count": 2
+  }
+ },
+ "default_explicit_none": {
+  "status": 200,
+  "body": {
+   "hits": {
+    "total": {
+     "relation": "eq",
+     "value": 5
+    }
+   }
+  }
+ },
+ "default_explicit_none_conflict": {
+  "status": 200,
+  "body": {
+   "hits": {
+    "total": {
+     "relation": "eq",
+     "value": 4
+    }
+   }
+  }
+ },
+ "default_missing_pipeline": {
+  "status": 400,
+  "body": {
+   "error": {
+    "reason": "Pipeline sp-missing is not defined",
+    "root_cause": [
+     {
+      "reason": "Pipeline sp-missing is not defined",
+      "type": "illegal_argument_exception"
+     }
+    ],
+    "type": "illegal_argument_exception"
+   },
+   "status": 400
+  }
+ },
+ "default_msearch": {
+  "status": 200,
+  "body": {
+   "responses": [
+    {
+     "hits": {
+      "total": {
+       "relation": "eq",
+       "value": 2
+      }
+     }
+    },
+    {
+     "hits": {
+      "total": {
+       "relation": "eq",
+       "value": 1
+      }
+     }
+    },
+    {
+     "hits": {
+      "total": {
+       "relation": "eq",
+       "value": 2
+      }
+     }
+    }
+   ]
+  }
+ },
+ "default_overridden": {
+  "status": 200,
+  "body": {
+   "hits": {
+    "hits": [
+     {
+      "_id": "2"
+     },
+     {
+      "_id": "5"
+     }
+    ],
+    "total": {
+     "relation": "eq",
+     "value": 2
+    }
+   }
+  }
+ },
+ "default_scroll": {
+  "status": 200,
+  "body": {
+   "hits": {
+    "hits": [
+     {
+      "_id": "1"
+     }
+    ],
+    "total": {
+     "relation": "eq",
+     "value": 2
+    }
+   }
+  }
+ },
+ "default_single": {
+  "status": 200,
+  "body": {
+   "hits": {
+    "hits": [
+     {
+      "_id": "1"
+     },
+     {
+      "_id": "3"
+     }
+    ],
+    "total": {
+     "relation": "eq",
+     "value": 2
+    }
+   }
+  }
+ },
+ "default_wildcard_conflict": {
+  "status": 200,
+  "body": {
+   "hits": {
+    "total": {
+     "relation": "eq",
+     "value": 15
+    }
+   }
+  }
+ },
+ "default_with_plain_index": {
+  "status": 200,
+  "body": {
+   "hits": {
+    "total": {
+     "relation": "eq",
+     "value": 4
+    }
+   }
+  }
+ },
+ "delete_missing": {
+  "status": 404,
+  "body": {
+   "error": {
+    "reason": "pipeline [sp-nope] is missing",
+    "root_cause": [
+     {
+      "reason": "pipeline [sp-nope] is missing",
+      "type": "resource_not_found_exception"
+     }
+    ],
+    "type": "resource_not_found_exception"
+   },
+   "status": 404
+  }
+ },
+ "delete_one": {
+  "status": 200,
+  "body": {
+   "acknowledged": true
+  }
+ },
+ "delete_wildcard": {
+  "status": 200,
+  "body": {
+   "acknowledged": true
+  }
+ },
+ "delete_wildcard_none_left": {
+  "status": 404,
+  "body": {
+   "error": {
+    "reason": "pipeline [sp-*] is missing",
+    "root_cause": [
+     {
+      "reason": "pipeline [sp-*] is missing",
+      "type": "resource_not_found_exception"
+     }
+    ],
+    "type": "resource_not_found_exception"
+   },
+   "status": 404
+  }
+ },
+ "err_collapse_context_prefix": {
+  "status": 400,
+  "body": {
+   "error": {
+    "reason": "processor [collapse] doesn't support one or more provided configuration parameters: [context_prefix]",
+    "root_cause": [
+     {
+      "reason": "processor [collapse] doesn't support one or more provided configuration parameters: [context_prefix]",
+      "type": "parse_exception"
+     }
+    ],
+    "type": "parse_exception"
+   },
+   "status": 400
+  }
+ },
+ "err_collapse_no_field": {
+  "status": 400,
+  "body": {
+   "error": {
+    "processor_type": "collapse",
+    "property_name": "field",
+    "reason": "[field] required property is missing",
+    "root_cause": [
+     {
+      "processor_type": "collapse",
+      "property_name": "field",
+      "reason": "[field] required property is missing",
+      "type": "parse_exception"
+     }
+    ],
+    "type": "parse_exception"
+   },
+   "status": 400
+  }
+ },
+ "err_combination_technique": {
+  "status": 400,
+  "body": {
+   "error": {
+    "reason": "provided combination technique is not supported",
+    "root_cause": [
+     {
+      "reason": "provided combination technique is not supported",
+      "type": "illegal_argument_exception"
+     }
+    ],
+    "type": "illegal_argument_exception"
+   },
+   "status": 400
+  }
+ },
+ "err_description_type": {
+  "status": 400,
+  "body": {
+   "error": {
+    "property_name": "description",
+    "reason": "[description] property isn't a string, but of type [java.lang.Integer]",
+    "root_cause": [
+     {
+      "property_name": "description",
+      "reason": "[description] property isn't a string, but of type [java.lang.Integer]",
+      "type": "parse_exception"
+     }
+    ],
+    "type": "parse_exception"
+   },
+   "status": 400
+  }
+ },
+ "err_fq_extra_param": {
+  "status": 400,
+  "body": {
+   "error": {
+    "reason": "processor [filter_query] doesn't support one or more provided configuration parameters: [extra]",
+    "root_cause": [
+     {
+      "reason": "processor [filter_query] doesn't support one or more provided configuration parameters: [extra]",
+      "type": "parse_exception"
+     }
+    ],
+    "type": "parse_exception"
+   },
+   "status": 400
+  }
+ },
+ "err_fq_no_query": {
+  "status": 400,
+  "body": {
+   "error": {
+    "reason": "Did not specify the query property in processor of type filter_query",
+    "root_cause": [
+     {
+      "reason": "Did not specify the query property in processor of type filter_query",
+      "type": "illegal_argument_exception"
+     }
+    ],
+    "type": "illegal_argument_exception"
+   },
+   "status": 400
+  }
+ },
+ "err_fq_query_string": {
+  "status": 400,
+  "body": {
+   "error": {
+    "processor_type": "filter_query",
+    "property_name": "query",
+    "reason": "[query] property isn't a map, but of type [java.lang.String]",
+    "root_cause": [
+     {
+      "processor_type": "filter_query",
+      "property_name": "query",
+      "reason": "[query] property isn't a map, but of type [java.lang.String]",
+      "type": "parse_exception"
+     }
+    ],
+    "type": "parse_exception"
+   },
+   "status": 400
+  }
+ },
+ "err_fq_unknown_query": {
+  "status": 400,
+  "body": {
+   "error": {
+    "caused_by": {
+     "reason": "[1:11] unknown field [bogusq]",
+     "type": "named_object_not_found_exception"
+    },
+    "col": 11,
+    "line": 1,
+    "reason": "unknown query [bogusq]",
+    "root_cause": [
+     {
+      "col": 11,
+      "line": 1,
+      "reason": "unknown query [bogusq]",
+      "type": "parsing_exception"
+     }
+    ],
+    "type": "parsing_exception"
+   },
+   "status": 400
+  }
+ },
+ "err_ignore_failure_type": {
+  "status": 400,
+  "body": {
+   "error": {
+    "property_name": "ignore_failure",
+    "reason": "[ignore_failure] property isn't a boolean, but of type [java.lang.String]",
+    "root_cause": [
+     {
+      "property_name": "ignore_failure",
+      "reason": "[ignore_failure] property isn't a boolean, but of type [java.lang.String]",
+      "type": "parse_exception"
+     }
+    ],
+    "type": "parse_exception"
+   },
+   "status": 400
+  }
+ },
+ "err_minmax_rrf": {
+  "status": 400,
+  "body": {
+   "error": {
+    "reason": "provided combination technique rrf is not supported for normalization technique min_max. Supported techniques are: harmonic_mean, geometric_mean, arithmetic_mean",
+    "root_cause": [
+     {
+      "reason": "provided combination technique rrf is not supported for normalization technique min_max. Supported techniques are: harmonic_mean, geometric_mean, arithmetic_mean",
+      "type": "illegal_argument_exception"
+     }
+    ],
+    "type": "illegal_argument_exception"
+   },
+   "status": 400
+  }
+ },
+ "err_normalization_extra": {
+  "status": 400,
+  "body": {
+   "error": {
+    "reason": "processor [normalization-processor] doesn't support one or more provided configuration parameters: [foo]",
+    "root_cause": [
+     {
+      "reason": "processor [normalization-processor] doesn't support one or more provided configuration parameters: [foo]",
+      "type": "parse_exception"
+     }
+    ],
+    "type": "parse_exception"
+   },
+   "status": 400
+  }
+ },
+ "err_normalization_technique": {
+  "status": 400,
+  "body": {
+   "error": {
+    "reason": "provided normalization technique is not supported",
+    "root_cause": [
+     {
+      "reason": "provided normalization technique is not supported",
+      "type": "illegal_argument_exception"
+     }
+    ],
+    "type": "illegal_argument_exception"
+   },
+   "status": 400
+  }
+ },
+ "err_oversample_missing": {
+  "status": 400,
+  "body": {
+   "error": {
+    "processor_type": "oversample",
+    "property_name": "sample_factor",
+    "reason": "[sample_factor] required property is missing",
+    "root_cause": [
+     {
+      "processor_type": "oversample",
+      "property_name": "sample_factor",
+      "reason": "[sample_factor] required property is missing",
+      "type": "parse_exception"
+     }
+    ],
+    "type": "parse_exception"
+   },
+   "status": 400
+  }
+ },
+ "err_oversample_not_number": {
+  "status": 400,
+  "body": {
+   "error": {
+    "processor_type": "oversample",
+    "property_name": "sample_factor",
+    "reason": "[sample_factor] property cannot be converted to a double [abc]",
+    "root_cause": [
+     {
+      "processor_type": "oversample",
+      "property_name": "sample_factor",
+      "reason": "[sample_factor] property cannot be converted to a double [abc]",
+      "type": "parse_exception"
+     }
+    ],
+    "type": "parse_exception"
+   },
+   "status": 400
+  }
+ },
+ "err_oversample_small": {
+  "status": 400,
+  "body": {
+   "error": {
+    "processor_type": "oversample",
+    "property_name": "sample_factor",
+    "reason": "[sample_factor] Value must be \u003e= 1.0",
+    "root_cause": [
+     {
+      "processor_type": "oversample",
+      "property_name": "sample_factor",
+      "reason": "[sample_factor] Value must be \u003e= 1.0",
+      "type": "parse_exception"
+     }
+    ],
+    "type": "parse_exception"
+   },
+   "status": 400
+  }
+ },
+ "err_pipeline_unknown_key": {
+  "status": 400,
+  "body": {
+   "error": {
+    "reason": "pipeline [sp-v] doesn't support one or more provided configuration parameters [foo]",
+    "root_cause": [
+     {
+      "reason": "pipeline [sp-v] doesn't support one or more provided configuration parameters [foo]",
+      "type": "parse_exception"
+     }
+    ],
+    "type": "parse_exception"
+   },
+   "status": 400
+  }
+ },
+ "err_processor_config_not_map": {
+  "status": 500,
+  "body": {
+   "error": {
+    "reason": "class java.lang.Integer cannot be cast to class java.util.Map (java.lang.Integer and java.util.Map are in module java.base of loader 'bootstrap')",
+    "root_cause": [
+     {
+      "reason": "class java.lang.Integer cannot be cast to class java.util.Map (java.lang.Integer and java.util.Map are in module java.base of loader 'bootstrap')",
+      "type": "class_cast_exception"
+     }
+    ],
+    "type": "class_cast_exception"
+   },
+   "status": 500
+  }
+ },
+ "err_processor_not_map": {
+  "status": 500,
+  "body": {
+   "error": {
+    "reason": "class java.lang.Integer cannot be cast to class java.util.Map (java.lang.Integer and java.util.Map are in module java.base of loader 'bootstrap')",
+    "root_cause": [
+     {
+      "reason": "class java.lang.Integer cannot be cast to class java.util.Map (java.lang.Integer and java.util.Map are in module java.base of loader 'bootstrap')",
+      "type": "class_cast_exception"
+     }
+    ],
+    "type": "class_cast_exception"
+   },
+   "status": 500
+  }
+ },
+ "err_processors_not_list": {
+  "status": 400,
+  "body": {
+   "error": {
+    "property_name": "request_processors",
+    "reason": "[request_processors] property isn't a list, but of type [java.util.HashMap]",
+    "root_cause": [
+     {
+      "property_name": "request_processors",
+      "reason": "[request_processors] property isn't a list, but of type [java.util.HashMap]",
+      "type": "parse_exception"
+     }
+    ],
+    "type": "parse_exception"
+   },
+   "status": 400
+  }
+ },
+ "err_rename_ignore_missing_type": {
+  "status": 400,
+  "body": {
+   "error": {
+    "processor_type": "rename_field",
+    "property_name": "ignore_missing",
+    "reason": "[ignore_missing] property isn't a boolean, but of type [java.lang.String]",
+    "root_cause": [
+     {
+      "processor_type": "rename_field",
+      "property_name": "ignore_missing",
+      "reason": "[ignore_missing] property isn't a boolean, but of type [java.lang.String]",
+      "type": "parse_exception"
+     }
+    ],
+    "type": "parse_exception"
+   },
+   "status": 400
+  }
+ },
+ "err_rename_no_target": {
+  "status": 400,
+  "body": {
+   "error": {
+    "processor_type": "rename_field",
+    "property_name": "target_field",
+    "reason": "[target_field] required property is missing",
+    "root_cause": [
+     {
+      "processor_type": "rename_field",
+      "property_name": "target_field",
+      "reason": "[target_field] required property is missing",
+      "type": "parse_exception"
+     }
+    ],
+    "type": "parse_exception"
+   },
+   "status": 400
+  }
+ },
+ "err_request_processor_as_phase": {
+  "status": 400,
+  "body": {
+   "error": {
+    "reason": "Invalid processor type filter_query",
+    "root_cause": [
+     {
+      "reason": "Invalid processor type filter_query",
+      "type": "illegal_argument_exception"
+     }
+    ],
+    "type": "illegal_argument_exception"
+   },
+   "status": 400
+  }
+ },
+ "err_response_processor_as_request": {
+  "status": 400,
+  "body": {
+   "error": {
+    "reason": "Invalid processor type rename_field",
+    "root_cause": [
+     {
+      "reason": "Invalid processor type rename_field",
+      "type": "illegal_argument_exception"
+     }
+    ],
+    "type": "illegal_argument_exception"
+   },
+   "status": 400
+  }
+ },
+ "err_script_compile": {
+  "status": 400,
+  "body": {
+   "error": {
+    "caused_by": {
+     "caused_by": {
+      "reason": null,
+      "type": "no_viable_alt_exception"
+     },
+     "reason": "unexpected end of script.",
+     "type": "illegal_argument_exception"
+    },
+    "lang": "painless",
+    "position": {
+     "end": 19,
+     "offset": 19,
+     "start": 0
+    },
+    "processor_type": "script",
+    "reason": "compile error",
+    "root_cause": [
+     {
+      "lang": "painless",
+      "position": {
+       "end": 19,
+       "offset": 19,
+       "start": 0
+      },
+      "processor_type": "script",
+      "reason": "compile error",
+      "script": "ctx._source.size = ",
+      "script_stack": [
+       "ctx._source.size = ",
+       "                   ^---- HERE"
+      ],
+      "type": "script_exception"
+     }
+    ],
+    "script": "ctx._source.size = ",
+    "script_stack": [
+     "ctx._source.size = ",
+     "                   ^---- HERE"
+    ],
+    "type": "script_exception"
+   },
+   "status": 400
+  }
+ },
+ "err_script_empty": {
+  "status": 400,
+  "body": {
+   "error": {
+    "reason": "must specify either [source] for an inline script or [id] for a stored script",
+    "root_cause": [
+     {
+      "reason": "must specify either [source] for an inline script or [id] for a stored script",
+      "type": "illegal_argument_exception"
+     }
+    ],
+    "type": "illegal_argument_exception"
+   },
+   "status": 400
+  }
+ },
+ "err_script_expression": {
+  "status": 400,
+  "body": {
+   "error": {
+    "reason": "expression engine does not know how to handle script context [search]",
+    "root_cause": [
+     {
+      "reason": "expression engine does not know how to handle script context [search]",
+      "type": "illegal_argument_exception"
+     }
+    ],
+    "type": "illegal_argument_exception"
+   },
+   "status": 400
+  }
+ },
+ "err_sort_bad_order": {
+  "status": 400,
+  "body": {
+   "error": {
+    "processor_type": "sort",
+    "property_name": "order",
+    "reason": "[order] Sort direction [up] not recognized. Valid values are: [asc, desc]",
+    "root_cause": [
+     {
+      "processor_type": "sort",
+      "property_name": "order",
+      "reason": "[order] Sort direction [up] not recognized. Valid values are: [asc, desc]",
+      "type": "parse_exception"
+     }
+    ],
+    "type": "parse_exception"
+   },
+   "status": 400
+  }
+ },
+ "err_sort_no_field": {
+  "status": 400,
+  "body": {
+   "error": {
+    "processor_type": "sort",
+    "property_name": "field",
+    "reason": "[field] required property is missing",
+    "root_cause": [
+     {
+      "processor_type": "sort",
+      "property_name": "field",
+      "reason": "[field] required property is missing",
+      "type": "parse_exception"
+     }
+    ],
+    "type": "parse_exception"
+   },
+   "status": 400
+  }
+ },
+ "err_split_no_separator": {
+  "status": 400,
+  "body": {
+   "error": {
+    "processor_type": "split",
+    "property_name": "separator",
+    "reason": "[separator] required property is missing",
+    "root_cause": [
+     {
+      "processor_type": "split",
+      "property_name": "separator",
+      "reason": "[separator] required property is missing",
+      "type": "parse_exception"
+     }
+    ],
+    "type": "parse_exception"
+   },
+   "status": 400
+  }
+ },
+ "err_tag_type": {
+  "status": 400,
+  "body": {
+   "error": {
+    "property_name": "tag",
+    "reason": "[tag] property isn't a string, but of type [java.lang.Integer]",
+    "root_cause": [
+     {
+      "property_name": "tag",
+      "reason": "[tag] property isn't a string, but of type [java.lang.Integer]",
+      "type": "parse_exception"
+     }
+    ],
+    "type": "parse_exception"
+   },
+   "status": 400
+  }
+ },
+ "err_truncate_negative": {
+  "status": 400,
+  "body": {
+   "error": {
+    "processor_type": "truncate_hits",
+    "property_name": "target_size",
+    "reason": "[target_size] Value must be \u003e= 0",
+    "root_cause": [
+     {
+      "processor_type": "truncate_hits",
+      "property_name": "target_size",
+      "reason": "[target_size] Value must be \u003e= 0",
+      "type": "parse_exception"
+     }
+    ],
+    "type": "parse_exception"
+   },
+   "status": 400
+  }
+ },
+ "err_truncate_not_int": {
+  "status": 400,
+  "body": {
+   "error": {
+    "processor_type": "truncate_hits",
+    "property_name": "target_size",
+    "reason": "[target_size] property cannot be converted to an int [x]",
+    "root_cause": [
+     {
+      "processor_type": "truncate_hits",
+      "property_name": "target_size",
+      "reason": "[target_size] property cannot be converted to an int [x]",
+      "type": "parse_exception"
+     }
+    ],
+    "type": "parse_exception"
+   },
+   "status": 400
+  }
+ },
+ "err_unknown_processor": {
+  "status": 400,
+  "body": {
+   "error": {
+    "reason": "Invalid processor type bogus",
+    "root_cause": [
+     {
+      "reason": "Invalid processor type bogus",
+      "type": "illegal_argument_exception"
+     }
+    ],
+    "type": "illegal_argument_exception"
+   },
+   "status": 400
+  }
+ },
+ "err_weights_not_numbers": {
+  "status": 400,
+  "body": {
+   "error": {
+    "reason": "parameter [weights] must be a collection of numbers",
+    "root_cause": [
+     {
+      "reason": "parameter [weights] must be a collection of numbers",
+      "type": "illegal_argument_exception"
+     }
+    ],
+    "type": "illegal_argument_exception"
+   },
+   "status": 400
+  }
+ },
+ "err_weights_sum": {
+  "status": 400,
+  "body": {
+   "error": {
+    "reason": "sum of weights for combination must be equal to 1.0, submitted weights: [0.3, 0.5]",
+    "root_cause": [
+     {
+      "reason": "sum of weights for combination must be equal to 1.0, submitted weights: [0.3, 0.5]",
+      "type": "illegal_argument_exception"
+     }
+    ],
+    "type": "illegal_argument_exception"
+   },
+   "status": 400
+  }
+ },
+ "err_zscore_harmonic": {
+  "status": 400,
+  "body": {
+   "error": {
+    "reason": "provided combination technique harmonic_mean is not supported for normalization technique z_score. Supported techniques are: arithmetic_mean",
+    "root_cause": [
+     {
+      "reason": "provided combination technique harmonic_mean is not supported for normalization technique z_score. Supported techniques are: arithmetic_mean",
+      "type": "illegal_argument_exception"
+     }
+    ],
+    "type": "illegal_argument_exception"
+   },
+   "status": 400
+  }
+ },
+ "get_after_errors": {
+  "status": 404,
+  "body": {}
+ },
+ "get_deleted": {
+  "status": 404,
+  "body": {}
+ },
+ "get_empty_object": {
+  "status": 200,
+  "body": {
+   "sp-empty": {}
+  }
+ },
+ "get_fq": {
+  "status": 200,
+  "body": {
+   "sp-fq": {
+    "description": "only cat a",
+    "request_processors": [
+     {
+      "filter_query": {
+       "description": "fq",
+       "query": {
+        "term": {
+         "cat": "a"
+        }
+       },
+       "tag": "t1"
+      }
+     }
+    ]
+   }
+  }
+ },
+ "get_list": {
+  "status": 200,
+  "body": {
+   "sp-fq": {
+    "description": "only cat a",
+    "request_processors": [
+     {
+      "filter_query": {
+       "description": "fq",
+       "query": {
+        "term": {
+         "cat": "a"
+        }
+       },
+       "tag": "t1"
+      }
+     }
+    ]
+   },
+   "sp-fqb": {
+    "request_processors": [
+     {
+      "filter_query": {
+       "query": {
+        "term": {
+         "cat": "b"
+        }
+       }
+      }
+     }
+    ]
+   }
+  }
+ },
+ "get_missing": {
+  "status": 404,
+  "body": {}
+ },
+ "get_partly_missing": {
+  "status": 200,
+  "body": {
+   "sp-fq": {
+    "description": "only cat a",
+    "request_processors": [
+     {
+      "filter_query": {
+       "description": "fq",
+       "query": {
+        "term": {
+         "cat": "a"
+        }
+       },
+       "tag": "t1"
+      }
+     }
+    ]
+   }
+  }
+ },
+ "get_replaced": {
+  "status": 200,
+  "body": {
+   "sp-empty": {
+    "description": "v3",
+    "version": 3
+   }
+  }
+ },
+ "get_wildcard": {
+  "status": 200,
+  "body": {
+   "sp-fq": {
+    "description": "only cat a",
+    "request_processors": [
+     {
+      "filter_query": {
+       "description": "fq",
+       "query": {
+        "term": {
+         "cat": "a"
+        }
+       },
+       "tag": "t1"
+      }
+     }
+    ]
+   },
+   "sp-fqb": {
+    "request_processors": [
+     {
+      "filter_query": {
+       "query": {
+        "term": {
+         "cat": "b"
+        }
+       }
+      }
+     }
+    ]
+   }
+  }
+ },
+ "get_wildcard_none_left": {
+  "status": 404,
+  "body": {}
+ },
+ "put_collapse_cat": {
+  "status": 200,
+  "body": {
+   "acknowledged": true
+  }
+ },
+ "put_collapse_nope": {
+  "status": 200,
+  "body": {
+   "acknowledged": true
+  }
+ },
+ "put_collapse_tags": {
+  "status": 200,
+  "body": {
+   "acknowledged": true
+  }
+ },
+ "put_empty_object": {
+  "status": 200,
+  "body": {
+   "acknowledged": true
+  }
+ },
+ "put_empty_processor_map": {
+  "status": 200,
+  "body": {
+   "acknowledged": true
+  }
+ },
+ "put_enricher": {
+  "status": 200,
+  "body": {
+   "acknowledged": true
+  }
+ },
+ "put_fq": {
+  "status": 200,
+  "body": {
+   "acknowledged": true
+  }
+ },
+ "put_fqb": {
+  "status": 200,
+  "body": {
+   "acknowledged": true
+  }
+ },
+ "put_ignore_failure": {
+  "status": 200,
+  "body": {
+   "acknowledged": true
+  }
+ },
+ "put_l2_geometric": {
+  "status": 200,
+  "body": {
+   "acknowledged": true
+  }
+ },
+ "put_no_body": {
+  "status": 400,
+  "body": {
+   "error": {
+    "reason": "request body or source parameter is required",
+    "root_cause": [
+     {
+      "reason": "request body or source parameter is required",
+      "type": "parse_exception"
+     }
+    ],
+    "type": "parse_exception"
+   },
+   "status": 400
+  }
+ },
+ "put_normalization": {
+  "status": 200,
+  "body": {
+   "acknowledged": true
+  }
+ },
+ "put_oversample_collapse": {
+  "status": 200,
+  "body": {
+   "acknowledged": true
+  }
+ },
+ "put_oversample_prefix": {
+  "status": 200,
+  "body": {
+   "acknowledged": true
+  }
+ },
+ "put_rename_ignore": {
+  "status": 200,
+  "body": {
+   "acknowledged": true
+  }
+ },
+ "put_rename_missing": {
+  "status": 200,
+  "body": {
+   "acknowledged": true
+  }
+ },
+ "put_rename_onto": {
+  "status": 200,
+  "body": {
+   "acknowledged": true
+  }
+ },
+ "put_rename_partly": {
+  "status": 200,
+  "body": {
+   "acknowledged": true
+  }
+ },
+ "put_rename_tags": {
+  "status": 200,
+  "body": {
+   "acknowledged": true
+  }
+ },
+ "put_replace": {
+  "status": 200,
+  "body": {
+   "acknowledged": true
+  }
+ },
+ "put_resp": {
+  "status": 200,
+  "body": {
+   "acknowledged": true
+  }
+ },
+ "put_score_ranker": {
+  "status": 200,
+  "body": {
+   "acknowledged": true
+  }
+ },
+ "put_script_bool_into_int": {
+  "status": 200,
+  "body": {
+   "acknowledged": true
+  }
+ },
+ "put_script_ignore": {
+  "status": 200,
+  "body": {
+   "acknowledged": true
+  }
+ },
+ "put_script_size": {
+  "status": 200,
+  "body": {
+   "acknowledged": true
+  }
+ },
+ "put_script_terminate": {
+  "status": 200,
+  "body": {
+   "acknowledged": true
+  }
+ },
+ "put_script_total": {
+  "status": 200,
+  "body": {
+   "acknowledged": true
+  }
+ },
+ "put_script_unsupported_key": {
+  "status": 200,
+  "body": {
+   "acknowledged": true
+  }
+ },
+ "put_sort_desc": {
+  "status": 200,
+  "body": {
+   "acknowledged": true
+  }
+ },
+ "put_sort_scalar": {
+  "status": 200,
+  "body": {
+   "acknowledged": true
+  }
+ },
+ "put_split_bad_regex": {
+  "status": 200,
+  "body": {
+   "acknowledged": true
+  }
+ },
+ "put_split_list": {
+  "status": 200,
+  "body": {
+   "acknowledged": true
+  }
+ },
+ "put_split_regex": {
+  "status": 200,
+  "body": {
+   "acknowledged": true
+  }
+ },
+ "put_split_trailing": {
+  "status": 200,
+  "body": {
+   "acknowledged": true
+  }
+ },
+ "put_truncate_1": {
+  "status": 200,
+  "body": {
+   "acknowledged": true
+  }
+ },
+ "put_truncate_no_size": {
+  "status": 200,
+  "body": {
+   "acknowledged": true
+  }
+ },
+ "put_truncate_wrong_prefix": {
+  "status": 200,
+  "body": {
+   "acknowledged": true
+  }
+ },
+ "put_verbose": {
+  "status": 200,
+  "body": {
+   "acknowledged": true
+  }
+ },
+ "search_collapse_cat": {
+  "status": 200,
+  "body": {
+   "hits": {
+    "hits": [
+     {
+      "_id": "1"
+     },
+     {
+      "_id": "2"
+     },
+     {
+      "_id": "4"
+     }
+    ],
+    "total": {
+     "relation": "eq",
+     "value": 5
+    }
+   }
+  }
+ },
+ "search_collapse_cat_fields": {
+  "status": 200,
+  "body": {
+   "hits": {
+    "hits": [
+     {
+      "_id": "5"
+     },
+     {
+      "_id": "4"
+     },
+     {
+      "_id": "3"
+     }
+    ]
+   }
+  }
+ },
+ "search_collapse_list_source": {
+  "status": 200,
+  "body": {
+   "hits": {
+    "hits": [
+     {
+      "_id": "1"
+     },
+     {
+      "_id": "2"
+     },
+     {
+      "_id": "3"
+     },
+     {
+      "_id": "4"
+     },
+     {
+      "_id": "5"
+     }
+    ]
+   }
+  }
+ },
+ "search_collapse_missing": {
+  "status": 200,
+  "body": {
+   "hits": {
+    "hits": [
+     {
+      "_id": "1"
+     }
+    ]
+   }
+  }
+ },
+ "search_collapse_multivalued_fields": {
+  "status": 500,
+  "body": {
+   "error": {
+    "reason": "Failed to collapse 1: doc has multiple values for field tags",
+    "root_cause": [
+     {
+      "reason": "Failed to collapse 1: doc has multiple values for field tags",
+      "type": "illegal_state_exception"
+     }
+    ],
+    "type": "illegal_state_exception"
+   },
+   "status": 500
+  }
+ },
+ "search_enricher": {
+  "status": 200,
+  "body": {
+   "hits": {
+    "total": {
+     "relation": "eq",
+     "value": 5
+    }
+   }
+  }
+ },
+ "search_fq_match": {
+  "status": 200,
+  "body": {
+   "hits": {
+    "hits": [
+     {
+      "_id": "1"
+     },
+     {
+      "_id": "3"
+     }
+    ],
+    "total": {
+     "relation": "eq",
+     "value": 2
+    }
+   }
+  }
+ },
+ "search_fq_no_query": {
+  "status": 200,
+  "body": {
+   "hits": {
+    "hits": [
+     {
+      "_id": "1",
+      "_score": 0
+     },
+     {
+      "_id": "3",
+      "_score": 0
+     }
+    ],
+    "max_score": 0,
+    "total": {
+     "relation": "eq",
+     "value": 2
+    }
+   }
+  }
+ },
+ "search_ignore_failure": {
+  "status": 200,
+  "body": {
+   "hits": {
+    "hits": [
+     {
+      "_id": "1"
+     }
+    ],
+    "total": {
+     "relation": "eq",
+     "value": 2
+    }
+   }
+  }
+ },
+ "search_ignore_failure_verbose": {
+  "status": 200,
+  "body": {
+   "hits": {
+    "hits": [
+     {
+      "_id": "1"
+     }
+    ],
+    "total": {
+     "relation": "eq",
+     "value": 2
+    }
+   },
+   "processor_results": [
+    {
+     "processor_name": "filter_query",
+     "status": "success"
+    },
+    {
+     "error": "Document with id 1 is missing field nope",
+     "processor_name": "rename_field",
+     "status": "fail",
+     "tag": "rf"
+    },
+    {
+     "processor_name": "truncate_hits",
+     "status": "success"
+    }
+   ]
+  }
+ },
+ "search_inline": {
+  "status": 200,
+  "body": {
+   "hits": {
+    "hits": [
+     {
+      "_id": "2"
+     },
+     {
+      "_id": "5"
+     }
+    ],
+    "total": {
+     "relation": "eq",
+     "value": 2
+    }
+   }
+  }
+ },
+ "search_inline_and_named": {
+  "status": 400,
+  "body": {
+   "error": {
+    "reason": "Both named and inline search pipeline were specified. Please only specify one or the other.",
+    "root_cause": [
+     {
+      "reason": "Both named and inline search pipeline were specified. Please only specify one or the other.",
+      "type": "illegal_argument_exception"
+     }
+    ],
+    "type": "illegal_argument_exception"
+   },
+   "status": 400
+  }
+ },
+ "search_inline_bogus": {
+  "status": 400,
+  "body": {
+   "error": {
+    "reason": "Invalid processor type bogus",
+    "root_cause": [
+     {
+      "reason": "Invalid processor type bogus",
+      "type": "illegal_argument_exception"
+     }
+    ],
+    "type": "illegal_argument_exception"
+   },
+   "status": 400
+  }
+ },
+ "search_inline_empty": {
+  "status": 200,
+  "body": {
+   "hits": {
+    "total": {
+     "relation": "eq",
+     "value": 5
+    }
+   }
+  }
+ },
+ "search_inline_name": {
+  "status": 200,
+  "body": {
+   "hits": {
+    "hits": [
+     {
+      "_id": "1"
+     },
+     {
+      "_id": "3"
+     }
+    ],
+    "total": {
+     "relation": "eq",
+     "value": 2
+    }
+   }
+  }
+ },
+ "search_inline_unknown_key": {
+  "status": 400,
+  "body": {
+   "error": {
+    "reason": "pipeline [_ad_hoc_pipeline] doesn't support one or more provided configuration parameters [foo]",
+    "root_cause": [
+     {
+      "reason": "pipeline [_ad_hoc_pipeline] doesn't support one or more provided configuration parameters [foo]",
+      "type": "parse_exception"
+     }
+    ],
+    "type": "parse_exception"
+   },
+   "status": 400
+  }
+ },
+ "search_none_pipeline": {
+  "status": 200,
+  "body": {
+   "hits": {
+    "hits": [
+     {
+      "_id": "1"
+     },
+     {
+      "_id": "2"
+     },
+     {
+      "_id": "3"
+     },
+     {
+      "_id": "4"
+     },
+     {
+      "_id": "5"
+     }
+    ],
+    "total": {
+     "relation": "eq",
+     "value": 5
+    }
+   }
+  }
+ },
+ "search_normalization_plain_query": {
+  "status": 200,
+  "body": {
+   "hits": {
+    "hits": [
+     {
+      "_id": "1"
+     }
+    ]
+   }
+  }
+ },
+ "search_normalization_verbose": {
+  "status": 200,
+  "body": {
+   "processor_results": [
+    {
+     "processor_name": "truncate_hits"
+    }
+   ]
+  }
+ },
+ "search_oversample_default_size": {
+  "status": 200,
+  "body": {
+   "hits": {
+    "hits": [
+     {
+      "_id": "1"
+     },
+     {
+      "_id": "2"
+     },
+     {
+      "_id": "4"
+     }
+    ],
+    "total": {
+     "relation": "eq",
+     "value": 5
+    }
+   }
+  }
+ },
+ "search_oversample_prefix_from": {
+  "status": 200,
+  "body": {
+   "hits": {
+    "hits": [
+     {
+      "_id": "2"
+     },
+     {
+      "_id": "3"
+     }
+    ]
+   }
+  }
+ },
+ "search_oversample_prefix_size1": {
+  "status": 200,
+  "body": {
+   "hits": {
+    "hits": [
+     {
+      "_id": "1"
+     }
+    ]
+   }
+  }
+ },
+ "search_oversample_size2": {
+  "status": 200,
+  "body": {
+   "hits": {
+    "hits": [
+     {
+      "_id": "1"
+     },
+     {
+      "_id": "2"
+     }
+    ],
+    "total": {
+     "relation": "eq",
+     "value": 5
+    }
+   }
+  }
+ },
+ "search_rename_fields": {
+  "status": 200,
+  "body": {
+   "hits": {
+    "hits": [
+     {
+      "_id": "1",
+      "fields": {
+       "cat": [
+        "a"
+       ],
+       "t2": [
+        "z",
+        "b",
+        "m"
+       ]
+      }
+     },
+     {
+      "_id": "2",
+      "fields": {
+       "cat": [
+        "b"
+       ],
+       "t2": [
+        "c",
+        "a"
+       ]
+      }
+     },
+     {
+      "_id": "3",
+      "fields": {
+       "cat": [
+        "a"
+       ],
+       "t2": [
+        "q"
+       ]
+      }
+     },
+     {
+      "_id": "4",
+      "fields": {
+       "cat": [
+        "c"
+       ]
+      }
+     },
+     {
+      "_id": "5",
+      "fields": {
+       "cat": [
+        "b"
+       ]
+      }
+     }
+    ]
+   }
+  }
+ },
+ "search_rename_ignore": {
+  "status": 200,
+  "body": {
+   "hits": {
+    "hits": [
+     {
+      "_id": "1"
+     },
+     {
+      "_id": "2"
+     }
+    ]
+   }
+  }
+ },
+ "search_rename_missing": {
+  "status": 400,
+  "body": {
+   "error": {
+    "reason": "Document with id 1 is missing field nope",
+    "root_cause": [
+     {
+      "reason": "Document with id 1 is missing field nope",
+      "type": "illegal_argument_exception"
+     }
+    ],
+    "type": "illegal_argument_exception"
+   },
+   "status": 400
+  }
+ },
+ "search_rename_no_source": {
+  "status": 400,
+  "body": {
+   "error": {
+    "reason": "Document with id 1 is missing field tags",
+    "root_cause": [
+     {
+      "reason": "Document with id 1 is missing field tags",
+      "type": "illegal_argument_exception"
+     }
+    ],
+    "type": "illegal_argument_exception"
+   },
+   "status": 400
+  }
+ },
+ "search_rename_onto": {
+  "status": 200,
+  "body": {
+   "hits": {
+    "hits": [
+     {
+      "_id": "1",
+      "_source": {
+       "csv": "x,y,,",
+       "n": 1,
+       "tags": [
+        "z",
+        "b",
+        "m"
+       ],
+       "title": "a"
+      }
+     },
+     {
+      "_id": "2",
+      "_source": {
+       "csv": "p q",
+       "n": 2,
+       "tags": [
+        "c",
+        "a"
+       ],
+       "title": "b"
+      }
+     },
+     {
+      "_id": "3",
+      "_source": {
+       "n": 3,
+       "tags": [
+        "q"
+       ],
+       "title": "a"
+      }
+     },
+     {
+      "_id": "4",
+      "_source": {
+       "n": 4,
+       "title": "c"
+      }
+     },
+     {
+      "_id": "5",
+      "_source": {
+       "n": 5,
+       "tags": [],
+       "title": "b"
+      }
+     }
+    ]
+   }
+  }
+ },
+ "search_rename_partly": {
+  "status": 200,
+  "body": {
+   "hits": {
+    "hits": [
+     {
+      "_id": "1",
+      "_source": {
+       "cat": "a",
+       "n": 1,
+       "tags": [
+        "z",
+        "b",
+        "m"
+       ],
+       "title": "quick brown fox",
+       "x": "x,y,,"
+      }
+     },
+     {
+      "_id": "2",
+      "_source": {
+       "cat": "b",
+       "n": 2,
+       "tags": [
+        "c",
+        "a"
+       ],
+       "title": "lazy brown dog",
+       "x": "p q"
+      }
+     },
+     {
+      "_id": "3",
+      "_source": {
+       "cat": "a",
+       "n": 3,
+       "tags": [
+        "q"
+       ],
+       "title": "quick red fox"
+      }
+     },
+     {
+      "_id": "4",
+      "_source": {
+       "cat": "c",
+       "n": 4,
+       "title": "slow green turtle"
+      }
+     },
+     {
+      "_id": "5",
+      "_source": {
+       "cat": "b",
+       "n": 5,
+       "tags": [],
+       "title": "brown bear"
+      }
+     }
+    ]
+   }
+  }
+ },
+ "search_rename_partly_first_missing": {
+  "status": 400,
+  "body": {
+   "error": {
+    "reason": "Document with id 5 is missing field csv",
+    "root_cause": [
+     {
+      "reason": "Document with id 5 is missing field csv",
+      "type": "illegal_argument_exception"
+     }
+    ],
+    "type": "illegal_argument_exception"
+   },
+   "status": 400
+  }
+ },
+ "search_resp": {
+  "status": 200,
+  "body": {
+   "hits": {
+    "hits": [
+     {
+      "_id": "1",
+      "_source": {
+       "cat": "a",
+       "csv": "x,y,,",
+       "n": 1,
+       "name": "quick brown fox",
+       "parts": [
+        "x",
+        "y"
+       ],
+       "stags": [
+        "z",
+        "m",
+        "b"
+       ],
+       "tags": [
+        "z",
+        "b",
+        "m"
+       ]
+      }
+     },
+     {
+      "_id": "2",
+      "_source": {
+       "cat": "b",
+       "csv": "p q",
+       "n": 2,
+       "name": "lazy brown dog",
+       "parts": [
+        "p q"
+       ],
+       "stags": [
+        "c",
+        "a"
+       ],
+       "tags": [
+        "c",
+        "a"
+       ]
+      }
+     },
+     {
+      "_id": "3",
+      "_source": {
+       "cat": "a",
+       "n": 3,
+       "name": "quick red fox",
+       "stags": [
+        "q"
+       ],
+       "tags": [
+        "q"
+       ]
+      }
+     },
+     {
+      "_id": "4",
+      "_source": {
+       "cat": "c",
+       "n": 4,
+       "name": "slow green turtle"
+      }
+     },
+     {
+      "_id": "5",
+      "_source": {
+       "cat": "b",
+       "n": 5,
+       "name": "brown bear",
+       "stags": [],
+       "tags": []
+      }
+     }
+    ]
+   }
+  }
+ },
+ "search_script_bool_into_int": {
+  "status": 400,
+  "body": {
+   "error": {
+    "caused_by": {
+     "reason": "class java.lang.Boolean cannot be cast to class java.lang.Integer (java.lang.Boolean and java.lang.Integer are in module java.base of loader 'bootstrap')",
+     "type": "class_cast_exception"
+    },
+    "lang": "painless",
+    "position": {
+     "end": 36,
+     "offset": 11,
+     "start": 0
+    },
+    "reason": "runtime error",
+    "root_cause": [
+     {
+      "reason": "class java.lang.Boolean cannot be cast to class java.lang.Integer (java.lang.Boolean and java.lang.Integer are in module java.base of loader 'bootstrap')",
+      "type": "class_cast_exception"
+     }
+    ],
+    "script": "ctx._source.track_total_hits = false",
+    "script_stack": [
+     "org.opensearch.search.pipeline.common.SearchRequestMap.put(SearchRequestMap.java:136)",
+     "org.opensearch.search.pipeline.common.SearchRequestMap.put(SearchRequestMap.java:20)",
+     "ctx._source.track_total_hits = false",
+     "           ^---- HERE"
+    ],
+    "type": "script_exception"
+   },
+   "status": 400
+  }
+ },
+ "search_script_ignore": {
+  "status": 200,
+  "body": {
+   "hits": {
+    "hits": [
+     {
+      "_id": "1"
+     }
+    ],
+    "total": {
+     "relation": "eq",
+     "value": 5
+    }
+   }
+  }
+ },
+ "search_script_size": {
+  "status": 200,
+  "body": {
+   "hits": {
+    "hits": [
+     {
+      "_id": "2"
+     },
+     {
+      "_id": "3"
+     }
+    ],
+    "total": {
+     "relation": "eq",
+     "value": 5
+    }
+   }
+  }
+ },
+ "search_script_terminate": {
+  "status": 200,
+  "body": {
+   "hits": {
+    "total": {
+     "relation": "eq",
+     "value": 5
+    }
+   }
+  }
+ },
+ "search_script_total": {
+  "status": 200,
+  "body": {
+   "hits": {
+    "hits": [
+     {
+      "_id": "1",
+      "_version": 1
+     },
+     {
+      "_id": "2",
+      "_version": 1
+     },
+     {
+      "_id": "3",
+      "_version": 1
+     },
+     {
+      "_id": "4",
+      "_version": 1
+     },
+     {
+      "_id": "5",
+      "_version": 1
+     }
+    ],
+    "total": {
+     "relation": "gte",
+     "value": 2
+    }
+   }
+  }
+ },
+ "search_script_total_size": {
+  "status": 200,
+  "body": {
+   "hits": {
+    "hits": [
+     {
+      "_id": "1"
+     },
+     {
+      "_id": "2"
+     },
+     {
+      "_id": "3"
+     }
+    ],
+    "total": {
+     "relation": "gte",
+     "value": 2
+    }
+   }
+  }
+ },
+ "search_script_unsupported_key": {
+  "status": 400,
+  "body": {
+   "error": {
+    "caused_by": {
+     "reason": "Unsupported key: query",
+     "type": "search_request_map_processing_exception"
+    },
+    "lang": "painless",
+    "position": {
+     "end": 21,
+     "offset": 11,
+     "start": 0
+    },
+    "reason": "runtime error",
+    "root_cause": [
+     {
+      "reason": "Unsupported key: query",
+      "type": "search_request_map_processing_exception"
+     }
+    ],
+    "script": "ctx._source.query = 1",
+    "script_stack": [
+     "org.opensearch.search.pipeline.common.SearchRequestMap.get(SearchRequestMap.java:79)",
+     "org.opensearch.search.pipeline.common.SearchRequestMap.put(SearchRequestMap.java:94)",
+     "org.opensearch.search.pipeline.common.SearchRequestMap.put(SearchRequestMap.java:20)",
+     "ctx._source.query = 1",
+     "           ^---- HERE"
+    ],
+    "type": "script_exception"
+   },
+   "status": 400
+  }
+ },
+ "search_sort_fields": {
+  "status": 200,
+  "body": {
+   "hits": {
+    "hits": [
+     {
+      "_id": "1",
+      "fields": {
+       "cat": [
+        "a"
+       ],
+       "tags": [
+        "z",
+        "m",
+        "b"
+       ]
+      }
+     },
+     {
+      "_id": "2",
+      "fields": {
+       "cat": [
+        "b"
+       ],
+       "tags": [
+        "c",
+        "a"
+       ]
+      }
+     },
+     {
+      "_id": "3",
+      "fields": {
+       "cat": [
+        "a"
+       ],
+       "tags": [
+        "q"
+       ]
+      }
+     },
+     {
+      "_id": "4",
+      "fields": {
+       "cat": [
+        "c"
+       ]
+      }
+     },
+     {
+      "_id": "5",
+      "fields": {
+       "cat": [
+        "b"
+       ]
+      }
+     }
+    ]
+   }
+  }
+ },
+ "search_sort_scalar": {
+  "status": 200,
+  "body": {
+   "hits": {
+    "hits": [
+     {
+      "_id": "1",
+      "_source": {
+       "cat": "a",
+       "csv": "x,y,,",
+       "n": 1,
+       "tags": [
+        "z",
+        "b",
+        "m"
+       ],
+       "title": "quick brown fox"
+      }
+     },
+     {
+      "_id": "2",
+      "_source": {
+       "cat": "b",
+       "csv": "p q",
+       "n": 2,
+       "tags": [
+        "c",
+        "a"
+       ],
+       "title": "lazy brown dog"
+      }
+     }
+    ]
+   }
+  }
+ },
+ "search_sort_source": {
+  "status": 200,
+  "body": {
+   "hits": {
+    "hits": [
+     {
+      "_id": "1",
+      "_source": {
+       "cat": "a",
+       "csv": "x,y,,",
+       "n": 1,
+       "tags": [
+        "z",
+        "m",
+        "b"
+       ],
+       "title": "quick brown fox"
+      }
+     },
+     {
+      "_id": "2",
+      "_source": {
+       "cat": "b",
+       "csv": "p q",
+       "n": 2,
+       "tags": [
+        "c",
+        "a"
+       ],
+       "title": "lazy brown dog"
+      }
+     },
+     {
+      "_id": "3",
+      "_source": {
+       "cat": "a",
+       "n": 3,
+       "tags": [
+        "q"
+       ],
+       "title": "quick red fox"
+      }
+     },
+     {
+      "_id": "4",
+      "_source": {
+       "cat": "c",
+       "n": 4,
+       "title": "slow green turtle"
+      }
+     },
+     {
+      "_id": "5",
+      "_source": {
+       "cat": "b",
+       "n": 5,
+       "tags": [],
+       "title": "brown bear"
+      }
+     }
+    ]
+   }
+  }
+ },
+ "search_split_bad_regex": {
+  "status": 400,
+  "body": {
+   "error": {
+    "reason": "Unclosed group near index 1\n(",
+    "root_cause": [
+     {
+      "reason": "Unclosed group near index 1\n(",
+      "type": "pattern_syntax_exception"
+     }
+    ],
+    "type": "pattern_syntax_exception"
+   },
+   "status": 400
+  }
+ },
+ "search_split_list": {
+  "status": 200,
+  "body": {
+   "hits": {
+    "hits": [
+     {
+      "_id": "1",
+      "_source": {
+       "cat": "a",
+       "csv": "x,y,,",
+       "n": 1,
+       "tags": [
+        "z",
+        "b",
+        "m"
+       ],
+       "title": "quick brown fox"
+      }
+     },
+     {
+      "_id": "2",
+      "_source": {
+       "cat": "b",
+       "csv": "p q",
+       "n": 2,
+       "tags": [
+        "c",
+        "a"
+       ],
+       "title": "lazy brown dog"
+      }
+     }
+    ]
+   }
+  }
+ },
+ "search_split_regex": {
+  "status": 200,
+  "body": {
+   "hits": {
+    "hits": [
+     {
+      "_id": "1",
+      "_source": {
+       "cat": "a",
+       "csv": "x,y,,",
+       "n": 1,
+       "tags": [
+        "z",
+        "b",
+        "m"
+       ],
+       "title": "quick brown fox",
+       "words": [
+        "quick",
+        "brown",
+        "fox"
+       ]
+      }
+     },
+     {
+      "_id": "2",
+      "_source": {
+       "cat": "b",
+       "csv": "p q",
+       "n": 2,
+       "tags": [
+        "c",
+        "a"
+       ],
+       "title": "lazy brown dog",
+       "words": [
+        "lazy",
+        "brown",
+        "dog"
+       ]
+      }
+     }
+    ]
+   }
+  }
+ },
+ "search_split_trailing": {
+  "status": 200,
+  "body": {
+   "hits": {
+    "hits": [
+     {
+      "_id": "1",
+      "_source": {
+       "cat": "a",
+       "csv": [
+        "x",
+        "y",
+        "",
+        ""
+       ],
+       "n": 1,
+       "tags": [
+        "z",
+        "b",
+        "m"
+       ],
+       "title": "quick brown fox"
+      }
+     },
+     {
+      "_id": "2",
+      "_source": {
+       "cat": "b",
+       "csv": [
+        "p q"
+       ],
+       "n": 2,
+       "tags": [
+        "c",
+        "a"
+       ],
+       "title": "lazy brown dog"
+      }
+     },
+     {
+      "_id": "3",
+      "_source": {
+       "cat": "a",
+       "n": 3,
+       "tags": [
+        "q"
+       ],
+       "title": "quick red fox"
+      }
+     },
+     {
+      "_id": "4",
+      "_source": {
+       "cat": "c",
+       "n": 4,
+       "title": "slow green turtle"
+      }
+     },
+     {
+      "_id": "5",
+      "_source": {
+       "cat": "b",
+       "n": 5,
+       "tags": [],
+       "title": "brown bear"
+      }
+     }
+    ]
+   }
+  }
+ },
+ "search_truncate_1": {
+  "status": 200,
+  "body": {
+   "hits": {
+    "hits": [
+     {
+      "_id": "1"
+     }
+    ],
+    "total": {
+     "relation": "eq",
+     "value": 5
+    }
+   }
+  }
+ },
+ "search_truncate_no_size": {
+  "status": 500,
+  "body": {
+   "error": {
+    "reason": "Must specify target_size unless an earlier processor set original_size",
+    "root_cause": [
+     {
+      "reason": "Must specify target_size unless an earlier processor set original_size",
+      "type": "illegal_state_exception"
+     }
+    ],
+    "type": "illegal_state_exception"
+   },
+   "status": 500
+  }
+ },
+ "search_truncate_wrong_prefix": {
+  "status": 500,
+  "body": {
+   "error": {
+    "reason": "Must specify target_size unless an earlier processor set q.original_size",
+    "root_cause": [
+     {
+      "reason": "Must specify target_size unless an earlier processor set q.original_size",
+      "type": "illegal_state_exception"
+     }
+    ],
+    "type": "illegal_state_exception"
+   },
+   "status": 500
+  }
+ },
+ "search_undefined_pipeline": {
+  "status": 400,
+  "body": {
+   "error": {
+    "reason": "Pipeline sp-none is not defined",
+    "root_cause": [
+     {
+      "reason": "Pipeline sp-none is not defined",
+      "type": "illegal_argument_exception"
+     }
+    ],
+    "type": "illegal_argument_exception"
+   },
+   "status": 400
+  }
+ },
+ "search_verbose": {
+  "status": 200,
+  "body": {
+   "hits": {
+    "hits": [
+     {
+      "_id": "1",
+      "_source": {
+       "cat": "a",
+       "csv": "x,y,,",
+       "n": 1,
+       "name": "quick brown fox",
+       "tags": [
+        "z",
+        "b",
+        "m"
+       ]
+      }
+     }
+    ],
+    "total": {
+     "relation": "eq",
+     "value": 2
+    }
+   },
+   "processor_results": [
+    {
+     "output_data": {
+      "size": 1
+     },
+     "processor_name": "filter_query",
+     "status": "success",
+     "tag": "t1"
+    },
+    {
+     "output_data": {
+      "size": 2
+     },
+     "processor_name": "oversample",
+     "status": "success"
+    },
+    {
+     "output_data": [
+      {
+       "_id": "1"
+      },
+      {
+       "_id": "3"
+      }
+     ],
+     "processor_name": "rename_field",
+     "status": "success",
+     "tag": "r1"
+    },
+    {
+     "output_data": [
+      {
+       "_id": "1"
+      }
+     ],
+     "processor_name": "truncate_hits",
+     "status": "success"
+    }
+   ]
+  }
+ },
+ "search_verbose_bad_value": {
+  "status": 400,
+  "body": {
+   "error": {
+    "reason": "Failed to parse value [x] as only [true] or [false] are allowed.",
+    "root_cause": [
+     {
+      "reason": "Failed to parse value [x] as only [true] or [false] are allowed.",
+      "type": "illegal_argument_exception"
+     }
+    ],
+    "type": "illegal_argument_exception"
+   },
+   "status": 400
+  }
+ },
+ "search_verbose_body_key": {
+  "status": 200,
+  "body": {
+   "processor_results": [
+    {
+     "processor_name": "filter_query",
+     "status": "success"
+    }
+   ]
+  }
+ },
+ "search_verbose_default_pipeline": {
+  "status": 200,
+  "body": {
+   "hits": {
+    "total": {
+     "relation": "eq",
+     "value": 2
+    }
+   },
+   "processor_results": [
+    {
+     "processor_name": "filter_query",
+     "tag": "t1"
+    }
+   ]
+  }
+ },
+ "search_verbose_failure_continues": {
+  "status": 200,
+  "body": {
+   "hits": {
+    "hits": [
+     {
+      "_id": "1"
+     }
+    ],
+    "total": {
+     "relation": "eq",
+     "value": 5
+    }
+   },
+   "processor_results": [
+    {
+     "error": "Document with id 1 is missing field nope",
+     "processor_name": "rename_field",
+     "status": "fail"
+    }
+   ]
+  }
+ },
+ "search_verbose_no_pipeline": {
+  "status": 400,
+  "body": {
+   "error": {
+    "reason": "The 'verbose pipeline' option requires a search pipeline to be defined.",
+    "root_cause": [
+     {
+      "reason": "The 'verbose pipeline' option requires a search pipeline to be defined.",
+      "type": "illegal_argument_exception"
+     }
+    ],
+    "type": "illegal_argument_exception"
+   },
+   "status": 400
+  }
+ },
+ "search_verbose_profile": {
+  "status": 200,
+  "body": {
+   "profile": {
+    "shards": []
+   }
+  }
+ },
+ "settings_change_default": {
+  "status": 200,
+  "body": {
+   "acknowledged": true
+  }
+ },
+ "settings_none_default": {
+  "status": 200,
+  "body": {
+   "acknowledged": true
+  }
+ },
+ "settings_unset_default": {
+  "status": 200,
+  "body": {
+   "acknowledged": true
+  }
+ },
+ "setup_docs": {
+  "status": 200,
+  "body": {
+   "acknowledged": true,
+   "index": "sp-docs",
+   "shards_acknowledged": true
+  }
+ },
+ "setup_docs_bulk": {
+  "status": 200,
+  "body": {
+   "errors": false
+  }
+ },
+ "setup_dp": {
+  "status": 200,
+  "body": {
+   "acknowledged": true,
+   "index": "sp-dp",
+   "shards_acknowledged": true
+  }
+ },
+ "setup_dp2": {
+  "status": 200,
+  "body": {
+   "acknowledged": true,
+   "index": "sp-dp2",
+   "shards_acknowledged": true
+  }
+ },
+ "setup_dp3": {
+  "status": 200,
+  "body": {
+   "acknowledged": true,
+   "index": "sp-dp3",
+   "shards_acknowledged": true
+  }
+ },
+ "setup_dp3_bulk": {
+  "status": 200,
+  "body": {
+   "errors": false
+  }
+ },
+ "setup_dp_bulk": {
+  "status": 200,
+  "body": {
+   "errors": false
+  }
+ },
+ "setup_dp_settings": {
+  "status": 200,
+  "body": {
+   "sp-dp": {
+    "settings": {
+     "index": {
+      "search": {
+       "default_pipeline": "sp-fq"
+      }
+     }
+    }
+   }
+  }
+ }
+}
