@@ -1217,6 +1217,22 @@ func (a *esAPI) autoCreate(ctx context.Context, name string) (string, error) {
 
 // createDataStream creates data stream name and its first backing index.
 func (a *esAPI) createDataStream(ctx context.Context, name string) error {
+	return a.createDataStreamAs(ctx, name, false)
+}
+
+// dsBackingIndex names generation gen of data stream name: ES 9 puts the
+// creation date in it (.ds-<name>-<yyyy.MM.dd>-<gen>), OpenSearch does
+// not (DataStream.getDefaultBackingIndexName: .ds-<name>-<gen>).
+func dsBackingIndex(name string, gen int, os bool) string {
+	if os {
+		return fmt.Sprintf(".ds-%s-%06d", name, gen)
+	}
+	return fmt.Sprintf(".ds-%s-%s-%06d", name, time.Now().UTC().Format("2006.01.02"), gen)
+}
+
+// createDataStreamAs is createDataStream naming the backing index for
+// the OpenSearch dialect when os is true.
+func (a *esAPI) createDataStreamAs(ctx context.Context, name string, os bool) error {
 	tpl, tname, err := a.matchTemplate(ctx, name)
 	if err != nil {
 		return err
@@ -1227,7 +1243,7 @@ func (a *esAPI) createDataStream(ctx context.Context, name string) error {
 	if b, _, _ := a.esGetRaw(ctx, "data_stream/"+name); b != nil {
 		return esErr(400, "resource_already_exists_exception", "data_stream [%s] already exists", name)
 	}
-	backing := fmt.Sprintf(".ds-%s-%s-000001", name, time.Now().UTC().Format("2006.01.02"))
+	backing := dsBackingIndex(name, 1, os)
 	def := &esIndexDef{Mappings: map[string]any{}, Settings: map[string]string{}, DataStream: name}
 	def.Mappings, _ = tpl["mappings"].(map[string]any)
 	if def.Mappings == nil {
@@ -1272,8 +1288,10 @@ func (a *esAPI) createDataStream(ctx context.Context, name string) error {
 }
 
 // canonicalMappings is mappings as ES serializes them: dynamic as a
-// string, and no "type":"object" on an object that has properties
-// (capture: index template simulation). m is not modified.
+// string, no "type":"object" on an object that has properties
+// (capture: index template simulation), and an empty properties
+// rendered as "type":"object" (ES 9.5.0 and OpenSearch 3.10.1 agree on
+// all of this). m is not modified.
 func canonicalMappings(m map[string]any) map[string]any {
 	if m == nil {
 		return nil
@@ -1301,6 +1319,14 @@ func canonicalMappings(m map[string]any) map[string]any {
 				}
 			}
 			out[k] = x
+		}
+		if props, ok := out["properties"].(map[string]any); ok && len(props) == 0 {
+			// an empty object: ES 9.5 and OpenSearch 3.10 both give
+			// {"type":"object"} for a field, and nothing at the root
+			delete(out, "properties")
+			if field && out["type"] == nil {
+				out["type"] = "object"
+			}
 		}
 		if field && out["type"] == "object" && out["properties"] != nil {
 			delete(out, "type")
@@ -1348,6 +1374,117 @@ func overlayProps(cur, upd map[string]any) map[string]any {
 			continue
 		}
 		out[k] = v
+	}
+	return out
+}
+
+// ---- the OpenSearch dialect (OPENSEARCH_DASH_SPEC §3.2, §4.3, §7) ----
+
+// osVersionID is OpenSearch's numeric id for version v ("3.11.0"), as
+// index.version.created carries it: Version.java's
+// major*1e6 + minor*1e4 + revision*100 + 99 (a release build), XORed
+// with MASK 0x08000000 to tell it from an Elasticsearch id.
+func osVersionID(v string) string {
+	var p [3]int
+	for i, s := range strings.SplitN(v, ".", 3) {
+		n, _ := strconv.Atoi(s)
+		p[i] = n
+	}
+	id := p[0]*1000000 + p[1]*10000 + p[2]*100 + 99
+	return strconv.Itoa(id ^ 0x08000000)
+}
+
+// osIndexSettings rewrites an index's flat settings (as indexSettingsOut
+// builds them) to OpenSearch's: its version id in index.version.created,
+// and index.replication.type, which OpenSearch always reports (DOCUMENT
+// unless segment replication was asked for). Everything else
+// (number_of_replicas, auto_expand_replicas as given, creation_date,
+// provided_name, uuid) is the same in both products.
+func osIndexSettings(s map[string]string) {
+	s["index.version.created"] = osVersionID(OSVersion)
+	if s["index.replication.type"] == "" {
+		s["index.replication.type"] = "DOCUMENT"
+	}
+}
+
+// osMappings renders mappings as OpenSearch 3.x does. For everything OSD
+// sends (the .kibana_<N> mapping) that is exactly ES 9's canonical form:
+// checked against testdata/os_meta/kibana_1_mappings.json.
+func osMappings(m map[string]any) map[string]any { return canonicalMappings(m) }
+
+// osMetaCaps is OpenSearch 3.10.1's _field_caps entry for each metadata
+// field. ES-only metadata fields (_tier, _index_mode, ...) are absent.
+var osMetaCaps = map[string]struct {
+	typ                    string
+	searchable, aggregable bool
+}{
+	"_data_stream_timestamp": {"_data_stream_timestamp", false, false},
+	"_doc_count":             {"long", false, false},
+	"_feature":               {"_feature", false, false},
+	"_field_names":           {"_field_names", true, false},
+	"_id":                    {"_id", true, true},
+	"_ignored":               {"_ignored", true, false},
+	"_index":                 {"_index", true, true},
+	"_nested_path":           {"_nested_path", true, false},
+	"_routing":               {"_routing", true, false},
+	"_seq_no":                {"_seq_no", true, true},
+	"_source":                {"_source", false, false},
+	"_version":               {"_version", false, false},
+}
+
+// osFieldCapsParams rejects the _field_caps parameters OpenSearch does
+// not have, with its message (RestFieldCapabilitiesAction; its "did you
+// mean" suggestion for filters). It is nil in the ES dialect.
+func osFieldCapsParams(q *esReq) error {
+	if !q.os {
+		return nil
+	}
+	for _, p := range []string{"include_empty_fields", "filters"} {
+		if _, ok := q.params[p]; !ok {
+			continue
+		}
+		hint := ""
+		if p == "filters" {
+			hint = " -> did you mean [filter_path]?"
+		}
+		return esErr(400, "illegal_argument_exception", "request [%s] contains unrecognized parameter: [%s]%s", q.r.URL.Path, p, hint)
+	}
+	return nil
+}
+
+// osFieldCaps reshapes the "fields" object of an ES-dialect _field_caps
+// response in place to OpenSearch's: no metadata_field or inference
+// keys, and the metadata fields OpenSearch has, with its capabilities.
+func osFieldCaps(fields map[string]any) {
+	for f, v := range fields {
+		if _, isMeta := esMetaCaps[f]; isMeta {
+			c, ok := osMetaCaps[f]
+			if !ok {
+				delete(fields, f)
+				continue
+			}
+			fields[f] = map[string]any{c.typ: map[string]any{"type": c.typ, "searchable": c.searchable, "aggregatable": c.aggregable}}
+			continue
+		}
+		types, _ := v.(map[string]any)
+		for _, tc := range types {
+			if c, ok := tc.(map[string]any); ok {
+				delete(c, "metadata_field")
+				delete(c, "inference")
+			}
+		}
+	}
+}
+
+// osDataStream is one entry of GET /_data_stream as OpenSearch gives it
+// (GetDataStreamAction): no hidden, system, allow_custom_routing,
+// replicated, ilm_policy or _meta. ds is not modified.
+func osDataStream(ds map[string]any) map[string]any {
+	out := map[string]any{}
+	for _, k := range []string{"name", "timestamp_field", "indices", "generation", "status", "template"} {
+		if v, ok := ds[k]; ok {
+			out[k] = v
+		}
 	}
 	return out
 }

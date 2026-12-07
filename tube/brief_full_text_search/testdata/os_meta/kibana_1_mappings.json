@@ -1,0 +1,508 @@
+{
+  "dynamic": "strict",
+  "_meta": {
+    "migrationMappingPropertyHashes": {
+      "augment-vis": "88f930f6b43c089a12bfc276c359d1eb",
+      "application_usage_daily": "43b8830d5d0df85a6823d290885fc9fd",
+      "visualization": "f819cf6636b75c9e76ba733a0c6ef355",
+      "references": "7997cf5a56cc02bdc9c93361bde732b0",
+      "type": "2f4316de49999235636386fe51dc06c1",
+      "sample-data-telemetry": "7d3cfeb915303c9641c59681967ffeb4",
+      "search": "43012c7ebc4cb57054e0a490e4b43023",
+      "application_usage_totals": "3d1b76c39bfb2cc8296b024d73854724",
+      "originId": "2f4316de49999235636386fe51dc06c1",
+      "dql-telemetry": "d12a98a6f19a2d273696597547e064ee",
+      "updated_at": "00da57df13e94e9d98437d13ace4bfe0",
+      "search-telemetry": "3d1b76c39bfb2cc8296b024d73854724",
+      "visualization-visbuilder": "7a6fadcdaaf97b2b8b65d290fd8a3ba7",
+      "dashboard": "f440d2eb97720271df4bbc4bb5777fa6",
+      "query": "531cf50c8e0b1c9f610e263f878d124c",
+      "application_usage_transactional": "3d1b76c39bfb2cc8296b024d73854724",
+      "ui-metric": "0d409297dc5ebe1e3a1da691c6ee32e3",
+      "correlations": "64c0013161c2cef470994da8f029fcd6",
+      "url": "c7f66a0df8b1b52f17c28c4adb111105",
+      "migrationVersion": "4a1746014a75ade3a714e1db5763276f",
+      "index-pattern": "4565063d76e6a2fb199cb18c04b9a076",
+      "namespace": "2f4316de49999235636386fe51dc06c1",
+      "config": "c63748b75f39d0c54de12d12c1ccbc20",
+      "tsvb-validation-telemetry": "3a37ef6c8700ae6fc97d5c7da00e9215",
+      "homepage": "a8d79cfe4f79546aa5bbee73facc51dc",
+      "namespaces": "2f4316de49999235636386fe51dc06c1"
+    }
+  },
+  "properties": {
+    "application_usage_daily": {
+      "dynamic": "false",
+      "properties": {
+        "timestamp": {
+          "type": "date"
+        }
+      }
+    },
+    "application_usage_totals": {
+      "type": "object",
+      "dynamic": "false"
+    },
+    "application_usage_transactional": {
+      "type": "object",
+      "dynamic": "false"
+    },
+    "augment-vis": {
+      "properties": {
+        "description": {
+          "type": "text"
+        },
+        "originPlugin": {
+          "type": "text"
+        },
+        "pluginResource": {
+          "properties": {
+            "id": {
+              "type": "text"
+            },
+            "type": {
+              "type": "text"
+            }
+          }
+        },
+        "title": {
+          "type": "text"
+        },
+        "version": {
+          "type": "integer"
+        },
+        "visLayerExpressionFn": {
+          "properties": {
+            "args": {
+              "type": "object",
+              "dynamic": "true"
+            },
+            "name": {
+              "type": "text"
+            },
+            "type": {
+              "type": "text"
+            }
+          }
+        },
+        "visName": {
+          "type": "keyword",
+          "index": false,
+          "doc_values": false
+        }
+      }
+    },
+    "config": {
+      "dynamic": "false",
+      "properties": {
+        "buildNum": {
+          "type": "keyword"
+        }
+      }
+    },
+    "correlations": {
+      "properties": {
+        "correlationType": {
+          "type": "keyword"
+        },
+        "entities": {
+          "type": "object",
+          "enabled": false
+        },
+        "title": {
+          "type": "text"
+        },
+        "version": {
+          "type": "keyword"
+        }
+      }
+    },
+    "dashboard": {
+      "properties": {
+        "description": {
+          "type": "text"
+        },
+        "hits": {
+          "type": "integer",
+          "index": false,
+          "doc_values": false
+        },
+        "kibanaSavedObjectMeta": {
+          "properties": {
+            "searchSourceJSON": {
+              "type": "text",
+              "index": false
+            }
+          }
+        },
+        "optionsJSON": {
+          "type": "text",
+          "index": false
+        },
+        "panelsJSON": {
+          "type": "text",
+          "index": false
+        },
+        "refreshInterval": {
+          "properties": {
+            "display": {
+              "type": "keyword",
+              "index": false,
+              "doc_values": false
+            },
+            "pause": {
+              "type": "boolean",
+              "doc_values": false,
+              "index": false
+            },
+            "section": {
+              "type": "integer",
+              "index": false,
+              "doc_values": false
+            },
+            "value": {
+              "type": "integer",
+              "index": false,
+              "doc_values": false
+            }
+          }
+        },
+        "timeFrom": {
+          "type": "keyword",
+          "index": false,
+          "doc_values": false
+        },
+        "timeRestore": {
+          "type": "boolean",
+          "doc_values": false,
+          "index": false
+        },
+        "timeTo": {
+          "type": "keyword",
+          "index": false,
+          "doc_values": false
+        },
+        "title": {
+          "type": "text"
+        },
+        "variablesJSON": {
+          "type": "text",
+          "index": false
+        },
+        "version": {
+          "type": "integer"
+        }
+      }
+    },
+    "dql-telemetry": {
+      "properties": {
+        "optInCount": {
+          "type": "long"
+        },
+        "optOutCount": {
+          "type": "long"
+        }
+      }
+    },
+    "homepage": {
+      "properties": {
+        "heroes": {
+          "properties": {
+            "id": {
+              "type": "keyword"
+            }
+          }
+        },
+        "kibanaSavedObjectMeta": {
+          "properties": {
+            "searchSourceJSON": {
+              "type": "text",
+              "index": false
+            }
+          }
+        },
+        "sections": {
+          "properties": {
+            "id": {
+              "type": "keyword"
+            }
+          }
+        }
+      }
+    },
+    "index-pattern": {
+      "dynamic": "false",
+      "properties": {
+        "displayName": {
+          "type": "text"
+        },
+        "title": {
+          "type": "text"
+        },
+        "type": {
+          "type": "keyword"
+        }
+      }
+    },
+    "migrationVersion": {
+      "type": "object",
+      "dynamic": "true"
+    },
+    "namespace": {
+      "type": "keyword"
+    },
+    "namespaces": {
+      "type": "keyword"
+    },
+    "originId": {
+      "type": "keyword"
+    },
+    "query": {
+      "properties": {
+        "description": {
+          "type": "text"
+        },
+        "filters": {
+          "type": "object",
+          "enabled": false
+        },
+        "isTemplate": {
+          "type": "boolean"
+        },
+        "query": {
+          "properties": {
+            "dataset": {
+              "properties": {
+                "dataSource": {
+                  "properties": {
+                    "id": {
+                      "type": "text"
+                    },
+                    "meta": {
+                      "properties": {
+                        "name": {
+                          "type": "text"
+                        },
+                        "sessionId": {
+                          "type": "text"
+                        }
+                      }
+                    },
+                    "title": {
+                      "type": "text"
+                    },
+                    "type": {
+                      "type": "text"
+                    }
+                  }
+                },
+                "id": {
+                  "type": "text"
+                },
+                "language": {
+                  "type": "text"
+                },
+                "timeFieldName": {
+                  "type": "text"
+                },
+                "title": {
+                  "type": "text"
+                },
+                "type": {
+                  "type": "text"
+                }
+              }
+            },
+            "language": {
+              "type": "keyword"
+            },
+            "query": {
+              "type": "keyword",
+              "index": false
+            }
+          }
+        },
+        "timefilter": {
+          "type": "object",
+          "enabled": false
+        },
+        "title": {
+          "type": "text"
+        }
+      }
+    },
+    "references": {
+      "type": "nested",
+      "properties": {
+        "id": {
+          "type": "keyword"
+        },
+        "name": {
+          "type": "keyword"
+        },
+        "type": {
+          "type": "keyword"
+        }
+      }
+    },
+    "sample-data-telemetry": {
+      "properties": {
+        "installCount": {
+          "type": "long"
+        },
+        "unInstallCount": {
+          "type": "long"
+        }
+      }
+    },
+    "search": {
+      "properties": {
+        "columns": {
+          "type": "keyword",
+          "index": false,
+          "doc_values": false
+        },
+        "description": {
+          "type": "text"
+        },
+        "hits": {
+          "type": "integer",
+          "index": false,
+          "doc_values": false
+        },
+        "kibanaSavedObjectMeta": {
+          "properties": {
+            "searchSourceJSON": {
+              "type": "text",
+              "index": false
+            }
+          }
+        },
+        "sort": {
+          "type": "keyword",
+          "index": false,
+          "doc_values": false
+        },
+        "title": {
+          "type": "text"
+        },
+        "version": {
+          "type": "integer"
+        }
+      }
+    },
+    "search-telemetry": {
+      "type": "object",
+      "dynamic": "false"
+    },
+    "tsvb-validation-telemetry": {
+      "properties": {
+        "failedRequests": {
+          "type": "long"
+        }
+      }
+    },
+    "type": {
+      "type": "keyword"
+    },
+    "ui-metric": {
+      "properties": {
+        "count": {
+          "type": "integer"
+        }
+      }
+    },
+    "updated_at": {
+      "type": "date"
+    },
+    "url": {
+      "properties": {
+        "accessCount": {
+          "type": "long"
+        },
+        "accessDate": {
+          "type": "date"
+        },
+        "createDate": {
+          "type": "date"
+        },
+        "url": {
+          "type": "text",
+          "fields": {
+            "keyword": {
+              "type": "keyword",
+              "ignore_above": 2048
+            }
+          }
+        }
+      }
+    },
+    "visualization": {
+      "properties": {
+        "description": {
+          "type": "text"
+        },
+        "kibanaSavedObjectMeta": {
+          "properties": {
+            "searchSourceJSON": {
+              "type": "text",
+              "index": false
+            }
+          }
+        },
+        "savedSearchRefName": {
+          "type": "keyword",
+          "index": false,
+          "doc_values": false
+        },
+        "title": {
+          "type": "text"
+        },
+        "uiStateJSON": {
+          "type": "text",
+          "index": false
+        },
+        "version": {
+          "type": "integer"
+        },
+        "visState": {
+          "type": "text",
+          "index": false
+        }
+      }
+    },
+    "visualization-visbuilder": {
+      "properties": {
+        "description": {
+          "type": "text"
+        },
+        "kibanaSavedObjectMeta": {
+          "properties": {
+            "searchSourceJSON": {
+              "type": "text",
+              "index": false
+            }
+          }
+        },
+        "styleState": {
+          "type": "text",
+          "index": false
+        },
+        "title": {
+          "type": "text"
+        },
+        "uiState": {
+          "type": "text",
+          "index": false
+        },
+        "version": {
+          "type": "integer"
+        },
+        "visualizationState": {
+          "type": "text",
+          "index": false
+        }
+      }
+    }
+  }
+}
