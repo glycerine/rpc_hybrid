@@ -29,19 +29,29 @@
 (* fail over a primary (or drop a backup) that is in fact still alive.    *)
 (* Safety must not depend on it: commit needs every in-sync ack, and the  *)
 (* CAS-ed term fences the deposed primary.                                *)
+(*                                                                         *)
+(* Shard move (DETAILED_DESIGN 19). The shard starts on copyset Src. With *)
+(* Dst # {}, the controller may start a move (MoveStart): the primary then *)
+(* replicates to, copies to and joins the members of Dst too (mem, the     *)
+(* nodes the shard config lets the primary serve). Once every Dst member   *)
+(* is in sync the controller flips the shard (MoveFlip): one CAS that     *)
+(* bumps the term, names a Dst primary and sets inSync = Dst, fencing the *)
+(* old primary as a failover does. Src and Dst may overlap.               *)
 (***************************************************************************)
 EXTENDS Naturals, Sequences, FiniteSets, TLC
 
 CONSTANTS Nodes, MaxOps, MaxTerm, MaxMsgs, AtomicResync, LeaseFencing,
           FileCopy,       \* op-log truncation and full copies (DETAILED_DESIGN 15)
-          PageFloorAtLCP  \* TRUE = the original page copy: op-log floor at the copy's LCP
+          PageFloorAtLCP, \* TRUE = the original page copy: op-log floor at the copy's LCP
+          Src, Dst        \* the shard's copyset, and the one it may move to ({} = no move)
 
 VARIABLES rec, view, alive, log, knownTerm, syncedTerm, gcpOf, match,
           acked, msgs, nextId,
-          low  \* op-log floor: ops 1..low[n] are in n's store but no longer in its op log
+          low, \* op-log floor: ops 1..low[n] are in n's store but no longer in its op log
+          mem  \* the members the primary may replicate to: Src, Src \cup Dst while moving, then Dst
 
 vars == <<rec, view, alive, log, knownTerm, syncedTerm, gcpOf, match,
-          acked, msgs, nextId, low>>
+          acked, msgs, nextId, low, mem>>
 
 Min(S) == CHOOSE x \in S : \A y \in S : x <= y
 Max(a, b) == IF a > b THEN a ELSE b
@@ -49,7 +59,8 @@ Zeros == [m \in Nodes |-> 0]
 Ids(s) == {s[i].id : i \in 1..Len(s)}
 
 Init ==
-  /\ \E p \in Nodes : rec = [term |-> 1, primary |-> p, inSync |-> Nodes]
+  /\ \E p \in Src : rec = [term |-> 1, primary |-> p, inSync |-> Src]
+  /\ mem = Src
   /\ view = [n \in Nodes |-> rec]
   /\ alive = [n \in Nodes |-> TRUE]
   /\ log = [n \in Nodes |-> <<>>]
@@ -71,18 +82,18 @@ ClientWrite(p) ==
   /\ nextId <= MaxOps
   /\ log' = [log EXCEPT ![p] = Append(@, [t |-> view[p].term, id |-> nextId])]
   /\ nextId' = nextId + 1
-  /\ UNCHANGED <<low, rec, view, alive, knownTerm, syncedTerm, gcpOf, match, acked, msgs>>
+  /\ UNCHANGED <<low, rec, view, alive, knownTerm, syncedTerm, gcpOf, match, acked, msgs, mem>>
 
 (* The primary streams its log (and its global checkpoint) to any other   *)
 (* copyset member, in-sync or recovering.                                 *)
 SendRep(p, b) ==
   /\ IsPrimary(p)
-  /\ b # p
+  /\ b # p /\ b \in mem
   /\ Cardinality(msgs) < MaxMsgs
   /\ msgs' = msgs \cup {[type |-> "rep", from_node |-> p, to |-> b,
                          term |-> view[p].term, log |-> log[p], sf |-> gcpOf[p],
                          from |-> low[p] + 1]}
-  /\ UNCHANGED <<low, rec, view, alive, log, knownTerm, syncedTerm, gcpOf, match, acked, nextId>>
+  /\ UNCHANGED <<low, rec, view, alive, log, knownTerm, syncedTerm, gcpOf, match, acked, nextId, mem>>
 
 (* Backup b handles a replication frame.                                  *)
 RecvRep(m) ==
@@ -114,7 +125,7 @@ RecvRep(m) ==
                    THEN msgs \cup {[type |-> "ack", from |-> b, to |-> m.from_node,
                                     term |-> m.term, len |-> Len(newLog)]}
                    ELSE msgs
-  /\ UNCHANGED <<low, rec, view, alive, match, acked, nextId>>
+  /\ UNCHANGED <<low, rec, view, alive, match, acked, nextId, mem>>
 
 RecvAck(m) ==
   LET p == m.to IN
@@ -123,7 +134,7 @@ RecvAck(m) ==
   /\ m.term = view[p].term
   /\ match[p][m.from] < m.len
   /\ match' = [match EXCEPT ![p][m.from] = m.len]
-  /\ UNCHANGED <<low, rec, view, alive, log, knownTerm, syncedTerm, gcpOf, acked, msgs, nextId>>
+  /\ UNCHANGED <<low, rec, view, alive, log, knownTerm, syncedTerm, gcpOf, acked, msgs, nextId, mem>>
 
 (* Commit = acknowledge to the client: every replica the primary believes *)
 (* in-sync has acked index i in the current term.                         *)
@@ -134,7 +145,7 @@ Commit(p) ==
        /\ \A n \in view[p].inSync \ {p} : match[p][n] >= i
        /\ acked' = acked \cup {log[p][j].id : j \in 1..i}
        /\ gcpOf' = [gcpOf EXCEPT ![p] = i]
-  /\ UNCHANGED <<low, rec, view, alive, log, knownTerm, syncedTerm, match, msgs, nextId>>
+  /\ UNCHANGED <<low, rec, view, alive, log, knownTerm, syncedTerm, match, msgs, nextId, mem>>
 
 (* The primary drops a slow or silent backup from the in-sync set. It must *)
 (* CAS the record before it may commit without that backup.               *)
@@ -148,14 +159,14 @@ PrimaryShrink(p, b) ==
   /\ knownTerm' = [knownTerm EXCEPT ![p] = rec'.term]
   /\ syncedTerm' = [syncedTerm EXCEPT ![p] = rec'.term]
   /\ match' = [match EXCEPT ![p] = Zeros]
-  /\ UNCHANGED <<low, alive, log, gcpOf, acked, msgs, nextId>>
+  /\ UNCHANGED <<low, alive, log, gcpOf, acked, msgs, nextId, mem>>
 
 (* A recovering member that has acked everything the primary holds (in    *)
 (* the current term) is CASed into the in-sync set.                       *)
 Join(p, b) ==
   /\ IsPrimary(p)
   /\ view[p] = rec
-  /\ b \notin rec.inSync
+  /\ b \notin rec.inSync /\ b \in mem
   /\ match[p][b] = Len(log[p])
   /\ rec.term < MaxTerm
   /\ rec' = [rec EXCEPT !.term = @ + 1, !.inSync = @ \cup {b}]
@@ -163,7 +174,7 @@ Join(p, b) ==
   /\ knownTerm' = [knownTerm EXCEPT ![p] = rec'.term]
   /\ syncedTerm' = [syncedTerm EXCEPT ![p] = rec'.term]
   /\ match' = [match EXCEPT ![p] = Zeros]
-  /\ UNCHANGED <<low, alive, log, gcpOf, acked, msgs, nextId>>
+  /\ UNCHANGED <<low, alive, log, gcpOf, acked, msgs, nextId, mem>>
 
 (* Controller: the primary's lease has expired; promote an in-sync live   *)
 (* member.                                                                *)
@@ -172,7 +183,7 @@ Failover(q) ==
   /\ q \in rec.inSync /\ q # rec.primary /\ alive[q]
   /\ rec.term < MaxTerm
   /\ rec' = [term |-> rec.term + 1, primary |-> q, inSync |-> rec.inSync \ {rec.primary}]
-  /\ UNCHANGED <<low, view, alive, log, knownTerm, syncedTerm, gcpOf, match, acked, msgs, nextId>>
+  /\ UNCHANGED <<low, view, alive, log, knownTerm, syncedTerm, gcpOf, match, acked, msgs, nextId, mem>>
 
 (* Controller: remove a dead backup.                                       *)
 RemoveDeadBackup(b) ==
@@ -180,7 +191,7 @@ RemoveDeadBackup(b) ==
   /\ b \in rec.inSync /\ b # rec.primary
   /\ rec.term < MaxTerm
   /\ rec' = [rec EXCEPT !.term = @ + 1, !.inSync = @ \ {b}]
-  /\ UNCHANGED <<low, view, alive, log, knownTerm, syncedTerm, gcpOf, match, acked, msgs, nextId>>
+  /\ UNCHANGED <<low, view, alive, log, knownTerm, syncedTerm, gcpOf, match, acked, msgs, nextId, mem>>
 
 (* A node re-reads the record (poll, or after a stale-term rejection).    *)
 Refresh(n) ==
@@ -192,13 +203,13 @@ Refresh(n) ==
                    THEN [syncedTerm EXCEPT ![n] = rec.term]
                    ELSE syncedTerm
   /\ match' = IF rec.term # view[n].term THEN [match EXCEPT ![n] = Zeros] ELSE match
-  /\ UNCHANGED <<low, rec, alive, log, gcpOf, acked, msgs, nextId>>
+  /\ UNCHANGED <<low, rec, alive, log, gcpOf, acked, msgs, nextId, mem>>
 
 (* Lease loss / crash: the node is fenced. Disk state is durable.         *)
 Crash(n) ==
   /\ alive[n]
   /\ alive' = [alive EXCEPT ![n] = FALSE]
-  /\ UNCHANGED <<low, rec, view, log, knownTerm, syncedTerm, gcpOf, match, acked, msgs, nextId>>
+  /\ UNCHANGED <<low, rec, view, log, knownTerm, syncedTerm, gcpOf, match, acked, msgs, nextId, mem>>
 
 (* Restart: re-acquire a lease and re-read the record before acting.      *)
 Restart(n) ==
@@ -210,7 +221,7 @@ Restart(n) ==
                    THEN [syncedTerm EXCEPT ![n] = rec.term]
                    ELSE syncedTerm
   /\ match' = [match EXCEPT ![n] = Zeros]
-  /\ UNCHANGED <<low, rec, log, gcpOf, acked, msgs, nextId>>
+  /\ UNCHANGED <<low, rec, log, gcpOf, acked, msgs, nextId, mem>>
 
 (* FileCopy: a node drops op-log entries at or below its GCP (any        *)
 (* retention policy; the code's floor/cap/pins are special cases).        *)
@@ -219,7 +230,7 @@ Truncate(n) ==
   /\ alive[n]
   /\ \E x \in (low[n] + 1)..Min({gcpOf[n], Len(log[n])}) :
        low' = [low EXCEPT ![n] = x]
-  /\ UNCHANGED <<rec, view, alive, log, knownTerm, syncedTerm, gcpOf, match, acked, msgs, nextId>>
+  /\ UNCHANGED <<rec, view, alive, log, knownTerm, syncedTerm, gcpOf, match, acked, msgs, nextId, mem>>
 
 (* FileCopy: the primary freezes its store (a snapshot at its current LCP) *)
 (* and sends it to a member it does not count as in sync. The image may   *)
@@ -227,14 +238,14 @@ Truncate(n) ==
 SendImage(p, b) ==
   /\ FileCopy
   /\ IsPrimary(p)
-  /\ b # p
+  /\ b # p /\ b \in mem
   /\ b \notin view[p].inSync
   /\ Cardinality(msgs) < MaxMsgs
   /\ \E kind \in {"file", "page"} :
        msgs' = msgs \cup {[type |-> "img", kind |-> kind, from_node |-> p, to |-> b,
                            term |-> view[p].term, log |-> log[p], sf |-> gcpOf[p],
                            low |-> low[p]]}
-  /\ UNCHANGED <<low, rec, view, alive, log, knownTerm, syncedTerm, gcpOf, match, acked, nextId>>
+  /\ UNCHANGED <<low, rec, view, alive, log, knownTerm, syncedTerm, gcpOf, match, acked, nextId, mem>>
 
 (* The taker installs an image (InstallDocStore): its store becomes the   *)
 (* image, its op log starts after it, GCP = min(giver GCP, image LCP),    *)
@@ -259,9 +270,39 @@ RecvImage(m) ==
              THEN msgs \cup {[type |-> "ack", from |-> b, to |-> m.from_node,
                               term |-> m.term, len |-> Len(m.log)]}
              ELSE msgs
-  /\ UNCHANGED <<rec, view, alive, match, acked, nextId>>
+  /\ UNCHANGED <<rec, view, alive, match, acked, nextId, mem>>
+
+(* Controller: start moving the shard to Dst. The shard config now lets  *)
+(* the primary stream to, copy to and join the Dst members.               *)
+MoveStart ==
+  /\ Dst # {} /\ mem = Src
+  /\ mem' = Src \cup Dst
+  /\ UNCHANGED <<low, rec, view, alive, log, knownTerm, syncedTerm, gcpOf, match, acked, msgs, nextId>>
+
+(* Controller: every Dst member is in sync; flip. One CAS of the record:  *)
+(* new term, a live Dst primary, inSync = Dst. The old primary may still  *)
+(* be alive; the term fences it.                                          *)
+MoveFlip(q) ==
+  /\ mem = Src \cup Dst /\ Dst # Src
+  /\ Dst \subseteq rec.inSync
+  /\ q \in Dst /\ alive[q]
+  /\ rec.term < MaxTerm
+  /\ rec' = [term |-> rec.term + 1, primary |-> q, inSync |-> Dst]
+  /\ mem' = Dst
+  /\ UNCHANGED <<low, view, alive, log, knownTerm, syncedTerm, gcpOf, match, acked, msgs, nextId>>
+
+(* Controller: give up on the move (a Dst member died, or an operator     *)
+(* cancelled): drop the Dst-only members from the in-sync set and mem.    *)
+MoveAbort ==
+  /\ mem = Src \cup Dst /\ Dst # Src
+  /\ rec.primary \in Src
+  /\ rec.term < MaxTerm
+  /\ rec' = [rec EXCEPT !.term = @ + 1, !.inSync = @ \cap Src]
+  /\ mem' = Src
+  /\ UNCHANGED <<low, view, alive, log, knownTerm, syncedTerm, gcpOf, match, acked, msgs, nextId>>
 
 Next ==
+  \/ MoveStart \/ MoveAbort \/ \E q \in Nodes : MoveFlip(q)
   \/ \E n \in Nodes : Truncate(n)
   \/ \E p, b \in Nodes : SendImage(p, b)
   \/ \E m \in msgs : RecvImage(m)
@@ -277,6 +318,7 @@ Spec == Init /\ [][Next]_vars
 
 TypeOK ==
   /\ rec.primary \in Nodes /\ rec.inSync \subseteq Nodes
+  /\ rec.inSync \subseteq mem
   /\ rec.primary \in rec.inSync
   /\ \A n \in Nodes : gcpOf[n] \in Nat /\ knownTerm[n] <= rec.term
   /\ \A n \in Nodes : low[n] <= Len(log[n])
@@ -311,4 +353,6 @@ PrimaryComplete ==
   acked \subseteq Ids(log[rec.primary])
 
 Symm == Permutations(Nodes)
+\* for disjoint Src and Dst
+MoveSymm == Permutations(Src) \cup Permutations(Dst)
 =============================================================================

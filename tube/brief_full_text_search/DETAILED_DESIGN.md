@@ -967,3 +967,186 @@ For future sub-systems: commit the design section and the behavioral
 tests, failing, before the implementation commit; and commit any TLA+
 extension, with TLC run against the planned design, before the code it
 models.
+
+---
+
+## 19. Sub-system 14: shard moves, rebalance, drain, `no_spare: shrink`
+
+### 19.1 The move protocol
+
+A shard moves whole from copyset S to copyset D (ARCHITECTURE §9.5). S's
+record holds the shard's config throughout, until the map flips. The
+config gains one field:
+
+```go
+type ShardMove struct {
+    To      string   // destination copyset id
+    Members []string // D's members when the move started
+    Flipped bool     // the flip (step 2) happened: the config is frozen
+}
+ShardCfg.Moving *ShardMove // zid 4; nil when not moving
+```
+
+The shard's *effective members* are the nodes that host it and that the
+primary streams to, copies to and joins:
+
+| config | effective members |
+|---|---|
+| `Moving == nil` | S.Members |
+| `Moving`, not flipped | S.Members ∪ Moving.Members |
+| `Moving.Flipped` | Moving.Members |
+
+Steps, each one CAS by the controller, re-validated against a fresh read:
+
+1. **Start** (`ActMoveStart`). The config gets `Moving{To: D, Members:
+   D.Members}`; the term is unchanged. Nodes of D now open the shard as
+   recovering backups. The primary pumps to them and copies its store to
+   them (sub-system 13). `tryJoin` adds each one to InSync when it has
+   caught up (term+1 per join), as for any recovering member.
+2. **Flip** (`ActMoveFlip`), when `Moving.Members ⊆ InSync` and one of
+   them is live. Exactly one CAS of S's record sets:
+   - Term = T+1;
+   - Primary = a live D member;
+   - InSync = Moving.Members;
+   - `Flipped = true`.
+
+   This is TLA+ `MoveFlip`. It fences the old primary as a failover does.
+   The old primary can no longer commit: every D member is in its in-sync
+   set, and they now reject term-T frames. The old primary need not be
+   dead.
+3. **Finish** (`ActMoveFinish`), when S's config is flipped:
+   1. Copy the config, without `Moving`, into D's record. Same term,
+      same UUID.
+   2. CAS the shard map's slot from S to D.
+
+   Routing now finds the config on D. S's config is then an orphan: the
+   map names D. `planPrunes` removes it, and the S-only nodes close and
+   destroy their replica.
+
+**Abort** (`ActMoveAbort`, TLA+ `MoveAbort`). If a move has not flipped
+and D stops being usable (a member dead, or the copyset retired), the
+controller removes `Moving` and drops the D-only members from InSync
+(term+1). This needs the primary to be an S member. If a failover has
+already put the primary on D, the move goes on to the flip.
+
+### 19.2 Why the frozen config is safe
+
+The model has one record. The code has two: S's and D's. Between steps 2
+and 3.2, both may hold the shard's config. If either could change on its
+own, the two could diverge. Example:
+
+- the map flips to D;
+- a stale primary then shrinks InSync in S's record (term T+2);
+- it commits without a backup that D's record (term T+1) still counts as
+  in sync.
+
+So a flipped config is **frozen**:
+
+- `UpdateShardCfg` refuses to mutate a config with `Moving.Flipped`;
+- the planner plans no failover and no drop for one.
+
+The copy in D is therefore identical to S's config, term included. The
+first change after the map flip happens in D's record at T+2, and every
+node follows the map to it. The cost is that writes stall if a D member
+dies between steps 2 and 3. Step 3 is two controller CASes that the same
+controller step runs right after step 2.
+
+### 19.3 Other appliers that a move touches
+
+- **`planPrunes` exempts D's copy** while the map still names S and S's
+  config is flipped toward D. Otherwise step 3.1 would be pruned before
+  step 3.2.
+- **`ActPrune` re-validates the term** (new field `Action.Term`). Suppose
+  a stale prune of S's old config is applied after the shard has moved
+  back to S. It must not delete the new config. Every flip bumps the
+  term, so the two differ.
+- **Failover candidates** are drawn from the effective members that are
+  in sync.
+- **Copyset state:**
+  - "full" means every member of the copyset is in the config's InSync,
+    not that the counts are equal. A moving config has more members.
+  - Flipped configs are ignored.
+- **Node reconcile.** A node wants shard k when:
+  - the map's copyset holds k's live-incarnation config; and
+  - the node is one of that config's effective members.
+
+  `SetConfig` gets the effective members.
+- **One move at a time, cluster-wide.** That keeps the extra copy
+  traffic bounded.
+
+### 19.4 Policies that start moves
+
+1. **Rebalance.** Only usable copysets take part: healthy, with all R
+   members live and no draining member. If the shard counts of the most
+   and least loaded of these differ by 2 or more, move one shard from
+   the most loaded to the least loaded. Which shard:
+   - its index is ready;
+   - it is not moving;
+   - it has the smallest key.
+
+   New copysets formed from spares fill up this way.
+2. **Drain a node.** `POST /_brief/drain/{node}` writes
+   `brief-drain/<node>`; `DELETE` cancels it. A draining node is
+   replaced in its copyset as if it had failed (ARCHITECTURE §9.5), but
+   only when a spare is available, so redundancy is never lowered while
+   none is. The steps reuse the existing actions:
+   - fail over its primaries to in-sync live members;
+   - drop it from InSync;
+   - `ActReplace` with the spare. A drain needs no `DownSince` wait.
+
+   The spare then recovers the copyset's shards (sub-system 13). The
+   drained node holds no copyset membership and becomes a spare. The
+   operator can stop it once `_cat/copysets` no longer lists it.
+3. **`no_spare: shrink`.** Set `PlannerConfig.NoSpare = "shrink"`; the
+   operator's approval is that setting. Shrinking happens when:
+   - a member has been down longer than `DelayedReplacement`; and
+   - no spare exists.
+
+   The planner then marks the degraded copyset `draining` and moves its
+   shards away, one at a time, to usable copysets. When it holds no
+   config, it becomes `retired`. Its live nodes are then spares, and
+   other degraded copysets can use them. A draining copyset takes no
+   new shards and is never a move target.
+
+### 19.5 Model checking (TLA+ `BriefReplication`, constants `Src`, `Dst`)
+
+| Config | Src → Dst | Fencing | Verdict |
+|---|---|---|---|
+| `Move` | {n1,n2} → {n3} | lease | see §19.7 |
+| `MoveOverlap` | {n1,n2} → {n2,n3} | stale controller | see §19.7 |
+| `MoveFileCopy` | {n1,n2} → {n3}, with copies and truncation | lease | see §19.7 |
+
+The existing configs set `Src = Nodes` and `Dst = {}`, so they are
+unchanged.
+
+### 19.6 Tests (`move_test.go`), written before the code
+
+1. `TestMove_PlannerRebalancesOntoNewCopyset`. Two copysets: A holds 4
+   shards and B none. The plan holds exactly one `ActMoveStart` A→B. A
+   second plan, while that move is in progress, starts no other move.
+2. `TestMove_FlipFencesOldPrimary`. Apply start and flip by hand (no
+   nodes). The config's term is T+1; its primary and InSync are on D;
+   `UpdateShardCfg` refuses to mutate it.
+3. `TestMove_FinishCopiesThenFlipsMap`. After finish:
+   - the map names D;
+   - D's config equals the flipped one minus `Moving`;
+   - `settle` prunes S's config;
+   - `requireServable` holds after every step.
+4. `TestMove_StalePruneSparesMovedBackConfig`: the term guard.
+5. `TestMove_AbortWhenDestinationDies`.
+6. `TestCluster_MoveUnderLoad` (cluster). Three copysets' worth of nodes,
+   an index, and a writer goroutine acking writes. A new copyset forms
+   from added nodes. Wait until a shard has moved. Then:
+   - every acked write is found;
+   - search equals the oracle;
+   - the S-only nodes no longer host the shard.
+7. `TestCluster_DrainNode`. Drain a member while a spare exists. The
+   cluster goes green with the spare in its place; no acked write is
+   lost; the drained node hosts nothing.
+8. `TestCluster_ShrinkWhenNoSpare`. Kill a node with no spare and
+   `NoSpare = shrink`. Its copyset's shards move to the other copysets,
+   it retires, and the cluster goes green.
+
+### 19.7 Results
+
+(filled in as the work completes)
