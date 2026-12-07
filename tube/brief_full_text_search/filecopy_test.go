@@ -269,6 +269,14 @@ func (c *tcpCluster) node(id NodeID) *Node { c.mu.Lock(); defer c.mu.Unlock(); r
 
 func (c *tcpCluster) bulk(n *Node, index string, from, to int, body string) {
 	c.t.Helper()
+	if err := c.tryBulk(n, index, from, to, body); err != nil {
+		c.t.Fatal(err)
+	}
+}
+
+// tryBulk is bulk for goroutines other than the test's own, which must
+// not call t.Fatal: it returns the first failure instead.
+func (c *tcpCluster) tryBulk(n *Node, index string, from, to int, body string) error {
 	var reqs []WriteReq
 	for i := from; i < to; i++ {
 		reqs = append(reqs, WriteReq{Op: OpIndex, ID: fmt.Sprintf("d%05d", i),
@@ -279,14 +287,15 @@ func (c *tcpCluster) bulk(n *Node, index string, from, to int, body string) {
 	for i := 0; i < len(reqs); i += 500 {
 		res, err := n.Bulk(ctx, index, reqs[i:min(i+500, len(reqs))])
 		if err != nil {
-			c.t.Fatal(err)
+			return err
 		}
 		for _, r := range res {
 			if r.Status >= 300 {
-				c.t.Fatalf("%+v", r)
+				return fmt.Errorf("bulk item failed: %+v", r)
 			}
 		}
 	}
+	return nil
 }
 
 func primaryStatus(n *Node) (ReplicaStatus, bool) {
@@ -396,28 +405,51 @@ func TestFileCopy_RestartedMemberGetsDeltaAndKeepsConcurrentWrites(t *testing.T)
 		c.bulk(c.node("a"), "fc", next, next+missed, "fresh") // > MaxRetainOps: c needs a full copy
 		next += missed
 		before := c.syncs["a"].BytesSent() + c.syncs["b"].BytesSent()
+		// concurrent ingest while c restarts and is copied. The writer
+		// only reports: a failure reaches the test goroutine through
+		// ingestDone, and cleanup stops and joins the writer if the test
+		// ends early (a t.Fatal from it after the test ended panics).
 		stopIngest := make(chan struct{})
-		ingestDone := make(chan int)
-		go func() { // concurrent ingest while c restarts and is copied
+		var stopOnce sync.Once
+		stop := func() { stopOnce.Do(func() { close(stopIngest) }) }
+		type ingestResult struct {
+			last int
+			err  error
+		}
+		ingestDone := make(chan ingestResult, 1)
+		go func() {
 			i := next
-			for {
+			var err error
+			for err == nil {
 				select {
 				case <-stopIngest:
-					ingestDone <- i
+					ingestDone <- ingestResult{i, nil}
 					return
 				default:
 				}
-				c.bulk(c.node("a"), "fc", i, i+10, "during")
-				i += 10
+				if err = c.tryBulk(c.node("a"), "fc", i, i+10, "during"); err == nil {
+					i += 10
+				}
 			}
+			<-stopIngest
+			ingestDone <- ingestResult{i, fmt.Errorf("concurrent ingest at doc %d: %w", i, err)}
 		}()
+		t.Cleanup(func() {
+			stop()
+			<-ingestDone
+		})
 		c.start("c", "r2")
 		c.waitFor(60*time.Second, "c back in sync", func() bool {
 			cfg := c.node("a").Status(bg).Copysets[0].Shards["fc/0"]
 			return cfg != nil && cfg.IsInSync("c")
 		})
-		close(stopIngest)
-		last = <-ingestDone
+		stop()
+		res := <-ingestDone
+		ingestDone <- res // for the cleanup's join
+		if res.err != nil {
+			t.Fatal(res.err)
+		}
+		last = res.last
 		next = last
 		// every acknowledged write reached c
 		c.waitFor(30*time.Second, "c has every acked doc", func() bool {
