@@ -47,7 +47,7 @@ func serve(ctx context.Context, args []string, stderr io.Writer, ready func([]st
 	fs.StringVar(&o.dataPlaneRpcAddr, "rpc", "", "data-plane rpc_hybrid listen address (tube mode; default: the Tube host, any port)")
 	fs.StringVar(&o.failureDomain, "domain", "", "failure domain of this node: rack, zone, host (tube mode)")
 	fs.StringVar(&o.tableSpacePrefix, "prefix", "brief-", "Tube table prefix and membership tablespace (tube mode)")
-	fs.IntVar(&o.replicas, "replicas", 3, "copyset size, i.e. replicas per shard (tube mode)")
+	fs.IntVar(&o.replicas, "replicas", 1, "copyset size, i.e. replicas per shard: each shard is kept on this many nodes, in distinct failure domains (tube mode; 1 lets a single node serve)")
 	fs.BoolVar(&o.sample, "sample", false, "index the built-in sample corpus into index \"docs\" (-local mode)")
 	fs.StringVar(&o.loadFilesIndexFromDir, "load", "", "index the text files under this directory into index \"files\" (-local mode)")
 	fs.IntVar(&o.shards, "shards", 2, "shards for -sample/-load indexes")
