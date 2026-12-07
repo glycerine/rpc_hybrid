@@ -148,7 +148,31 @@ type esReq struct {
 	vars   map[string]string
 	body   []byte
 	start  time.Time
+	os     bool // the OpenSearch dialect (OPENSEARCH_DASH_SPEC §0.2)
 }
+
+// osDialect: a request gets OpenSearch's dialect unless it carries an
+// Elasticsearch vendor media type or Kibana's product-origin header
+// (OPENSEARCH_DASH_SPEC §0.2).
+func osDialect(r *http.Request) bool {
+	if r.Header.Get("X-Elastic-Product-Origin") != "" {
+		return false
+	}
+	for _, h := range []string{"Accept", "Content-Type"} {
+		if strings.Contains(strings.ToLower(r.Header.Get(h)), "vnd.elasticsearch") {
+			return false
+		}
+	}
+	return true
+}
+
+// OSVersion is the OpenSearch version Brief reports in the OpenSearch
+// dialect: OSD accepts a node of its major with a minor >= its own.
+const OSVersion = "3.11.0"
+
+// esRouteHooks register more routes; files add to it from init so that
+// new endpoint families need no edits to the shared router files.
+var esRouteHooks []func(a *esAPI)
 
 type esRoute struct {
 	method  string
@@ -212,11 +236,16 @@ func literalCount(p []string) int {
 }
 
 func (a *esAPI) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	w.Header().Set("X-Elastic-Product", "Elasticsearch")
+	os := osDialect(r)
+	if os {
+		w.Header().Set("X-OpenSearch-Version", "OpenSearch/"+OSVersion+" (opensearch)")
+	} else {
+		w.Header().Set("X-Elastic-Product", "Elasticsearch")
+	}
 	if id := r.Header.Get("X-Opaque-Id"); id != "" {
 		w.Header().Set("X-Opaque-Id", id)
 	}
-	q := &esReq{a: a, w: w, r: r, ctx: r.Context(), method: r.Method, start: time.Now()}
+	q := &esReq{a: a, w: w, r: r, ctx: r.Context(), method: r.Method, start: time.Now(), os: os}
 	if err := a.serve(q); err != nil {
 		q.fail(err)
 	}

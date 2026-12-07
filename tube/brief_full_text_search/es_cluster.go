@@ -208,6 +208,9 @@ func (a *esAPI) register() {
 	})
 	a.route("GET", "/_ilm/status", "", func(q *esReq) error { return q.ok(map[string]any{"operation_mode": "RUNNING"}) })
 	a.route("GET", "/_features", "", func(q *esReq) error { return q.ok(map[string]any{"features": []any{}}) })
+	for _, h := range esRouteHooks {
+		h(a)
+	}
 }
 
 // ---------------- T0 ----------------

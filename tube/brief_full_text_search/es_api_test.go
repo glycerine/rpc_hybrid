@@ -23,6 +23,15 @@ type esClient struct {
 	t    *testing.T
 	base string
 	c    *testCluster
+	os   bool // send OpenSearch-Dashboards' headers, expect the OpenSearch dialect
+}
+
+// newOS is newES speaking as OpenSearch-Dashboards 3.x: no Elasticsearch
+// media types, so Brief answers in the OpenSearch dialect.
+func newOS(t *testing.T, ids ...string) *esClient {
+	e := newES(t, ids...)
+	e.os = true
+	return e
 }
 
 func newES(t *testing.T, ids ...string) *esClient {
@@ -48,13 +57,23 @@ func (e *esClient) do(method, path, body string) esResp {
 	if err != nil {
 		e.t.Fatal(err)
 	}
-	// Kibana 9.5.0's own headers (from the capture), on every request
-	req.Header.Set("Accept", "application/vnd.elasticsearch+json; compatible-with=9,text/plain")
-	req.Header.Set("X-Elastic-Product-Origin", "kibana")
-	if strings.Contains(path, "_bulk") || strings.Contains(path, "_msearch") {
+	if e.os {
+		// OSD 3.x (opensearch-js 2.13): default_headers.ts
+		req.Header.Set("x-opensearch-product-origin", "opensearch-dashboards")
+		if strings.Contains(path, "_bulk") || strings.Contains(path, "_msearch") {
+			req.Header.Set("Content-Type", "application/x-ndjson")
+		} else if body != "" {
+			req.Header.Set("Content-Type", "application/json")
+		}
+	} else if strings.Contains(path, "_bulk") || strings.Contains(path, "_msearch") {
 		req.Header.Set("Content-Type", "application/vnd.elasticsearch+x-ndjson; compatible-with=9")
 	} else {
 		req.Header.Set("Content-Type", "application/vnd.elasticsearch+json; compatible-with=9")
+	}
+	if !e.os {
+		// Kibana 9.5.0's own headers (from the capture), on every request
+		req.Header.Set("Accept", "application/vnd.elasticsearch+json; compatible-with=9,text/plain")
+		req.Header.Set("X-Elastic-Product-Origin", "kibana")
 	}
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
@@ -68,7 +87,11 @@ func (e *esClient) do(method, path, body string) esResp {
 			e.t.Fatalf("%s %s: bad json %q", method, path, raw)
 		}
 	}
-	if resp.Header.Get("X-Elastic-Product") != "Elasticsearch" {
+	if e.os {
+		if resp.Header.Get("X-Elastic-Product") != "" || !strings.HasPrefix(resp.Header.Get("X-OpenSearch-Version"), "OpenSearch/") {
+			e.t.Fatalf("%s %s: status %d: OpenSearch dialect headers wrong: %v", method, path, resp.StatusCode, resp.Header)
+		}
+	} else if resp.Header.Get("X-Elastic-Product") != "Elasticsearch" {
 		e.t.Fatalf("%s %s: status %d without X-Elastic-Product", method, path, resp.StatusCode)
 	}
 	return r
