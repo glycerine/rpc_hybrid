@@ -459,7 +459,6 @@ func TestOS_ReportsCatPlugins(t *testing.T) {
 	if !strings.Contains(string(r.raw), "opensearch-reports-scheduler") {
 		t.Fatalf("_cat/plugins: %s", r.raw)
 	}
-	if strings.Contains(string(r.raw), "opensearch-job-scheduler") {
-		t.Fatalf("_cat/plugins lists a job scheduler Brief does not serve: %s", r.raw)
-	}
+	// opensearch-job-scheduler is listed by alerting, whose monitors it
+	// runs (os_alerting.go), as in OpenSearch where alerting needs it
 }
