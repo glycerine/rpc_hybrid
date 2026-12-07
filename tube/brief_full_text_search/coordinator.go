@@ -68,6 +68,12 @@ type ClusterStatus struct {
 	Copysets []*CopysetRec `json:"copysets"`
 }
 
+// ErrIndexExists and ErrInvalid classify client errors.
+var (
+	ErrIndexExists = errors.New("brief: index already exists")
+	ErrInvalid     = errors.New("brief: invalid request")
+)
+
 // retryable reports whether a data-plane error means "placement moved or
 // a node is briefly gone; refresh and retry".
 func retryable(err error) bool {
@@ -403,12 +409,12 @@ func (n *Node) CreateIndex(ctx context.Context, spec IndexSpec) error {
 		spec.Shards = 1
 	}
 	if _, err := buildMapping(spec.Mapping); err != nil {
-		return err
+		return fmt.Errorf("%w: mapping: %v", ErrInvalid, err)
 	}
 	meta := &IndexMeta{Name: spec.Name, UUID: randomHex(16), Shards: spec.Shards, Replicas: n.cfg.Planner.R,
 		Mapping: spec.Mapping, State: IndexCreating, Created: time.Now()}
 	if err := meta.Validate(); err != nil {
-		return err
+		return fmt.Errorf("%w: %v", ErrInvalid, err)
 	}
 	b, err := meta.MarshalMsg(nil)
 	if err != nil {
@@ -416,7 +422,7 @@ func (n *Node) CreateIndex(ctx context.Context, spec IndexSpec) error {
 	}
 	if _, err := n.cfg.CP.CAS(ctx, TableCatalog, spec.Name, 0, b); err != nil {
 		if errors.Is(err, ErrCASConflict) {
-			return fmt.Errorf("brief: index %q already exists", spec.Name)
+			return fmt.Errorf("%w: %q", ErrIndexExists, spec.Name)
 		}
 		return err
 	}
@@ -514,4 +520,81 @@ func (n *Node) Status(ctx context.Context) *ClusterStatus {
 		}
 	}
 	return st
+}
+
+// ShardStatus collects replica status from every live node.
+func (n *Node) ShardStatus(ctx context.Context) []ReplicaStatus {
+	live := n.cfg.Membership.Live()
+	ids := make([]string, 0, len(live))
+	for id := range live {
+		ids = append(ids, id)
+	}
+	sort.Strings(ids)
+	var mu sync.Mutex
+	var out []ReplicaStatus
+	var wg sync.WaitGroup
+	for _, id := range ids {
+		wg.Add(1)
+		go func(id NodeID) {
+			defer wg.Done()
+			var r StatusRPCResp
+			if err := n.call(ctx, id, "status", &StatusRPC{}, &r); err != nil {
+				return
+			}
+			mu.Lock()
+			out = append(out, r.Replicas...)
+			mu.Unlock()
+		}(id)
+	}
+	wg.Wait()
+	sort.Slice(out, func(i, j int) bool {
+		if out[i].Shard != out[j].Shard {
+			return out[i].Shard < out[j].Shard
+		}
+		return out[i].Node < out[j].Node
+	})
+	return out
+}
+
+// Health summarizes cluster health: green when every shard has its full
+// in-sync set, yellow when some shard is under-replicated but every
+// primary is live, red when a shard's primary is down.
+type Health struct {
+	Status        string `json:"status"`
+	Nodes         int    `json:"number_of_nodes"`
+	Copysets      int    `json:"copysets"`
+	Indices       int    `json:"indices"`
+	ActiveShards  int    `json:"active_primary_shards"`
+	UnderReplicas int    `json:"under_replicated_shards"`
+	Leader        string `json:"controller"`
+}
+
+func (n *Node) Health(ctx context.Context) *Health {
+	st := n.Status(ctx)
+	live := map[NodeID]bool{}
+	for _, id := range st.Live {
+		live[id] = true
+	}
+	h := &Health{Status: "green", Nodes: len(st.Live), Copysets: len(st.Copysets), Indices: len(st.Indexes), Leader: st.Leader}
+	for _, cs := range st.Copysets {
+		for _, m := range cs.Members {
+			if !live[m] && h.Status == "green" {
+				h.Status = "yellow"
+			}
+		}
+		for _, cfg := range cs.Shards {
+			if !live[cfg.Primary] {
+				h.Status = "red"
+				continue
+			}
+			h.ActiveShards++
+			if len(cfg.InSync) < len(cs.Members) {
+				h.UnderReplicas++
+				if h.Status == "green" {
+					h.Status = "yellow"
+				}
+			}
+		}
+	}
+	return h
 }

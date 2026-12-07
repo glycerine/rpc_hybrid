@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>brief search</title>
+<style>
+  :root { --fg:#202124; --muted:#4d5156; --link:#1a0dab; --url:#006621; --line:#dfe1e5; }
+  * { box-sizing: border-box; }
+  body { margin:0; font-family: arial, helvetica, sans-serif; color:var(--fg); }
+  header { display:flex; align-items:center; gap:28px; padding:20px 28px; border-bottom:1px solid #ebebeb; }
+  body.home header { flex-direction:column; border:none; margin-top:18vh; gap:26px; }
+  .logo { font-size:30px; font-weight:bold; letter-spacing:-1px; text-decoration:none; user-select:none; }
+  body.home .logo { font-size:80px; }
+  .logo span:nth-child(1){color:#4285f4}.logo span:nth-child(2){color:#ea4335}.logo span:nth-child(3){color:#fbbc05}
+  .logo span:nth-child(4){color:#4285f4}.logo span:nth-child(5){color:#34a853}
+  form { display:flex; width:100%; max-width:640px; }
+  input[type=search] { flex:1; font-size:16px; padding:11px 20px; border:1px solid var(--line); border-radius:24px; outline:none; }
+  input[type=search]:hover, input[type=search]:focus { box-shadow:0 1px 6px rgba(32,33,36,.28); border-color:transparent; }
+  button { margin-left:10px; padding:0 18px; border:1px solid #f8f9fa; background:#f8f9fa; border-radius:4px; font-size:14px; cursor:pointer; }
+  button:hover { border-color:#dadce0; }
+  main { padding:8px 28px 40px 150px; max-width:900px; }
+  body.home main { display:none; }
+  .stats { color:#70757a; font-size:14px; margin:6px 0 22px; }
+  .result { margin-bottom:26px; }
+  .result .url { color:var(--url); font-size:14px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .result a.title { color:var(--link); font-size:20px; text-decoration:none; display:inline-block; margin:2px 0 3px; }
+  .result a.title:hover { text-decoration:underline; }
+  .result .snippet { color:var(--muted); font-size:14px; line-height:1.58; }
+  .result .snippet b { color:#5f6368; }
+  .pager { display:flex; gap:14px; align-items:center; margin-top:30px; font-size:14px; }
+  .pager a { color:var(--link); cursor:pointer; text-decoration:none; }
+  .pager a.cur { color:var(--fg); font-weight:bold; cursor:default; }
+  .error { color:#c5221f; }
+  @media (max-width:700px) { main { padding:8px 16px; } header { flex-wrap:wrap; } }
+</style>
+</head>
+<body class="home">
+<header>
+  <a class="logo" href="/" aria-label="brief"><span>b</span><span>r</span><span>i</span><span>e</span><span>f</span></a>
+  <form id="f" role="search">
+    <input id="q" type="search" name="q" autocomplete="off" autofocus aria-label="Search" placeholder="Search">
+    <button type="submit">Search</button>
+  </form>
+</header>
+<main>
+  <div class="stats" id="stats"></div>
+  <div id="results"></div>
+  <div class="pager" id="pager"></div>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+function params() { return new URLSearchParams(location.search); }
+
+async function run(push) {
+  const p = params(), q = p.get('q') || '', page = +(p.get('page') || 1);
+  $('q').value = q;
+  if (!q) { document.body.className = 'home'; return; }
+  document.body.className = '';
+  document.title = q + ' - brief search';
+  $('stats').textContent = 'Searching…';
+  const api = new URLSearchParams({q, page});
+  if (p.get('index')) api.set('index', p.get('index'));
+  let d;
+  try {
+    const r = await fetch('/api/search?' + api);
+    d = await r.json();
+  } catch (e) { d = {error: String(e), results: []}; }
+  render(d);
+}
+
+function render(d) {
+  const res = $('results'); res.textContent = '';
+  if (d.error) {
+    $('stats').innerHTML = '';
+    const e = document.createElement('div'); e.className = 'error'; e.textContent = d.error;
+    $('stats').appendChild(e); $('pager').textContent = ''; return;
+  }
+  $('stats').textContent = `About ${d.total.toLocaleString()} result${d.total === 1 ? '' : 's'} (${(d.took_ms / 1000).toFixed(3)} seconds)`;
+  for (const r of d.results) {
+    const div = document.createElement('div'); div.className = 'result';
+    const u = document.createElement('div'); u.className = 'url'; u.textContent = r.url;
+    const a = document.createElement('a'); a.className = 'title'; a.textContent = r.title;
+    if (/^https?:\/\//.test(r.url)) a.href = r.url;
+    const s = document.createElement('div'); s.className = 'snippet';
+    s.innerHTML = r.snippet; // server-escaped; only <b> is markup
+    div.append(u, a, s); res.appendChild(div);
+  }
+  if (!d.results.length) res.textContent = 'Your search did not match any documents.';
+  pager(d);
+}
+
+function pager(d) {
+  const pg = $('pager'); pg.textContent = '';
+  if (d.pages <= 1) return;
+  const go = n => { const p = params(); p.set('page', n); history.pushState(null, '', '?' + p); run(); window.scrollTo(0, 0); };
+  const link = (label, n, cur) => {
+    const a = document.createElement('a'); a.textContent = label;
+    if (cur) a.className = 'cur'; else a.onclick = () => go(n);
+    pg.appendChild(a);
+  };
+  if (d.page > 1) link('Previous', d.page - 1);
+  const lo = Math.max(1, d.page - 5), hi = Math.min(d.pages, lo + 9);
+  for (let n = lo; n <= hi; n++) link(String(n), n, n === d.page);
+  if (d.page < d.pages) link('Next', d.page + 1);
+}
+
+$('f').addEventListener('submit', ev => {
+  ev.preventDefault();
+  const p = params(); p.set('q', $('q').value.trim()); p.delete('page');
+  history.pushState(null, '', '?' + p); run();
+});
+window.addEventListener('popstate', () => run());
+run();
+</script>
+</body>
+</html>

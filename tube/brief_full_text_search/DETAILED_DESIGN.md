@@ -40,7 +40,7 @@ real rpc_hybrid sockets.
 | 6 | Node: replica lifecycle, placement cache, RPC handlers | `node.go` | DONE |
 | 7 | Controller: lease, planner (pure), reconcile loop | `controller.go`, `planner.go` | DONE |
 | 8 | Coordinator: routing, bulk, get, scatter-gather search, fetch | `coordinator.go`, `search.go` | DONE |
-| 9 | HTTP API + web demo page | `httpapi.go`, `webdemo.go` | TODO |
+| 9 | HTTP API + web demo page | `httpapi.go`, `webdemo.go`, `webdemo.html` | DONE |
 | 10 | Tube bindings: control plane over Tube KV, membership from RMember | `tubectl.go`, `tubemember.go` | TODO |
 | 11 | `tube/cmd/brief`: `serve`, `admin`, `webdemo` | `tube/cmd/brief/` | TODO |
 | 13 | File-level shard copy via storesync/jsync (§15) | `filecopy.go` | PLANNED |
