@@ -46,11 +46,12 @@ real rpc_hybrid sockets.
 | 11 | `tube/cmd/brief`: `serve`, `admin`, `webdemo` | `tube/cmd/brief/`, `local.go`, `sample.go` | `cmd/brief/main_test.go`, `local_test.go` | every command against live local clusters; an on-disk restart; a live run on a real Tube cluster with kill -9 failover and rejoin (§17) | DONE |
 | 12 | Cluster chaos test drive (cross-cutting: 5, 6, 8, 13) | `chaos_test.go` | — | `TestChaos_NoAckedWriteLost`: 12/12 soak runs under `-race`; validated by a mutant (§13.8) | DONE |
 | 13 | File-level shard copy via storesync/jsync (§15) | `filecopy.go` | `filecopy_test.go` | concurrent ingest, an injected push failure, a second-outage delta; a livelock found and FIXED (§15.3) | DONE |
-| 14 | Shard moves: rebalance onto new copysets, drain a node, `no_spare: shrink` (ARCHITECTURE §9.4-9.5) | — | — | — | TODO |
+| 14 | Shard moves: rebalance onto new copysets, drain a node, `no_spare: shrink` (ARCHITECTURE §9.4-9.5) | `planner.go`, `controller.go`, `replication.go` | `move_test.go` and the planner tests (§19) | TLC `Move`, `MoveOverlap` complete with no error (§1) | DONE |
 | 15 | Shard split 2^k -> 2^(k+1) (`_split`, ARCHITECTURE §9.6) | — | — | — | TODO |
 | 16 | Snapshots and restore (`_snapshot`, ARCHITECTURE §10) | — | — | — | TODO |
-| 17 | Search: point-in-time + `search_after`, global-BM25 pre-search (DFS) | — | — | — | TODO (shared with Kibana §3.11) |
-| 18 | Elasticsearch wire compatibility for Kibana (`KIBANA_SPEC.md`) | — | — | — | TODO |
+| 17 | Search: point-in-time + `search_after`, global-BM25 pre-search (DFS) | `es_scan.go`, `es_search.go`, `shard.go` (op-log pins) | `es_search2_test.go` (`TestES_PointInTime`) | PIT isolation under adds, deletes and updates; `_shard_doc` paging exactly once; close → 404; `TestES_DFS`: 4-shard DFS scores equal 1-shard scores | DONE |
+| 18 | Elasticsearch wire compatibility for Kibana (`KIBANA_SPEC.md`, §20) | `es_*.go` | `es_api_test.go`, `es_search_test.go`, `es_search2_test.go`, `es_replay_test.go`, `es_painless_test.go` | real Kibana 9.5.0 reaches `available` on `brief serve` and the drive matches real ES's golden line; boot compared route by route with the real-ES capture | DONE for T0-T4; ES\|QL (T5) out of scope, advertised disabled |
+| 19 | OpenSearch wire compatibility for OpenSearch-Dashboards (`OPENSEARCH_DASH_SPEC.md`, §20.10) | `es_*.go`, `os_*.go` | `os_*_test.go`, `testdata/replay/os_*.json` | real OSD (core and full image) reaches green on `brief serve`; boot compared with the real-OpenSearch capture | IN PROGRESS |
 | — | API sketch leftovers: `_cat/recovery`, `min_seqno`, `durability` setting, aggregations beyond facets, highlight tests | — | — | — | TODO (aggregations under 18) |
 | — | Deterministic simulation (`synctest` + simnet) and porcupine linearizability (ARCHITECTURE §1) | — | — | — | DEFERRED: the chaos drive covers the faults on the real clock |
 
@@ -116,6 +117,9 @@ rollback floor), `PrimaryComplete`.
 | `BriefReplication_FileCopy3.cfg` (fixed copy protocol, file + page copy, truncation, ≤ 3 msgs) | **No error.** 224,169,966 distinct states, depth 25, complete, 32 min 48 s. |
 | `BriefReplication_FileCopy.cfg` (same, ≤ 4 msgs) | No violation through depth 17 (513,075,798 distinct states, queue still growing at 303 M); stopped at the time limit, no complete verdict. |
 | `BriefReplication_FileCopy4x1.cfg` (same, ≤ 4 msgs, 1 op) | **No error.** 90,655,504 distinct states, depth 25, complete, 11 min 29 s: the complete verdict at 4 messages, with one write. |
+| `BriefReplication_Move.cfg` (shard move: new copyset joins, old members leave, §19) | **No error.** 316,736,252 distinct states, depth 27, complete. |
+| `BriefReplication_MoveOverlap.cfg` (a move whose old and new copysets overlap) | **No error.** 398,398,296 distinct states, depth 27, complete, 37 min 01 s. |
+| `BriefReplication_Block.cfg` (write block: `Block`, `BlockConfirm`, invariant `NoAckAfterBlock`, §20.6) | **No error.** 136,027,602 distinct states, depth 26, complete. |
 
 Run any config with `tla/run_tlc.sh <cfg>`.
 
@@ -1149,7 +1153,25 @@ unchanged.
 
 ### 19.7 Results
 
-(filled in as the work completes)
+- TLC: `Move` and `MoveOverlap` complete with no error (§1 table);
+  `MoveFileCopy` (a move whose joiner recovers by file copy) **found a
+  bug**. NoAckedLoss was violated at depth 14: a late, older copy image of
+  the same term reached a replica after a newer one. Installing it took
+  the replica's log back, below ops that were already acknowledged.
+  - The fix is in the model and the code. An image is installed only if
+    its term is at least the replica's known term, and, within the
+    replica's synced term, only if it does not shorten the log.
+    - In the model, `RecvImage` is guarded by `ImageRegress` (FALSE in
+      every cfg). `BriefReplication_ImageRegressBug.cfg` sets it TRUE and
+      reproduces the bug.
+    - In the code, the guard is in `InstallDocStore`, which refuses
+      before the swap (`img.LCP != wantLCP`, `term < KnownTerm`,
+      `term == SyncedTerm && img.LCP < LCP`).
+    - The test is `TestFileCopy_RefusesOlderImageOfSameTerm`.
+  - The fixed `MoveFileCopy` was re-run under TLC; its verdict is
+    recorded in the §1 table when it completes.
+- Rebalance, drain and `no_spare: shrink` are implemented and tested
+  (status row 14).
 
 ---
 
@@ -1381,20 +1403,34 @@ after the confirm is never acked (§20.9).
 
 ### 20.7 Painless
 
-Painless scripts use the known-script registry (§8 there). A script's
-source is normalised (comments stripped, whitespace collapsed) and
-looked up. Registered:
+Painless runs in two tiers (`es_script.go`, `es_painless.go`). A
+script's source is normalised (comments stripped, whitespace collapsed).
 
-1. The task manager's claim `_script` sort (priority with
-   `priority_map`), and its `runAt`/`retryAt` sort.
-2. Saved objects' increment counter, `remove_references_to`, and
-   `delete_by_namespace`.
-3. Every other script seen in the capture.
+1. **Registry.** Fingerprints of the normalised source select a Go
+   equivalent:
+   - update scripts (`ctx._source`): the usage counters, the lock
+     manager's acquire (with `scripted_upsert`) and release,
+     `remove_references_to`, `delete_by_namespace`, legacy URL aliases,
+     simple assignments;
+   - doc-value scripts: the task manager's claim sort (priority with
+     `priority_map`) and `runAt`/`retryAt` sort, the overdue runtime
+     field, Fleet's agent status (its offline cutoff read from the
+     literal), the alerting rule and action-policy fields.
+2. **Interpreter**, for doc-value scripts no fingerprint matches: the
+   subset Kibana's telemetry and Fleet scripts are written in.
+   Declarations, `if`/`else`, `for (x in e)`, `emit`, `return`;
+   `params`, `params._source`, `doc['f']` (`.value`, `.size()`,
+   `doc.containsKey` meaning "is mapped"), map and list access, casts,
+   comparisons, `&&`/`||`/`!`, the ternary, and a few String, Instant
+   and ZonedDateTime methods. An undeclared name, arithmetic or
+   `instanceof` does not parse. A runtime error (a null dereference, a
+   null cast to long) yields no value for that document.
 
-An unknown script gets 400 `script_exception` (`yogadb: unsupported
-painless script` in `caused_by`). The plugin that sent it degrades;
-Brief never guesses. `runtime_mappings` with an unknown script are the
-same.
+A script outside both gets 400 `script_exception` (`brief: unsupported
+painless script` in `caused_by`): the plugin that sent it degrades;
+Brief never guesses. ES compiles scripts per shard, so a search that
+reaches no shard (a missing index with `ignore_unavailable`, a PIT over
+nothing) answers 200 without compiling them, as ES does.
 
 ### 20.8 Tests (written before the code)
 
@@ -1426,14 +1462,20 @@ same.
    the same table run against it.
 5. **Aggregations:** table tests per aggregation. `date_histogram`
    buckets on the weblogs fixture must equal the golden.
-6. **Capture replay** (`es_replay_test.go`): replay the capture's
-   requests against a 3-node Brief cluster. Masking volatile fields:
-   - each request gets the same status as real ES (with an allow-list
-     of declared differences);
-   - the response shape matches the parts Kibana reads.
-7. **Test drive:** real Kibana 9.5.0 against `brief serve -es`.
+6. **Search differential** (`es_search_test.go`): 90 cases against
+   goldens recorded from real ES 9.5.0 (`tools/esgolden.py`); scores
+   within 1e-3.
+7. **Replay** (`es_replay_test.go`): request sequences with real ES's
+   answers (`testdata/replay/*.json`), either cut from Kibana's boot
+   capture or recorded from real ES with `tools/esreplay_record.py`
+   (Kibana's own mappings and requests over sample documents). Brief
+   must give the same status and body, volatile fields scrubbed.
+8. **Test drive:** real Kibana 9.5.0 against `brief serve` (the ES API
+   is always on at `/`, Brief's own API under `/_brief/`).
    `tools/kibana/drive.sh` must reach `available` and print the golden
-   line.
+   line. Each drive is captured through `tools/esproxy` and compared
+   with the real-ES capture route by route; every difference found
+   became a replay fixture or test first.
 
 ### 20.9 Phases 5 and 6 items that ride on this
 
@@ -1458,3 +1500,27 @@ same.
   statistics for the query's terms; the scoring round uses the summed
   statistics.
 - **Snapshots** (row 16): designed in §21 when that row is started.
+
+### 20.10 The OpenSearch dialect
+
+Current Kibana is no longer Apache-2 licensed, so Brief's primary target is
+OpenSearch-Dashboards on the OpenSearch REST API (OPENSEARCH_DASH_SPEC.md).
+Both products descend from Elasticsearch 7.10.2, and most of the surface
+is shared. Brief serves both dialects from one router:
+- **Dialect choice.** `osDialect` picks per request. A request gets the
+  ES dialect only if it carries an Elasticsearch vendor media type or
+  `X-Elastic-Product-Origin`, as Kibana and the ES clients always do.
+  `esReq.os` carries the choice to the handlers.
+- **Differences** are confined to the places where the products diverge:
+  identity (`GET /`, `_nodes`: OpenSearch 3.11.0), headers
+  (`X-OpenSearch-Version`, never `X-Elastic-Product`), error shapes, PIT
+  routes, `runtime_mappings` (ES) versus `derived` (OpenSearch), and
+  `_field_caps`.
+- **Extension points.** New endpoint families register through
+  `esRouteHooks`, and new node RPCs through `nodeRPCHooks`. Their files
+  then need no edits to the shared router or the dispatch switch.
+- **What OSD needs.** OSD core boots with nine calls, and the full docker
+  image (16 plugins) adds only four saved-object finds (spec §3.1,
+  §6.1). OpenSearch plugin APIs (`/_plugins/...`) are implemented per
+  plugin, by value. ISM and observability come first.
+
