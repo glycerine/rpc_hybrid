@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
+	"os"
 	"sort"
 	"sync"
 	"time"
@@ -40,10 +42,71 @@ type MemControlPlane struct {
 	writes   int64
 	reads    int64
 	keyW     map[string]int64
+	path     string // if set, every write is persisted here before it is acknowledged
 }
 
 func NewMemControlPlane() *MemControlPlane {
 	return &MemControlPlane{tables: map[string]map[string]Versioned{}}
+}
+
+// OpenFileControlPlane is a MemControlPlane persisted to one file (a
+// greenpack CPSnapshot, replaced atomically on every write). It serves
+// single-machine clusters (brief serve -local); production uses Tube.
+func OpenFileControlPlane(path string) (*MemControlPlane, error) {
+	m := NewMemControlPlane()
+	m.path = path
+	b, err := os.ReadFile(path)
+	if errors.Is(err, os.ErrNotExist) {
+		return m, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	var snap CPSnapshot
+	if err := unmarshalMsg(b, &snap); err != nil {
+		return nil, fmt.Errorf("brief: control plane file %s: %w", path, err)
+	}
+	m.ver = snap.Ver
+	for _, e := range snap.Entries {
+		if m.tables[e.Table] == nil {
+			m.tables[e.Table] = map[string]Versioned{}
+		}
+		m.tables[e.Table][e.Key] = Versioned{Key: e.Key, Val: e.Val, Version: e.Version}
+	}
+	return m, nil
+}
+
+func (m *MemControlPlane) persistLocked() error {
+	if m.path == "" {
+		return nil
+	}
+	snap := CPSnapshot{Ver: m.ver}
+	for tn, t := range m.tables {
+		for k, v := range t {
+			snap.Entries = append(snap.Entries, CPEntry{Table: tn, Key: k, Val: v.Val, Version: v.Version})
+		}
+	}
+	b, err := snap.MarshalMsg(nil)
+	if err != nil {
+		return err
+	}
+	tmp := m.path + ".tmp"
+	f, err := os.Create(tmp)
+	if err != nil {
+		return err
+	}
+	if _, err := f.Write(b); err != nil {
+		f.Close()
+		return err
+	}
+	if err := f.Sync(); err != nil {
+		f.Close()
+		return err
+	}
+	if err := f.Close(); err != nil {
+		return err
+	}
+	return os.Rename(tmp, m.path)
 }
 
 // FailNext makes the next n calls fail with ErrUnavailable.
@@ -108,6 +171,14 @@ func (m *MemControlPlane) CAS(ctx context.Context, table, key string, oldVersion
 	}
 	m.ver++
 	t[key] = Versioned{Key: key, Val: bytes.Clone(val), Version: m.ver}
+	if err := m.persistLocked(); err != nil {
+		if ok {
+			t[key] = cur
+		} else {
+			delete(t, key)
+		}
+		return 0, fmt.Errorf("%w: persist: %v", ErrUnavailable, err)
+	}
 	m.writes++
 	if m.keyW == nil {
 		m.keyW = map[string]int64{}
@@ -130,6 +201,10 @@ func (m *MemControlPlane) Delete(ctx context.Context, table, key string, oldVers
 		return ErrCASConflict
 	}
 	delete(m.tables[table], key)
+	if err := m.persistLocked(); err != nil {
+		m.tables[table][key] = cur
+		return fmt.Errorf("%w: persist: %v", ErrUnavailable, err)
+	}
 	m.writes++
 	return nil
 }

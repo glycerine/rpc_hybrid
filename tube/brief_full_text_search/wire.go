@@ -13,12 +13,12 @@ type ShardKey struct {
 
 // WriteReq is one document write as sent by a coordinator.
 type WriteReq struct {
-	Op     string          `json:"op" zid:"0"`
-	ID     string          `json:"id" zid:"1"`
-	Source []byte `json:"source,omitempty" zid:"2"` // full doc (index/create) or partial doc (update)
-	Upsert bool            `json:"upsert,omitempty" zid:"3"` // update: create when missing
-	IfSeq  *uint64         `json:"if_seq_no,omitempty" zid:"4"`
-	IfTerm *int64          `json:"if_primary_term,omitempty" zid:"5"`
+	Op     string  `json:"op" zid:"0"`
+	ID     string  `json:"id" zid:"1"`
+	Source []byte  `json:"source,omitempty" zid:"2"` // full doc (index/create) or partial doc (update)
+	Upsert bool    `json:"upsert,omitempty" zid:"3"` // update: create when missing
+	IfSeq  *uint64 `json:"if_seq_no,omitempty" zid:"4"`
+	IfTerm *int64  `json:"if_primary_term,omitempty" zid:"5"`
 }
 
 // WriteResult is the per-item outcome of a write.
@@ -34,10 +34,10 @@ type WriteResult struct {
 
 // DocRec is the stored state of one document (d/<id>).
 type DocRec struct {
-	ID      string          `json:"id" zid:"0"`
-	Term    int64           `json:"term" zid:"1"`
-	Seq     uint64          `json:"seq" zid:"2"`
-	Version int64           `json:"version" zid:"3"`
+	ID      string `json:"id" zid:"0"`
+	Term    int64  `json:"term" zid:"1"`
+	Seq     uint64 `json:"seq" zid:"2"`
+	Version int64  `json:"version" zid:"3"`
 	Source  []byte `json:"source" zid:"4"`
 }
 
@@ -45,13 +45,13 @@ type DocRec struct {
 // whole-document writes, so replay in seq order is idempotent. Prev is the
 // before-image, used to roll back an unacknowledged suffix.
 type OpRec struct {
-	Seq     uint64          `json:"seq" zid:"0"`
-	Term    int64           `json:"term" zid:"1"`
-	DocID   string          `json:"doc" zid:"2"`
-	Kind    int             `json:"kind" zid:"3"`
-	Source  []byte `json:"source,omitempty" zid:"4"`
-	Version int64           `json:"version" zid:"5"`
-	Prev    *DocRec         `json:"prev,omitempty" zid:"6"`
+	Seq     uint64  `json:"seq" zid:"0"`
+	Term    int64   `json:"term" zid:"1"`
+	DocID   string  `json:"doc" zid:"2"`
+	Kind    int     `json:"kind" zid:"3"`
+	Source  []byte  `json:"source,omitempty" zid:"4"`
+	Version int64   `json:"version" zid:"5"`
+	Prev    *DocRec `json:"prev,omitempty" zid:"6"`
 }
 
 // ShardMeta is the persistent replication state of one replica (m/meta).
@@ -98,8 +98,8 @@ type WireErr struct {
 
 // Envelope is the reply framing shared by both transports.
 type Envelope struct {
-	Err  *WireErr        `json:"err,omitempty" zid:"0"`
-	Body []byte `json:"body,omitempty" zid:"1"`
+	Err  *WireErr `json:"err,omitempty" zid:"0"`
+	Body []byte   `json:"body,omitempty" zid:"1"`
 }
 
 // WriteRPC asks a shard primary to apply writes (method "write").
@@ -167,4 +167,17 @@ type RPCFrame struct {
 	From   string `json:"from" zid:"0"`
 	Method string `json:"method" zid:"1"`
 	Body   []byte `json:"body" zid:"2"`
+}
+
+// CPEntry and CPSnapshot persist a file-backed MemControlPlane.
+type CPEntry struct {
+	Table   string `json:"table" zid:"0"`
+	Key     string `json:"key" zid:"1"`
+	Val     []byte `json:"val" zid:"2"`
+	Version int64  `json:"version" zid:"3"`
+}
+
+type CPSnapshot struct {
+	Ver     int64     `json:"ver" zid:"0"`
+	Entries []CPEntry `json:"entries" zid:"1"`
 }

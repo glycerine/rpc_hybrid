@@ -1,3 +1,54 @@
+// Command brief runs and administers Brief, the distributed full-text
+// search engine in tube/brief_full_text_search.
+//
+//	brief serve    run a node (Tube-backed), or a local cluster (-local N)
+//	brief admin    administer a cluster over its HTTP API
+//	brief webdemo  serve a search-engine style demo page
 package main
 
-func main() {}
+import (
+	"context"
+	"fmt"
+	"io"
+	"os"
+	"os/signal"
+	"syscall"
+)
+
+const usage = `brief: distributed full-text search (bleve + yogadb + tube)
+
+usage:
+  brief serve   [flags]          run a node; -local N runs an in-process cluster
+  brief admin   [-url U] <cmd>   administer a cluster (brief admin for commands)
+  brief webdemo [flags]          serve a web search page (-local N for a demo cluster)
+  brief help
+
+Run "brief <command> -h" for the flags of a command.
+`
+
+func main() {
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	os.Exit(run(ctx, os.Args[1:], os.Stdin, os.Stdout, os.Stderr))
+}
+
+// run dispatches a command and returns the process exit code.
+func run(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.Writer) int {
+	if len(args) == 0 {
+		fmt.Fprint(stderr, usage)
+		return 2
+	}
+	switch args[0] {
+	case "serve":
+		return serve(ctx, args[1:], stderr, nil)
+	case "admin":
+		return adminCmd(ctx, args[1:], stdin, stdout, stderr)
+	case "webdemo":
+		return webdemo(ctx, args[1:], stderr, nil)
+	case "help", "-h", "--help":
+		fmt.Fprint(stdout, usage)
+		return 0
+	}
+	fmt.Fprintf(stderr, "brief: unknown command %q\n\n%s", args[0], usage)
+	return 2
+}

@@ -7,8 +7,8 @@ import (
 	"testing"
 	"time"
 
-	rpc "github.com/glycerine/rpc_hybrid"
 	"github.com/blevesearch/bleve/v2"
+	rpc "github.com/glycerine/rpc_hybrid"
 )
 
 func testRPCConfig() *rpc.Config {

@@ -1,0 +1,201 @@
+package main
+
+import (
+	"context"
+	"errors"
+	"flag"
+	"fmt"
+	"io"
+	"net"
+	"net/http"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/glycerine/rpc_hybrid/tube"
+	brief "github.com/glycerine/rpc_hybrid/tube/brief_full_text_search"
+)
+
+type serveOpts struct {
+	local    int
+	data     string
+	http     string
+	config   string
+	name     string
+	rpc      string
+	domain   string
+	prefix   string
+	replicas int
+	shards   int
+	sample   bool
+	load     string
+}
+
+// serve runs "brief serve". ready, if set, receives the HTTP base URLs once
+// the node(s) serve requests. It returns the exit code.
+func serve(ctx context.Context, args []string, stderr io.Writer, ready func([]string)) int {
+	fs := flag.NewFlagSet("brief serve", flag.ContinueOnError)
+	fs.SetOutput(stderr)
+	var o serveOpts
+	fs.IntVar(&o.local, "local", 0, "run an in-process cluster of N nodes (no Tube needed)")
+	fs.StringVar(&o.data, "data", "", "data directory (shards, and the control plane in -local mode); empty = memory only")
+	fs.StringVar(&o.http, "http", "127.0.0.1:9200", "HTTP API listen address (in -local mode node i uses port+i)")
+	fs.StringVar(&o.config, "config", "brief", "Tube client config name (tube mode)")
+	fs.StringVar(&o.name, "name", "", "this node's Tube member name, which is its Brief node id (tube mode; default from config)")
+	fs.StringVar(&o.rpc, "rpc", "", "data-plane rpc_hybrid listen address (tube mode; default: the Tube host, any port)")
+	fs.StringVar(&o.domain, "domain", "", "failure domain of this node: rack, zone, host (tube mode)")
+	fs.StringVar(&o.prefix, "prefix", "brief-", "Tube table prefix and membership tablespace (tube mode)")
+	fs.IntVar(&o.replicas, "replicas", 3, "copyset size, i.e. replicas per shard (tube mode)")
+	fs.BoolVar(&o.sample, "sample", false, "index the built-in sample corpus into index \"docs\" (-local mode)")
+	fs.StringVar(&o.load, "load", "", "index the text files under this directory into index \"files\" (-local mode)")
+	fs.IntVar(&o.shards, "shards", 2, "shards for -sample/-load indexes")
+	if err := fs.Parse(args); err != nil {
+		return 2
+	}
+	if o.local < 0 || o.replicas < 1 {
+		fmt.Fprintln(stderr, "brief serve: -local must be >= 0 and -replicas >= 1")
+		return 2
+	}
+	var err error
+	if o.local > 0 {
+		err = serveLocal(ctx, o, stderr, ready)
+	} else {
+		err = serveTube(ctx, o, stderr, ready)
+	}
+	if err != nil && !errors.Is(err, context.Canceled) {
+		fmt.Fprintln(stderr, "brief serve:", err)
+		return 1
+	}
+	return 0
+}
+
+func serveLocal(ctx context.Context, o serveOpts, stderr io.Writer, ready func([]string)) error {
+	host, port, err := splitHostPort(o.http)
+	if err != nil {
+		return err
+	}
+	lc, err := brief.StartLocalCluster(ctx, brief.LocalClusterConfig{Nodes: o.local, DataDir: o.data, HTTPHost: host, HTTPPort: port})
+	if err != nil {
+		return err
+	}
+	defer lc.Close()
+	if err := loadLocal(ctx, lc, o, stderr); err != nil {
+		return err
+	}
+	for i, u := range lc.URLs {
+		fmt.Fprintf(stderr, "brief: node n%d serving %s\n", i, u)
+	}
+	if ready != nil {
+		ready(lc.URLs)
+	}
+	<-ctx.Done()
+	return nil
+}
+
+func loadLocal(ctx context.Context, lc *brief.LocalCluster, o serveOpts, stderr io.Writer) error {
+	lctx, cancel := context.WithTimeout(ctx, 5*time.Minute)
+	defer cancel()
+	if o.sample {
+		docs := brief.SampleDocs()
+		if err := lc.LoadDocs(lctx, "docs", o.shards, docs); err != nil {
+			return err
+		}
+		fmt.Fprintf(stderr, "brief: indexed %d sample documents into \"docs\"\n", len(docs))
+	}
+	if o.load != "" {
+		docs, err := brief.DocsFromDir(o.load, nil)
+		if err != nil {
+			return err
+		}
+		if err := lc.LoadDocs(lctx, "files", o.shards, docs); err != nil {
+			return err
+		}
+		fmt.Fprintf(stderr, "brief: indexed %d files from %s into \"files\"\n", len(docs), o.load)
+	}
+	return nil
+}
+
+func splitHostPort(addr string) (string, int, error) {
+	host, ps, err := net.SplitHostPort(addr)
+	if err != nil {
+		return "", 0, fmt.Errorf("bad address %q: %w", addr, err)
+	}
+	port, err := strconv.Atoi(ps)
+	if err != nil {
+		return "", 0, fmt.Errorf("bad port in %q", addr)
+	}
+	if host == "" {
+		host = "0.0.0.0"
+	}
+	return host, port, nil
+}
+
+// serveTube runs one production node: Tube for membership and the control
+// plane, rpc_hybrid for the data plane, HTTP for clients.
+func serveTube(ctx context.Context, o serveOpts, stderr io.Writer, ready func([]string)) error {
+	cfg, err := tube.LoadFromDiskTubeConfig(o.config, false, false, false)
+	if err != nil {
+		return fmt.Errorf("loading Tube config %q: %w", o.config, err)
+	}
+	if o.name != "" {
+		cfg.MyName = o.name
+	}
+	if cfg.ClockDriftBound <= 0 {
+		cfg.ClockDriftBound = 500 * time.Millisecond
+	}
+	member := tube.NewRMember(strings.TrimSuffix(o.prefix, "-"), cfg)
+	if err := member.StartAndWait(); err != nil {
+		return err
+	}
+	defer func() {
+		member.Czar.Halt.RequestStop()
+		<-member.Czar.Halt.Done.Chan
+	}()
+	cp := brief.NewTubeControlPlane(member.TubeClient(), o.prefix)
+	mem := brief.NewTubeMembership(member)
+	defer mem.Close()
+
+	rpcAddr := o.rpc
+	if rpcAddr == "" {
+		rpcAddr = net.JoinHostPort(member.AdvertisedHost(), "0")
+	}
+	tr, addr, err := brief.ListenRPCTransport(cfg.MyName, rpcAddr, cfg.RpcCfg)
+	if err != nil {
+		return err
+	}
+	adv := addr.String()
+	if h, p, err := net.SplitHostPort(adv); err == nil && (h == "0.0.0.0" || h == "::") {
+		adv = net.JoinHostPort(member.AdvertisedHost(), p)
+	}
+	ln, err := net.Listen("tcp", o.http)
+	if err != nil {
+		tr.Close()
+		return err
+	}
+	httpURL := "http://" + ln.Addr().String()
+	node, err := brief.StartNode(ctx, brief.NodeConfig{
+		Info: brief.NodeInfo{ID: cfg.MyName, Addr: adv, HTTP: httpURL, Domain: o.domain},
+		CP:   cp, Transport: tr, Membership: mem, DataDir: o.data,
+		Planner:    brief.PlannerConfig{R: o.replicas},
+		ClockDrift: cfg.ClockDriftBound,
+	})
+	if err != nil {
+		ln.Close()
+		tr.Close()
+		return err
+	}
+	defer node.Close()
+	srv := &http.Server{Handler: brief.NewHTTPHandler(node), ReadHeaderTimeout: 10 * time.Second}
+	go srv.Serve(ln)
+	defer func() {
+		sctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		srv.Shutdown(sctx)
+		cancel()
+	}()
+	fmt.Fprintf(stderr, "brief: node %s serving %s (data plane %s, Tube member of %q)\n", cfg.MyName, httpURL, adv, member.TableSpace)
+	if ready != nil {
+		ready([]string{httpURL})
+	}
+	<-ctx.Done()
+	return nil
+}

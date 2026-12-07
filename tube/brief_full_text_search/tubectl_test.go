@@ -123,6 +123,31 @@ func TestControlPlaneConformance_Mem(t *testing.T) {
 	controlPlaneConformance(t, NewMemControlPlane())
 }
 
+func TestControlPlaneConformance_File(t *testing.T) {
+	path := t.TempDir() + "/cp.gp"
+	cp, err := OpenFileControlPlane(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	controlPlaneConformance(t, cp)
+	// everything survives a reopen, versions included
+	again, err := OpenFileControlPlane(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, table := range []string{"t1", "t2", "t3", "t4"} {
+		a, _ := cp.List(bg, table)
+		b, _ := again.List(bg, table)
+		if fmt.Sprint(a) != fmt.Sprint(b) || len(a) == 0 {
+			t.Fatalf("table %s: %v vs %v", table, a, b)
+		}
+	}
+	v, _ := again.CAS(bg, "t9", "new", 0, []byte("x"))
+	if old, _ := cp.Get(bg, "t3", "c"); v <= old.Version {
+		t.Fatal("version counter not restored")
+	}
+}
+
 func TestControlPlaneConformance_Tube(t *testing.T) {
 	if testing.Short() {
 		t.Skip("starts a Tube cluster")

@@ -11,6 +11,7 @@ all:
 	cd cmd/zeus; go install
 	cd cmd/zup; go install
 	cd cmd/hermup; go install
+	cd cmd/brief; go install
 
 wasm:
 	GOTRACEBACK=all GOEXPERIMENT=synctest GOOS=wasip1 GOARCH=wasm  goj test -c -o tube.test.wasm -tags goj -tags synctest

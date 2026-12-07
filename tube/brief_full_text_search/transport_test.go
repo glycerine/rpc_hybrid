@@ -7,7 +7,6 @@ import (
 	"time"
 )
 
-
 func echoHandler(self string) Handler {
 	return func(ctx context.Context, from NodeID, method string, req []byte) ([]byte, error) {
 		switch method {
@@ -141,4 +140,3 @@ func TestMemTransport_DropAndCount(t *testing.T) {
 		t.Fatalf("calls %d", net.Calls("echo"))
 	}
 }
-

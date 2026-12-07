@@ -1,0 +1,233 @@
+package main
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"io"
+	"net/http"
+	"net/url"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	brief "github.com/glycerine/rpc_hybrid/tube/brief_full_text_search"
+)
+
+func localCluster(t *testing.T) *brief.LocalCluster {
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	lc, err := brief.StartLocalCluster(ctx, brief.LocalClusterConfig{Nodes: 3, HTTPHost: "127.0.0.1"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(lc.Close)
+	return lc
+}
+
+// admin runs "brief admin" and returns exit code, stdout and stderr.
+func admin(t *testing.T, base string, args ...string) (int, string, string) {
+	t.Helper()
+	var out, errb bytes.Buffer
+	code := run(context.Background(), append([]string{"admin", "-url", base}, args...), strings.NewReader(""), &out, &errb)
+	return code, out.String(), errb.String()
+}
+
+func mustAdmin(t *testing.T, base string, args ...string) string {
+	t.Helper()
+	code, out, errs := admin(t, base, args...)
+	if code != 0 {
+		t.Fatalf("brief admin %v: exit %d\nstdout: %s\nstderr: %s", args, code, out, errs)
+	}
+	return out
+}
+
+func TestUsageAndUnknownCommand(t *testing.T) {
+	var out, errb bytes.Buffer
+	if code := run(context.Background(), nil, nil, &out, &errb); code != 2 || !strings.Contains(errb.String(), "serve") {
+		t.Fatalf("no args: %d %q", code, errb.String())
+	}
+	errb.Reset()
+	if code := run(context.Background(), []string{"frobnicate"}, nil, &out, &errb); code != 2 || !strings.Contains(errb.String(), "unknown command") {
+		t.Fatalf("unknown: %d %q", code, errb.String())
+	}
+	out.Reset()
+	if code := run(context.Background(), []string{"help"}, nil, &out, &errb); code != 0 || !strings.Contains(out.String(), "webdemo") {
+		t.Fatalf("help: %d %q", code, out.String())
+	}
+	errb.Reset()
+	if code := run(context.Background(), []string{"admin"}, nil, &out, &errb); code != 2 || !strings.Contains(errb.String(), "health") {
+		t.Fatalf("admin usage: %d %q", code, errb.String())
+	}
+}
+
+func TestAdmin_IndexDocSearchLifecycle(t *testing.T) {
+	lc := localCluster(t)
+	base := lc.URLs[0]
+	mustAdmin(t, base, "create", "books", "-shards", "2")
+	if code, _, errs := admin(t, base, "create", "books"); code == 0 || !strings.Contains(errs, "already") {
+		t.Fatalf("duplicate create: %d %s", code, errs)
+	}
+	mustAdmin(t, base, "put", "books", "b1", `{"title":"The Go Programming Language","body":"gophers"}`)
+	dir := t.TempDir()
+	os.WriteFile(filepath.Join(dir, "b2.json"), []byte(`{"title":"Raft","body":"consensus gophers"}`), 0o644)
+	mustAdmin(t, base, "put", "books", "b2", "@"+filepath.Join(dir, "b2.json"))
+	out := mustAdmin(t, base, "get", "books", "b1")
+	if !strings.Contains(out, "Go Programming") {
+		t.Fatalf("get: %s", out)
+	}
+	out = mustAdmin(t, base, "search", "books", "gophers")
+	if !strings.Contains(out, `"total": 2`) {
+		t.Fatalf("search: %s", out)
+	}
+	out = mustAdmin(t, base, "search", "books", "consensus", "-size", "1")
+	if !strings.Contains(out, "b2") || strings.Contains(out, `"b1"`) {
+		t.Fatalf("search consensus: %s", out)
+	}
+	mustAdmin(t, base, "rm", "books", "b1")
+	if code, _, _ := admin(t, base, "get", "books", "b1"); code == 0 {
+		t.Fatal("deleted doc still found")
+	}
+	out = mustAdmin(t, base, "indices")
+	if !strings.Contains(out, "books") {
+		t.Fatalf("indices: %s", out)
+	}
+	mustAdmin(t, base, "delete", "books")
+	if code, _, _ := admin(t, base, "search", "books", "x"); code == 0 {
+		t.Fatal("search of deleted index succeeded")
+	}
+}
+
+func TestAdmin_BulkAndLoad(t *testing.T) {
+	lc := localCluster(t)
+	base := lc.URLs[1]
+	mustAdmin(t, base, "create", "b", "-shards", "2")
+	dir := t.TempDir()
+	nd := filepath.Join(dir, "x.ndjson")
+	os.WriteFile(nd, []byte(`{"index":{"_id":"1"}}`+"\n"+`{"t":"one"}`+"\n"+`{"index":{"_id":"2"}}`+"\n"+`{"t":"two"}`+"\n"), 0o644)
+	out := mustAdmin(t, base, "bulk", "b", nd)
+	if !strings.Contains(out, "2 items") || !strings.Contains(out, "0 errors") {
+		t.Fatalf("bulk: %s", out)
+	}
+	// bulk from stdin
+	var o, e bytes.Buffer
+	code := run(context.Background(), []string{"admin", "-url", base, "bulk", "b", "-"},
+		strings.NewReader(`{"index":{"_id":"3"}}`+"\n"+`{"t":"three"}`+"\n"), &o, &e)
+	if code != 0 || !strings.Contains(o.String(), "1 items") {
+		t.Fatalf("stdin bulk: %d %s %s", code, o.String(), e.String())
+	}
+	// load a directory of text files into a new index
+	src := t.TempDir()
+	for i, s := range []string{"alpha gamma", "beta gamma", "delta"} {
+		os.WriteFile(filepath.Join(src, string(rune('a'+i))+".txt"), []byte(s), 0o644)
+	}
+	out = mustAdmin(t, base, "load", "files", src, "-shards", "2")
+	if !strings.Contains(out, "3 files") {
+		t.Fatalf("load: %s", out)
+	}
+	out = mustAdmin(t, base, "search", "files", "gamma")
+	if !strings.Contains(out, `"total": 2`) {
+		t.Fatalf("search loaded: %s", out)
+	}
+	for _, c := range []string{"health", "nodes", "shards", "copysets"} {
+		if out := mustAdmin(t, base, c); len(out) < 3 {
+			t.Fatalf("%s: %q", c, out)
+		}
+	}
+	if out := mustAdmin(t, base, "health"); !strings.Contains(out, "green") {
+		t.Fatalf("health: %s", out)
+	}
+	if code, _, errs := admin(t, "http://127.0.0.1:1", "health"); code == 0 || errs == "" {
+		t.Fatal("unreachable server must fail")
+	}
+}
+
+// "brief serve -local 3" serves the HTTP API until cancelled.
+func TestServeLocal(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	ready := make(chan []string, 1)
+	done := make(chan int, 1)
+	go func() {
+		done <- serve(ctx, []string{"-local", "3", "-http", "127.0.0.1:0", "-sample"}, io.Discard, func(urls []string) { ready <- urls })
+	}()
+	var urls []string
+	select {
+	case urls = <-ready:
+	case <-time.After(30 * time.Second):
+		t.Fatal("serve did not become ready")
+	}
+	if len(urls) != 3 {
+		t.Fatalf("urls %v", urls)
+	}
+	resp, err := http.Get(urls[1] + "/docs/_search?q=" + url.QueryEscape("replication"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var sr map[string]any
+	json.NewDecoder(resp.Body).Decode(&sr)
+	resp.Body.Close()
+	if total := sr["hits"].(map[string]any)["total"].(float64); total == 0 {
+		t.Fatal("sample corpus not searchable")
+	}
+	cancel()
+	select {
+	case code := <-done:
+		if code != 0 {
+			t.Fatalf("serve exit %d", code)
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("serve did not stop")
+	}
+}
+
+func TestServe_BadFlags(t *testing.T) {
+	var errb bytes.Buffer
+	if code := run(context.Background(), []string{"serve", "-local", "-1"}, nil, io.Discard, &errb); code != 2 {
+		t.Fatalf("exit %d: %s", code, errb.String())
+	}
+}
+
+// "brief webdemo -local 3" runs a local cluster with the sample corpus
+// and serves the search page.
+func TestWebdemoLocal(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	ready := make(chan string, 1)
+	done := make(chan int, 1)
+	go func() {
+		done <- webdemo(ctx, []string{"-local", "3", "-listen", "127.0.0.1:0"}, io.Discard, func(u string) { ready <- u })
+	}()
+	var base string
+	select {
+	case base = <-ready:
+	case <-time.After(30 * time.Second):
+		t.Fatal("webdemo did not become ready")
+	}
+	resp, err := http.Get(base + "/api/search?q=copyset")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var d struct {
+		Total   int `json:"total"`
+		Results []struct {
+			Title, URL, Snippet string
+		} `json:"results"`
+	}
+	json.NewDecoder(resp.Body).Decode(&d)
+	resp.Body.Close()
+	if d.Total == 0 || len(d.Results) == 0 || !strings.Contains(strings.ToLower(d.Results[0].Snippet), "<b>copyset") {
+		t.Fatalf("%+v", d)
+	}
+	page, _ := http.Get(base + "/")
+	b, _ := io.ReadAll(page.Body)
+	page.Body.Close()
+	if !strings.Contains(string(b), "<form") {
+		t.Fatal("no search page")
+	}
+	cancel()
+	if code := <-done; code != 0 {
+		t.Fatalf("webdemo exit %d", code)
+	}
+}

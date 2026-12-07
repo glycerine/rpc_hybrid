@@ -53,12 +53,16 @@ func (o *OpRec) size() int { return len(o.Source) + len(o.DocID) + 64 }
 // replica has already seen: it fences deposed primaries.
 type ErrStaleTerm struct{ Known int64 }
 
-func (e ErrStaleTerm) Error() string { return fmt.Sprintf("brief: stale term; replica knows term %d", e.Known) }
+func (e ErrStaleTerm) Error() string {
+	return fmt.Sprintf("brief: stale term; replica knows term %d", e.Known)
+}
 
 // ErrGap: the frame does not start at or before LCP+1.
 type ErrGap struct{ NeedFrom uint64 }
 
-func (e ErrGap) Error() string { return fmt.Sprintf("brief: gap in op stream; need from %d", e.NeedFrom) }
+func (e ErrGap) Error() string {
+	return fmt.Sprintf("brief: gap in op stream; need from %d", e.NeedFrom)
+}
 
 // ErrResyncPoint: a resync asked to roll back below the safe point k.
 type ErrResyncPoint struct{ K uint64 }
@@ -67,16 +71,11 @@ func (e ErrResyncPoint) Error() string {
 	return fmt.Sprintf("brief: resync must start at or before %d", e.K+1)
 }
 
-
-
-
 // Op kinds.
 const (
 	KindIndex  = 1
 	KindDelete = 2
 )
-
-
 
 // ShardConfig configures one replica. Dir == "" keeps it in memory.
 type ShardConfig struct {
@@ -84,8 +83,8 @@ type ShardConfig struct {
 	UUID       string
 	Dir        string
 	Mapping    []byte // bleve IndexMapping JSON
-	KeepOps    int // ops kept below the truncation floor (default 10000)
-	IndexBatch int // ops per bleve batch (default 2000)
+	KeepOps    int    // ops kept below the truncation floor (default 10000)
+	IndexBatch int    // ops per bleve batch (default 2000)
 }
 
 // Shard is one replica: yogadb (documents, op log, meta) plus bleve.

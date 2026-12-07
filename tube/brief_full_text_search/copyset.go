@@ -5,7 +5,6 @@ import (
 	"sort"
 )
 
-
 // domainOf gives unlabeled nodes a private domain so that clusters without
 // failure-domain labels still form copysets.
 func domainOf(n NodeInfo) string {

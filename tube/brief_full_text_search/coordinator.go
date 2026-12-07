@@ -50,12 +50,12 @@ type ShardsInfo struct {
 
 // SearchResponse is the merged result of a distributed search.
 type SearchResponse struct {
-	Total    uint64              `json:"total"`
-	MaxScore float64             `json:"max_score"`
-	Took     time.Duration       `json:"took"`
-	Hits     []SearchHit         `json:"hits"`
+	Total    uint64               `json:"total"`
+	MaxScore float64              `json:"max_score"`
+	Took     time.Duration        `json:"took"`
+	Hits     []SearchHit          `json:"hits"`
 	Facets   bsearch.FacetResults `json:"facets,omitempty"`
-	Shards   ShardsInfo          `json:"_shards"`
+	Shards   ShardsInfo           `json:"_shards"`
 }
 
 // ClusterStatus is a fresh read of placement, for admin and tests.

@@ -1,0 +1,134 @@
+package brief
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"net"
+	"net/http"
+	"path/filepath"
+	"time"
+)
+
+// LocalClusterConfig configures an in-process cluster: N nodes on one
+// machine sharing an in-memory network, membership and a control plane
+// (file-backed when DataDir is set). It serves "brief serve -local" and
+// the web demo; production clusters use Tube (cmd/brief serve).
+type LocalClusterConfig struct {
+	Nodes    int
+	DataDir  string // "" = everything in memory
+	HTTPHost string // "" = no HTTP servers
+	HTTPPort int    // first node's port; node i uses HTTPPort+i; 0 = any free port
+	Timing   Timing
+}
+
+// LocalCluster is a running in-process cluster.
+type LocalCluster struct {
+	Nodes   []*Node
+	URLs    []string // HTTP base URLs, one per node (if HTTPHost was set)
+	Net     *MemNetwork
+	Members *MemMembership
+	CP      ControlPlane
+	servers []*http.Server
+}
+
+// StartLocalCluster starts the nodes and their HTTP servers.
+func StartLocalCluster(ctx context.Context, cfg LocalClusterConfig) (*LocalCluster, error) {
+	if cfg.Nodes <= 0 {
+		cfg.Nodes = 3
+	}
+	lc := &LocalCluster{Net: NewMemNetwork(), Members: NewMemMembership()}
+	if cfg.DataDir != "" {
+		cp, err := OpenFileControlPlane(filepath.Join(cfg.DataDir, "control-plane.gp"))
+		if err != nil {
+			return nil, err
+		}
+		lc.CP = cp
+	} else {
+		lc.CP = NewMemControlPlane()
+	}
+	ok := false
+	defer func() {
+		if !ok {
+			lc.Close()
+		}
+	}()
+	R := min(3, cfg.Nodes)
+	for i := 0; i < cfg.Nodes; i++ {
+		id := fmt.Sprintf("n%d", i)
+		lc.Members.SetLive(id, true)
+		ncfg := NodeConfig{Info: NodeInfo{ID: id, Domain: fmt.Sprintf("rack%d", i%R)}, CP: lc.CP,
+			Transport: lc.Net.Endpoint(id), Membership: lc.Members.ForNode(id), Timing: cfg.Timing,
+			Planner: PlannerConfig{R: R, DelayedReplacement: 30 * time.Second},
+			Poll:    50 * time.Millisecond, CtlEvery: 100 * time.Millisecond, LeaseDur: 2 * time.Second}
+		if cfg.DataDir != "" {
+			ncfg.DataDir = filepath.Join(cfg.DataDir, id)
+		}
+		if cfg.HTTPHost != "" {
+			port := 0
+			if cfg.HTTPPort != 0 {
+				port = cfg.HTTPPort + i
+			}
+			ln, err := net.Listen("tcp", net.JoinHostPort(cfg.HTTPHost, fmt.Sprint(port)))
+			if err != nil {
+				return nil, err
+			}
+			ncfg.Info.HTTP = "http://" + ln.Addr().String()
+			n, err := StartNode(ctx, ncfg)
+			if err != nil {
+				ln.Close()
+				return nil, err
+			}
+			lc.Nodes = append(lc.Nodes, n)
+			srv := &http.Server{Handler: NewHTTPHandler(n), ReadHeaderTimeout: 10 * time.Second}
+			lc.servers = append(lc.servers, srv)
+			lc.URLs = append(lc.URLs, ncfg.Info.HTTP)
+			go srv.Serve(ln)
+			continue
+		}
+		n, err := StartNode(ctx, ncfg)
+		if err != nil {
+			return nil, err
+		}
+		lc.Nodes = append(lc.Nodes, n)
+	}
+	ok = true
+	return lc, nil
+}
+
+// LoadDocs creates index (if absent) and indexes docs in batches.
+func (lc *LocalCluster) LoadDocs(ctx context.Context, index string, shards int, docs []WriteReq) error {
+	n := lc.Nodes[0]
+	if err := n.CreateIndex(ctx, IndexSpec{Name: index, Shards: shards}); err != nil && !errors.Is(err, ErrIndexExists) {
+		return err
+	}
+	for i := 0; i < len(docs); i += 500 {
+		res, err := n.Bulk(ctx, index, docs[i:min(i+500, len(docs))])
+		if err != nil {
+			return err
+		}
+		for _, r := range res {
+			if r.Status >= 300 {
+				return fmt.Errorf("brief: load %s: %s: %s", index, r.ID, r.Error)
+			}
+		}
+	}
+	return nil
+}
+
+// LoadSample indexes the built-in sample corpus.
+func (lc *LocalCluster) LoadSample(ctx context.Context, index string, shards int) error {
+	return lc.LoadDocs(ctx, index, shards, SampleDocs())
+}
+
+// Close stops the HTTP servers and the nodes. Data on disk stays.
+func (lc *LocalCluster) Close() {
+	for _, s := range lc.servers {
+		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+		s.Shutdown(ctx)
+		cancel()
+	}
+	for _, n := range lc.Nodes {
+		n.Close()
+	}
+}

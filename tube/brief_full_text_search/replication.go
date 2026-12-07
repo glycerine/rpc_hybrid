@@ -23,8 +23,6 @@ const (
 	KindCopyEnd
 )
 
-
-
 // Timing tunes replication.
 type Timing struct {
 	ReplicaTimeout time.Duration // a backup silent this long is dropped from in-sync
@@ -869,7 +867,6 @@ func (r *Replica) HandleReplicate(ctx context.Context, req *ReplicateReq) (*Repl
 	}
 	return &ReplicateResp{LCP: sh.Meta().LCP}, nil
 }
-
 
 func (r *Replica) Status() ReplicaStatus {
 	m := r.rc.Shard.Meta()

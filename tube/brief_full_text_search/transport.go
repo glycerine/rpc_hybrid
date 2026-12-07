@@ -52,7 +52,6 @@ func decode(b []byte, v msgp.Unmarshaler) error {
 	return unmarshalMsg(b, v)
 }
 
-
 func toWire(err error) *WireErr {
 	if err == nil {
 		return nil
@@ -116,7 +115,6 @@ func (w *WireErr) toErr() error {
 	}
 	return errors.New(w.Msg)
 }
-
 
 func serveEnvelope(ctx context.Context, h Handler, from NodeID, method string, req []byte) []byte {
 	body, err := h(ctx, from, method, req)
@@ -203,7 +201,11 @@ func (n *MemNetwork) SetDrop(a, b NodeID, p float64) {
 }
 
 // Calls counts calls of method (delivered or not).
-func (n *MemNetwork) Calls(method string) int { n.mu.Lock(); defer n.mu.Unlock(); return n.calls[method] }
+func (n *MemNetwork) Calls(method string) int {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	return n.calls[method]
+}
 
 func (n *MemNetwork) route(from, to NodeID, method string) (*memEndpoint, bool) {
 	n.mu.Lock()

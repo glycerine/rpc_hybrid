@@ -21,7 +21,6 @@ const MaxShards = 1 << 16
 // across restarts.
 type NodeID = string
 
-
 func (k ShardKey) String() string { return k.Index + "/" + strconv.Itoa(k.Shard) }
 
 // ParseShardKey parses the "index/shard" form produced by String.

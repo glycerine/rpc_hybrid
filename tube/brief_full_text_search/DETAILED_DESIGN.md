@@ -42,7 +42,7 @@ real rpc_hybrid sockets.
 | 8 | Coordinator: routing, bulk, get, scatter-gather search, fetch | `coordinator.go`, `search.go` | DONE |
 | 9 | HTTP API + web demo page | `httpapi.go`, `webdemo.go`, `webdemo.html` | DONE |
 | 10 | Tube bindings: control plane over Tube KV, membership from RMember | `tubectl.go`, `tubemember.go` | DONE |
-| 11 | `tube/cmd/brief`: `serve`, `admin`, `webdemo` | `tube/cmd/brief/` | TODO |
+| 11 | `tube/cmd/brief`: `serve`, `admin`, `webdemo` | `tube/cmd/brief/`, `local.go`, `sample.go` | DONE |
 | 13 | File-level shard copy via storesync/jsync (§15) | `filecopy.go` | PLANNED |
 
 ---

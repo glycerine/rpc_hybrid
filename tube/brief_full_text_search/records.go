@@ -222,13 +222,13 @@ const (
 
 // IndexMeta is the catalog record of one index (table brief-catalog).
 type IndexMeta struct {
-	Name     string          `json:"name" zid:"0"`
-	UUID     string          `json:"uuid" zid:"1"`
-	Shards   int             `json:"shards" zid:"2"`
-	Replicas int             `json:"replicas" zid:"3"`
-	Mapping  []byte          `json:"mapping,omitempty" zid:"4"` // bleve IndexMapping JSON; empty = default
-	State    IndexState      `json:"state" zid:"5"`
-	Created  time.Time       `json:"created" zid:"6"`
+	Name     string     `json:"name" zid:"0"`
+	UUID     string     `json:"uuid" zid:"1"`
+	Shards   int        `json:"shards" zid:"2"`
+	Replicas int        `json:"replicas" zid:"3"`
+	Mapping  []byte     `json:"mapping,omitempty" zid:"4"` // bleve IndexMapping JSON; empty = default
+	State    IndexState `json:"state" zid:"5"`
+	Created  time.Time  `json:"created" zid:"6"`
 }
 
 func (m *IndexMeta) Validate() error {

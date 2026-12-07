@@ -31,7 +31,7 @@ func src(kv ...string) json.RawMessage {
 }
 
 func idx(id string, kv ...string) WriteReq { return WriteReq{Op: OpIndex, ID: id, Source: src(kv...)} }
-func del(id string) WriteReq              { return WriteReq{Op: OpDelete, ID: id} }
+func del(id string) WriteReq               { return WriteReq{Op: OpDelete, ID: id} }
 
 func mustApply(t *testing.T, s *Shard, term int64, reqs ...WriteReq) ([]OpRec, []WriteResult) {
 	t.Helper()

@@ -37,8 +37,8 @@ type testEnv struct {
 }
 
 func (e *testEnv) Node(id NodeID) (NodeInfo, bool) { return NodeInfo{ID: id}, true }
-func (e *testEnv) LeaseValid() bool               { return e.leaseOK.Load() }
-func (e *testEnv) RequestRefresh()                { go e.h.push(e.self) }
+func (e *testEnv) LeaseValid() bool                { return e.leaseOK.Load() }
+func (e *testEnv) RequestRefresh()                 { go e.h.push(e.self) }
 func (e *testEnv) UpdateShardCfg(ctx context.Context, key ShardKey, mutate func(*ShardCfg) (*ShardCfg, error)) (*ShardCfg, error) {
 	rec, err := e.h.updateCfg(ctx, mutate)
 	if err != nil {
