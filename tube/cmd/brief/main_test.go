@@ -168,7 +168,7 @@ func TestServeLocal(t *testing.T) {
 	var sr map[string]any
 	json.NewDecoder(resp.Body).Decode(&sr)
 	resp.Body.Close()
-	// the root is the Elasticsearch API
+	// the root is the OpenSearch API
 	if total := sr["hits"].(map[string]any)["total"].(map[string]any)["value"].(float64); total == 0 {
 		t.Fatal("sample corpus not searchable through the ES API")
 	}
