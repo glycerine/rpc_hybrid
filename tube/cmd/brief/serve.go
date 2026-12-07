@@ -17,20 +17,20 @@ import (
 )
 
 type serveOpts struct {
-	local    int
-	data     string
-	http     string
-	config   string
-	name     string
-	rpc      string
-	domain   string
-	prefix   string
-	replicas int
-	shards   int
-	sample   bool
-	load     string
-	security string
-	es       brief.ESConfig
+	localTestModeNumNodes int
+	dataDir               string
+	openSearchApiAddr     string
+	configName            string
+	tubeName              string
+	dataPlaneRpcAddr      string
+	failureDomain         string // rack, zone, host
+	tableSpacePrefix      string // "brief-"
+	replicas              int
+	shards                int
+	sample                bool
+	loadFilesIndexFromDir string
+	securityPath          string
+	es                    brief.ESConfig
 }
 
 // serve runs "brief serve". ready, if set, receives the HTTP base URLs once
@@ -39,36 +39,36 @@ func serve(ctx context.Context, args []string, stderr io.Writer, ready func([]st
 	fs := flag.NewFlagSet("brief serve", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	var o serveOpts
-	fs.IntVar(&o.local, "local", 0, "run an in-process cluster of N nodes (no Tube needed)")
-	fs.StringVar(&o.data, "data", "", "data directory (shards, and the control plane in -local mode); empty = memory only")
-	fs.StringVar(&o.http, "http", "127.0.0.1:9200", "HTTP listen address: the OpenSearch API at / (Elasticsearch clients get its Elasticsearch dialect), Brief's own API under /_brief/ (in -local mode node i uses port+i)")
-	fs.StringVar(&o.config, "config", "brief", "Tube client config name (tube mode)")
-	fs.StringVar(&o.name, "name", "", "this node's Tube member name, which is its Brief node id (tube mode; default from config)")
-	fs.StringVar(&o.rpc, "rpc", "", "data-plane rpc_hybrid listen address (tube mode; default: the Tube host, any port)")
-	fs.StringVar(&o.domain, "domain", "", "failure domain of this node: rack, zone, host (tube mode)")
-	fs.StringVar(&o.prefix, "prefix", "brief-", "Tube table prefix and membership tablespace (tube mode)")
+	fs.IntVar(&o.localTestModeNumNodes, "local", 0, "run an in-process cluster of N nodes (no Tube needed)")
+	fs.StringVar(&o.dataDir, "data", "", "data directory (shards, and the control plane in -local mode); empty = memory only")
+	fs.StringVar(&o.openSearchApiAddr, "http", "127.0.0.1:9200", "HTTP listen address: the OpenSearch API at / (Elasticsearch clients get its Elasticsearch dialect), Brief's own API under /_brief/ (in -local mode node i uses port+i)")
+	fs.StringVar(&o.configName, "config", "brief", "Tube client config name (tube mode)")
+	fs.StringVar(&o.tubeName, "name", "", "this node's Tube member name, which is its Brief node id (tube mode; default from config)")
+	fs.StringVar(&o.dataPlaneRpcAddr, "rpc", "", "data-plane rpc_hybrid listen address (tube mode; default: the Tube host, any port)")
+	fs.StringVar(&o.failureDomain, "domain", "", "failure domain of this node: rack, zone, host (tube mode)")
+	fs.StringVar(&o.tableSpacePrefix, "prefix", "brief-", "Tube table prefix and membership tablespace (tube mode)")
 	fs.IntVar(&o.replicas, "replicas", 3, "copyset size, i.e. replicas per shard (tube mode)")
 	fs.BoolVar(&o.sample, "sample", false, "index the built-in sample corpus into index \"docs\" (-local mode)")
-	fs.StringVar(&o.load, "load", "", "index the text files under this directory into index \"files\" (-local mode)")
+	fs.StringVar(&o.loadFilesIndexFromDir, "load", "", "index the text files under this directory into index \"files\" (-local mode)")
 	fs.IntVar(&o.shards, "shards", 2, "shards for -sample/-load indexes")
-	fs.StringVar(&o.security, "security", "", "turn on the Security plugin (HTTP Basic auth, /_plugins/_security, roles): JSON bootstrap file with admin_password and/or internalusers, roles, rolesmapping, actiongroups, tenants; plain HTTP, no TLS")
+	fs.StringVar(&o.securityPath, "security", "", "turn on the Security plugin (HTTP Basic auth, /_plugins/_security, roles): JSON bootstrap file with admin_password and/or internalusers, roles, rolesmapping, actiongroups, tenants; plain HTTP, no TLS")
 	if err := fs.Parse(args); err != nil {
 		return 2
 	}
-	if o.security != "" {
-		sc, err := brief.LoadSecurityConfig(o.security)
+	if o.securityPath != "" {
+		sc, err := brief.LoadSecurityConfig(o.securityPath)
 		if err != nil {
 			fmt.Fprintln(stderr, "brief serve: -security:", err)
 			return 2
 		}
 		o.es.Security = sc
 	}
-	if o.local < 0 || o.replicas < 1 {
+	if o.localTestModeNumNodes < 0 || o.replicas < 1 {
 		fmt.Fprintln(stderr, "brief serve: -local must be >= 0 and -replicas >= 1")
 		return 2
 	}
 	var err error
-	if o.local > 0 {
+	if o.localTestModeNumNodes > 0 {
 		err = serveLocal(ctx, o, stderr, ready)
 	} else {
 		err = serveTube(ctx, o, stderr, ready)
@@ -81,11 +81,11 @@ func serve(ctx context.Context, args []string, stderr io.Writer, ready func([]st
 }
 
 func serveLocal(ctx context.Context, o serveOpts, stderr io.Writer, ready func([]string)) error {
-	host, port, err := splitHostPort(o.http)
+	host, port, err := splitHostPort(o.openSearchApiAddr)
 	if err != nil {
 		return err
 	}
-	lc, err := brief.StartLocalCluster(ctx, brief.LocalClusterConfig{Nodes: o.local, DataDir: o.data, HTTPHost: host, HTTPPort: port, ES: o.es})
+	lc, err := brief.StartLocalCluster(ctx, brief.LocalClusterConfig{Nodes: o.localTestModeNumNodes, DataDir: o.dataDir, HTTPHost: host, HTTPPort: port, ES: o.es})
 	if err != nil {
 		return err
 	}
@@ -113,15 +113,15 @@ func loadLocal(ctx context.Context, lc *brief.LocalCluster, o serveOpts, stderr 
 		}
 		fmt.Fprintf(stderr, "brief: indexed %d sample documents into \"docs\"\n", len(docs))
 	}
-	if o.load != "" {
-		docs, err := brief.DocsFromDir(o.load, nil)
+	if o.loadFilesIndexFromDir != "" {
+		docs, err := brief.DocsFromDir(o.loadFilesIndexFromDir, nil)
 		if err != nil {
 			return err
 		}
 		if err := lc.LoadDocs(lctx, "files", o.shards, docs); err != nil {
 			return err
 		}
-		fmt.Fprintf(stderr, "brief: indexed %d files from %s into \"files\"\n", len(docs), o.load)
+		fmt.Fprintf(stderr, "brief: indexed %d files from %s into \"files\"\n", len(docs), o.loadFilesIndexFromDir)
 	}
 	return nil
 }
@@ -144,17 +144,17 @@ func splitHostPort(addr string) (string, int, error) {
 // serveTube runs one production node: Tube for membership and the control
 // plane, rpc_hybrid for the data plane, HTTP for clients.
 func serveTube(ctx context.Context, o serveOpts, stderr io.Writer, ready func([]string)) error {
-	cfg, err := loadTubeConfig(o.config)
+	cfg, err := loadTubeConfig(o.configName)
 	if err != nil {
-		return fmt.Errorf("loading Tube config %q: %w", o.config, err)
+		return fmt.Errorf("loading Tube config %q: %w", o.configName, err)
 	}
-	if o.name != "" {
-		cfg.MyName = o.name
+	if o.tubeName != "" {
+		cfg.MyName = o.tubeName
 	}
 	if cfg.ClockDriftBound <= 0 {
 		cfg.ClockDriftBound = 500 * time.Millisecond
 	}
-	member := tube.NewRMember(strings.TrimSuffix(o.prefix, "-"), cfg)
+	member := tube.NewRMember(strings.TrimSuffix(o.tableSpacePrefix, "-"), cfg)
 	if err := member.StartAndWait(); err != nil {
 		return err
 	}
@@ -162,11 +162,11 @@ func serveTube(ctx context.Context, o serveOpts, stderr io.Writer, ready func([]
 		member.Czar.Halt.RequestStop()
 		<-member.Czar.Halt.Done.Chan
 	}()
-	cp := brief.NewTubeControlPlane(member.TubeClient(), o.prefix)
+	cp := brief.NewTubeControlPlane(member.TubeClient(), o.tableSpacePrefix)
 	mem := brief.NewTubeMembership(member)
 	defer mem.Close()
 
-	rpcAddr := o.rpc
+	rpcAddr := o.dataPlaneRpcAddr
 	if rpcAddr == "" {
 		rpcAddr = net.JoinHostPort(member.AdvertisedHost(), "0")
 	}
@@ -183,15 +183,15 @@ func serveTube(ctx context.Context, o serveOpts, stderr io.Writer, ready func([]
 	if h, p, err := net.SplitHostPort(adv); err == nil && (h == "0.0.0.0" || h == "::") {
 		adv = net.JoinHostPort(member.AdvertisedHost(), p)
 	}
-	ln, err := net.Listen("tcp", o.http)
+	ln, err := net.Listen("tcp", o.openSearchApiAddr)
 	if err != nil {
 		tr.Close()
 		return err
 	}
 	httpURL := "http://" + ln.Addr().String()
 	node, err := brief.StartNode(ctx, brief.NodeConfig{
-		Info: brief.NodeInfo{ID: cfg.MyName, Addr: adv, HTTP: httpURL, Domain: o.domain},
-		CP:   cp, Transport: tr, Files: files, Membership: mem, DataDir: o.data,
+		Info: brief.NodeInfo{ID: cfg.MyName, Addr: adv, HTTP: httpURL, Domain: o.failureDomain},
+		CP:   cp, Transport: tr, Files: files, Membership: mem, DataDir: o.dataDir,
 		Planner:    brief.PlannerConfig{R: o.replicas},
 		ClockDrift: cfg.ClockDriftBound,
 	})
