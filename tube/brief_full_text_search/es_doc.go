@@ -187,6 +187,20 @@ func (a *esAPI) itemBody(it *esWriteItem, shards int) map[string]any {
 	return m
 }
 
+// forcedRefresh marks a write made with refresh=true as ES does
+// (capture): "forced_refresh": true on every write that changed a doc.
+func forcedRefresh(q *esReq, it *esWriteItem, body map[string]any) {
+	v, set := q.params["refresh"]
+	if !set || it.err != nil || (len(v) > 0 && v[0] != "" && v[0] != "true") {
+		return
+	}
+	switch it.res.Result {
+	case ResultNoop, ResultNotFound:
+		return
+	}
+	body["forced_refresh"] = true
+}
+
 // prepare resolves an item's concrete index (auto-creating it when
 // allowed) and checks the block. It returns false with it.err set.
 func (a *esAPI) prepare(ctx context.Context, st **esState, it *esWriteItem) bool {
@@ -550,6 +564,7 @@ func (a *esAPI) writeOneAndRespond(q *esReq, it *esWriteItem) error {
 		return it.err
 	}
 	body := a.itemBody(it, a.shardsOf(it.index))
+	forcedRefresh(q, it, body)
 	status := it.res.Status
 	delete(body, "status")
 	if it.op == OpUpdate {
@@ -1055,6 +1070,7 @@ func (a *esAPI) bulk(q *esReq) error {
 			it.index = it.target
 		}
 		b := a.itemBody(it, a.shardsOf(it.index))
+		forcedRefresh(q, it, b)
 		if it.err != nil {
 			errs = true
 		}

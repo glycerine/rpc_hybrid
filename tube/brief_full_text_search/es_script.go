@@ -510,6 +510,10 @@ func compileDocScript(v any) (docScript, *esError) {
 			return nil
 		}, nil
 	}
+	// otherwise, the interpreted subset (es_painless.go)
+	if body, err := compilePainless(s.source); err == nil {
+		return painlessDocScript(body, p), nil
+	}
 	return nil, unsupportedScript(truncate(s.source, 200))
 }
 

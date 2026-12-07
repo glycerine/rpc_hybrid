@@ -271,7 +271,7 @@ func TestES_PainlessKnownScripts(t *testing.T) {
 		t.Fatalf("unknown script error %v", er)
 	}
 	e.mustErr(400, "script_exception", "POST", "/tm/_search", `{"sort":[{"_script":{"type":"number","script":{"source":"doc['x'].value * 2"}}}]}`)
-	e.mustErr(400, "script_exception", "POST", "/tm/_search", `{"runtime_mappings":{"r":{"type":"long","script":{"source":"emit(42)"}}}}`)
+	e.mustErr(400, "script_exception", "POST", "/tm/_search", `{"runtime_mappings":{"r":{"type":"long","script":{"source":"emit(Math.random())"}}}}`)
 }
 
 // TestES_RuntimeFieldFromSource: a runtime field without a script reads
