@@ -1072,7 +1072,7 @@ func (r *Replica) HandleReplicate(ctx context.Context, req *ReplicateReq) (*Repl
 		staging := r.fileStaging
 		r.fileStaging = ""
 		r.dropFileCopyLocked() // closes the gate; staging is now ours
-		lcp, err := sh.InstallDocStore(staging, req.Term, req.GCP)
+		lcp, err := sh.InstallDocStore(staging, req.Term, req.GCP, req.CopyLCP)
 		if err != nil {
 			return nil, err
 		}

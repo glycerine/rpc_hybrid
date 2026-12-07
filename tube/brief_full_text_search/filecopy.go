@@ -161,7 +161,7 @@ func DiscardStaging(staging string) {
 // (as pushed by the primary in term), verifies that it is this shard's,
 // rebuilds the index and returns the image's LCP. A refused image leaves
 // the store as it was; staging is consumed either way.
-func (s *Shard) InstallDocStore(staging string, term int64, gcp uint64) (uint64, error) {
+func (s *Shard) InstallDocStore(staging string, term int64, gcp, wantLCP uint64) (uint64, error) {
 	defer DiscardStaging(staging)
 	s.gen.Add(1)
 	img, err := readImageMeta(staging)

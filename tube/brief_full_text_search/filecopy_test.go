@@ -105,7 +105,7 @@ func TestFileCopy_ShardImageInstallsExactly(t *testing.T) {
 	if err := img.End(); err != nil {
 		t.Fatal(err)
 	}
-	lcp, err := tk.InstallDocStore(staging, 3, img.LCP)
+	lcp, err := tk.InstallDocStore(staging, 3, img.LCP, img.LCP)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -176,7 +176,7 @@ func TestFileCopy_MismatchedImageRejected(t *testing.T) {
 		t.Fatal(err)
 	}
 	copyTree(t, view, staging)
-	if _, err := tk.InstallDocStore(staging, 2, img.LCP); err == nil || !strings.Contains(err.Error(), "uuid") {
+	if _, err := tk.InstallDocStore(staging, 2, img.LCP, img.LCP); err == nil || !strings.Contains(err.Error(), "uuid") {
 		t.Fatalf("want uuid mismatch, got %v", err)
 	}
 	if d, _ := tk.Get("mine"); d == nil {
@@ -491,4 +491,78 @@ func eventuallyFor(t *testing.T, d time.Duration, what string, f func() bool) {
 		time.Sleep(10 * time.Millisecond)
 	}
 	t.Fatalf("timed out after %v waiting for: %s", d, what)
+}
+
+// TLC (BriefReplication_ImageRegressBug.cfg) found that a late, older
+// image of the same term could replace a newer one the taker had already
+// installed and acked, so the primary counted the taker as holding ops it
+// no longer had: an acked write lost after failover. The taker refuses an
+// image that would take it back within its synced term, and an image that
+// is not the one the copy session announced, before touching its store.
+func TestFileCopy_RefusesOlderImageOfSameTerm(t *testing.T) {
+	t.Parallel()
+	root := t.TempDir()
+	g := diskShard(t, filepath.Join(root, "giver"), "u1")
+	defer g.Close()
+	for i := 0; i < 50; i++ {
+		mustApply(t, g, 3, WriteReq{Op: OpIndex, ID: fmt.Sprintf("d%03d", i), Source: []byte(`{"w":"x"}`)})
+	}
+	oldSnap := filepath.Join(root, "old-snap")
+	oldImg, err := g.SnapshotDocs(oldSnap)
+	if err != nil {
+		t.Fatal(err)
+	}
+	oldView := filepath.Join(root, "old") // kept: End removes the snapshot
+	copyTree(t, oldSnap, oldView)
+	if err := oldImg.End(); err != nil {
+		t.Fatal(err)
+	}
+	for i := 50; i < 80; i++ {
+		mustApply(t, g, 3, WriteReq{Op: OpIndex, ID: fmt.Sprintf("d%03d", i), Source: []byte(`{"w":"x"}`)})
+	}
+	newSnap := filepath.Join(root, "new-snap")
+	newImg, err := g.SnapshotDocs(newSnap)
+	if err != nil {
+		t.Fatal(err)
+	}
+	newView := filepath.Join(root, "new") // kept: End removes the snapshot
+	copyTree(t, newSnap, newView)
+	if err := newImg.End(); err != nil {
+		t.Fatal(err)
+	}
+	tk := diskShard(t, filepath.Join(root, "taker"), "u1")
+	defer tk.Close()
+	install := func(view string, term int64, lcp, want uint64) error {
+		staging, err := tk.StageDocStore()
+		if err != nil {
+			t.Fatal(err)
+		}
+		copyTree(t, view, staging)
+		_, err = tk.InstallDocStore(staging, term, lcp, want)
+		return err
+	}
+	if err := install(newView, 3, newImg.LCP, newImg.LCP); err != nil {
+		t.Fatal(err)
+	}
+	// the late, older image of the same term
+	if err := install(oldView, 3, oldImg.LCP, oldImg.LCP); err == nil {
+		t.Fatal("an older image of the same term was installed")
+	}
+	if n := len(docRecs(t, tk)); n != 80 || tk.Meta().LCP != newImg.LCP {
+		t.Fatalf("taker regressed: %d docs, LCP %d", n, tk.Meta().LCP)
+	}
+	// an image other than the one the session announced: refused untouched
+	if err := install(newView, 4, newImg.LCP, newImg.LCP+7); err == nil {
+		t.Fatal("an image at the wrong LCP was installed")
+	}
+	if n := len(docRecs(t, tk)); n != 80 || tk.Meta().SyncedTerm != 3 {
+		t.Fatalf("refused image changed the taker: %d docs, synced term %d", n, tk.Meta().SyncedTerm)
+	}
+	// an older image from a newer term is a legitimate resync
+	if err := install(oldView, 5, oldImg.LCP, oldImg.LCP); err != nil {
+		t.Fatalf("newer term: %v", err)
+	}
+	if n := len(docRecs(t, tk)); n != 50 {
+		t.Fatalf("after the newer-term image: %d docs", n)
+	}
 }

@@ -50,7 +50,8 @@ CONSTANTS Nodes, MaxOps, MaxTerm, MaxMsgs, AtomicResync, LeaseFencing,
           FileCopy,       \* op-log truncation and full copies (DETAILED_DESIGN 15)
           PageFloorAtLCP, \* TRUE = the original page copy: op-log floor at the copy's LCP
           Src, Dst,       \* the shard's copyset, and the one it may move to ({} = no move)
-          Blocks          \* model the write block (20.6)
+          Blocks,         \* model the write block (20.6)
+          ImageRegress    \* TRUE = the original install: a late, older image of the same term replaces a newer one
 
 VARIABLES rec, view, alive, log, knownTerm, syncedTerm, gcpOf, match,
           acked, msgs, nextId,
@@ -265,6 +266,9 @@ RecvImage(m) ==
   /\ m.type = "img"
   /\ alive[b]
   /\ m.term >= knownTerm[b]
+  \* the fix: an image never takes a taker back within the term it is
+  \* synced to (a reordered or retried copy session arriving late)
+  /\ ImageRegress \/ m.term > syncedTerm[b] \/ Len(m.log) >= Len(log[b])
   /\ log' = [log EXCEPT ![b] = m.log]
   \* file: the image holds the giver's op log, so its floor comes along.
   \* page: documents only; the fix ships the op records above the GCP,
