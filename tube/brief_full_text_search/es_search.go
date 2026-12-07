@@ -1617,9 +1617,3 @@ func (a *esAPI) asyncDelete(q *esReq) error {
 	}
 	return q.ack()
 }
-
-// ---------------- _split (DETAILED_DESIGN §20.9, status row 15) ----------------
-
-func (a *esAPI) split(q *esReq) error {
-	return esErr(400, "illegal_argument_exception", "%s", fmt.Sprintf("brief: _split of [%s] is not implemented yet", q.vars["index"]))
-}
