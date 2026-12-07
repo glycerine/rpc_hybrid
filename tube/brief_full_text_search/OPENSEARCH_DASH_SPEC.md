@@ -681,9 +681,9 @@ OSD compiles DQL (its query language) and its filters to DSL inside OSD [osd: `s
 
 **Semantics:**
 - `fields: ["*"]` and `default_field: "*"` expand to every eligible field of the index's mapping (`index.query.default_field` defaults to `*`). With `lenient: true`, a field of the wrong type is skipped instead of failing. **`multi_match` on `["*"]` with `lenient: true` is DQL's default free-text search**, so it must be right on every field.
-- A field that is not mapped in an index matches nothing there, and it is not an error. Several indices resolve their mappings separately. There are two exceptions in OpenSearch, which are shard failures (§4.1):
-  - the geo queries without `ignore_unmapped`. Brief matches this.
-  - `nested` on an unmapped path without `ignore_unmapped`. Brief matches nothing instead. OSD's own `nested` queries (saved-object references) always name a mapped path, so OSD never sees the difference.
+- A field that is not mapped in an index matches nothing there, and it is not an error. Several indices resolve their mappings separately. Two exceptions are shard failures (§4.1); `ignore_unmapped: true` turns the unmapped case of either into no hits:
+  - the geo queries on an unmapped or non-geo field;
+  - `nested` on a path the mapping lacks or maps as a leaf (`[nested] failed to find nested object under path [p]`) or as a plain object (`... is not of nested type`). Both reasons are prefixed `failed to create query:`, with an `illegal_state_exception` as `caused_by`.
 - `term` on a `text` field compares against the analysed tokens; `match` on a `keyword` field is exact.
 - `filter` and `must_not` clauses do not score.
 
