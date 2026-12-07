@@ -568,10 +568,13 @@ protocol. Both use `rebuild_index_locally`.
   - While copying, and until it has replayed to within `MaxRetainOps`, the
     taker pins the primary's op log, so a slow copy cannot be overtaken by
     truncation.
-- **Page copy** (the fallback): the primary streams documents in pages
-  over the data-plane transport. It is used for in-memory shards, for
-  in-process test clusters, and whenever the taker answers
-  `ErrNoFileCopy`.
+- **Page copy** (in-memory shards only): the primary streams documents in
+  pages over the data-plane transport. One mechanism per storage mode: an
+  on-disk shard is always copied as files, including in the in-process
+  local clusters, and a file copy that cannot start just now
+  (`ErrFileCopyBusy`) is retried, never downgraded. Pages are used only
+  when the shard, or the taker's replica of it, is in memory
+  (`ErrNoFileCopy`).
 
 Measured: the first file copy to a member whose store was built from
 ops is close to the full size. Different yogadb histories share few

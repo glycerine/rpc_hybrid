@@ -779,8 +779,13 @@ replica has a `FileCopier` and an on-disk shard:
    append stream replays the rest.
 - Any failure: `KindFileAbort` discards the staging directory and closes
   the gate. The pump retries, starting again with Hello.
-- `ErrNoFileCopy`, sent when the taker is in memory, has no FileCopier, or
-  is already taking a copy: the primary falls back to the page copy (§7).
+- `ErrFileCopyBusy`, sent when the taker is already taking a copy (or
+  returned when the giver's one image is still in use): an ordinary error;
+  the pump retries the file copy later. A second image on the giver waits
+  for the first one's End rather than failing.
+- `ErrNoFileCopy` means only that the taker keeps the shard in memory: the
+  primary then uses the page copy (§7). An on-disk shard on a node without
+  a FileCopier is refused at StartNode.
 
 Concurrency:
 - `Shard.dbmu` (RWMutex, innermost: imu, mu, dbmu) guards the db handle.
@@ -796,7 +801,10 @@ Wiring:
 - `RPCFileSync` (jsync over the `RPCTransport`'s rpc_hybrid server,
   service `brief-sync-<node>`) is the `FileCopier`. `brief serve` in Tube
   mode enables it.
-- The in-process local clusters run on `MemNetwork` and use the page copy.
+- The in-process local clusters (`brief serve -local`, the web demo) run on
+  `MemNetwork`; with a data directory each node also gets a loopback
+  rpc_hybrid server for `RPCFileSync`, so their on-disk shards are copied
+  as files too. Without one, every shard is in memory and copied by pages.
 
 ### 15.2 Tests (filecopy_test.go)
 

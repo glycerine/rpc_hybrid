@@ -186,6 +186,9 @@ func StartNode(ctx context.Context, cfg NodeConfig) (*Node, error) {
 	if cfg.CP == nil || cfg.Transport == nil || cfg.Membership == nil || cfg.Info.ID == "" {
 		return nil, errors.New("brief: NodeConfig needs Info.ID, CP, Transport and Membership")
 	}
+	if cfg.DataDir != "" && cfg.Files == nil {
+		return nil, errors.New("brief: NodeConfig with a DataDir needs Files: on-disk shards are copied as files")
+	}
 	n := &Node{cfg: cfg, view: emptyView(), reps: map[ShardKey]*localReplica{},
 		refresh: make(chan struct{}, 1), done: make(chan struct{})}
 	n.env = &nodeEnv{n: n}

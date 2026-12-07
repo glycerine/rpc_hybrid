@@ -8,6 +8,8 @@ import (
 	"net/http"
 	"path/filepath"
 	"time"
+
+	rpc "github.com/glycerine/rpc_hybrid"
 )
 
 // LocalClusterConfig configures an in-process cluster: N nodes on one
@@ -31,6 +33,7 @@ type LocalCluster struct {
 	Members *MemMembership
 	CP      ControlPlane
 	servers []*http.Server
+	fileTrs []*RPCTransport // on disk: each node's loopback jsync server
 }
 
 // StartLocalCluster starts the nodes and their HTTP servers.
@@ -63,7 +66,23 @@ func StartLocalCluster(ctx context.Context, cfg LocalClusterConfig) (*LocalClust
 			Planner: PlannerConfig{R: R, DelayedReplacement: 30 * time.Second},
 			Poll:    50 * time.Millisecond, CtlEvery: 100 * time.Millisecond, LeaseDur: 2 * time.Second}
 		if cfg.DataDir != "" {
+			// on-disk shards are copied as files, by jsync over a
+			// loopback rpc_hybrid server; the nodes' other traffic stays
+			// on the in-memory network
 			ncfg.DataDir = filepath.Join(cfg.DataDir, id)
+			rcfg := rpc.NewConfig()
+			rcfg.TCPonly_no_TLS = true
+			rcfg.QuietTestMode = true
+			tr, addr, err := ListenRPCTransport(id, "127.0.0.1:0", rcfg)
+			if err != nil {
+				return nil, err
+			}
+			lc.fileTrs = append(lc.fileTrs, tr)
+			files, err := NewRPCFileSync(tr)
+			if err != nil {
+				return nil, err
+			}
+			ncfg.Files, ncfg.Info.Addr = files, addr.String()
 		}
 		if cfg.HTTPHost != "" {
 			port := 0
@@ -131,5 +150,8 @@ func (lc *LocalCluster) Close() {
 	}
 	for _, n := range lc.Nodes {
 		n.Close()
+	}
+	for _, tr := range lc.fileTrs {
+		tr.Close()
 	}
 }

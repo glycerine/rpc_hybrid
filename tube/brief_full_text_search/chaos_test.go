@@ -34,13 +34,24 @@ type chaosCluster struct {
 	*testCluster
 	root string
 	down map[NodeID]bool
+	// each node's loopback jsync server: on-disk shards are copied as
+	// files. File pushes do not cross the in-memory network, so its
+	// faults reach a copy through the copy's begin, status and end calls.
+	files map[NodeID]*RPCTransport
 }
 
 func newChaosCluster(t *testing.T, ids ...string) *chaosCluster {
 	c := &chaosCluster{testCluster: &testCluster{t: t, net: NewMemNetwork(), cp: NewMemControlPlane(),
 		mem: NewMemMembership(), nodes: map[NodeID]*Node{}, infos: map[NodeID]NodeInfo{}},
-		root: t.TempDir(), down: map[NodeID]bool{}}
-	t.Cleanup(c.close)
+		root: t.TempDir(), down: map[NodeID]bool{}, files: map[NodeID]*RPCTransport{}}
+	t.Cleanup(func() {
+		c.close()
+		c.mu.Lock()
+		defer c.mu.Unlock()
+		for _, tr := range c.files {
+			tr.Close()
+		}
+	})
 	for i, id := range ids {
 		c.infos[id] = NodeInfo{ID: id, Domain: fmt.Sprintf("rack%d", i%3)}
 		c.start(id)
@@ -54,11 +65,21 @@ func (c *chaosCluster) start(id NodeID) {
 	cfg := clusterNodeConfig(c.infos[id], c.testCluster)
 	cfg.DataDir = filepath.Join(c.root, id)
 	cfg.Planner.DelayedReplacement = 400 * time.Millisecond
-	n, err := StartNode(context.Background(), cfg)
+	tr, addr, err := ListenRPCTransport(id, "127.0.0.1:0", testRPCConfig())
 	if err != nil {
 		c.t.Fatal(err)
 	}
+	if cfg.Files, err = NewRPCFileSync(tr); err != nil {
+		c.t.Fatal(err)
+	}
+	cfg.Info.Addr = addr.String()
+	n, err := StartNode(context.Background(), cfg)
+	if err != nil {
+		tr.Close()
+		c.t.Fatal(err)
+	}
 	c.mu.Lock()
+	c.files[id] = tr
 	c.nodes[id] = n
 	delete(c.down, id)
 	c.mu.Unlock()
@@ -71,8 +92,11 @@ func (c *chaosCluster) stop(id NodeID) {
 	n := c.nodes[id]
 	delete(c.nodes, id)
 	c.down[id] = true
+	tr := c.files[id]
+	delete(c.files, id)
 	c.mu.Unlock()
 	n.Close()
+	tr.Close()
 }
 
 func (c *chaosCluster) running() []NodeID {

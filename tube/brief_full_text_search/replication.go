@@ -902,15 +902,22 @@ func (r *Replica) fullCopy(p *pump, term int64) error {
 		p.copying = false
 		r.mu.Unlock()
 	}()
-	if r.rc.Files != nil && r.rc.Shard.cfg.Dir != "" {
+	// One mechanism per storage mode: an on-disk shard is copied as files
+	// (jsync); pages are for in-memory shards, which have no files. A file
+	// copy that cannot start just now (ErrFileCopyBusy) is an error like
+	// any other: the pump retries it. The one exception is a taker that
+	// keeps this shard in memory (ErrNoFileCopy), which can only take pages.
+	if r.rc.Shard.cfg.Dir != "" {
+		if r.rc.Files == nil {
+			return errors.New("brief: an on-disk shard needs a file copier (NodeConfig.Files)")
+		}
 		err := r.fileCopy(p, term)
-		if err == nil || !errors.Is(err, ErrNoFileCopy) {
+		if !errors.Is(err, ErrNoFileCopy) {
 			return err
 		}
-		// the peer cannot take files: copy pages instead
 		r.copyFallback.Store(err.Error())
 		if debugRepl {
-			fmt.Fprintf(os.Stderr, "brief repl %s %v -> %s: page copy instead of files: %v\n", r.rc.Self, r.rc.Key, p.peer, err)
+			fmt.Fprintf(os.Stderr, "brief repl %s %v -> %s: page copy, the taker keeps the shard in memory: %v\n", r.rc.Self, r.rc.Key, p.peer, err)
 		}
 	}
 	r.pageCopies.Add(1)

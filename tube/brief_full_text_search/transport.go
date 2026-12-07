@@ -78,6 +78,8 @@ func toWire(err error) *WireErr {
 		return &WireErr{Code: "need_sync", Msg: err.Error()}
 	case errors.Is(err, ErrNoFileCopy):
 		return &WireErr{Code: "no_file_copy", Msg: err.Error()}
+	case errors.Is(err, ErrFileCopyBusy):
+		return &WireErr{Code: "file_copy_busy", Msg: err.Error()}
 	case errors.Is(err, ErrNotFound):
 		return &WireErr{Code: "not_found", Msg: err.Error()}
 	case errors.Is(err, ErrClosed):
@@ -108,6 +110,8 @@ func (w *WireErr) toErr() error {
 		return ErrNeedSync
 	case "no_file_copy":
 		return fmt.Errorf("%w: %s", ErrNoFileCopy, w.Msg)
+	case "file_copy_busy":
+		return fmt.Errorf("%w: %s", ErrFileCopyBusy, w.Msg)
 	case "not_found":
 		return ErrNotFound
 	case "closed":

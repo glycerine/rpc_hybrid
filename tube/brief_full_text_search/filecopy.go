@@ -114,7 +114,7 @@ func (s *Shard) SnapshotDocs(view string) (*DocImage, error) {
 	s.mu.Unlock()
 	if errors.Is(err, yogadb.ErrSnapshotActive) || errors.Is(err, yogadb.ErrSnapshotEnding) {
 		<-s.images
-		return nil, fmt.Errorf("%w: %v", ErrNoFileCopy, err)
+		return nil, fmt.Errorf("%w: %v", ErrFileCopyBusy, err)
 	}
 	if err != nil {
 		<-s.images
@@ -343,7 +343,7 @@ func readImageMeta(dir string) (ShardMeta, error) {
 // FileCopier moves shard images between nodes.
 type FileCopier interface {
 	// Expect admits one incoming push from the giver service; release
-	// closes the gate. ErrNoFileCopy if another copy is being taken.
+	// closes the gate. ErrFileCopyBusy if another copy is being taken.
 	Expect(giverService string) (release func(), err error)
 	// Push sends dir from into dir to on node peer. giverService is the
 	// name the peer's gate expects.
@@ -379,7 +379,7 @@ func (f *RPCFileSync) Self() NodeID { return f.tr.self }
 
 func (f *RPCFileSync) Expect(giver string) (func(), error) {
 	if !f.busy.TryLock() {
-		return nil, fmt.Errorf("%w: another file copy is being taken", ErrNoFileCopy)
+		return nil, fmt.Errorf("%w: another file copy is being taken", ErrFileCopyBusy)
 	}
 	f.gate.Expect(giver)
 	var once sync.Once
