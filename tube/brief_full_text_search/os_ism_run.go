@@ -86,7 +86,7 @@ func ismStartRunner(a *esAPI) {
 			if manual || a.n.curView().catalog[ismConfigIndex] == nil {
 				continue
 			}
-			ctx, cancel := context.WithTimeout(context.Background(), ismJobInterval)
+			ctx, cancel := a.n.lifeCtx(ismJobInterval)
 			a.ismPass(ctx)
 			cancel()
 		}

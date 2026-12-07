@@ -70,15 +70,24 @@ type plgIndex struct {
 	aliases  map[string]any
 }
 
-var plgEnsureMu sync.Mutex
+// plgEnsureLocks holds each API's lock that serializes creating its
+// plugins' system indices. One lock per API, not per process: a create
+// stuck on one cluster must not stop another's.
+var plgEnsureLocks sync.Map // *esAPI -> *sync.Mutex
+
+func plgEnsureLock(a *esAPI) *sync.Mutex {
+	v, _ := plgEnsureLocks.LoadOrStore(a, &sync.Mutex{})
+	return v.(*sync.Mutex)
+}
 
 // plgEnsure creates the index unless it exists.
 func (a *esAPI) plgEnsure(ctx context.Context, ix *plgIndex) error {
 	if a.n.curView().catalog[ix.name] != nil {
 		return nil
 	}
-	plgEnsureMu.Lock()
-	defer plgEnsureMu.Unlock()
+	mu := plgEnsureLock(a)
+	mu.Lock()
+	defer mu.Unlock()
 	if a.n.curView().catalog[ix.name] != nil {
 		return nil
 	}

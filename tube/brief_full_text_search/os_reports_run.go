@@ -116,7 +116,7 @@ func reportsStartRunner(a *esAPI) {
 			if manual || a.n.curView().catalog[reportsDefIndex] == nil {
 				continue
 			}
-			ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+			ctx, cancel := a.n.lifeCtx(time.Minute)
 			a.reportsPass(ctx)
 			cancel()
 		}

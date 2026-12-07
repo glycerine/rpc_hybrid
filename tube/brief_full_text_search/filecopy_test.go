@@ -454,7 +454,7 @@ func TestFileCopy_RestartedMemberGetsDeltaAndKeepsConcurrentWrites(t *testing.T)
 	const maxConcurrent = 1000 // docs written while c restarts and is copied
 	outage := func(missed int) (sent int64, last int) {
 		c.stop("c")
-		stoppedAt := uint64(next) // c held every doc so far
+		stoppedAt := uint64(next)                             // c held every doc so far
 		c.bulk(c.node("a"), "fc", next, next+missed, "fresh") // > MaxRetainOps: c needs a full copy
 		next += missed
 		// only once c is out of the in-sync set and the log is truncated

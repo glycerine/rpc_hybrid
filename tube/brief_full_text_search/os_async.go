@@ -425,7 +425,7 @@ func (s *osAsyncSvc) submit(q *esReq) error {
 	}
 	o := q.resolveOpts(false, true)
 	now := time.Now()
-	sctx, cancel := context.WithTimeout(context.Background(), osAsyncMaxKeep)
+	sctx, cancel := s.a.n.lifeCtx(osAsyncMaxKeep)
 	c := &osAsyncCtx{id: s.newID(), start: now, keep: keepOn, cancel: cancel, done: make(chan struct{}),
 		expiry: now.Add(keep), shards: -1}
 	s.submitted.Add(1)
@@ -497,7 +497,7 @@ func (s *osAsyncSvc) run(c *osAsyncCtx, ctx context.Context, expr string, o reso
 // running document (if any) is replaced or removed, and the search leaves
 // the coordinator's table.
 func (s *osAsyncSvc) complete(c *osAsyncCtx, raw []byte, err error) {
-	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+	ctx, cancel := s.a.n.lifeCtx(time.Minute)
 	defer cancel()
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -978,7 +978,7 @@ func (s *osAsyncSvc) maybeReap() {
 	s.mu.Unlock()
 	if due {
 		go func() {
-			ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+			ctx, cancel := s.a.n.lifeCtx(time.Minute)
 			defer cancel()
 			_ = s.reap(ctx)
 		}()
@@ -1027,4 +1027,3 @@ func (s *osAsyncSvc) reap(ctx context.Context) error {
 	}
 	return nil
 }
-

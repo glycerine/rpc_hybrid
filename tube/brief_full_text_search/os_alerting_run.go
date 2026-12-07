@@ -100,7 +100,7 @@ func alertStartRunner(a *esAPI) {
 			if manual || a.n.curView().catalog[alertConfigIndex] == nil || !a.n.IsController() {
 				continue
 			}
-			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
+			ctx, cancel := a.n.lifeCtx(5 * time.Minute)
 			a.alertPass(ctx)
 			cancel()
 		}

@@ -1536,7 +1536,7 @@ func (a *esAPI) asyncSubmit(q *esReq) error {
 		done: make(chan struct{}), keep: keep, expiry: time.Now().Add(keep)}
 	expr, o := q.vars["index"], q.resolveOpts(false, true)
 	go func() {
-		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
+		ctx, cancel := a.n.lifeCtx(5 * time.Minute)
 		defer cancel()
 		x.res, x.err = a.runSearch(ctx, expr, o, r)
 		x.endTime = time.Now()

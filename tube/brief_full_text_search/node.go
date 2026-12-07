@@ -688,3 +688,19 @@ func (n *Node) Drain(ctx context.Context, id NodeID, on bool) error {
 	n.RequestRefresh()
 	return nil
 }
+
+// lifeCtx is a context for this node's background work (plugin runners,
+// async searches): it ends after d, or as soon as the node closes, so no
+// such work outlives its node and waits out its timeout on a cluster that
+// is gone.
+func (n *Node) lifeCtx(d time.Duration) (context.Context, context.CancelFunc) {
+	ctx, cancel := context.WithTimeout(context.Background(), d)
+	go func() {
+		select {
+		case <-n.done:
+			cancel()
+		case <-ctx.Done():
+		}
+	}()
+	return ctx, cancel
+}
