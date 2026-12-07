@@ -568,9 +568,7 @@ func (a *esAPI) writeOneAndRespond(q *esReq, it *esWriteItem) error {
 	status := it.res.Status
 	delete(body, "status")
 	if it.op == OpUpdate {
-		if sf := sourceFilterOf(q, nil); sf != nil && it.getSrc != nil && it.res.Result != ResultNotFound {
-			g := map[string]any{"_seq_no": esSeq(it.res.Seq), "_primary_term": it.res.Term, "found": true}
-			g["_source"] = sf.apply(it.getSrc)
+		if g := updateGet(it, updateGetFilter(q, it.update)); g != nil {
 			body["get"] = g
 		}
 	}
@@ -578,6 +576,46 @@ func (a *esAPI) writeOneAndRespond(q *esReq, it *esWriteItem) error {
 		q.w.Header().Set("Location", "/"+it.index+"/_doc/"+it.id)
 	}
 	return q.json(status, body)
+}
+
+// updateGetFilter is the _source filter for an update's "get", from the
+// body's _source or the URL's _source/_source_includes/_source_excludes.
+// nil means the request asked for no get (OpenSearch and ES then send
+// none).
+func updateGetFilter(q *esReq, body map[string]any) *sourceFilter {
+	var sf *sourceFilter
+	if spec, ok := body["_source"]; ok {
+		sf = sourceFilterOf(nil, spec)
+	} else {
+		for _, k := range []string{"_source", "_source_includes", "_source_include", "_source_excludes", "_source_exclude"} {
+			if _, ok := q.params[k]; ok {
+				sf = sourceFilterOf(q, nil)
+				break
+			}
+		}
+	}
+	if sf == nil || sf.off {
+		return nil
+	}
+	return sf
+}
+
+// updateGet is the "get" object of a successful update (OPENSEARCH_DASH_SPEC
+// §3.5): {_seq_no, _primary_term, found, _source (filtered)}. A script
+// that deleted the doc gets one without _source, as OpenSearch does.
+func updateGet(it *esWriteItem, sf *sourceFilter) map[string]any {
+	if sf == nil || it.err != nil || it.res.Result == ResultNotFound {
+		return nil
+	}
+	g := map[string]any{"_seq_no": esSeq(it.res.Seq), "_primary_term": it.res.Term, "found": true}
+	if it.res.Result == ResultDeleted {
+		return g
+	}
+	if it.getSrc == nil {
+		return nil
+	}
+	g["_source"] = sf.apply(it.getSrc)
+	return g
 }
 
 // noPipelines refuses ?pipeline=: Brief stores pipelines but does not run
@@ -652,16 +690,6 @@ func (a *esAPI) updateDoc(q *esReq) error {
 	}
 	it := &esWriteItem{op: OpUpdate, target: q.vars["index"], id: q.vars["id"], update: body, ifSeq: s, ifTerm: t,
 		retries: retries, requireAlias: q.boolParam("require_alias", false)}
-	if src, ok := body["_source"]; ok && q.params.Get("_source") == "" {
-		q.params.Set("_source", scalarString(src))
-		if l, ok := src.([]any); ok {
-			var parts []string
-			for _, x := range l {
-				parts = append(parts, scalarString(x))
-			}
-			q.params.Set("_source", strings.Join(parts, ","))
-		}
-	}
 	return a.writeOneAndRespond(q, it)
 }
 
@@ -1077,6 +1105,11 @@ func (a *esAPI) bulk(q *esReq) error {
 		if it.op == OpUpdate && it.err == nil && it.res.Result == ResultNotFound {
 			errs = true
 		}
+		if it.op == OpUpdate {
+			if g := updateGet(it, updateGetFilter(q, it.update)); g != nil {
+				b["get"] = g
+			}
+		}
 		out[i] = map[string]any{ops[i]: b}
 	}
 	return q.ok(map[string]any{"took": time.Since(start).Milliseconds(), "errors": errs, "items": out})
@@ -1141,12 +1174,14 @@ func (a *esAPI) byQuery(ctx context.Context, expr string, o resolveOpts, body ma
 	if err := a.writeItems(ctx, items); err != nil {
 		return nil, err
 	}
-	done, conflictsN := 0, 0
+	updated, deleted, conflictsN := 0, 0, 0
 	var failures []any
 	for _, it := range items {
 		switch {
+		case it.err == nil && it.op == OpDelete:
+			deleted++
 		case it.err == nil:
-			done++
+			updated++
 		case it.err.Status == 409:
 			conflictsN++
 			if conflicts != "proceed" {
@@ -1160,14 +1195,9 @@ func (a *esAPI) byQuery(ctx context.Context, expr string, o resolveOpts, body ma
 		failures = []any{}
 	}
 	res := map[string]any{"took": time.Since(start).Milliseconds(), "timed_out": false, "total": len(hits),
-		"deleted": 0, "updated": 0, "batches": 1, "version_conflicts": conflictsN, "noops": noops,
+		"deleted": deleted, "updated": updated, "batches": 1, "version_conflicts": conflictsN, "noops": noops,
 		"retries": map[string]any{"bulk": 0, "search": 0}, "throttled_millis": 0, "requests_per_second": -1.0,
 		"throttled_until_millis": 0, "failures": failures}
-	if del {
-		res["deleted"] = done
-	} else {
-		res["updated"] = done
-	}
 	return res, nil
 }
 

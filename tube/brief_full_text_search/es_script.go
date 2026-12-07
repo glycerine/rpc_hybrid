@@ -5,6 +5,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"time"
 )
 
@@ -70,17 +71,105 @@ func (s *scriptSpec) has(frags ...string) bool {
 
 // runUpdateScript runs an update script on src (a copy it may modify).
 // It returns the new source and ctx.op ("index", "noop"/"none", "delete").
+// The registry (tier 1) is the fast path; the interpreter (tier 2,
+// es_painless.go) runs what the registry does not know.
 func runUpdateScript(script any, src map[string]any, cur *DocRec, creating bool) (map[string]any, string, *esError) {
 	s, e := parseScript(script)
 	if e != nil {
 		return nil, "", e
 	}
-	p := s.params
 	op := "index"
 	if creating {
 		op = "create"
 	}
+	if !scriptRegistryOff.Load() {
+		if out, op, ok, e := registryUpdateScript(s, src, op); ok {
+			return out, op, e
+		}
+	}
+	if out, op, ok := simpleAssignments(s, deepCopyMap(src)); ok {
+		return out, op, nil
+	}
+	if out, op, ok, e := painlessUpdateScript(s, src, op); ok {
+		return out, op, e
+	}
+	return nil, "", unsupportedScript(truncate(s.source, 200))
+}
+
+// scriptRegistryOff makes update scripts skip the registry, so tests
+// can run OSD's scripts through the interpreter alone.
+var scriptRegistryOff atomic.Bool
+
+// OSD core's scripts [osd: saved_objects/service/lib/repository.ts:695-704,
+// 744-753, 1626-1634], normalized (OPENSEARCH_DASH_SPEC §5).
+var (
+	osdDeleteByNamespaceFP = normalizePainless(`if (!ctx._source.containsKey('namespaces')) { ctx.op = "delete"; } else {
+		ctx._source['namespaces'].removeAll(Collections.singleton(params['namespace']));
+		if (ctx._source['namespaces'].empty) { ctx.op = "delete"; } }`)
+	osdDeleteByWorkspaceFP = normalizePainless(`if (!ctx._source.containsKey('workspaces')) { ctx.op = "delete"; } else {
+		ctx._source['workspaces'].removeAll(Collections.singleton(params['workspace']));
+		if (ctx._source['workspaces'].empty) { ctx.op = "delete"; } }`)
+	osdIncrementCounterFP = normalizePainless(`if (ctx._source[params.type][params.counterFieldName] == null) {
+		ctx._source[params.type][params.counterFieldName] = params.count; }
+		else { ctx._source[params.type][params.counterFieldName] += params.count; }
+		ctx._source.updated_at = params.time;`)
+)
+
+// removeAllOrDelete is OSD's deleteByNamespace/deleteByWorkspace: drop
+// every v from the list src[field]; delete the doc when the field is
+// absent or the list ends up empty.
+func removeAllOrDelete(src map[string]any, field string, v any) (map[string]any, string) {
+	l, ok := src[field]
+	if !ok {
+		return src, "delete"
+	}
+	var keep []any
+	for _, x := range asList(l) {
+		if !plEqual(plNorm(x), plNorm(v)) {
+			keep = append(keep, x)
+		}
+	}
+	if len(keep) == 0 {
+		return src, "delete"
+	}
+	src[field] = keep
+	return src, "index"
+}
+
+// registryUpdateScript runs a script the registry recognizes; ok is false
+// for any other.
+func registryUpdateScript(s *scriptSpec, src map[string]any, op string) (_ map[string]any, _ string, ok bool, _ *esError) {
+	p := s.params
 	switch {
+	// OSD: deleteByNamespace, deleteByWorkspace
+	case s.source == osdDeleteByNamespaceFP:
+		out, op := removeAllOrDelete(src, "namespaces", p["namespace"])
+		return out, op, true, nil
+	case s.source == osdDeleteByWorkspaceFP:
+		out, op := removeAllOrDelete(src, "workspaces", p["workspace"])
+		return out, op, true, nil
+
+	// OSD: incrementCounter
+	case s.source == osdIncrementCounterFP:
+		obj, isMap := src[scalarString(p["type"])].(map[string]any)
+		if !isMap {
+			return nil, "", true, plRuntimeError(s.source, "cannot index null")
+		}
+		name := scalarString(p["counterFieldName"])
+		if obj[name] == nil {
+			obj[name] = plStore(plNorm(p["count"]))
+		} else {
+			a, b := plNorm(obj[name]), plNorm(p["count"])
+			_, af := a.(float64)
+			_, bf := b.(float64)
+			if !af || !bf {
+				return nil, "", true, plRuntimeError(s.source, "cannot add non-numbers")
+			}
+			obj[name] = jsonNum(plNum(a) + plNum(b))
+		}
+		src["updated_at"] = p["time"]
+		return src, "index", true, nil
+
 	// saved objects: increment counters
 	case s.has("params.counterFieldNames", "params.counts"):
 		typ := scalarString(p["type"])
@@ -106,7 +195,7 @@ func runUpdateScript(script any, src map[string]any, cur *DocRec, creating bool)
 		if t, ok := p["time"]; ok {
 			src["updated_at"] = t
 		}
-		return src, "index", nil
+		return src, "index", true, nil
 
 	// the lock manager: acquire or extend
 	case s.has("Instant.parse(ctx._source.expiresAt)", "params.ttl"):
@@ -123,16 +212,16 @@ func runUpdateScript(script any, src map[string]any, cur *DocRec, creating bool)
 			src["expiresAt"] = javaInstant(now.Add(time.Duration(ttl) * time.Millisecond))
 			src["metadata"] = p["metadata"]
 			src["token"] = p["token"]
-			return src, "index", nil
+			return src, "index", true, nil
 		}
-		return src, "noop", nil
+		return src, "noop", true, nil
 
 	// the lock manager: release
 	case s.has("ctx._source.token == params.token", "ctx.op = 'delete'"):
 		if scalarString(src["token"]) == scalarString(p["token"]) {
-			return src, "delete", nil
+			return src, "delete", true, nil
 		}
-		return src, "noop", nil
+		return src, "noop", true, nil
 
 	// saved objects: legacy URL aliases on space deletion
 	case s.has("matchTargetNamespaceOp", "notMatchTargetNamespaceOp"):
@@ -143,10 +232,10 @@ func runUpdateScript(script any, src map[string]any, cur *DocRec, creating bool)
 		}
 		for _, n := range asList(p["namespaces"]) {
 			if scalarString(n) == target {
-				return src, scalarString(p["matchTargetNamespaceOp"]), nil
+				return src, scalarString(p["matchTargetNamespaceOp"]), true, nil
 			}
 		}
-		return src, scalarString(p["notMatchTargetNamespaceOp"]), nil
+		return src, scalarString(p["notMatchTargetNamespaceOp"]), true, nil
 
 	// saved objects: remove_references_to
 	case s.has("items_to_remove", "references"):
@@ -165,13 +254,13 @@ func runUpdateScript(script any, src map[string]any, cur *DocRec, creating bool)
 		if _, ok := src["references"]; ok {
 			src["references"] = keep
 		}
-		return src, "index", nil
+		return src, "index", true, nil
 
 	// saved objects: delete_by_namespace
 	case s.has("Collections.singleton(params['namespace'])"):
 		ns, ok := src["namespaces"].([]any)
 		if !ok {
-			return src, "delete", nil
+			return src, "delete", true, nil
 		}
 		var keep []any
 		for _, n := range ns {
@@ -180,15 +269,12 @@ func runUpdateScript(script any, src map[string]any, cur *DocRec, creating bool)
 			}
 		}
 		if len(keep) == 0 {
-			return src, "delete", nil
+			return src, "delete", true, nil
 		}
 		src["namespaces"] = keep
-		return src, "index", nil
+		return src, "index", true, nil
 	}
-	if out, op, ok := simpleAssignments(s, src); ok {
-		return out, op, nil
-	}
-	return nil, "", unsupportedScript(truncate(s.source, 200))
+	return nil, "", false, nil
 }
 
 // simpleAssignments runs scripts made only of

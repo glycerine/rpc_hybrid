@@ -6,6 +6,7 @@ import (
 	"math"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 	"unicode"
 )
@@ -14,6 +15,12 @@ import (
 // script sorts and queries), DETAILED_DESIGN §20.7. It covers the subset
 // Kibana's telemetry and Fleet scripts are written in: null-guarded
 // navigation of params._source and doc values ending in emit or return.
+//
+// It also runs update scripts (_update, _update_by_query): ctx._source
+// read and written through .f and ['f'], ctx.op, assignment with = += -=,
+// and the list and map mutators (removeAll, add, remove, put), with
+// Collections.singleton. OSD core's scripts (OPENSEARCH_DASH_SPEC §5) are
+// in this subset.
 //
 //	statements: [def|long|int|double|boolean|String|var] x = e;  x = e;
 //	            if (e) s [else s]   for (x in e) s   for (def x : e) s
@@ -91,7 +98,7 @@ func plLex(src string) ([]plTok, error) {
 				two = src[i : i+2]
 			}
 			switch two {
-			case "==", "!=", "<=", ">=", "&&", "||":
+			case "==", "!=", "<=", ">=", "&&", "||", "+=", "-=":
 				out = append(out, plTok{'p', two})
 				i += 2
 				continue
@@ -107,12 +114,15 @@ func plLex(src string) ([]plTok, error) {
 }
 
 // plEnv is one evaluation: the document, the script's params, locals.
+// An update script has src (ctx._source) and op (ctx.op) instead of e, d.
 type plEnv struct {
 	e      *esEnv
 	d      *esDoc
 	params map[string]any
 	vars   map[string]any
 	emits  []any
+	src    map[string]any
+	op     string
 }
 
 type plExpr func(*plEnv) any
@@ -289,7 +299,37 @@ func (p *plParser) stmt() plStmt {
 		p.accept(";")
 		return func(env *plEnv) bool { env.vars[name] = e(env); return true }
 	}
+	if t.kind == 'i' {
+		start := p.pos
+		_, lv := p.postfixLV(p.primary())
+		if asg := p.peek().s; lv != nil && p.peek().kind == 'p' && (asg == "=" || asg == "+=" || asg == "-=") {
+			p.pos++
+			rhs := p.expr()
+			p.endStmt()
+			return func(env *plEnv) bool {
+				par, k := lv.target(env)
+				v := rhs(env)
+				if asg != "=" {
+					v = plAddAssign(asg, lv.get(env, par, k), v)
+				}
+				lv.set(env, par, k, v)
+				return true
+			}
+		}
+		p.pos = start
+		e := p.expr()
+		p.endStmt()
+		return func(env *plEnv) bool { e(env); return true }
+	}
 	panic(fmt.Errorf("unsupported statement at %q", t.s))
+}
+
+// endStmt ends an expression statement: ";", or the end of a block or
+// of the script.
+func (p *plParser) endStmt() {
+	if !p.accept(";") && !p.is("}") && p.peek().kind != 0 {
+		panic(fmt.Errorf("unsupported statement at %q", p.peek().s))
+	}
 }
 
 func (p *plParser) ident() string {
@@ -404,6 +444,22 @@ func (p *plParser) primary() plExpr {
 			return func(env *plEnv) any { return plParams{env} }
 		case "doc":
 			return func(env *plEnv) any { return plDoc{env} }
+		case "ctx":
+			return func(env *plEnv) any { return plCtx{env} }
+		case "Collections":
+			p.expect(".")
+			m := p.ident()
+			p.expect("(")
+			switch m {
+			case "singleton", "singletonList":
+				a := p.expr()
+				p.expect(")")
+				return func(env *plEnv) any { return []any{a(env)} }
+			case "emptyList":
+				p.expect(")")
+				return func(env *plEnv) any { return []any{} }
+			}
+			panic(fmt.Errorf("unsupported Collections.%s", m))
 		case "Instant":
 			p.expect(".")
 			m := p.ident()
@@ -457,6 +513,52 @@ func (p *plParser) primary() plExpr {
 }
 
 func (p *plParser) postfix(e plExpr) plExpr {
+	e, _ = p.postfixLV(e)
+	return e
+}
+
+// plLV is an assignable place: a local (parent nil), e[k] or e.name.
+type plLV struct {
+	parent plExpr
+	key    plExpr
+	dot    bool
+	local  string
+}
+
+// target evaluates the parent and the key.
+func (lv *plLV) target(env *plEnv) (any, any) {
+	if lv.parent == nil {
+		return nil, lv.local
+	}
+	return lv.parent(env), lv.key(env)
+}
+
+func (lv *plLV) get(env *plEnv, par, k any) any {
+	switch {
+	case lv.parent == nil:
+		return env.vars[lv.local]
+	case lv.dot:
+		return plField(env, par, k.(string))
+	}
+	return plIndex(env, par, k)
+}
+
+func (lv *plLV) set(env *plEnv, par, k, v any) {
+	if lv.parent == nil {
+		env.vars[lv.local] = v
+		return
+	}
+	plSet(env, par, k, v)
+}
+
+// postfixLV parses the accessors after a primary. It also returns the
+// place the expression denotes, when it is one (for assignment and for
+// the list mutators, which write the new list back).
+func (p *plParser) postfixLV(e plExpr) (plExpr, *plLV) {
+	var lv *plLV
+	if t := p.toks[p.pos-1]; t.kind == 'i' && p.vars[t.s] && (p.pos < 2 || p.toks[p.pos-2].s != ".") {
+		lv = &plLV{local: t.s}
+	}
 	for {
 		switch {
 		case p.accept("["):
@@ -464,6 +566,7 @@ func (p *plParser) postfix(e plExpr) plExpr {
 			p.expect("]")
 			e0 := e
 			e = func(env *plEnv) any { return plIndex(env, e0(env), k(env)) }
+			lv = &plLV{parent: e0, key: k}
 		case p.accept("."):
 			name := p.ident()
 			if p.accept("(") {
@@ -473,19 +576,36 @@ func (p *plParser) postfix(e plExpr) plExpr {
 					p.accept(",")
 				}
 				e0 := e
-				e = func(env *plEnv) any {
+				eval := func(env *plEnv) []any {
 					vals := make([]any, len(args))
 					for i, a := range args {
 						vals[i] = a(env)
 					}
-					return plCall(env, e0(env), name, vals)
+					return vals
 				}
+				if place := lv; place != nil && plListMutators[name] {
+					e = func(env *plEnv) any {
+						par, k := place.target(env)
+						cur := place.get(env, par, k)
+						l, ok := cur.([]any)
+						if !ok {
+							return plCall(env, cur, name, eval(env))
+						}
+						nl, ret := plMutateList(l, name, eval(env))
+						place.set(env, par, k, nl)
+						return ret
+					}
+				} else {
+					e = func(env *plEnv) any { return plCall(env, e0(env), name, eval(env)) }
+				}
+				lv = nil
 			} else {
 				e0 := e
 				e = func(env *plEnv) any { return plField(env, e0(env), name) }
+				lv = &plLV{parent: e0, key: func(*plEnv) any { return name }, dot: true}
 			}
 		default:
-			return e
+			return e, lv
 		}
 	}
 }
@@ -494,6 +614,7 @@ func (p *plParser) postfix(e plExpr) plExpr {
 
 type plParams struct{ env *plEnv }
 type plDoc struct{ env *plEnv }
+type plCtx struct{ env *plEnv }
 type plDocField struct{ vals []any }
 type plInstant int64
 
@@ -633,6 +754,9 @@ func plIterate(v any) []any {
 
 func plIndex(env *plEnv, v, k any) any {
 	switch x := v.(type) {
+	case plCtx:
+		key, _ := k.(string)
+		return plField(env, x, key)
 	case plParams:
 		key, _ := k.(string)
 		return plParamValue(x.env, key)
@@ -664,7 +788,7 @@ func plIndex(env *plEnv, v, k any) any {
 }
 
 func plParamValue(env *plEnv, key string) any {
-	if key == "_source" {
+	if key == "_source" && env.d != nil {
 		return map[string]any(env.d.src)
 	}
 	return plNorm(env.params[key])
@@ -674,6 +798,16 @@ func plField(env *plEnv, v any, name string) any {
 	switch x := v.(type) {
 	case plParams:
 		return plParamValue(x.env, name)
+	case plCtx:
+		switch name {
+		case "_source":
+			if x.env.src == nil {
+				panic(fmt.Errorf("ctx._source outside an update script"))
+			}
+			return x.env.src
+		case "op":
+			return x.env.op
+		}
 	case plDocField:
 		switch name {
 		case "value":
@@ -689,8 +823,11 @@ func plField(env *plEnv, v any, name string) any {
 	case map[string]any:
 		return plNorm(x[name])
 	case []any:
-		if name == "length" {
+		switch name {
+		case "length":
 			return float64(len(x))
+		case "empty":
+			return len(x) == 0
 		}
 	case nil:
 		panic(fmt.Errorf("cannot access [%s] of null", name))
@@ -734,6 +871,16 @@ func plCall(env *plEnv, v any, name string, args []any) any {
 			return ok
 		case "get":
 			return plIndex(env, x, arg(0))
+		case "remove":
+			k, _ := arg(0).(string)
+			old := x[k]
+			delete(x, k)
+			return plNorm(old)
+		case "put":
+			k, _ := arg(0).(string)
+			old := x[k]
+			x[k] = plStore(arg(1))
+			return plNorm(old)
 		}
 	case []any:
 		switch name {
@@ -838,4 +985,196 @@ func plOut(v any) any {
 		return plNorm(x)
 	}
 	return v
+}
+
+// ---------------- update scripts ----------------
+
+// plListMutators change a list; postfixLV writes the new list back to
+// the place it came from (a Go slice cannot shrink in place).
+var plListMutators = map[string]bool{"removeAll": true, "add": true, "addAll": true, "clear": true}
+
+func plMutateList(l []any, name string, args []any) ([]any, any) {
+	arg := func(i int) any {
+		if i >= len(args) {
+			panic(fmt.Errorf("%s: missing argument", name))
+		}
+		return args[i]
+	}
+	switch name {
+	case "removeAll":
+		rm := plIterate(arg(0))
+		var keep []any
+		for _, x := range l {
+			drop := false
+			for _, y := range rm {
+				if plEqual(plNorm(x), plNorm(y)) {
+					drop = true
+					break
+				}
+			}
+			if !drop {
+				keep = append(keep, x)
+			}
+		}
+		if keep == nil {
+			keep = []any{}
+		}
+		return keep, len(keep) != len(l)
+	case "add":
+		return append(l, plStore(arg(0))), true
+	case "addAll":
+		add := plIterate(arg(0))
+		out := l
+		for _, x := range add {
+			out = append(out, plStore(x))
+		}
+		return out, len(add) > 0
+	case "clear":
+		return []any{}, nil
+	}
+	panic(fmt.Errorf("unsupported method [%s]", name))
+}
+
+// plStore is a script value as stored in a source: numbers as JSON
+// numbers, instants as their string.
+func plStore(v any) any {
+	switch x := v.(type) {
+	case float64:
+		return jsonNum(x)
+	case plInstant:
+		return javaInstant(time.UnixMilli(int64(x)).UTC())
+	case plParams, plDoc, plCtx, plDocField:
+		panic(fmt.Errorf("cannot store %T", v))
+	}
+	return v
+}
+
+func plSet(env *plEnv, par, k, v any) {
+	switch x := par.(type) {
+	case map[string]any:
+		key, ok := k.(string)
+		if !ok {
+			panic(fmt.Errorf("map key must be a string"))
+		}
+		x[key] = plStore(v)
+		return
+	case []any:
+		i := int(plNum(k))
+		if i < 0 || i >= len(x) {
+			panic(fmt.Errorf("index %d out of bounds", i))
+		}
+		x[i] = plStore(v)
+		return
+	case plCtx:
+		switch k {
+		case "op":
+			op, ok := v.(string)
+			if !ok {
+				panic(fmt.Errorf("ctx.op must be a string"))
+			}
+			env.op = op
+			return
+		case "_source":
+			m, ok := v.(map[string]any)
+			if !ok {
+				panic(fmt.Errorf("ctx._source must be a map"))
+			}
+			env.src = m
+			return
+		}
+	case nil:
+		panic(fmt.Errorf("cannot set [%v] of null", k))
+	}
+	panic(fmt.Errorf("cannot set [%v] of %T", k, par))
+}
+
+// plAddAssign is x += v and x -= v: numbers add, strings concatenate.
+func plAddAssign(op string, cur, v any) any {
+	cur, v = plNorm(cur), plNorm(v)
+	if s, ok := cur.(string); ok && op == "+=" {
+		if v == nil {
+			return s + "null"
+		}
+		if f, ok := v.(float64); ok {
+			return s + strconv.FormatFloat(f, 'f', -1, 64)
+		}
+		return s + fmt.Sprint(v)
+	}
+	if cur == nil {
+		panic(fmt.Errorf("null_pointer: %s on null", op))
+	}
+	if op == "-=" {
+		return plNum(cur) - plNum(v)
+	}
+	return plNum(cur) + plNum(v)
+}
+
+// plCompiled caches compiled update scripts by normalized source (an
+// _update_by_query runs one per document).
+var plCompiled struct {
+	sync.Mutex
+	m map[string]plCompileResult
+}
+
+type plCompileResult struct {
+	body []plStmt
+	err  error
+}
+
+func compilePainlessCached(src string) ([]plStmt, error) {
+	plCompiled.Lock()
+	r, ok := plCompiled.m[src]
+	plCompiled.Unlock()
+	if ok {
+		return r.body, r.err
+	}
+	body, err := compilePainless(src)
+	plCompiled.Lock()
+	if plCompiled.m == nil || len(plCompiled.m) >= 512 {
+		plCompiled.m = map[string]plCompileResult{}
+	}
+	plCompiled.m[src] = plCompileResult{body, err}
+	plCompiled.Unlock()
+	return body, err
+}
+
+// painlessUpdateScript interprets an update script over src, with ctx.op
+// starting as op. ok is false when the script is outside the subset; a
+// runtime error is OpenSearch's 400.
+func painlessUpdateScript(s *scriptSpec, src map[string]any, op string) (_ map[string]any, _ string, ok bool, _ *esError) {
+	body, err := compilePainlessCached(s.source)
+	if err != nil {
+		return nil, "", false, nil
+	}
+	env := &plEnv{params: s.params, vars: map[string]any{}, src: src, op: op}
+	var rerr *esError
+	func() {
+		defer func() {
+			if r := recover(); r != nil {
+				if _, ok := r.(plReturn); !ok {
+					rerr = plRuntimeError(s.source, r)
+				}
+			}
+		}()
+		runStmts(body, env)
+	}()
+	if rerr != nil {
+		return nil, "", true, rerr
+	}
+	return env.src, env.op, true, nil
+}
+
+// plRuntimeError is OpenSearch's error for a script that fails while
+// running (pinned against OpenSearch 3.10.1).
+func plRuntimeError(src string, cause any) *esError {
+	msg := fmt.Sprint(cause)
+	typ := "illegal_argument_exception"
+	if strings.Contains(msg, "null") {
+		typ = "null_pointer_exception"
+	}
+	se := esErr(400, "script_exception", "runtime error").with("script", truncate(src, 200)).with("lang", "painless")
+	se.Cause = esErr(400, typ, "%s", msg)
+	e := esErr(400, "illegal_argument_exception", "failed to execute script")
+	e.Cause = se
+	return e
 }
