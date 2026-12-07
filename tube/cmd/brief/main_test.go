@@ -286,3 +286,49 @@ func TestServe_BadTubeConfigIsAnErrorNotAPanic(t *testing.T) {
 		t.Fatalf("exit %d, stderr %q", code, stderr.String())
 	}
 }
+
+// "brief index <index> <path>..." indexes the named files and the text
+// files under the named directories into <index>, creating it if needed.
+func TestIndex_FilesAndDirs(t *testing.T) {
+	lc := localCluster(t)
+	base := lc.URLs[0]
+	index := func(args ...string) (int, string, string) {
+		t.Helper()
+		var out, errb bytes.Buffer
+		code := run(context.Background(), append([]string{"index", "-url", base}, args...), strings.NewReader(""), &out, &errb)
+		return code, out.String(), errb.String()
+	}
+	d1, d2, d3 := t.TempDir(), t.TempDir(), t.TempDir()
+	os.WriteFile(filepath.Join(d1, "a.md"), []byte("alpha zebra"), 0o644)
+	os.MkdirAll(filepath.Join(d1, "sub"), 0o755)
+	os.WriteFile(filepath.Join(d1, "sub", "b.txt"), []byte("beta zebra"), 0o644)
+	os.WriteFile(filepath.Join(d1, "skip.bin"), []byte("zebra"), 0o644) // not a text type: skipped in a directory
+	os.WriteFile(filepath.Join(d2, "a.md"), []byte("gamma zebra"), 0o644) // same name as d1's: a different document
+	named := filepath.Join(d3, "notes.log")                              // named explicitly: indexed whatever its type
+	os.WriteFile(named, []byte("delta zebra"), 0o644)
+
+	code, out, errs := index("doc", d1, d2, named)
+	if code != 0 || !strings.Contains(out, "indexed 4 files") {
+		t.Fatalf("exit %d\nstdout: %s\nstderr: %s", code, out, errs)
+	}
+	if out := mustAdmin(t, base, "search", "doc", "zebra"); !strings.Contains(out, `"total": 4`) {
+		t.Fatalf("search: %s", out)
+	}
+	// indexing the same paths again replaces the documents, it does not add copies
+	if code, out, errs := index("doc", named, d1, d2); code != 0 {
+		t.Fatalf("re-index: exit %d\n%s\n%s", code, out, errs)
+	}
+	if out := mustAdmin(t, base, "search", "doc", "zebra"); !strings.Contains(out, `"total": 4`) {
+		t.Fatalf("search after re-index: %s", out)
+	}
+	// usage errors: the index and at least one path are required
+	if code, _, _ := index(); code != 2 {
+		t.Fatalf("no arguments: exit %d, want 2", code)
+	}
+	if code, _, _ := index("doc"); code != 2 {
+		t.Fatalf("no paths: exit %d, want 2", code)
+	}
+	if code, _, errs := index("doc", filepath.Join(d3, "missing")); code != 1 || !strings.Contains(errs, "missing") {
+		t.Fatalf("missing path: exit %d, stderr %q", code, errs)
+	}
+}
