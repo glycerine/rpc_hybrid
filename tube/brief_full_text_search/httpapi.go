@@ -193,6 +193,7 @@ func docResult(index string, res WriteResult) map[string]any {
 	m := map[string]any{"_index": index, "_id": res.ID, "result": res.Result, "status": res.Status}
 	if res.Version > 0 {
 		m["_version"], m["_seq_no"], m["_primary_term"] = res.Version, res.Seq, res.Term
+		m["_shard"] = res.Shard // for a later search's min_seqno=<shard>:<seq>
 	}
 	if res.Error != "" {
 		m["error"] = map[string]any{"type": res.Error, "reason": res.Error}
@@ -514,12 +515,33 @@ func (h *httpAPI) search(w http.ResponseWriter, r *http.Request) {
 	index := r.PathValue("index")
 	// Brief defaults to read-your-writes search; refresh=false opts out.
 	opts := SearchOptions{WaitIndexed: r.URL.Query().Get("refresh") != "false"}
+	if v := r.URL.Query().Get("min_seqno"); v != "" {
+		if opts.MinSeqNo, err = parseMinSeqNo(v); err != nil {
+			writeErr(w, 400, "illegal_argument_exception", err.Error())
+			return
+		}
+	}
 	res, err := h.n.Search(ctx, index, req, opts)
 	if err != nil {
 		writeFailure(w, err)
 		return
 	}
 	writeJSON(w, 200, renderSearch(index, res))
+}
+
+// parseMinSeqNo parses min_seqno=<shard>:<seqno>[,<shard>:<seqno>...].
+func parseMinSeqNo(v string) (map[int]uint64, error) {
+	out := map[int]uint64{}
+	for _, part := range strings.Split(v, ",") {
+		sh, sq, ok := strings.Cut(strings.TrimSpace(part), ":")
+		n, err1 := strconv.Atoi(sh)
+		s, err2 := strconv.ParseUint(sq, 10, 64)
+		if !ok || err1 != nil || err2 != nil || n < 0 {
+			return nil, fmt.Errorf("min_seqno must be <shard>:<seqno>[,...], got [%s]", v)
+		}
+		out[n] = max(out[n], s)
+	}
+	return out, nil
 }
 
 func renderSearch(index string, res *SearchResponse) map[string]any {

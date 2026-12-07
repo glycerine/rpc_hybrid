@@ -30,6 +30,10 @@ type WriteResult struct {
 	Term    int64  `json:"_primary_term,omitempty" zid:"4"`
 	Version int64  `json:"_version,omitempty" zid:"5"`
 	Error   string `json:"error,omitempty" zid:"6"`
+	// Shard is the shard number the write went to (set by the
+	// coordinator), for min_seqno reads: the native API returns it as
+	// _shard. Not part of OpenSearch's responses.
+	Shard int `json:"-" zid:"7"`
 }
 
 // DocRec is the stored state of one document (d/<id>).

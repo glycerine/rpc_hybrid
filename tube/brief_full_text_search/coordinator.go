@@ -29,6 +29,10 @@ type SearchOptions struct {
 	WaitIndexed bool
 	// NoSource skips the fetch phase.
 	NoSource bool
+	// MinSeqNo maps a shard number to a seqno its index must have passed
+	// before that shard answers (read-your-writes for given writes, whose
+	// responses name their shard and seqno). Bounded by ctx.
+	MinSeqNo map[int]uint64
 }
 
 // SearchHit is one merged hit.
@@ -248,6 +252,7 @@ func (n *Node) Bulk(ctx context.Context, index string, reqs []WriteReq) ([]Write
 			}
 			for j, i := range idxs {
 				res[i] = out.Results[j]
+				res[i].Shard = s
 			}
 		}(s, idxs)
 	}
@@ -322,7 +327,7 @@ func (r *remoteShard) SearchInContext(ctx context.Context, req *bleve.SearchRequ
 		return nil, err
 	}
 	var out SearchRPCResp
-	if err := r.n.readCall(ctx, r.k, readAny, "search", &SearchRPC{Shard: r.k, Request: b, WaitIndexed: r.opts.WaitIndexed}, &out); err != nil {
+	if err := r.n.readCall(ctx, r.k, readAny, "search", &SearchRPC{Shard: r.k, Request: b, WaitIndexed: r.opts.WaitIndexed, MinSeq: r.opts.MinSeqNo[r.k.Shard]}, &out); err != nil {
 		return nil, err
 	}
 	var sr bleve.SearchResult
