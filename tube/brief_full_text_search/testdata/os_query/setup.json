@@ -1,0 +1,204 @@
+[
+ {
+  "method": "PUT",
+  "path": "/query-kibana",
+  "body": {
+   "settings": {
+    "number_of_shards": 1,
+    "number_of_replicas": 0
+   },
+   "mappings": {
+    "dynamic": "strict",
+    "properties": {
+     "type": {
+      "type": "keyword"
+     },
+     "namespace": {
+      "type": "keyword"
+     },
+     "namespaces": {
+      "type": "keyword"
+     },
+     "workspaces": {
+      "type": "keyword"
+     },
+     "originId": {
+      "type": "keyword"
+     },
+     "updated_at": {
+      "type": "date"
+     },
+     "migrationVersion": {
+      "dynamic": "true",
+      "type": "object"
+     },
+     "references": {
+      "type": "nested",
+      "properties": {
+       "name": {
+        "type": "keyword"
+       },
+       "type": {
+        "type": "keyword"
+       },
+       "id": {
+        "type": "keyword"
+       }
+      }
+     },
+     "index-pattern": {
+      "dynamic": "false",
+      "properties": {
+       "title": {
+        "type": "text"
+       },
+       "timeFieldName": {
+        "type": "keyword"
+       }
+      }
+     },
+     "dashboard": {
+      "properties": {
+       "title": {
+        "type": "text"
+       },
+       "description": {
+        "type": "text"
+       },
+       "hits": {
+        "type": "integer"
+       },
+       "timeRestore": {
+        "type": "boolean"
+       }
+      }
+     },
+     "visualization": {
+      "properties": {
+       "title": {
+        "type": "text"
+       },
+       "description": {
+        "type": "text"
+       },
+       "visState": {
+        "type": "text",
+        "index": false
+       }
+      }
+     },
+     "config": {
+      "dynamic": "false",
+      "properties": {
+       "buildNum": {
+        "type": "keyword"
+       }
+      }
+     },
+     "application_usage_daily": {
+      "dynamic": "false",
+      "properties": {
+       "timestamp": {
+        "type": "date"
+       },
+       "appId": {
+        "type": "keyword"
+       }
+      }
+     },
+     "application_usage_transactional": {
+      "dynamic": "false",
+      "properties": {}
+     },
+     "slo-rule-ref": {
+      "dynamic": "false",
+      "properties": {
+       "name": {
+        "type": "keyword"
+       }
+      }
+     }
+    }
+   }
+  }
+ },
+ {
+  "method": "PUT",
+  "path": "/query-data",
+  "body": {
+   "settings": {
+    "number_of_shards": 1,
+    "number_of_replicas": 0
+   },
+   "mappings": {
+    "properties": {
+     "message": {
+      "type": "text"
+     },
+     "host": {
+      "type": "keyword"
+     },
+     "extension": {
+      "type": "keyword"
+     },
+     "machine": {
+      "properties": {
+       "os": {
+        "type": "text",
+        "fields": {
+         "keyword": {
+          "type": "keyword",
+          "ignore_above": 256
+         }
+        }
+       }
+      }
+     },
+     "bytes": {
+      "type": "long"
+     },
+     "price": {
+      "type": "double"
+     },
+     "@timestamp": {
+      "type": "date"
+     },
+     "ip": {
+      "type": "ip"
+     },
+     "ok": {
+      "type": "boolean"
+     },
+     "user": {
+      "properties": {
+       "name": {
+        "type": "keyword"
+       }
+      }
+     },
+     "tags_n": {
+      "type": "nested",
+      "properties": {
+       "name": {
+        "type": "keyword"
+       },
+       "score": {
+        "type": "integer"
+       }
+      }
+     }
+    }
+   }
+  }
+ },
+ {
+  "method": "POST",
+  "path": "/_bulk?refresh=true",
+  "ndjson": "{\"index\": {\"_index\": \"query-kibana\", \"_id\": \"index-pattern:logs\"}}\n{\"type\": \"index-pattern\", \"index-pattern\": {\"title\": \"logs-*\", \"timeFieldName\": \"@timestamp\"}, \"updated_at\": \"2020-03-01T00:00:00.000Z\", \"migrationVersion\": {\"index-pattern\": \"7.6.0\"}, \"references\": []}\n{\"index\": {\"_index\": \"query-kibana\", \"_id\": \"index-pattern:metrics\"}}\n{\"type\": \"index-pattern\", \"index-pattern\": {\"title\": \"metrics-*\", \"timeFieldName\": \"ts\"}, \"updated_at\": \"2020-04-01T00:00:00.000Z\", \"references\": []}\n{\"index\": {\"_index\": \"query-kibana\", \"_id\": \"dashboard:d1\"}}\n{\"type\": \"dashboard\", \"dashboard\": {\"title\": \"Logs overview\", \"description\": \"web logs at a glance\", \"hits\": 0, \"timeRestore\": false}, \"updated_at\": \"2020-05-01T00:00:00.000Z\", \"references\": [{\"name\": \"panel_0\", \"type\": \"visualization\", \"id\": \"v1\"}, {\"name\": \"panel_1\", \"type\": \"visualization\", \"id\": \"v2\"}]}\n{\"index\": {\"_index\": \"query-kibana\", \"_id\": \"dashboard:d2\"}}\n{\"type\": \"dashboard\", \"dashboard\": {\"title\": \"Metrics board\", \"description\": \"cpu and memory\", \"hits\": 3, \"timeRestore\": true}, \"updated_at\": \"2020-06-01T00:00:00.000Z\", \"references\": [{\"name\": \"panel_0\", \"type\": \"visualization\", \"id\": \"v2\"}]}\n{\"index\": {\"_index\": \"query-kibana\", \"_id\": \"s1:dashboard:d3\"}}\n{\"type\": \"dashboard\", \"namespace\": \"s1\", \"dashboard\": {\"title\": \"Logs in space one\", \"description\": \"space logs\"}, \"updated_at\": \"2020-07-01T00:00:00.000Z\", \"references\": []}\n{\"index\": {\"_index\": \"query-kibana\", \"_id\": \"visualization:v1\"}}\n{\"type\": \"visualization\", \"visualization\": {\"title\": \"Logs histogram\", \"description\": \"bytes over time\", \"visState\": \"{\\\"type\\\":\\\"histogram\\\"}\"}, \"updated_at\": \"2020-02-01T00:00:00.000Z\", \"references\": [{\"name\": \"kibanaSavedObjectMeta.searchSourceJSON.index\", \"type\": \"index-pattern\", \"id\": \"logs\"}]}\n{\"index\": {\"_index\": \"query-kibana\", \"_id\": \"visualization:v2\"}}\n{\"type\": \"visualization\", \"visualization\": {\"title\": \"Logs pie\", \"description\": \"extensions\"}, \"updated_at\": \"2020-02-15T00:00:00.000Z\", \"references\": [{\"name\": \"kibanaSavedObjectMeta.searchSourceJSON.index\", \"type\": \"index-pattern\", \"id\": \"metrics\"}]}\n{\"index\": {\"_index\": \"query-kibana\", \"_id\": \"config:3.11.0\"}}\n{\"type\": \"config\", \"config\": {\"buildNum\": \"9007199254740991\", \"defaultIndex\": \"logs\"}, \"updated_at\": \"2020-01-01T00:00:00.000Z\", \"references\": []}\n{\"index\": {\"_index\": \"query-kibana\", \"_id\": \"application_usage_daily:a1\"}}\n{\"type\": \"application_usage_daily\", \"application_usage_daily\": {\"timestamp\": \"2020-01-02T00:00:00.000Z\", \"appId\": \"discover\"}, \"updated_at\": \"2020-01-02T00:00:00.000Z\"}\n{\"index\": {\"_index\": \"query-kibana\", \"_id\": \"application_usage_daily:a2\"}}\n{\"type\": \"application_usage_daily\", \"application_usage_daily\": {\"timestamp\": \"2099-01-02T00:00:00.000Z\", \"appId\": \"dashboards\"}, \"updated_at\": \"2099-01-02T00:00:00.000Z\"}\n{\"index\": {\"_index\": \"query-kibana\", \"_id\": \"application_usage_transactional:t1\"}}\n{\"type\": \"application_usage_transactional\", \"application_usage_transactional\": {\"timestamp\": \"2020-01-03T00:00:00.000Z\", \"appId\": \"discover\", \"minutesOnScreen\": 1}, \"updated_at\": \"2020-01-03T00:00:00.000Z\"}\n{\"index\": {\"_index\": \"query-kibana\", \"_id\": \"slo-rule-ref:r1\"}}\n{\"type\": \"slo-rule-ref\", \"slo-rule-ref\": {\"name\": \"r1\", \"refcount\": 0}, \"updated_at\": \"2020-01-04T00:00:00.000Z\"}\n{\"index\": {\"_index\": \"query-kibana\", \"_id\": \"slo-rule-ref:r2\"}}\n{\"type\": \"slo-rule-ref\", \"slo-rule-ref\": {\"name\": \"r2\", \"refcount\": 2}, \"updated_at\": \"2020-01-05T00:00:00.000Z\"}\n{\"index\": {\"_index\": \"query-kibana\", \"_id\": \"tag:t1\"}}\n{\"type\": \"tag\", \"namespaces\": [\"default\", \"s1\"], \"updated_at\": \"2020-01-06T00:00:00.000Z\", \"workspaces\": [\"w1\"]}\n"
+ },
+ {
+  "method": "POST",
+  "path": "/_bulk?refresh=true",
+  "ndjson": "{\"index\": {\"_index\": \"query-data\", \"_id\": \"d00\"}}\n{\"message\": \"the quick brown fox\", \"host\": \"web1\", \"extension\": \"php\", \"machine\": {\"os\": \"Windows 10\"}, \"bytes\": 0, \"price\": 0.0, \"@timestamp\": \"2020-01-01T00:30:00.000Z\", \"ip\": \"10.0.0.0\", \"ok\": true, \"user\": {\"name\": \"ann\"}, \"tags_n\": [{\"name\": \"t0\", \"score\": 0}, {\"name\": \"t1\", \"score\": 10}]}\n{\"index\": {\"_index\": \"query-data\", \"_id\": \"d01\"}}\n{\"message\": \"a lazy dog sleeps\", \"host\": \"web2\", \"extension\": \"css\", \"machine\": {\"os\": \"win xp\"}, \"bytes\": 100, \"price\": 1.5, \"@timestamp\": \"2020-02-03T05:30:00.000Z\", \"ip\": \"10.0.1.1\", \"ok\": false, \"user\": {\"name\": \"bob\"}, \"tags_n\": [{\"name\": \"t1\", \"score\": 1}, {\"name\": \"t2\", \"score\": 9}]}\n{\"index\": {\"_index\": \"query-data\", \"_id\": \"d02\"}}\n{\"message\": \"quick fox jumps over the lazy dog\", \"host\": \"db1\", \"extension\": \"html\", \"machine\": {\"os\": \"Ubuntu Linux\"}, \"bytes\": 1024, \"price\": 3.0, \"@timestamp\": \"2020-03-05T10:30:00.000Z\", \"ip\": \"10.0.0.2\", \"ok\": false, \"user\": {\"name\": \"cy\"}, \"tags_n\": [{\"name\": \"t2\", \"score\": 2}, {\"name\": \"t3\", \"score\": 8}]}\n{\"index\": {\"_index\": \"query-data\", \"_id\": \"d03\"}}\n{\"message\": \"error connecting to db1\", \"host\": \"web1\", \"extension\": \"gz\", \"machine\": {\"os\": \"osx\"}, \"bytes\": 2048, \"price\": 4.5, \"@timestamp\": \"2020-04-07T15:30:00.000Z\", \"ip\": \"10.0.1.3\", \"ok\": true, \"user\": {\"name\": \"ann\"}, \"tags_n\": [{\"name\": \"t3\", \"score\": 3}, {\"name\": \"t0\", \"score\": 7}]}\n{\"index\": {\"_index\": \"query-data\", \"_id\": \"d04\"}}\n{\"message\": \"GET /index.php 200\", \"host\": \"web2\", \"extension\": \"php\", \"machine\": {\"os\": \"Windows Server 2019\"}, \"bytes\": 512, \"price\": 6.0, \"@timestamp\": \"2020-05-09T20:30:00.000Z\", \"ip\": \"10.0.0.4\", \"ok\": false, \"user\": {\"name\": \"bob\"}, \"tags_n\": [{\"name\": \"t0\", \"score\": 4}, {\"name\": \"t1\", \"score\": 6}]}\n{\"index\": {\"_index\": \"query-data\", \"_id\": \"d05\"}}\n{\"message\": \"the fox and the hound\", \"host\": \"db1\", \"extension\": \"css\", \"machine\": {\"os\": \"Windows 10\"}, \"bytes\": 99999, \"price\": 7.5, \"@timestamp\": \"2020-06-11T01:30:00.000Z\", \"ip\": \"10.0.1.5\", \"ok\": false, \"user\": {\"name\": \"cy\"}, \"tags_n\": [{\"name\": \"t1\", \"score\": 5}, {\"name\": \"t2\", \"score\": 5}]}\n{\"index\": {\"_index\": \"query-data\", \"_id\": \"d06\"}}\n{\"message\": \"Quick quick QUICK\", \"host\": \"web1\", \"extension\": \"html\", \"machine\": {\"os\": \"win xp\"}, \"bytes\": 1024, \"price\": 9.0, \"@timestamp\": \"2020-07-13T06:30:00.000Z\", \"ip\": \"10.0.0.6\", \"ok\": true, \"user\": {\"name\": \"ann\"}, \"tags_n\": [{\"name\": \"t2\", \"score\": 6}, {\"name\": \"t3\", \"score\": 4}]}\n{\"index\": {\"_index\": \"query-data\", \"_id\": \"d07\"}}\n{\"message\": \"web1 served a request\", \"host\": \"web2\", \"extension\": \"gz\", \"machine\": {\"os\": \"Ubuntu Linux\"}, \"price\": 10.5, \"@timestamp\": \"2020-08-15T11:30:00.000Z\", \"ok\": false, \"user\": {\"name\": \"bob\"}, \"tags_n\": [{\"name\": \"t3\", \"score\": 7}, {\"name\": \"t0\", \"score\": 3}]}\n{\"index\": {\"_index\": \"query-data\", \"_id\": \"d08\"}}\n{\"message\": \"nothing to see here\", \"host\": \"db1\", \"extension\": \"php\", \"machine\": {\"os\": \"osx\"}, \"bytes\": 1500, \"price\": 12.0, \"@timestamp\": \"2020-09-17T16:30:00.000Z\", \"ip\": \"10.0.0.8\", \"ok\": false, \"user\": {\"name\": \"cy\"}, \"tags_n\": [{\"name\": \"t0\", \"score\": 8}, {\"name\": \"t1\", \"score\": 2}], \"missing_x\": \"x\"}\n{\"index\": {\"_index\": \"query-data\", \"_id\": \"d09\"}}\n{\"message\": \"fox\", \"host\": \"web1\", \"extension\": \"css\", \"machine\": {\"os\": \"Windows Server 2019\"}, \"bytes\": 300, \"price\": 13.5, \"@timestamp\": \"2020-10-19T21:30:00.000Z\", \"ip\": \"192.168.1.9\", \"ok\": true, \"user\": {\"name\": \"ann\"}, \"tags_n\": [{\"name\": \"t1\", \"score\": 9}, {\"name\": \"t2\", \"score\": 1}]}\n{\"index\": {\"_index\": \"query-data\", \"_id\": \"d10\"}}\n{\"message\": \"foxes are quick\", \"host\": \"web2\", \"extension\": \"html\", \"machine\": {\"os\": \"Windows 10\"}, \"bytes\": 42, \"price\": 15.0, \"@timestamp\": \"2020-11-21T02:30:00.000Z\", \"ip\": \"10.0.0.10\", \"ok\": false, \"user\": {\"name\": \"bob\"}, \"tags_n\": [{\"name\": \"t2\", \"score\": 10}, {\"name\": \"t3\", \"score\": 0}]}\n{\"index\": {\"_index\": \"query-data\", \"_id\": \"d11\"}}\n{\"message\": \"dog days of summer\", \"host\": \"db1\", \"extension\": \"gz\", \"machine\": {\"os\": \"win xp\"}, \"bytes\": 1000, \"price\": 16.5, \"@timestamp\": \"2020-12-23T07:30:00.000Z\", \"ip\": \"10.0.1.11\", \"ok\": false, \"user\": {\"name\": \"cy\"}, \"tags_n\": [{\"name\": \"t3\", \"score\": 11}, {\"name\": \"t0\", \"score\": -1}]}\n"
+ }
+]

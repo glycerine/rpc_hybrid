@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"math"
+	"net/netip"
 	"regexp"
 	"sort"
 	"strconv"
@@ -34,6 +35,9 @@ type esEnv struct {
 	now     int64
 	stats   *esStats
 	gather  bool // DFS: evaluate every clause and touch every term's statistics
+	// os: score as OpenSearch 3.x does (OPENSEARCH_DASH_SPEC §0.2): Lucene's
+	// BM25Similarity (no k1+1 factor) and constant-score keyword terms.
+	os bool
 }
 
 // touch records the statistics of terms in a DFS gather pass, whether or
@@ -229,7 +233,12 @@ func isNumeric(f *esField) bool {
 	return false
 }
 
-// analyze is the standard analyzer: Unicode word tokens, lowercased.
+// analyze is the standard analyzer: Unicode (UAX #29) word tokens,
+// lowercased. A word is a run of letters, digits and '_'; a MidLetter
+// (':') joins two letters, a MidNum (',' ';') two digits, and a
+// MidNumLet ('.') or apostrophe either, so "index.php", "host:web1",
+// "1,000", "v1.2.3" and "don't" are one token each while "x.1" and
+// "a,b" are two. Han and Hiragana characters are a token each.
 func analyze(s string) []string {
 	var out []string
 	var cur []rune
@@ -240,23 +249,67 @@ func analyze(s string) []string {
 		}
 	}
 	rs := []rune(s)
+	letter := func(r rune) bool { return unicode.IsLetter(r) && !ideographic(r) }
 	for i, r := range rs {
 		switch {
-		case unicode.IsLetter(r) || unicode.IsDigit(r) || r == '_':
+		case ideographic(r):
+			flush()
+			out = append(out, string(r))
+		case unicode.IsLetter(r) || unicode.IsDigit(r) || unicode.Is(unicode.Mn, r) && len(cur) > 0 || r == '_':
 			cur = append(cur, unicode.ToLower(r))
-		case (r == '\'' || r == '.') && len(cur) > 0 && i+1 < len(rs) && (unicode.IsLetter(rs[i+1]) || unicode.IsDigit(rs[i+1])):
-			// keep apostrophes and dots inside words/numbers (don't, 1.5)
-			if r == '.' && !(unicode.IsDigit(cur[len(cur)-1]) && unicode.IsDigit(rs[i+1])) {
-				flush()
-				continue
+		case len(cur) > 0 && i+1 < len(rs):
+			prev, next := cur[len(cur)-1], rs[i+1]
+			join := false
+			switch {
+			case wbMidNumLet(r):
+				join = letter(prev) && letter(next) || unicode.IsDigit(prev) && unicode.IsDigit(next)
+			case wbMidLetter(r):
+				join = letter(prev) && letter(next)
+			case wbMidNum(r):
+				join = unicode.IsDigit(prev) && unicode.IsDigit(next)
 			}
-			cur = append(cur, r)
+			if join {
+				cur = append(cur, r)
+			} else {
+				flush()
+			}
 		default:
 			flush()
 		}
 	}
 	flush()
 	return out
+}
+
+// ideographic: scripts the standard tokenizer emits one character at a time.
+func ideographic(r rune) bool {
+	return unicode.Is(unicode.Han, r) || unicode.Is(unicode.Hiragana, r)
+}
+
+// UAX #29 word-break classes of the characters that may join two halves
+// of a word.
+func wbMidNumLet(r rune) bool {
+	switch r {
+	case '.', '\'', '\u2018', '\u2019', '\u2024', '\uFE52', '\uFF07', '\uFF0E':
+		return true
+	}
+	return false
+}
+
+func wbMidLetter(r rune) bool {
+	switch r {
+	case ':', '\u00B7', '\u0387', '\u055F', '\u05F4', '\u2027', '\uFE13', '\uFE55', '\uFF1A':
+		return true
+	}
+	return false
+}
+
+func wbMidNum(r rune) bool {
+	switch r {
+	case ',', ';', '\u037E', '\u0589', '\u060C', '\u060D', '\u066C', '\u07F8', '\u2044', '\uFE10', '\uFE14', '\uFE50', '\uFE54', '\uFF0C', '\uFF1B':
+		return true
+	}
+	return false
 }
 
 // tokens returns (cached) the analyzed tokens of a text field of d.
@@ -391,12 +444,48 @@ func (e *esEnv) idf(field, term string, text bool) float64 {
 }
 
 // tfNorm is boost(k1+1) * freq / (freq + k1 * (1 - b + b * dl / avgdl)).
+// OpenSearch 3.x uses Lucene's BM25Similarity, which drops the (k1+1)
+// boost (ES keeps LegacyBM25Similarity's).
 func (e *esEnv) tfNorm(field string, freq float64, dl int, text bool) float64 {
 	if !text {
 		dl = 1
 	}
 	avg := e.avgLen(field, text)
-	return (bm25K1 + 1) * freq / (freq + bm25K1*(1-bm25B+bm25B*float64(dl)/avg))
+	k := bm25K1 + 1
+	if e.os {
+		k = 1
+	}
+	return k * freq / (freq + bm25K1*(1-bm25B+bm25B*float64(dl)/avg))
+}
+
+// exactScore is the score of an exact (term) match of want on a non-text
+// field: keyword terms score BM25 without norms in ES and a constant in
+// OpenSearch (KeywordFieldMapper's use_similarity defaults to false);
+// boolean terms score BM25 without norms in both; other types (points)
+// are constant.
+func (e *esEnv) exactScore(f *esField, field string, want any, boost float64) float64 {
+	switch {
+	case isKeyword(f) && !e.os, f != nil && f.Type == "boolean":
+		return boost * e.bm25(field, scalarString(want), 1, 1, false)
+	}
+	return boost
+}
+
+// touchExact records, in a DFS gather pass, the statistics exactScore uses.
+func (e *esEnv) touchExact(f *esField, field string, want any) {
+	if isKeyword(f) && !e.os || f != nil && f.Type == "boolean" {
+		e.touch(field, false, scalarString(want))
+	}
+}
+
+// unmapped reports whether field is absent from the mapping: queries on
+// it match nothing (OpenSearch and ES both rewrite them to match_none).
+// Metadata fields (_id, _index, ...) are always there.
+func (e *esEnv) unmapped(field string) bool {
+	if strings.HasPrefix(field, "_") || e.field(field) != nil || e.rt[field] != nil {
+		return false
+	}
+	return len(e.fields) > 0 || len(e.runtime) > 0
 }
 
 func (e *esEnv) bm25(field, term string, tf int, dl int, text bool) float64 {
@@ -786,6 +875,9 @@ func termQuery(field string, vals []any, boost float64, ci, constant bool) esQue
 			}
 			return false, 0
 		}
+		if f == nil && e.unmapped(field) {
+			return false, 0
+		}
 		if isText(f) {
 			toks := e.tokens(d, field)
 			if e.gather && !constant {
@@ -816,13 +908,13 @@ func termQuery(field string, vals []any, boost float64, ci, constant bool) esQue
 			if !ok {
 				continue
 			}
-			if !constant && isKeyword(f) {
-				e.touch(field, false, scalarString(want))
+			if !constant {
+				e.touchExact(f, field, want)
 			}
 			for _, x := range dv {
-				if eqValue(x, want, ci) {
-					if !constant && isKeyword(f) {
-						return true, boost * e.bm25(field, scalarString(want), 1, 1, false)
+				if fieldEq(f, x, want, ci) {
+					if !constant {
+						return true, e.exactScore(f, field, want, boost)
 					}
 					return true, boost
 				}
@@ -847,6 +939,43 @@ func queryValue(f *esField, v any, now int64) (any, bool) {
 		return float64(ms), ok
 	}
 	return convertValue(f, v)
+}
+
+// fieldEq is eqValue as field f compares: ip values by address, and a
+// CIDR query value ("10.0.0.0/8") matches the addresses it covers.
+func fieldEq(f *esField, x, want any, ci bool) bool {
+	if f != nil && f.Type == "ip" {
+		a, err := netip.ParseAddr(scalarString(x))
+		if err != nil {
+			return eqValue(x, want, ci)
+		}
+		w := scalarString(want)
+		if strings.Contains(w, "/") {
+			p, err := netip.ParsePrefix(w)
+			return err == nil && p.Contains(a.Unmap())
+		}
+		b, err := netip.ParseAddr(w)
+		return err == nil && a.Unmap() == b.Unmap()
+	}
+	return eqValue(x, want, ci)
+}
+
+// cmpIP orders two ip values (-2 when either does not parse).
+func cmpIP(a, b string) int {
+	x, err1 := netip.ParseAddr(a)
+	y, err2 := netip.ParseAddr(b)
+	if err1 != nil || err2 != nil {
+		return -2
+	}
+	x, y = x.Unmap(), y.Unmap()
+	if x.Is4() != y.Is4() {
+		// v4 sorts before v6 (as v4-mapped v6)
+		if x.Is4() {
+			return -1
+		}
+		return 1
+	}
+	return x.Compare(y)
 }
 
 func eqValue(a, b any, ci bool) bool {
@@ -878,8 +1007,18 @@ func existsQuery(field string) esQuery {
 			return false, 0
 		}
 		f := e.field(field)
+		if f == nil && e.unmapped(field) {
+			return false, 0
+		}
 		if f != nil && (f.Type == "object" || f.Type == "nested") {
-			return len(fieldValues(d.src, field)) > 0, 1
+			// an object exists when one of its mapped leaves has a value
+			prefix := field + "."
+			for p, sf := range e.fields {
+				if strings.HasPrefix(p, prefix) && sf.Type != "object" && sf.Type != "nested" && len(e.docValues(d, p)) > 0 {
+					return true, 1
+				}
+			}
+			return false, 1
 		}
 		if f != nil && !f.Index && f.Raw["doc_values"] == false {
 			return false, 0
@@ -935,6 +1074,9 @@ func rangeQuery(field string, p map[string]any) (esQuery, error) {
 	var parseErr error
 	q := qFunc(func(e *esEnv, d *esDoc) (bool, float64) {
 		f := e.field(field)
+		if f == nil && e.unmapped(field) {
+			return false, 0
+		}
 		vals := e.docValues(d, field)
 		if len(vals) == 0 {
 			return false, 0
@@ -957,6 +1099,9 @@ func rangeQuery(field string, p map[string]any) (esQuery, error) {
 							parseErr = err
 							return false, 0
 						}
+						if roundUp {
+							ms = roundUpPartialDate(s, ms, orDefault(format, f.Format), loc)
+						}
 					} else {
 						ms, _ = toEpochMillis(bd.v, format)
 					}
@@ -968,6 +1113,10 @@ func rangeQuery(field string, p map[string]any) (esQuery, error) {
 					}
 					xf, _ := x.(float64)
 					c = cmpF(xf, y)
+				case f != nil && f.Type == "ip":
+					if c = cmpIP(scalarString(x), scalarString(bd.v)); c == -2 {
+						return false, 0
+					}
 				default:
 					c = strings.Compare(scalarString(x), scalarString(bd.v))
 				}
@@ -987,6 +1136,74 @@ func rangeQuery(field string, p map[string]any) (esQuery, error) {
 	_ = parseErr
 	return q, nil
 }
+
+// roundUpPartialDate rounds a date bound that rounds up (gt, lte) to the
+// end of the precision it was written in, as ES's date math parser does
+// when it fills the missing fields with their maxima: lte "2020-03-05" is
+// 2020-03-05T23:59:59.999. ms is the bound parsed rounding down.
+func roundUpPartialDate(s string, ms int64, format string, loc *time.Location) int64 {
+	if strings.HasPrefix(s, "now") || strings.Contains(s, "||") {
+		return ms
+	}
+	var unit byte
+	switch format {
+	case "", "strict_date_optional_time", "date_optional_time", "strict_date_optional_time_nanos", "strict_date_optional_time||epoch_millis", "date_optional_time||epoch_millis":
+		m := partialISODate.FindStringSubmatch(s)
+		if m == nil {
+			return ms
+		}
+		switch {
+		case m[1] == "":
+			unit = 'y'
+		case m[2] == "":
+			unit = 'M'
+		case m[3] == "":
+			unit = 'd'
+		case m[4] == "":
+			unit = 'h'
+		case m[5] == "":
+			unit = 'm'
+		case m[6] == "":
+			unit = 's'
+		default:
+			return ms
+		}
+	case "strict_date", "date", "basic_date", "strict_year_month_day", "year_month_day":
+		unit = 'd'
+	default:
+		// a custom pattern: round up past its smallest field
+		if i := strings.Index(format, "||"); i >= 0 {
+			format = format[:i]
+		}
+		if namedDateFormat.MatchString(format) {
+			return ms
+		}
+		for _, u := range []struct {
+			letters string
+			unit    byte
+		}{{"S", 0}, {"s", 's'}, {"m", 'm'}, {"Hhk", 'h'}, {"d", 'd'}, {"M", 'M'}, {"yu", 'y'}} {
+			if strings.ContainsAny(format, u.letters) {
+				if u.unit == 0 || strings.Contains(format, "epoch") {
+					return ms
+				}
+				unit = u.unit
+				break
+			}
+		}
+		if unit == 0 {
+			return ms
+		}
+	}
+	t := time.UnixMilli(ms).In(loc)
+	return addUnit(roundDown(t, unit), unit, 1).UnixMilli() - 1
+}
+
+// namedDateFormat matches built-in format names (other than those above).
+var namedDateFormat = regexp.MustCompile(`^[a-z_]+$`)
+
+// partialISODate splits strict_date_optional_time into the parts present:
+// year, -month, -day, Thour, :minute, :second (the fraction is left over).
+var partialISODate = regexp.MustCompile(`^[+-]?\d{4,}(-\d{2})?(-\d{2})?(T\d{2})?(:\d{2})?(:\d{2})?([.,]\d+)?(Z|[+-]\d{2}(:?\d{2})?)?$`)
 
 func cmpF(a, b float64) int {
 	switch {
@@ -1041,6 +1258,9 @@ func patternQuery(kind, field, pat string, ci bool, boost float64) (esQuery, err
 	}
 	return qFunc(func(e *esEnv, d *esDoc) (bool, float64) {
 		f := e.field(field)
+		if f == nil && e.unmapped(field) {
+			return false, 0
+		}
 		var cands []string
 		switch {
 		case field == "_id":
@@ -1066,6 +1286,9 @@ func patternQuery(kind, field, pat string, ci bool, boost float64) (esQuery, err
 func fuzzyQuery(field, val string, boost float64) esQuery {
 	return qFunc(func(e *esEnv, d *esDoc) (bool, float64) {
 		f := e.field(field)
+		if f == nil && e.unmapped(field) {
+			return false, 0
+		}
 		var cands []string
 		if isText(f) {
 			cands = e.tokens(d, field)
@@ -1123,6 +1346,7 @@ func matchQuery(kind string, fields []string, p map[string]any) (esQuery, error)
 	slop, _ := strconv.Atoi(scalarString(p["slop"]))
 	zeroAll := scalarString(p["zero_terms_query"]) == "all"
 	lenient := p["lenient"] == true
+	tie, _ := strconv.ParseFloat(scalarString(p["tie_breaker"]), 64)
 	one := func(field string) qFunc {
 		fboost := 1.0
 		if i := strings.Index(field, "^"); i > 0 {
@@ -1132,9 +1356,9 @@ func matchQuery(kind string, fields []string, p map[string]any) (esQuery, error)
 		return func(e *esEnv, d *esDoc) (bool, float64) {
 			f := e.field(field)
 			if strings.Contains(field, "*") {
-				best, hit := 0.0, false
+				best, sum, hit := 0.0, 0.0, false
 				for path, pf := range e.fields {
-					if esGlob(field, path) && (isText(pf) || pf.Type == "keyword") {
+					if esGlob(field, path) && globbable(pf) {
 						p2 := map[string]any{}
 						for k, v := range p {
 							p2[k] = v
@@ -1143,10 +1367,11 @@ func matchQuery(kind string, fields []string, p map[string]any) (esQuery, error)
 						if ok, s := q.match(e, d); ok {
 							hit = true
 							best = math.Max(best, s)
+							sum += s
 						}
 					}
 				}
-				return hit, best * fboost
+				return hit, (best + tie*(sum-best)) * fboost
 			}
 			if !isText(f) {
 				// non-text fields: the whole query is one term
@@ -1166,15 +1391,10 @@ func matchQuery(kind string, fields []string, p map[string]any) (esQuery, error)
 					}
 					return false, 0
 				}
-				if isKeyword(f) {
-					e.touch(field, false, scalarString(want))
-				}
+				e.touchExact(f, field, want)
 				for _, x := range e.docValues(d, field) {
-					if eqValue(x, want, false) {
-						if isKeyword(f) {
-							return true, b * fboost * e.bm25(field, scalarString(want), 1, 1, false)
-						}
-						return true, b * fboost
+					if fieldEq(f, x, want, false) {
+						return true, e.exactScore(f, field, want, b*fboost)
 					}
 				}
 				return false, 0
@@ -1249,7 +1469,6 @@ func matchQuery(kind string, fields []string, p map[string]any) (esQuery, error)
 	for i, f := range fields {
 		qs[i] = one(f)
 	}
-	tie, _ := strconv.ParseFloat(scalarString(p["tie_breaker"]), 64)
 	return qFunc(func(e *esEnv, d *esDoc) (bool, float64) {
 		hit, best, sum := false, 0.0, 0.0
 		for _, q := range qs {
@@ -1261,6 +1480,22 @@ func matchQuery(kind string, fields []string, p map[string]any) (esQuery, error)
 		}
 		return hit, best + tie*(sum-best)
 	}), nil
+}
+
+// globbable reports whether a field pattern ("*", "dashboard.*") in a
+// multi-field query expands to f: the searchable leaf types, not fields
+// inside nested objects (those live in separate Lucene documents). Values
+// a type cannot parse match nothing (the expansion is lenient).
+func globbable(f *esField) bool {
+	if f == nil || f.Nested != "" || !f.Index {
+		return false
+	}
+	switch f.Type {
+	case "text", "match_only_text", "search_as_you_type", "keyword", "constant_keyword", "wildcard", "boolean", "ip", "date", "date_nanos",
+		"long", "integer", "short", "byte", "double", "float", "half_float", "scaled_float", "unsigned_long":
+		return true
+	}
+	return false
 }
 
 func countTok(toks []string, t string) int {
@@ -1671,40 +1906,100 @@ func (p *qsParser) word(fields []string, w string) (esQuery, error) {
 		}
 		return rangeQuery(fields[0], map[string]any{op: v})
 	}
-	if strings.ContainsAny(w, "*?") {
-		var qs []esQuery
-		for _, f := range fields {
-			lower := w
-			if p.analyzeWildcard || true {
-				lower = strings.ToLower(w)
-			}
-			qf := f
-			pq, err := patternQuery("wildcard", qf, lower, true, 1)
-			if err != nil {
-				return nil, err
-			}
-			if strings.Contains(f, "*") {
-				fp := f
-				pq = qFunc(func(e *esEnv, d *esDoc) (bool, float64) {
-					for path, pf := range e.fields {
-						if esGlob(fp, path) && (isText(pf) || pf.Type == "keyword") {
-							q2, _ := patternQuery("wildcard", path, lower, true, 1)
-							if ok, s := q2.match(e, d); ok {
-								return true, s
-							}
-						}
-					}
-					return false, 0
-				})
-			}
-			qs = append(qs, pq)
+	if p.simple {
+		// simple_query_string: only a trailing * is an operator (prefix);
+		// a term over several fields scores the sum of the fields
+		// (most_fields; prefixes a dis_max with tie_breaker 1)
+		if strings.HasSuffix(w, "*") {
+			return qsWildcard(fields, strings.ReplaceAll(strings.TrimRight(w, "*"), "?", `\?`)+"*", true)
 		}
-		return anyOf(qs), nil
+		return matchQuery("match", fields, map[string]any{"query": w, "lenient": true, "tie_breaker": 1.0})
+	}
+	if strings.ContainsAny(w, "*?") {
+		return qsWildcard(fields, w, false)
 	}
 	if strings.HasSuffix(w, "~") || strings.Contains(w, "~") {
 		w = w[:strings.Index(w, "~")]
 	}
 	return matchQuery("match", fields, map[string]any{"query": w, "lenient": true})
+}
+
+// qsWildcard is a query_string wildcard term on fields (names, patterns,
+// name^boost): text fields match their tokens with the pattern lowercased
+// (the analyzer normalizes multi-term queries), keyword fields their
+// values as written (lowercased only under a normalizer). Each matching
+// field scores its boost; sum adds the fields (simple_query_string's
+// dis_max with tie_breaker 1), otherwise the best one counts.
+func qsWildcard(fields []string, w string, sum bool) (esQuery, error) {
+	raw, err := wildcardRegexp(w, false)
+	if err != nil {
+		return nil, esErr(400, "illegal_argument_exception", "invalid wildcard [%s]: %v", w, err)
+	}
+	lower, _ := wildcardRegexp(strings.ToLower(w), false)
+	one := func(e *esEnv, d *esDoc, path string, f *esField) bool {
+		switch {
+		case path == "_id" || path == "_index":
+			ok, _ := patternQuery("wildcard", path, w, false, 1)
+			hit, _ := ok.match(e, d)
+			return hit
+		case f == nil:
+		case isText(f):
+			for _, t := range e.tokens(d, path) {
+				if lower.MatchString(t) {
+					return true
+				}
+			}
+		case isKeyword(f) || f.Type == "wildcard":
+			re := raw
+			if f.Normalizer != "" {
+				re = lower
+			}
+			for _, v := range e.docValues(d, path) {
+				if re.MatchString(scalarString(v)) {
+					return true
+				}
+			}
+		}
+		return false
+	}
+	type fieldBoost struct {
+		name  string
+		boost float64
+	}
+	var fbs []fieldBoost
+	for _, f := range fields {
+		fb := fieldBoost{f, 1}
+		if i := strings.Index(f, "^"); i > 0 {
+			fb.name = f[:i]
+			fb.boost, _ = strconv.ParseFloat(f[i+1:], 64)
+		}
+		fbs = append(fbs, fb)
+	}
+	return qFunc(func(e *esEnv, d *esDoc) (bool, float64) {
+		hit, best, total := false, 0.0, 0.0
+		add := func(b float64) {
+			hit = true
+			best = math.Max(best, b)
+			total += b
+		}
+		for _, fb := range fbs {
+			if !strings.Contains(fb.name, "*") {
+				if one(e, d, fb.name, e.field(fb.name)) {
+					add(fb.boost)
+				}
+				continue
+			}
+			for path, f := range e.fields {
+				if esGlob(fb.name, path) && globbable(f) && one(e, d, path, f) {
+					add(fb.boost)
+				}
+			}
+		}
+		if sum {
+			return hit, total
+		}
+		return hit, best
+	}), nil
 }
 
 func anyOf(qs []esQuery) esQuery {
