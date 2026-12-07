@@ -318,7 +318,7 @@ func TestFileCopy_ReplacementFilledByFileCopy(t *testing.T) {
 	c.bulk(c.node("a"), "fc", 0, 400, "alpha")
 	c.start("d", "r2")
 	c.stop("c")
-	eventuallyFor(t, 30*time.Second, "d replaces c and is in sync", func() bool {
+	c.waitFor(60*time.Second, "d replaces c and is in sync", func() bool {
 		st := c.node("a").Status(bg)
 		if len(st.Copysets) != 1 || !st.Copysets[0].HasMember("d") {
 			return false
@@ -335,9 +335,19 @@ func TestFileCopy_ReplacementFilledByFileCopy(t *testing.T) {
 	if prim == nil {
 		t.Fatal("no primary")
 	}
-	pst, _ := primaryStatus(prim)
-	if pst.FileCopies == 0 {
-		t.Fatalf("replacement was not filled by a file copy: %+v", pst)
+	// a failover during the test (load) can move the primary: the copy
+	// is counted on the node that gave it, so add up every node's count
+	var fileCopies uint64
+	for _, id := range []string{"a", "b", "d"} {
+		for _, st := range c.node(id).LocalStatus() {
+			if st.Shard == "fc/0" {
+				fileCopies += st.FileCopies
+			}
+		}
+	}
+	if fileCopies == 0 {
+		pst, _ := primaryStatus(prim)
+		t.Fatalf("replacement was not filled by a file copy (no node gave one): %+v", pst)
 	}
 	pl, dl := prim.local(ShardKey{"fc", 0}), c.node("d").local(ShardKey{"fc", 0})
 	want, got := docRecs(t, pl.sh), docRecs(t, dl.sh)
@@ -374,7 +384,7 @@ func TestFileCopy_RestartedMemberGetsDeltaAndKeepsConcurrentWrites(t *testing.T)
 	}
 	pad := strings.Repeat("lorem ipsum dolor sit amet ", 20)
 	c.bulk(c.node("a"), "fc", 0, 3000, pad)
-	eventually(t, "c caught up", func() bool {
+	c.waitFor(30*time.Second, "c caught up", func() bool {
 		st := c.node("c").LocalStatus()
 		return len(st) == 1 && st[0].LCP >= 3000
 	})
@@ -400,7 +410,7 @@ func TestFileCopy_RestartedMemberGetsDeltaAndKeepsConcurrentWrites(t *testing.T)
 			}
 		}()
 		c.start("c", "r2")
-		eventuallyFor(t, 30*time.Second, "c back in sync", func() bool {
+		c.waitFor(60*time.Second, "c back in sync", func() bool {
 			cfg := c.node("a").Status(bg).Copysets[0].Shards["fc/0"]
 			return cfg != nil && cfg.IsInSync("c")
 		})
@@ -408,7 +418,7 @@ func TestFileCopy_RestartedMemberGetsDeltaAndKeepsConcurrentWrites(t *testing.T)
 		last = <-ingestDone
 		next = last
 		// every acknowledged write reached c
-		eventually(t, "c has every acked doc", func() bool {
+		c.waitFor(30*time.Second, "c has every acked doc", func() bool {
 			lr := c.node("c").local(ShardKey{"fc", 0})
 			if lr == nil {
 				return false
@@ -479,6 +489,66 @@ func TestFileCopy_FailedPushIsRetried(t *testing.T) {
 	if len(left) != 0 {
 		t.Fatalf("staging left behind: %v", left)
 	}
+}
+
+// A push that hangs (its circuit died under load: jsync logs "no circuit
+// avail" and never finishes or fails) must not stall the copy for the
+// push's 6-hour timeout: the giver sees the taker's staging directory
+// stop changing, cancels the push and copies again.
+func TestFileCopy_HungPushIsAbandonedAndRetried(t *testing.T) {
+	t.Parallel()
+	c := newTCPCluster(t, filecopyTiming(), PlannerConfig{R: 3, DelayedReplacement: time.Hour}, "a", "b", "c")
+	ctx, cancel := context.WithTimeout(bg, 60*time.Second)
+	defer cancel()
+	if err := c.node("a").CreateIndex(ctx, IndexSpec{Name: "fc", Shards: 1}); err != nil {
+		t.Fatal(err)
+	}
+	c.bulk(c.node("a"), "fc", 0, 300, "x")
+	c.stop("c")
+	c.bulk(c.node("a"), "fc", 300, 1500, "y")
+	for _, fs := range c.syncs {
+		fs.HangNextPushes(1)
+	}
+	c.start("c", "r2")
+	c.waitFor(30*time.Second, "c back in sync after a hung push", func() bool {
+		cfg := c.node("a").Status(bg).Copysets[0].Shards["fc/0"]
+		return cfg != nil && cfg.IsInSync("c")
+	})
+	if c.syncs["a"].Aborts()+c.syncs["b"].Aborts() == 0 {
+		t.Fatal("the injected hang did not happen")
+	}
+	lr := c.node("c").local(ShardKey{"fc", 0})
+	if n := len(docRecs(t, lr.sh)); n != 1500 {
+		t.Fatalf("c has %d docs", n)
+	}
+}
+
+// waitFor is eventuallyFor that, on timeout, logs every live node's
+// shard state, so a stall can be told from slow progress.
+func (c *tcpCluster) waitFor(d time.Duration, what string, f func() bool) {
+	c.t.Helper()
+	deadline := time.Now().Add(d)
+	for time.Now().Before(deadline) {
+		if f() {
+			return
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	c.mu.Lock()
+	nodes := make(map[NodeID]*Node, len(c.nodes))
+	for id, n := range c.nodes {
+		nodes[id] = n
+	}
+	c.mu.Unlock()
+	for id, n := range nodes {
+		for _, st := range n.LocalStatus() {
+			c.t.Logf("node %s: %+v", id, st)
+		}
+		if cs := n.Status(bg).Copysets; len(cs) > 0 {
+			c.t.Logf("node %s view: %+v", id, cs[0].Shards)
+		}
+	}
+	c.t.Fatalf("timed out after %v waiting for: %s", d, what)
 }
 
 func eventuallyFor(t *testing.T, d time.Duration, what string, f func() bool) {

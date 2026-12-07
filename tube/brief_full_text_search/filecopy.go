@@ -298,6 +298,7 @@ type RPCFileSync struct {
 	sent  atomic.Int64
 	fails atomic.Int64
 	abort atomic.Int64
+	hangs atomic.Int64 // tests: pushes that hang until cancelled
 }
 
 func syncServiceOf(id NodeID) string { return "brief-sync-" + id }
@@ -332,6 +333,12 @@ func (f *RPCFileSync) Push(ctx context.Context, peer NodeInfo, giver, from, to s
 		f.abort.Add(1)
 		return 0, errors.New("brief: injected push failure")
 	}
+	if f.hangs.Load() > 0 && f.hangs.Add(-1) >= 0 {
+		// as a push whose circuit died: jsync logs it and never finishes
+		<-ctx.Done()
+		f.abort.Add(1)
+		return 0, ctx.Err()
+	}
 	n, err := storesync.Push(ctx, f.tr.srv, f.tr.self, giver, syncServiceOf(peer.ID), "tcp://"+peer.Addr, from, to)
 	f.sent.Add(n)
 	if err != nil {
@@ -348,3 +355,7 @@ func (f *RPCFileSync) Aborts() int64 { return f.abort.Load() }
 
 // FailNextPushes makes the next n pushes fail (tests).
 func (f *RPCFileSync) FailNextPushes(n int64) { f.fails.Store(n) }
+
+// HangNextPushes makes the next n pushes hang until their context ends
+// (tests): a push whose circuit died, which jsync never reports.
+func (f *RPCFileSync) HangNextPushes(n int64) { f.hangs.Store(n) }
