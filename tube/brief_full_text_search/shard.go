@@ -96,6 +96,8 @@ type Shard struct {
 	// images holds a token while a file-copy image exists, from
 	// SnapshotDocs until its End has finished (yogadb has one snapshot).
 	images chan struct{}
+
+	syncs atomic.Int64 // store syncs made (Syncs)
 	meta   ShardMeta
 	db     *yogadb.FlexDB
 	// dbmu guards the db handle itself: readers outside mu hold it shared;
@@ -366,8 +368,12 @@ func (s *Shard) update(fn func(tx *yogadb.WriteTx) error) error {
 	if err := s.db.Update(fn); err != nil {
 		return err
 	}
+	s.syncs.Add(1)
 	return s.db.Sync()
 }
+
+// Syncs counts the store syncs this replica has made.
+func (s *Shard) Syncs() int64 { return s.syncs.Load() }
 
 // commitMeta writes mutations plus the new meta in one yogadb transaction
 // and adopts the meta only if the transaction commits.
