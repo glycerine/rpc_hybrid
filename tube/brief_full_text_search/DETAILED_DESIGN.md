@@ -31,18 +31,19 @@ real rpc_hybrid sockets.
 
 | # | Sub-system | File(s) | Status |
 |---|---|---|---|
-| M | TLA+ model of shard replication | `tla/BriefReplication.tla` | see §1 |
-| 1 | Routing and copyset placement (pure) | `routing.go`, `copyset.go` | TODO |
-| 2 | Control-plane records and store | `records.go`, `ctlplane.go`, `memctl.go` | TODO |
-| 3 | Shard storage: yogadb doc store + oplog + bleve indexer | `shard.go`, `oplog.go`, `indexer.go` | TODO |
-| 4 | Transport | `transport.go`, `memtransport.go`, `rpctransport.go` | TODO |
-| 5 | Replication: primary pumps, backup apply, resync, copy, shrink/join | `replication.go` | TODO |
-| 6 | Node: replica lifecycle, placement cache, RPC handlers | `node.go` | TODO |
-| 7 | Controller: lease, planner (pure), reconcile loop | `controller.go`, `planner.go` | TODO |
-| 8 | Coordinator: routing, bulk, get, scatter-gather search, fetch | `coordinator.go`, `search.go` | TODO |
+| M | TLA+ model of shard replication | `tla/BriefReplication.tla` | DONE (§1.3) |
+| 1 | Routing and copyset placement (pure) | `routing.go`, `copyset.go` | DONE |
+| 2 | Control-plane records and store | `records.go`, `ctlplane.go`, `memctl.go` | DONE |
+| 3 | Shard storage: yogadb doc store + oplog + bleve indexer | `shard.go`, `oplog.go`, `indexer.go` | DONE |
+| 4 | Transport | `transport.go`, `memtransport.go`, `rpctransport.go` | DONE (mem; RPC transport TODO) |
+| 5 | Replication: primary pumps, backup apply, resync, copy, shrink/join | `replication.go` | DONE |
+| 6 | Node: replica lifecycle, placement cache, RPC handlers | `node.go` | DONE |
+| 7 | Controller: lease, planner (pure), reconcile loop | `controller.go`, `planner.go` | DONE |
+| 8 | Coordinator: routing, bulk, get, scatter-gather search, fetch | `coordinator.go`, `search.go` | DONE |
 | 9 | HTTP API + web demo page | `httpapi.go`, `webdemo.go` | TODO |
 | 10 | Tube bindings: control plane over Tube KV, membership from RMember | `tubectl.go`, `tubemember.go` | TODO |
 | 11 | `tube/cmd/brief`: `serve`, `admin`, `webdemo` | `tube/cmd/brief/` | TODO |
+| 13 | File-level shard copy via storesync/jsync (§15) | `filecopy.go` | PLANNED |
 
 ---
 
@@ -95,7 +96,11 @@ rollback floor), `PrimaryComplete`.
 | Config | Result |
 |---|---|
 | `BriefReplication_FALSE.cfg` (3 nodes, 2 ops, terms ≤ 4, ≤ 6 msgs) | `NoAckedLoss` violated, depth 12, 15 s |
-| `BriefReplication_TRUE.cfg` (same bounds) | running |
+| `BriefReplication_TRUE.cfg` at terms ≤ 4, ≤ 6 msgs | timed out (no verdict) |
+| `BriefReplication_TRUE.cfg` (3 nodes, 2 ops, terms ≤ 3, ≤ 5 msgs, lease fencing) | **No error.** 64,742,844 distinct states, complete, 7 min 58 s. FIXED: the atomic resync removes the acked-loss trace. |
+| `BriefReplication_StaleController.cfg` (atomic resync, lease fencing OFF: a stale controller may fail over while the old primary still runs) | **No error.** 93,125,120 distinct states, depth 25, complete, 11 min 25 s. Safety does not depend on leases. |
+
+Run any config with `tla/run_tlc.sh <cfg>`.
 
 How to run (from `tla/`):
 
@@ -567,3 +572,21 @@ Tests (written first):
   later copy from the new primary succeeds.
 - FileCopy_CorruptChunkDetected: a corrupted chunk (blake3 mismatch) is
   refetched; it is never installed.
+
+
+## 16. Bugs found by tests (FIXED)
+
+- FIXED (shard): `commitMeta` took the meta by value, so LCP never
+  advanced. Now it takes a pointer.
+- FIXED (shard): lock-order deadlock between the index lock and the
+  meta lock in Resync/ResetForCopy. Order is now imu before mu.
+- FIXED (node): concurrent `reload` calls (poll loop, coordinator retry,
+  CreateIndex) could each open a replica of one shard. The orphan kept
+  acting, as a primary too, and an acknowledged write was lost after
+  failover (`TestCluster_NodeFailureFailoverNoAckedLoss`, about 1 run in
+  3). `reload` now holds `recMu`. Verified with 25 stress iterations and
+  `-race`.
+- FIXED (coordinator): a realtime get could fall back to a backup that a
+  stale view still listed as in sync. Get now reads the primary only, and
+  a replica whose own config lists it out of sync refuses reads with
+  `ErrNeedSync` (retryable).
