@@ -209,6 +209,7 @@ func serveTube(ctx context.Context, o serveOpts, stderr io.Writer, ready func([]
 		cancel()
 	}()
 	fmt.Fprintf(stderr, "brief: node %s serving the OpenSearch API (forked from the Elasticsearch API in 2021; Elasticsearch clients get its Elasticsearch dialect) at %s (Brief API under /_brief/; data plane %s, Tube member of %q)\n", cfg.MyName, httpURL, adv, member.TableSpace)
+	go watchPlacement(ctx, node, stderr, 10*time.Second, 5*time.Second)
 	if ready != nil {
 		ready([]string{httpURL})
 	}
@@ -231,4 +232,23 @@ func loadTubeConfig(name string) (cfg *tube.TubeConfig, err error) {
 // index (see Node.PlacementShortfall), and says when that has passed. It
 // checks every every after grace, which gives joining nodes time.
 func watchPlacement(ctx context.Context, n *brief.Node, stderr io.Writer, grace, every time.Duration) {
+	wait := grace
+	warned := false
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(wait):
+		}
+		wait = every
+		why := n.PlacementShortfall(ctx)
+		switch {
+		case why != "" && !warned:
+			fmt.Fprintf(stderr, "brief: warning: no index can be placed yet: %s\n", why)
+			warned = true
+		case why == "" && warned:
+			fmt.Fprintln(stderr, "brief: enough nodes have joined: indexes can be placed")
+			warned = false
+		}
+	}
 }
