@@ -209,7 +209,7 @@ func snapInfoJSON(si *snapInfo, verbose bool) map[string]any {
 	if !verbose {
 		return map[string]any{"snapshot": si.Name, "uuid": si.UUID, "indices": indices, "data_streams": []any{}, "state": si.State}
 	}
-	o := map[string]any{"snapshot": si.Name, "uuid": si.UUID, "version_id": 137287827, "version": "3.10.1",
+	o := map[string]any{"snapshot": si.Name, "uuid": si.UUID, "version_id": 137317927, "version": "3.10.1",
 		"remote_store_index_shallow_copy": false, "indices": indices, "data_streams": []any{},
 		"include_global_state": si.IncludeGlobalState, "state": si.State}
 	if si.Reason != "" {

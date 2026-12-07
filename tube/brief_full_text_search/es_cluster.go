@@ -422,7 +422,15 @@ func (a *esAPI) putClusterSettings(q *esReq) error {
 		walk("", m)
 		return out
 	}
-	var res *clusterSettingsRec
+	echo := func(v any) map[string]string { // what the response repeats: the request's settings, resets left out
+		m := flatOf(v)
+		for k, s := range m {
+			if s == "" {
+				delete(m, k)
+			}
+		}
+		return m
+	}
 	err = a.esUpdate(q.ctx, "cluster/settings", func(cur []byte) ([]byte, error) {
 		r := &clusterSettingsRec{Persistent: map[string]string{}, Transient: map[string]string{}}
 		if cur != nil {
@@ -442,13 +450,12 @@ func (a *esAPI) putClusterSettings(q *esReq) error {
 				r.Transient[k] = v
 			}
 		}
-		res = r
 		return json.Marshal(r)
 	})
 	if err != nil {
 		return err
 	}
-	return q.ok(map[string]any{"acknowledged": true, "persistent": nestSettings(res.Persistent), "transient": nestSettings(res.Transient)})
+	return q.ok(map[string]any{"acknowledged": true, "persistent": nestSettings(echo(body["persistent"])), "transient": nestSettings(echo(body["transient"]))})
 }
 
 // health maps replication state to ES colors: green = every shard has its
@@ -1618,7 +1625,7 @@ func (a *esAPI) pipelineRoutes() {
 			decodeJSONNumber(b, &v)
 			out[n] = v
 		}
-		if q.vars["name"] != "" && len(out) == 0 {
+		if len(out) == 0 && (q.vars["name"] != "" || q.os) { // OpenSearch: none at all is a 404 too
 			return q.json(404, map[string]any{})
 		}
 		return q.ok(out)

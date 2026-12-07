@@ -2,6 +2,7 @@ package brief
 
 import (
 	"encoding/json"
+	"strings"
 	"testing"
 )
 
@@ -12,7 +13,7 @@ import (
 func TestOS_IngestPipelineNoneIs404(t *testing.T) {
 	e := newOS(t)
 	r := e.do("GET", "/_ingest/pipeline", "")
-	if r.status != 404 || string(r.raw) != "{}" {
+	if r.status != 404 || strings.TrimSpace(string(r.raw)) != "{}" {
 		t.Fatalf("no pipelines: %d %s", r.status, r.raw)
 	}
 	e.must(200, "PUT", "/_ingest/pipeline/p1", `{"processors":[]}`)
