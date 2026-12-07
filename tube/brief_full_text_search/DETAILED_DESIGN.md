@@ -108,6 +108,7 @@ rollback floor), `PrimaryComplete`.
 | `BriefReplication_PageFloorBug.cfg` (truncation + file/page copy added after implementation; page copy sets the taker's floor at the copied LCP, as the code first did) | `FloorIsCommitted` violated at depth 7: a page-copied replica treats uncommitted ops as below its floor, keeps them across a failover and diverges. FIXED in `FinishCopy` (floor = GCP+1, ops above the GCP shipped in CopyEnd); Go regression `TestShard_PageCopyKeepsUncommittedOpsRollbackable`. |
 | `BriefReplication_FileCopy3.cfg` (fixed copy protocol, file + page copy, truncation, ≤ 3 msgs) | **No error.** 224,169,966 distinct states, depth 25, complete, 32 min 48 s. |
 | `BriefReplication_FileCopy.cfg` (same, ≤ 4 msgs) | No violation through depth 17 (513,075,798 distinct states, queue still growing at 303 M); stopped at the time limit, no complete verdict. |
+| `BriefReplication_FileCopy4x1.cfg` (same, ≤ 4 msgs, 1 op) | **No error.** 90,655,504 distinct states, depth 25, complete, 11 min 29 s: the complete verdict at 4 messages, with one write. |
 
 Run any config with `tla/run_tlc.sh <cfg>`.
 
