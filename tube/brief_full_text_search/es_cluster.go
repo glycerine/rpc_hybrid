@@ -967,6 +967,9 @@ func (a *esAPI) putMapping(q *esReq) error {
 	}
 	for _, n := range names {
 		err := a.updateIndexDef(q.ctx, n, func(d *esIndexDef) error {
+			if err := knnPrepareMappingUpdate(d, body); err != nil { // os_knn.go
+				return err
+			}
 			m, err := mergeMappings(d.Mappings, body)
 			if err != nil {
 				return err
@@ -1050,6 +1053,11 @@ func (a *esAPI) putSettings(q *esReq) error {
 	}
 	if e := checkTranslogSettings(flat); e != nil {
 		return e
+	}
+	for _, n := range names {
+		if e := knnCheckSettingsUpdate(n, st.indices[n].UUID, flat); e != nil { // os_knn.go
+			return e
+		}
 	}
 	for _, n := range names {
 		if err := a.setSettings(q.ctx, n, flat); err != nil {

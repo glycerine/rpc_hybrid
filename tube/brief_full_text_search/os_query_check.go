@@ -69,6 +69,11 @@ func queryShardError(q any, env *esEnv) qsErr {
 					return r
 				}
 			}
+			if name == "script_score" {
+				if r := knnScriptShardError(bm, env); r.failed() {
+					return r
+				}
+			}
 			if r := queryShardError(bm["query"], env); r.failed() {
 				return r
 			}
@@ -96,6 +101,8 @@ func queryShardError(q any, env *esEnv) qsErr {
 			}
 		case "geo_bounding_box":
 			return geoQueryShardError(name, bm, env)
+		case "knn":
+			return knnQueryShardError(bm, env)
 		}
 	}
 	return qsErr{}

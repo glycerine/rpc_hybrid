@@ -114,24 +114,37 @@ func scalarString(v any) string {
 }
 
 // nestSettings is the inverse of flattenSettings, for GET without
-// flat_settings.
+// flat_settings, as OpenSearch's Settings.getAsStructuredMap nests: under
+// a key that already holds a value ("index.knn": "true"), the settings
+// below it keep the dotted prefix ("knn.derived_source": {"enabled": ...}).
 func nestSettings(flat map[string]string) map[string]any {
 	out := map[string]any{}
-	for _, k := range sortedKeysS(flat) {
-		parts := strings.Split(k, ".")
-		m := out
-		for i, p := range parts {
-			if i == len(parts)-1 {
-				m[p] = flat[k]
-				break
+	var put func(m map[string]any, prefix, setting, v string)
+	put = func(m map[string]any, prefix, setting, v string) {
+		i := strings.IndexByte(setting, '.')
+		if i < 0 {
+			if inner, ok := m[prefix+setting].(map[string]any); ok {
+				for k, x := range inner {
+					m[prefix+setting+"."+k] = x
+				}
 			}
-			sub, ok := m[p].(map[string]any)
-			if !ok {
-				sub = map[string]any{}
-				m[p] = sub
-			}
-			m = sub
+			m[prefix+setting] = v
+			return
 		}
+		key, rest := setting[:i], setting[i+1:]
+		switch cur := m[prefix+key].(type) {
+		case nil:
+			sub := map[string]any{}
+			put(sub, "", rest, v)
+			m[prefix+key] = sub
+		case map[string]any:
+			put(cur, "", rest, v)
+		default:
+			put(m, prefix+key+".", rest, v)
+		}
+	}
+	for _, k := range sortedKeysS(flat) {
+		put(out, "", k, flat[k])
 	}
 	return out
 }
@@ -819,6 +832,9 @@ func (a *esAPI) createIndex(ctx context.Context, name string, def *esIndexDef, a
 		return esErr(400, "resource_already_exists_exception", "index [%s/%s] already exists", name, m.UUID).with("index", name).with("index_uuid", m.UUID)
 	}
 	if e := checkTranslogSettings(def.Settings); e != nil {
+		return e
+	}
+	if e := knnPrepareIndex(def); e != nil { // knn_vector mappings, index.knn (os_knn.go)
 		return e
 	}
 	shards := 1

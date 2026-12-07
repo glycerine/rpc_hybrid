@@ -29,7 +29,12 @@ type aggExpr func(env *aggScriptEnv) (any, error)
 type aggScriptEnv struct {
 	params map[string]any
 	doc    func(field string) aggDocField
+	score  float64 // _score, in a script_score script
 }
+
+// aggScriptFuncs are top-level functions engines add to the language
+// (the k-NN plugin's vector functions, os_knn_query.go).
+var aggScriptFuncs = map[string]func(name string, args []any) (any, error){}
 
 type aggDocField struct {
 	vals []any
@@ -479,6 +484,29 @@ func (p *aggScriptParser) primary() aggExpr {
 			return func(env *aggScriptEnv) (any, error) { return env, nil }
 		case "Math":
 			return func(*aggScriptEnv) (any, error) { return aggMathNS{}, nil }
+		case "_score":
+			return func(env *aggScriptEnv) (any, error) { return env.score, nil }
+		}
+		if fn := aggScriptFuncs[t.s]; fn != nil && p.accept("(") {
+			var args []aggExpr
+			for !p.accept(")") && p.err == nil {
+				args = append(args, p.expr())
+				if !p.peekIs(")") {
+					p.expect(",")
+				}
+			}
+			name := t.s
+			return func(env *aggScriptEnv) (any, error) {
+				av := make([]any, len(args))
+				for i, a := range args {
+					v, err := a(env)
+					if err != nil {
+						return nil, err
+					}
+					av[i] = v
+				}
+				return fn(name, av)
+			}
 		}
 		p.err = fmt.Errorf("unknown variable [%s]", t.s)
 		return nil

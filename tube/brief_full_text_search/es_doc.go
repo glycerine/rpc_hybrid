@@ -352,7 +352,10 @@ func (a *esAPI) writeBatch(ctx context.Context, st *esState, batch []*esWriteIte
 			var docs []map[string]any
 			var di []int
 			for i, it := range its {
-				if it.op != OpDelete {
+				if it.op != OpDelete && it.err == nil {
+					it.err = knnPrepareSource(st.defs[index], it.id, it.source) // os_knn.go
+				}
+				if it.op != OpDelete && it.err == nil {
 					docs = append(docs, it.source)
 					di = append(di, i)
 				}

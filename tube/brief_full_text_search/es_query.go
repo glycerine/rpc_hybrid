@@ -725,6 +725,11 @@ func compileNamed(name string, body any) (esQuery, error) {
 			return ok, b
 		}), func(e *esEnv) ([]int32, bool) { return candsOf(inner, e) }}, nil
 	case "function_score", "script_score":
+		if name == "script_score" {
+			if q, ok, err := knnScriptScore(bm); ok { // the k-NN plugin's scripts (os_knn_query.go)
+				return q, err
+			}
+		}
 		inner, err := compileQuery(bm["query"])
 		if err != nil {
 			return nil, err
@@ -793,7 +798,9 @@ func compileNamed(name string, body any) (esQuery, error) {
 			}
 			return false, 0
 		}), nil
-	case "knn", "semantic", "sparse_vector", "text_expansion", "geo_distance", "geo_shape", "geo_polygon", "shape":
+	case "knn": // the k-NN plugin (os_knn_query.go)
+		return compileKNN(bm)
+	case "semantic", "sparse_vector", "text_expansion", "geo_distance", "geo_shape", "geo_polygon", "shape":
 		return nil, esErr(400, "illegal_argument_exception", "Brief does not support [%s] queries", name)
 	case "more_like_this", "percolate", "pinned", "rule", "wrapper", "intervals", "span_term", "span_near", "span_or", "span_first", "has_child", "has_parent", "parent_id", "distance_feature", "rank_feature":
 		return nil, esErr(400, "illegal_argument_exception", "Brief does not support [%s] queries", name)
