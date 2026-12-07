@@ -213,7 +213,7 @@ func parseSearchBody(q *esReq, body map[string]any, os bool) (*esSearchReq, erro
 		if k.field == "_shard_doc" && os && r.pitID == "" {
 			return nil, esErr(400, "action_request_validation_exception", "Validation Failed: 1: _shard_doc is only supported with point-in-time (PIT). Add a PIT or remove _shard_doc.;")
 		}
-		if k.field == "_id" {
+		if k.field == "_id" && !os { // OpenSearch sorts on _id (OSD's find does)
 			e := esErr(400, "illegal_argument_exception", "Fielddata access on the _id field is disallowed, you can re-enable it by updating the dynamic cluster setting: indices.id_field_data.enabled")
 			return nil, e
 		}
@@ -321,7 +321,7 @@ func (a *esAPI) fanOut(ctx context.Context, st *esState, targets []shardTarget, 
 		}
 		mb, _ := json.Marshal(def.Mappings)
 		rpc := &ESScanRPC{Shard: ShardKey{t.index, t.shard}, Query: qb, Mapping: mb, Sort: sb, Size: size, After: after,
-			PIT: t.pit, Runtime: rb, Now: r.now, ShardIx: i, Stats: r.dfsStats, DFS: r.dfsGather}
+			PIT: t.pit, Runtime: rb, Now: r.now, ShardIx: i, Stats: r.dfsStats, DFS: r.dfsGather, OS: r.os}
 		wg.Add(1)
 		go func(i int, t shardTarget) {
 			defer wg.Done()

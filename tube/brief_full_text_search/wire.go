@@ -143,6 +143,7 @@ type ESScanRPC struct {
 	Stats   []byte   `json:"stats,omitempty" zid:"10"`  // dfs: global term statistics JSON
 	DFS     bool     `json:"dfs,omitempty" zid:"11"`    // only gather term statistics
 	Scroll  bool     `json:"scroll,omitempty" zid:"12"`
+	OS      bool     `json:"os,omitempty" zid:"13"` // OpenSearch dialect: OpenSearch's scoring
 }
 
 type ESScanResp struct {

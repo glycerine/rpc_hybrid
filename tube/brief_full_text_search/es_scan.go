@@ -300,6 +300,7 @@ func esScanShard(ctx context.Context, n *Node, lr *localReplica, q *ESScanRPC) (
 	if err != nil {
 		return nil, err
 	}
+	c.env.os = q.OS
 	if len(q.Stats) > 0 {
 		var g esGlobalStats
 		if json.Unmarshal(q.Stats, &g) == nil {

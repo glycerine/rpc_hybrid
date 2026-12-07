@@ -3366,7 +3366,7 @@ func (z *ESScanRPC) DecodeMsg(dc *msgp.Reader) (err error) {
 
 	var field []byte
 	_ = field
-	const maxFields63zgensym_b622c988693923f0_64 = 13
+	const maxFields63zgensym_b622c988693923f0_64 = 14
 
 	// -- templateDecodeMsg starts here--
 	var totalEncodedFields63zgensym_b622c988693923f0_64 uint32
@@ -3561,6 +3561,12 @@ doneWithStruct63zgensym_b622c988693923f0_64:
 			if err != nil {
 				return
 			}
+		case "OS_zid13_boo":
+			found63zgensym_b622c988693923f0_64[13] = true
+			z.OS, err = dc.ReadBool()
+			if err != nil {
+				return
+			}
 		default:
 			err = dc.Skip()
 			if err != nil {
@@ -3584,9 +3590,9 @@ doneWithStruct63zgensym_b622c988693923f0_64:
 }
 
 // fields of ESScanRPC
-var decodeMsgFieldOrder63zgensym_b622c988693923f0_64 = []string{"Shard_zid00_rct", "Query_zid01_bin", "Mapping_zid02_bin", "Sort_zid03_bin", "Size_zid04_int", "After_zid05_bin", "PIT_zid06_str", "Runtime_zid07_bin", "Now_zid08_i64", "ShardIx_zid09_int", "Stats_zid10_bin", "DFS_zid11_boo", "Scroll_zid12_boo"}
+var decodeMsgFieldOrder63zgensym_b622c988693923f0_64 = []string{"Shard_zid00_rct", "Query_zid01_bin", "Mapping_zid02_bin", "Sort_zid03_bin", "Size_zid04_int", "After_zid05_bin", "PIT_zid06_str", "Runtime_zid07_bin", "Now_zid08_i64", "ShardIx_zid09_int", "Stats_zid10_bin", "DFS_zid11_boo", "Scroll_zid12_boo", "OS_zid13_boo"}
 
-var decodeMsgFieldSkip63zgensym_b622c988693923f0_64 = []bool{false, false, false, false, false, false, false, false, false, false, false, false, false}
+var decodeMsgFieldSkip63zgensym_b622c988693923f0_64 = []bool{false, false, false, false, false, false, false, false, false, false, false, false, false, false}
 
 // fields of ShardKey
 var decodeMsgFieldOrder65zgensym_b622c988693923f0_66 = []string{"Index_zid00_str", "Shard_zid01_int"}
@@ -3596,9 +3602,9 @@ var decodeMsgFieldSkip65zgensym_b622c988693923f0_66 = []bool{false, false}
 // fieldsNotEmpty supports omitempty tags
 func (z *ESScanRPC) fieldsNotEmpty(isempty []bool) uint32 {
 	if len(isempty) == 0 {
-		return 13
+		return 14
 	}
-	var fieldsInUse uint32 = 13
+	var fieldsInUse uint32 = 14
 	isempty[0] = false // struct values are never empty
 	if isempty[0] {
 		fieldsInUse--
@@ -3651,6 +3657,10 @@ func (z *ESScanRPC) fieldsNotEmpty(isempty []bool) uint32 {
 	if isempty[12] {
 		fieldsInUse--
 	}
+	isempty[13] = (!z.OS) // bool, omitempty
+	if isempty[13] {
+		fieldsInUse--
+	}
 
 	return fieldsInUse
 }
@@ -3662,7 +3672,7 @@ func (z *ESScanRPC) EncodeMsg(en *msgp.Writer) (err error) {
 	}
 
 	// honor the omitempty tags
-	var empty_zgensym_b622c988693923f0_67 [13]bool
+	var empty_zgensym_b622c988693923f0_67 [14]bool
 	fieldsInUse_zgensym_b622c988693923f0_68 := z.fieldsNotEmpty(empty_zgensym_b622c988693923f0_67[:])
 
 	// map header
@@ -3878,6 +3888,18 @@ func (z *ESScanRPC) EncodeMsg(en *msgp.Writer) (err error) {
 		}
 	}
 
+	if !empty_zgensym_b622c988693923f0_67[13] {
+		// write "OS_zid13_boo"
+		err = en.Append(0xac, 0x4f, 0x53, 0x5f, 0x7a, 0x69, 0x64, 0x31, 0x33, 0x5f, 0x62, 0x6f, 0x6f)
+		if err != nil {
+			return err
+		}
+		err = en.WriteBool(z.OS)
+		if err != nil {
+			return
+		}
+	}
+
 	return
 }
 
@@ -3890,7 +3912,7 @@ func (z *ESScanRPC) MarshalMsg(b []byte) (o []byte, err error) {
 	o = msgp.Require(b, z.Msgsize())
 
 	// honor the omitempty tags
-	var empty [13]bool
+	var empty [14]bool
 	fieldsInUse := z.fieldsNotEmpty(empty[:])
 	o = msgp.AppendMapHeader(o, fieldsInUse)
 
@@ -3989,6 +4011,12 @@ func (z *ESScanRPC) MarshalMsg(b []byte) (o []byte, err error) {
 		o = msgp.AppendBool(o, z.Scroll)
 	}
 
+	if !empty[13] {
+		// string "OS_zid13_boo"
+		o = append(o, 0xac, 0x4f, 0x53, 0x5f, 0x7a, 0x69, 0x64, 0x31, 0x33, 0x5f, 0x62, 0x6f, 0x6f)
+		o = msgp.AppendBool(o, z.OS)
+	}
+
 	return
 }
 
@@ -4007,7 +4035,7 @@ func (z *ESScanRPC) UnmarshalMsgWithCfg(bts []byte, cfg *msgp.RuntimeConfig) (o 
 
 	var field []byte
 	_ = field
-	const maxFields71zgensym_b622c988693923f0_72 = 13
+	const maxFields71zgensym_b622c988693923f0_72 = 14
 
 	// -- templateUnmarshalMsg starts here--
 	var totalEncodedFields71zgensym_b622c988693923f0_72 uint32
@@ -4278,6 +4306,13 @@ doneWithStruct71zgensym_b622c988693923f0_72:
 			if err != nil {
 				return
 			}
+		case "OS_zid13_boo":
+			found71zgensym_b622c988693923f0_72[13] = true
+			z.OS, bts, err = nbs.ReadBoolBytes(bts)
+
+			if err != nil {
+				return
+			}
 		default:
 			bts, err = msgp.Skip(bts)
 			if err != nil {
@@ -4301,9 +4336,9 @@ doneWithStruct71zgensym_b622c988693923f0_72:
 }
 
 // fields of ESScanRPC
-var unmarshalMsgFieldOrder71zgensym_b622c988693923f0_72 = []string{"Shard_zid00_rct", "Query_zid01_bin", "Mapping_zid02_bin", "Sort_zid03_bin", "Size_zid04_int", "After_zid05_bin", "PIT_zid06_str", "Runtime_zid07_bin", "Now_zid08_i64", "ShardIx_zid09_int", "Stats_zid10_bin", "DFS_zid11_boo", "Scroll_zid12_boo"}
+var unmarshalMsgFieldOrder71zgensym_b622c988693923f0_72 = []string{"Shard_zid00_rct", "Query_zid01_bin", "Mapping_zid02_bin", "Sort_zid03_bin", "Size_zid04_int", "After_zid05_bin", "PIT_zid06_str", "Runtime_zid07_bin", "Now_zid08_i64", "ShardIx_zid09_int", "Stats_zid10_bin", "DFS_zid11_boo", "Scroll_zid12_boo", "OS_zid13_boo"}
 
-var unmarshalMsgFieldSkip71zgensym_b622c988693923f0_72 = []bool{false, false, false, false, false, false, false, false, false, false, false, false, false}
+var unmarshalMsgFieldSkip71zgensym_b622c988693923f0_72 = []bool{false, false, false, false, false, false, false, false, false, false, false, false, false, false}
 
 // fields of ShardKey
 var unmarshalMsgFieldOrder73zgensym_b622c988693923f0_74 = []string{"Index_zid00_str", "Shard_zid01_int"}
@@ -4312,7 +4347,7 @@ var unmarshalMsgFieldSkip73zgensym_b622c988693923f0_74 = []bool{false, false}
 
 // Msgsize returns an upper bound estimate of the number of bytes occupied by the serialized message
 func (z *ESScanRPC) Msgsize() (s int) {
-	s = 1 + 16 + 1 + 16 + msgp.StringPrefixSize + len(z.Shard.Index) + 16 + msgp.IntSize + 16 + msgp.BytesPrefixSize + len(z.Query) + 18 + msgp.BytesPrefixSize + len(z.Mapping) + 15 + msgp.BytesPrefixSize + len(z.Sort) + 15 + msgp.IntSize + 16 + msgp.BytesPrefixSize + len(z.After) + 14 + msgp.StringPrefixSize + len(z.PIT) + 18 + msgp.BytesPrefixSize + len(z.Runtime) + 14 + msgp.Int64Size + 18 + msgp.IntSize + 16 + msgp.BytesPrefixSize + len(z.Stats) + 14 + msgp.BoolSize + 17 + msgp.BoolSize
+	s = 1 + 16 + 1 + 16 + msgp.StringPrefixSize + len(z.Shard.Index) + 16 + msgp.IntSize + 16 + msgp.BytesPrefixSize + len(z.Query) + 18 + msgp.BytesPrefixSize + len(z.Mapping) + 15 + msgp.BytesPrefixSize + len(z.Sort) + 15 + msgp.IntSize + 16 + msgp.BytesPrefixSize + len(z.After) + 14 + msgp.StringPrefixSize + len(z.PIT) + 18 + msgp.BytesPrefixSize + len(z.Runtime) + 14 + msgp.Int64Size + 18 + msgp.IntSize + 16 + msgp.BytesPrefixSize + len(z.Stats) + 14 + msgp.BoolSize + 17 + msgp.BoolSize + 13 + msgp.BoolSize
 	return
 }
 func (z *ESScanRPC) Gstring() (r string) {
@@ -4330,6 +4365,7 @@ func (z *ESScanRPC) Gstring() (r string) {
 	r += fmt.Sprintf("  Stats: %v,\n", z.Stats)
 	r += fmt.Sprintf("    DFS: %v,\n", z.DFS)
 	r += fmt.Sprintf(" Scroll: %v,\n", z.Scroll)
+	r += fmt.Sprintf("     OS: %v,\n", z.OS)
 	r += "}\n"
 	return
 }

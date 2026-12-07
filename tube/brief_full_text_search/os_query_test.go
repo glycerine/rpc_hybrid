@@ -83,8 +83,7 @@ func TestOS_QueryDifferential(t *testing.T) {
 
 // osQueryPending are cases whose fix lies outside the query evaluator.
 var osQueryPending = map[string]string{
-	"find_by_id_sort": "es_search.go rejects a sort on _id in both dialects; OpenSearch allows it (OSD's sorting_params sorts on _id)",
-	"mpp_keyword":     "mapping-aware query errors (match_phrase_prefix on a keyword field is a 400 query_shard_exception) need a compile step that sees the mapping",
+	"mpp_keyword": "mapping-aware query errors (match_phrase_prefix on a keyword field is a 400 query_shard_exception) need a compile step that sees the mapping",
 }
 
 // osScoringWired reports whether the shard scan request carries the
