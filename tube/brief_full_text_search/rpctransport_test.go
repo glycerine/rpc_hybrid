@@ -158,3 +158,68 @@ func TestRPCTransport_ClusterOverTCP(t *testing.T) {
 		return true
 	})
 }
+
+// TestRPCTransport_WedgedClientIsRedialed: a cached client whose calls
+// keep timing out is evicted, so the next call dials afresh. Before this
+// a client whose connection had wedged (its replies never read; the
+// peer's server logging "send timeout") stayed cached forever and every
+// call on it timed out, so a restarted member never caught up. A client
+// that is already down is replaced before use, not used to fail a call.
+func TestRPCTransport_WedgedClientIsRedialed(t *testing.T) {
+	a, b, _, ib := rpcPair(t)
+	release := make(chan struct{})
+	t.Cleanup(func() { close(release) })
+	b.Serve(func(ctx context.Context, from NodeID, method string, req []byte) ([]byte, error) {
+		if method == "hang" {
+			select {
+			case <-release:
+			case <-ctx.Done():
+			}
+			return nil, ctx.Err()
+		}
+		return echoHandler("b")(ctx, from, method, req)
+	})
+	if err := a.Call(bg, ib, "echo", &WireErr{Msg: "x"}, &WireErr{}); err != nil {
+		t.Fatal(err)
+	}
+	if d := a.dials.Load(); d != 1 {
+		t.Fatalf("dials %d, want 1", d)
+	}
+	for i := 0; i < rpcMaxTimeouts; i++ {
+		ctx, cancel := context.WithTimeout(bg, 100*time.Millisecond)
+		err := a.Call(ctx, ib, "hang", &WireErr{}, nil)
+		cancel()
+		if !errors.Is(err, context.DeadlineExceeded) {
+			t.Fatalf("call %d: want deadline exceeded, got %v", i, err)
+		}
+	}
+	if err := a.Call(bg, ib, "echo", &WireErr{Msg: "y"}, &WireErr{}); err != nil {
+		t.Fatal(err)
+	}
+	if d := a.dials.Load(); d != 2 {
+		t.Fatalf("after %d timeouts in a row: dials %d, want 2 (a redial)", rpcMaxTimeouts, d)
+	}
+	// a reply in between resets the count: fewer than the limit, no redial
+	for i := 0; i < rpcMaxTimeouts-1; i++ {
+		ctx, cancel := context.WithTimeout(bg, 100*time.Millisecond)
+		a.Call(ctx, ib, "hang", &WireErr{}, nil)
+		cancel()
+	}
+	if err := a.Call(bg, ib, "echo", &WireErr{}, &WireErr{}); err != nil {
+		t.Fatal(err)
+	}
+	if d := a.dials.Load(); d != 2 {
+		t.Fatalf("dials %d, want still 2", d)
+	}
+	// a client that is down is replaced before use
+	a.mu.Lock()
+	c := a.clients[ib.Addr]
+	a.mu.Unlock()
+	c.Close()
+	if err := a.Call(bg, ib, "echo", &WireErr{Msg: "z"}, &WireErr{}); err != nil {
+		t.Fatalf("a down client must be redialed, not used: %v", err)
+	}
+	if d := a.dials.Load(); d != 3 {
+		t.Fatalf("dials %d, want 3", d)
+	}
+}

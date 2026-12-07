@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/glycerine/greenpack/msgp"
@@ -28,7 +29,13 @@ type RPCTransport struct {
 	clients map[string]*rpc.Client
 	h       Handler
 	closed  bool
+
+	dials atomic.Int64 // clients dialed (tests)
 }
+
+// rpcMaxTimeouts: a cached client whose calls end on their deadline this
+// many times in a row, with no reply in between, is evicted.
+const rpcMaxTimeouts = 3
 
 // NewRPCTransport serves on an existing rpc_hybrid server (for example
 // the Tube node's) and dials peers with clones of cfg.
@@ -94,6 +101,7 @@ func (t *RPCTransport) client(ctx context.Context, addr string) (*rpc.Client, er
 	}
 	ccfg := t.cfg.Clone()
 	ccfg.ClientDialToHostPort = addr
+	t.dials.Add(1)
 	c, err := rpc.NewClient("brief-"+t.self, ccfg)
 	if err != nil {
 		return nil, err
