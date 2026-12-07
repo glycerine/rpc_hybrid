@@ -50,8 +50,8 @@ real rpc_hybrid sockets.
 | 15 | Shard split 2^k -> 2^(k+1) (`_split`, ARCHITECTURE §9.6, §22) | `split.go`, `split_wire.go` | `split_test.go` | 2→4 and 1→8 exact, with routing; the seeding node killed mid-copy; an abandoned request resumed; TLC `BriefSplit_TRUE` complete with no error, `BriefSplit_FALSE` (no GCP = LCP guard) violates `ChildNoPhantom` (§22.7) | DONE |
 | 16 | Snapshots and restore (`_snapshot`, ARCHITECTURE §10, §21) | `snapshot.go`, `snapshot_http.go`, `snapshot_wire.go` | `snapshot_test.go` | TLC `BriefSnapshot` complete with no error; its five bug configs each violate their invariant (§21.8) | DONE |
 | 17 | Search: point-in-time + `search_after`, global-BM25 pre-search (DFS) | `es_scan.go`, `es_search.go`, `shard.go` (op-log pins) | `es_search2_test.go` (`TestES_PointInTime`) | PIT isolation under adds, deletes and updates; `_shard_doc` paging exactly once; close → 404; `TestES_DFS`: 4-shard DFS scores equal 1-shard scores | DONE |
-| 18 | Elasticsearch wire compatibility for Kibana (`KIBANA_SPEC.md`, §20) | `es_*.go` | `es_api_test.go`, `es_search_test.go`, `es_search2_test.go`, `es_replay_test.go`, `es_painless_test.go` | real Kibana 9.5.0 reaches `available` on `brief serve` and the drive matches real ES's golden line; boot compared route by route with the real-ES capture | DONE for T0-T4; ES\|QL (T5) out of scope, advertised disabled |
-| 19 | OpenSearch wire compatibility for OpenSearch-Dashboards (`OPENSEARCH_DASH_SPEC.md`, §20.10) | `es_*.go`, `os_*.go` | `os_*_test.go`, `test_vectors/replay/os_*.json` | real OSD (core and full image) reaches green on `brief serve`; boot compared with the real-OpenSearch capture; spec §9 all T0-T3 rows served; known differences in §20.10 | DONE |
+| 18 | Elasticsearch dialect, built for Kibana 9.5.0 (`KIBANA_SPEC.md`); **no longer a goal**, superseded by row 19 | `es_*.go` (shared with row 19) | `es_*_test.go`, `test_vectors/search/`, Kibana replays | kept green as regression for the ES dialect and the shared code (§20.8, §20.10) | RETIRED (was DONE for T0-T4) |
+| 19 | OpenSearch wire compatibility for OpenSearch-Dashboards (`OPENSEARCH_DASH_SPEC.md`, §20) | `es_*.go`, `os_*.go` | `os_*_test.go`, `test_vectors/replay/os_*.json` | real OSD (core and full image) reaches green on `brief serve`; boot compared with the real-OpenSearch capture; spec §9 all T0-T3 rows served; known differences in §20.10 | DONE |
 | — | API sketch leftovers: `_cat/recovery`, `min_seqno`, `durability` setting, aggregations beyond facets, highlight tests | — | — | — | TODO (aggregations under 18) |
 | — | Deterministic simulation (`synctest` + simnet) and porcupine linearizability (ARCHITECTURE §1) | — | — | — | DEFERRED: the chaos drive covers the faults on the real clock |
 
@@ -1178,131 +1178,159 @@ unchanged.
 
 ---
 
-## 20. Sub-system 18: Elasticsearch wire compatibility for Kibana
+## 20. Sub-system 19: OpenSearch wire compatibility for OpenSearch-Dashboards (absorbs 18)
+
+The goal is to run **OpenSearch-Dashboards (OSD) 3.10.1** unmodified on
+Brief: core OSD and the full docker image with its 16 bundled plugins.
+OPENSEARCH_DASH_SPEC.md (the spec) says, call by call, what OSD sends and
+what it needs back. This section is how Brief does it.
+
+Brief speaks the OpenSearch REST API at `/`, and its own API (§12)
+under `/_brief/`.
+
+**History.** This work began as Elasticsearch compatibility for Kibana
+9.5.0 (KIBANA_SPEC.md). Current Kibana is no longer Apache-2 licensed,
+so Kibana is no longer a goal, and KIBANA_SPEC.md is kept only as a
+record. The Elasticsearch dialect it produced is still served (§20.10):
+OpenSearch and Elasticsearch share most of their REST surface, so the
+same code serves both. Its tests stay green as regression tests
+(§20.8), but no new work targets Kibana.
 
 ### 20.1 Evidence first
 
-KIBANA_SPEC.md plans the work. The **capture** is the source of truth
-(§11.2 there). Kibana 9.7.0 has no image yet, so the target is **Kibana
-9.5.0** (the newest image published). Brief reports version 9.5.0, and
-the version is configurable.
+**The capture is the source of truth** (spec §0.1). The calls OSD makes
+depend on its version, its plugins and its configuration, so they are
+recorded rather than guessed. Tooling (spec §8):
 
-The tooling:
+- `tools/esproxy` sits between OSD and a backend and logs every
+  exchange as JSON lines.
+- `tools/osd/capture.sh <out.jsonl> [backend]` boots, on the host:
+  - real OpenSearch 3.10.1 (`osgold`, :9278, security off);
+  - the proxy;
+  - OSD.
 
-- `tools/esproxy` logs every exchange between Kibana and a real ES 9.5.0
-  (docker, single node, security off) as JSON lines.
-- `test_vectors/capture/9.5.0/fresh_boot.jsonl` is a fresh boot plus a
-  Discover-style session.
-- `tools/inventory.py` turns it into `inventory.txt`: 62 distinct
-  (method, path shape) pairs.
-- `tools/kibana/drive.sh` is the test drive:
-  - it waits for Kibana `available`;
-  - bulk-loads `test_vectors/weblogs.ndjson`;
-  - creates a data view;
-  - runs a Discover search through Kibana's own `/internal/search/ese`
-    (a time range, `multi_match` free text, `date_histogram`, `terms` on
-    `host.keyword`).
+  It waits for OSD's `overall.state == green`. `OSD_CORE=1` strips the
+  bundled plugins. Given a backend (for example `brief serve` on
+  :9333), it captures OSD against that backend instead.
+- The captures are in `test_vectors/capture/os3.10.1/`:
 
-  Against real ES it prints `test_vectors/kibana_drive_golden_es.json`. The
-  same script against Brief must print the same line.
+  | file | what it records |
+  |---|---|
+  | `osd_core_boot.jsonl` | core OSD on real OpenSearch |
+  | `osd_full_boot.jsonl` | the full image on real OpenSearch |
+  | `osd_core_on_brief.jsonl` | core OSD on Brief |
+  | `osd_full_on_brief.jsonl` | the full image on Brief |
 
-What the capture says Kibana's own traffic needs:
+What the captures say OSD needs:
 
-- **Queries:**
-  - `bool` 2185, `term` 1098, `exists` 383, `range` 382, `terms` 262;
-  - `match` 58;
-  - `simple_query_string`, `match_phrase`, `prefix` 7 each;
-  - `nested` 3, `wildcard` 2;
-  - `match_all`, `match_none`.
-- **Aggregations:**
-  - `terms` 421, `cardinality` 61, `filter` 56, `histogram` 48, `nested`
-    37, `avg` 19;
-  - `max_bucket`, `sum`, `date_range`, `min`, `percentiles`, `filters`,
-    `value_count`, `missing`, `reverse_nested`, `multi_terms`, `max`,
-    `date_histogram`, `range`, `stats`, `composite`, `top_metrics`,
-    `percentiles_bucket`.
-- **Body keys:**
-  - `size`, `query`, `seq_no_primary_term`, `sort`, `from`, `aggs`,
-    `track_total_hits`, `timeout`;
-  - `runtime_mappings` 34;
-  - `_source`, `pit` 22, `fields`, `terminate_after`, `post_filter`.
-- **Sorts:**
-  - a Painless `_script` sort (task claiming, 112);
-  - plain field sorts with `unmapped_type`;
-  - `_shard_doc` (PIT reads).
-- **Resource APIs at boot:**
-  - index templates (53 `PUT`), component templates (48), simulate (26);
-  - data streams (34), ILM, ingest pipelines;
-  - `_query` (ES|QL), `_streams`, `_inference`, `_ml`, `_monitoring`.
+- Core OSD boots with **nine calls** (spec §3.1):
+  - identity (`GET /`) and the `_nodes` version poll;
+  - `_cat/plugins`;
+  - its index template check (`_cat/templates`);
+  - creating `.kibana_1` and aliasing `.kibana` to it, after a 404 from
+    each;
+  - the GET form of `_refresh`.
+- The full image adds only **four saved-object finds** (spec §6.1).
+- Discover, Visualize and Dashboards then need:
+  - the search and aggregation surface (spec §4);
+  - point in time on OpenSearch's routes (spec §4.6);
+  - OSD core's Painless scripts (spec §5).
+- The plugins' own APIs (`/_plugins/...`) are needed only when a plugin
+  is used. ISM and observability are implemented (spec §6).
+
+Spec §9 is the endpoint checklist, with each row marked as measured.
 
 ### 20.2 Shape
 
-The ES API is a **second HTTP handler** on the same node:
-`NewESHandler(n, ESConfig)`, served by `brief serve -es :9200`. Brief's
-own API (§12) is unchanged. Files:
+One HTTP handler, `NewESHandler(n, ESConfig)`, serves both dialects at
+`/`. `brief serve` mounts it with Brief's own API under `/_brief/`.
+
+Files:
 
 | file | contents |
 |---|---|
-| `es_http.go` | router, `X-Elastic-Product` on every response, the error shape (§1.4 there), unknown-parameter 400s, `filter_path`, NDJSON, gzip |
-| `es_meta.go` | ES index metadata, ES mappings, dynamic mapping, aliases, generic resource store, index-expression resolution |
-| `es_cluster.go` | T0: `/`, `_nodes`, `_xpack`, `_license`, `_cluster/*`, `_stats`, `_cat` |
-| `es_doc.go` | single-doc APIs, `_bulk`, `_mget`, `_update` (incl. scripts), by-query, `_tasks` |
-| `es_query.go` | query-DSL parser and evaluator, date math, analysis |
-| `es_search.go` | `_search`, `_count`, `_msearch`, PIT, sort, `search_after`, `_source`/`fields` |
-| `es_aggs.go` | aggregations |
-| `es_script.go` | the known-Painless-script registry (§8 there) |
-| `esapi_test.go`, `es_*_test.go` | behavioural tests (§20.8) |
+| `es_http.go` | router, version headers, the error shape (spec §1.4), unknown-parameter 400s, `filter_path`, NDJSON, gzip, dialect choice (§20.10) |
+| `es_meta.go` | index metadata, mappings, dynamic mapping, aliases, generic resource store, index-expression resolution |
+| `es_cluster.go`, `os_t0.go`, `os_cat.go` | identity, `_nodes`, `_cluster/*`, `_stats`, `_cat` |
+| `es_doc.go` | single-doc APIs, `_bulk`, `_mget`, `_update` (including scripts), by-query, `_tasks` |
+| `es_query.go`, `os_query_check.go` | query-DSL parser and evaluator, date math, analysis; mapping-aware shard failures |
+| `es_search.go`, `os_search.go`, `es_scan.go`, `os_pit.go` | `_search`, `_count`, `_msearch`, PIT (both route families), sort, `search_after`, `_source`/`fields` |
+| `es_aggs.go`, `os_aggs_*.go` | aggregations, including pipelines, t-digest and HDR percentiles, geo |
+| `es_script.go`, `es_painless.go` | Painless (§20.7) |
+| `os_ism.go`, `os_ism_run.go`, `os_obs.go` | the ISM and observability plugin APIs |
+| `os_*_test.go`, `es_*_test.go` | behavioural and differential tests (§20.8) |
 
 ### 20.3 Metadata: linearizable, in the control plane
 
-`KIBANA_SPEC` §10.1 requires index creation, aliases, mappings,
-settings and blocks to be linearizable. They all live in Tube via CAS.
+OSD's saved-object migration (spec §3.3) depends on these operations
+being linearizable:
 
-- **`IndexMeta.ES`** holds the index's ES definition: mappings (with
+- index creation, where exactly one of several racing creators wins;
+- the alias swap;
+- mappings, settings and blocks.
+
+They all live in Tube and change by CAS.
+
+- **`IndexMeta.ES`** holds the index's definition: mappings (with
   `_meta`, verbatim), flat settings, and creation date. Changes are made
   by CAS on the catalog record.
-  - Names follow ES rules: lowercase; may start with `.`; must not start
-    with `_`, `-` or `+`; none of `\ / * ? " < > | , #` or space; not
-    `.` or `..`; at most 255 bytes. `ValidIndexName` widens to that.
-  - `.kibana_9.5.0_001` is an ordinary index. The name never appears in
-    a file path; shard directories use the UUID.
-- **Aliases: one record, `brief-es/aliases`.** `POST /_aliases` is one
-  CAS of that record, so all its actions apply atomically or not at all
-  (KIBANA_SPEC §3.4, the upgrade's linearization point). `must_exist`
-  and `remove_index` are validated against the same read.
-  `remove_index` marks the index deleting in the catalog first, then CASes
-  the aliases record. A crash between the two leaves an alias to a
-  deleting index, which the resolver skips.
-- **Other resources** (index and component templates, legacy templates,
-  ILM policies, ingest pipelines, data streams, cluster settings) are
-  stored verbatim in table `brief-es`, keyed `<kind>/<name>`, with
-  faithful GET round trips (KIBANA_SPEC §7).
+  - Names follow OpenSearch rules (spec §1.6):
+    - lowercase;
+    - may start with `.`;
+    - must not start with `_`, `-` or `+`;
+    - none of `\ / * ? " < > | , #` or space;
+    - not `.` or `..`;
+    - at most 255 bytes.
+
+    `ValidIndexName` widens to that.
+  - `.kibana_1`, the name OSD still uses for its saved objects, is an
+    ordinary index. An index name never appears in a file path: shard
+    directories use the UUID.
+- **Aliases: one record, `brief-es/aliases`.**
+  - `POST /_aliases` is one CAS of that record, so all its actions apply
+    atomically or not at all. This is the migration's linearization
+    point: `.kibana` moves to the new index in one step.
+  - `must_exist` and `remove_index` are validated against the same read.
+  - `remove_index` first marks the index deleting in the catalog, then
+    CASes the aliases record. A crash between the two leaves an alias to
+    a deleting index, which the resolver skips.
+- **Other resources** are stored verbatim in table `brief-es`, keyed
+  `<kind>/<name>`, and GET returns them as stored. These are index and
+  component templates, legacy templates, ingest pipelines, data streams
+  and cluster settings.
+- **Plugin state** is kept where the real plugins keep it, as documents
+  in their hidden indices. ISM uses `.opendistro-ism-config` and
+  observability uses `.opensearch-observability`, so the plugins' own
+  index reads see the same documents.
   - Composable templates take effect when an index is **auto-created**:
     the highest-priority match is merged with its component templates.
   - `data_stream: {}` makes a matching name a data stream: a backing
-    index `.ds-<name>-<yyyy.MM.dd>-000001` plus a record. Writes go to
-    the backing index and searches fan out to it.
-  - Ingest pipelines are stored, never run. A write naming one with
+    index `.ds-<name>-000001` plus a record. Writes go to the backing
+    index, and searches fan out to it.
+  - Ingest pipelines are stored, never run. A write that names one with
     `pipeline=` gets a 400, never a silent skip.
 
 ### 20.4 Documents
 
-Brief already has what §1.5 there asks for:
+Brief already has what spec §1.5 asks for:
 
 - per-doc `_seq_no` (the shard op seq), `_primary_term` (the shard term),
   `_version`;
 - OCC via `if_seq_no`/`if_primary_term`.
 
-The ES layer adds:
+The API layer adds:
 
 - **Dynamic mapping.** Before a write is forwarded, the coordinator
-  checks the doc against the index's ES mapping.
+  checks the doc against the index's mapping.
   - `dynamic: strict` → 400 `strict_dynamic_mapping_exception`, with the
-    reason string from §1.4 there.
+    reason string from spec §1.4.
   - `dynamic: true` adds the new fields by CAS on `IndexMeta.ES` before
-    the write is acknowledged. A JSON string becomes `text` plus
-    `.keyword`, or `date` if it parses as one. An integer becomes `long`,
-    a float `float`, a boolean `boolean`.
+    the write is acknowledged. A JSON value maps as follows:
+    - a string becomes `text` plus `.keyword`, or `date` if it parses
+      as one;
+    - an integer becomes `long`;
+    - a float becomes `float`;
+    - a boolean becomes `boolean`.
 
   A new field is in the mapping before any doc that uses it is visible,
   so `_mapping` and `_field_caps` never lag the data.
@@ -1312,7 +1340,9 @@ The ES layer adds:
   - partial doc merge (objects recurse, arrays replace);
   - `upsert`, `doc_as_upsert`, `detect_noop`;
   - `retry_on_conflict`;
-  - scripts from the registry (§20.7).
+  - scripts (§20.7);
+  - `get._source` in the response, which OSD's saved-objects update
+    requires (spec §3.5).
 
   It runs as a read, then a conditional write with
   `if_seq_no`/`if_primary_term`, retried. That is OCC, so it is atomic
@@ -1321,8 +1351,8 @@ The ES layer adds:
 
 ### 20.5 Search executor
 
-Kibana needs exact ES semantics over a small, mostly keyword-typed
-corpus. Each kind of field must behave per its mapping:
+OSD needs exact OpenSearch semantics over its saved objects (a small,
+mostly keyword-typed corpus) as well as over user data. Each kind of field must behave per its mapping:
 
 - `term` on `text` compares against analysed tokens;
 - `term` on `keyword` is exact;
@@ -1330,7 +1360,7 @@ corpus. Each kind of field must behave per its mapping:
 - an unmapped field matches nothing.
 
 Brief's bleve index was built for Brief's own API with bleve mappings,
-not ES ones. So the ES layer has its **own exact evaluator**: a pure Go
+not OpenSearch ones. So the API layer has its **own exact evaluator**: a pure Go
 function of (document `_source`, ES mapping, query). The same code runs
 on the shard (filtering) and the coordinator (sorting, aggregating).
 Steps:
@@ -1339,7 +1369,7 @@ Steps:
    node pinned by a PIT.
    1. Scan the shard's documents (`DocPage`, under a PIT view if given).
    2. Evaluate the query. BM25 for `match`-family clauses uses
-      shard-local statistics gathered in the same scan (ES's default
+      shard-local statistics gathered in the same scan (the default
       `query_then_fetch`).
    3. Return the count. With no aggregations, also return the shard's
       top `from+size` by the sort, after `search_after`. With
@@ -1351,12 +1381,13 @@ Steps:
 
 Visibility: the scan reads the document store, which is updated at
 commit. Every acknowledged write is therefore searchable at once.
-`refresh` and `_refresh` are trivially satisfied; §1.8 there allows
-this.
+`refresh` (including `wait_for`) and `_refresh` are trivially
+satisfied.
 
 Cost: a search reads every document of the shards it targets. That is
-right for Kibana's system indices and for moderate data. **TODO
-(performance):** derive bleve fields from ES mappings and use bleve
+right for OSD's system indices (`.kibana`, the plugins' indices) and
+for moderate data. **TODO (performance):** derive bleve fields from the
+mappings and use bleve
 for candidate pruning, keeping the evaluator as the semantics.
 
 Point in time (shared with status-board row 17):
@@ -1381,8 +1412,9 @@ Point in time (shared with status-board row 17):
 
 ### 20.6 Write blocks and their linearization
 
-`index.blocks.write=true` must hold "after the call returns, no further
-write succeeds" (KIBANA_SPEC §3.6). Writes are admitted by shard
+`index.blocks.write=true` must mean that after the call returns, no
+further write succeeds. Shard split relies on this, and so do clients
+that block an index before copying or migrating it. Writes are admitted by shard
 primaries, so a flag in the catalog is not enough: a primary with a
 stale view would keep admitting writes. Protocol:
 
@@ -1412,79 +1444,125 @@ after the confirm is never acked (§20.9).
 
 ### 20.7 Painless
 
-Painless runs in two tiers (`es_script.go`, `es_painless.go`). A
-script's source is normalised (comments stripped, whitespace collapsed).
+Brief does not embed Painless. It recognises scripts and runs Go
+equivalents, in three tiers (`es_script.go`, `os_aggs_script.go`,
+`es_painless.go`). A script's source is first normalised: comments
+stripped, whitespace collapsed.
 
 1. **Registry.** Fingerprints of the normalised source select a Go
-   equivalent:
-   - update scripts (`ctx._source`): the usage counters, the lock
-     manager's acquire (with `scripted_upsert`) and release,
-     `remove_references_to`, `delete_by_namespace`, legacy URL aliases,
-     simple assignments;
-   - doc-value scripts: the task manager's claim sort (priority with
-     `priority_map`) and `runAt`/`retryAt` sort, the overdue runtime
-     field, Fleet's agent status (its offline cutoff read from the
-     literal), the alerting rule and action-policy fields.
-2. **Interpreter**, for doc-value scripts no fingerprint matches: the
-   subset Kibana's telemetry and Fleet scripts are written in.
-   Declarations, `if`/`else`, `for (x in e)`, `emit`, `return`;
-   `params`, `params._source`, `doc['f']` (`.value`, `.size()`,
-   `doc.containsKey` meaning "is mapped"), map and list access, casts,
-   comparisons, `&&`/`||`/`!`, the ternary, and a few String, Instant
-   and ZonedDateTime methods. An undeclared name, arithmetic or
-   `instanceof` does not parse. A runtime error (a null dereference, a
-   null cast to long) yields no value for that document.
+   equivalent.
+   - OSD core's saved-object scripts (spec §5) are here:
+     - `incrementCounter` (with `upsert`);
+     - `deleteByNamespace`;
+     - `deleteByWorkspace`.
+   - The rest of the registry are the Kibana scripts from the earlier
+     work. They are kept for the ES dialect:
+     - update scripts (usage counters, the lock manager, reference and
+       namespace removal);
+     - doc-value scripts (the task manager's sorts, Fleet's agent
+       status, alerting fields).
+2. **Expressions**, for one-line doc-value scripts such as an OSD
+   scripted field (`doc['timestamp'].value.getHour()`) and for
+   `bucket_script`/`bucket_selector`. This tier is a small expression
+   language with Painless's arithmetic:
+   - literals, `params`, `doc['f']` values, `Math.*`, and the
+     `ZonedDateTime` getters;
+   - `+ - * / %`, with integer division of integers;
+   - comparisons, `&&`/`||`/`!`, the ternary, and numeric casts.
+3. **Interpreter**, for statement scripts:
+   - **Doc-value scripts** (runtime fields, script sorts, script
+     queries):
+     - declarations, `if`/`else`, `for (x in e)`, `emit`, `return`;
+     - `params`, `params._source`, and `doc['f']` (`.value`, `.size()`,
+       and `doc.containsKey`, meaning "is mapped");
+     - map and list access, casts, comparisons and boolean operators.
+   - **Update scripts** (`_update`, `_update_by_query`):
+     - `ctx._source` read and written;
+     - `ctx.op`;
+     - `=`, `+=` and `-=`;
+     - the list and map mutators, with `Collections.singleton`.
 
-A script outside both gets 400 `script_exception` (`brief: unsupported
+     OSD core's scripts are inside this subset too, so the registry is
+     only a fast path for them (tested both ways by
+     `TestPainless_OSDScriptsBothTiers`).
+   - A runtime error (a null dereference, a bad cast) yields no value
+     for that document.
+
+A script outside all three gets 400 `script_exception` (`brief: unsupported
 painless script` in `caused_by`): the plugin that sent it degrades;
-Brief never guesses. ES compiles scripts per shard, so a search that
-reaches no shard (a missing index with `ignore_unavailable`, a PIT over
-nothing) answers 200 without compiling them, as ES does.
+Brief never guesses. OpenSearch compiles scripts per shard, so a search
+that reaches no shard (a missing index with `ignore_unavailable`, a PIT
+over nothing) answers 200 without compiling them, as OpenSearch does.
 
 ### 20.8 Tests (written before the code)
 
-1. **T0** (`es_cluster_test.go`), per KIBANA_SPEC §2.8 items 1-3 and 5-11:
-   - product header on every route, including 400s and 404s;
-   - `filter_path` table;
-   - `_nodes` with the filter;
-   - clock skew;
-   - `_xpack`;
-   - `_cluster/health` green, yellow and red, and `wait_for_status`
-     timing out to 408;
-   - flat settings;
-   - an unknown parameter → 400.
-2. **T1** (`es_doc_test.go`, `es_meta_test.go`), the §3.12 matrix rows
-   for:
-   - `PUT /{index}`, including a 16-goroutine race in which exactly one
+Every expected answer comes from real OpenSearch 3.10.1, either from a
+capture or from a golden recorded against `osgold` (spec §8.3).
+
+1. **T0: handshake and identity** (`os_t0_test.go`, `os_cat_test.go`,
+   spec §2.6). These cover:
+   - `GET /` and `HEAD /`;
+   - dialect selection;
+   - the `_nodes` version poll;
+   - `_cluster/health`;
+   - the `_cat` renames and `_cat/plugins`;
+   - errors: no handler, wrong method, `_`-prefixed index names, a
+     missing or wrong `Content-Type`, and error type names;
+   - the GET form of `_refresh` and `_flush`.
+2. **T1: saved objects and migrations** (`os_meta_test.go`,
+   `os_doc_test.go`, `es_api_test.go`, spec §3.6). These cover:
+   - `.kibana_1`'s mappings round trip;
+   - settings, `_field_caps` and data streams;
+   - `_update` returning `get._source`;
+   - a 16-goroutine index-creation race in which exactly one creator
      wins;
-   - `GET /{index}`, aliases, including an atomicity case where action
-     3 of 3 fails and nothing changes;
-   - mapping merge, strict mapping, write blocks;
-   - doc CRUD, `_update`, `_mget`, `_bulk`;
-   - ubq/dbq with `_tasks`;
-   - PIT.
-3. **Write-block linearizability.** A writer hammers an index. After
-   `PUT _settings {blocks.write}` returns, no write succeeds.
-4. **Search** (`es_query_test.go`): per query type and option, a table
-   from query to expected `_id` set over a fixture corpus. Expected
-   sets for the boot-critical clauses come from the real ES 9.5.0, via
-   the same table run against it.
-5. **Aggregations:** table tests per aggregation. `date_histogram`
-   buckets on the weblogs fixture must equal the golden.
-6. **Search differential** (`es_search_test.go`): 90 cases against
-   goldens recorded from real ES 9.5.0 (`tools/esgolden.py`); scores
-   within 1e-3.
-7. **Replay** (`es_replay_test.go`): request sequences with real ES's
-   answers (`test_vectors/replay/*.json`), either cut from Kibana's boot
-   capture or recorded from real ES with `tools/esreplay_record.py`
-   (Kibana's own mappings and requests over sample documents). Brief
-   must give the same status and body, volatile fields scrubbed.
-8. **Test drive:** real Kibana 9.5.0 against `brief serve` (the ES API
-   is always on at `/`, Brief's own API under `/_brief/`).
-   `tools/kibana/drive.sh` must reach `available` and print the golden
-   line. Each drive is captured through `tools/esproxy` and compared
-   with the real-ES capture route by route; every difference found
-   became a replay fixture or test first.
+   - alias atomicity: action 3 of 3 fails and nothing changes;
+   - write blocks, including `TestES_WriteBlockIsLinearizable`: a writer
+     hammers an index, and no write succeeds after
+     `PUT _settings {blocks.write}` returns.
+3. **T2: search** (`os_search_test.go`, `os_query_test.go`,
+   `os_query_analyze_test.go`, `os_geo_query_test.go`,
+   `os_float_fields_test.go`, `os_pit_test.go`):
+   - the query differential: 113 OSD-shaped cases
+     (`test_vectors/os_query/`, generated by `gen.py`) against goldens
+     from OpenSearch;
+   - mapping-aware shard failures;
+   - PIT on OpenSearch's routes.
+4. **T2: aggregations** (`os_aggs_test.go`): 98 differential cases
+   against OpenSearch goldens (`test_vectors/os_aggs/`), exact to 1e-15.
+   Recording uses `OS_AGGS_RECORD_PREFIX` so it never touches another
+   run's indices.
+5. **Painless** (`os_painless_test.go`): OSD's scripts through the
+   registry and through the interpreter alone.
+6. **T3: plugins** (`os_ism_test.go`, `os_obs_test.go`):
+   - ISM: policy CRUD and validation, the runner's state machine, step
+     messages, retries, `change_policy` and the `query_string` filter,
+     with shapes captured from the real plugin's runner;
+   - observability objects.
+7. **Replay** (`es_replay_test.go`): request sequences with
+   OpenSearch's answers (`test_vectors/replay/os_*.json`):
+   - core boot;
+   - second boot;
+   - migration;
+   - saved objects;
+   - the full image's finds.
+
+   Brief must give the same status and scrubbed body.
+8. **Real OSD** (spec §8.4): `tools/osd/capture.sh` against
+   `brief serve`, run twice: core, then the full image. OSD must reach
+   green, and the method/path/status multiset must match the run on
+   real OpenSearch. Every difference found became a replay step or a
+   test first.
+
+**ES-dialect regression.** The Kibana-era tests still run unchanged:
+- `es_*_test.go`;
+- the 90-case search differential against ES 9.5.0 goldens
+  (`test_vectors/search/`);
+- the Kibana replays in `test_vectors/replay/`.
+
+They pin the Elasticsearch dialect (§20.10) and the shared code under
+it. `tools/kibana/drive.sh` and the ES 9.5.0 capture remain, but are no
+longer run as part of the goal.
 
 ### 20.9 Phases 5 and 6 items that ride on this
 
@@ -1499,15 +1577,16 @@ nothing) answers 200 without compiling them, as ES does.
   statistics.
 - **Snapshots** (row 16): §21.
 
-### 20.10 The OpenSearch dialect
+### 20.10 Two dialects from one router
 
-Current Kibana is no longer Apache-2 licensed, so Brief's primary target is
-OpenSearch-Dashboards on the OpenSearch REST API (OPENSEARCH_DASH_SPEC.md).
-Both products descend from Elasticsearch 7.10.2, and most of the surface
-is shared. Brief serves both dialects from one router:
+OpenSearch and Elasticsearch both descend from Elasticsearch 7.10.2, and
+most of their REST surface is shared. Brief serves both from one router.
+OpenSearch is the target; the ES dialect is the Kibana-era remainder
+(§20, History).
 - **Dialect choice.** `osDialect` picks per request. A request gets the
   ES dialect only if it carries an Elasticsearch vendor media type or
-  `X-Elastic-Product-Origin`, as Kibana and the ES clients always do.
+  `X-Elastic-Product-Origin`, as the ES clients always do. Everything
+  else, OSD included, gets the OpenSearch dialect.
   `esReq.os` carries the choice to the handlers.
 - **Differences** are confined to the places where the products diverge:
   identity (`GET /`, `_nodes`: OpenSearch 3.11.0), headers
@@ -1517,10 +1596,9 @@ is shared. Brief serves both dialects from one router:
 - **Extension points.** New endpoint families register through
   `esRouteHooks`, and new node RPCs through `nodeRPCHooks`. Their files
   then need no edits to the shared router or the dispatch switch.
-- **What OSD needs.** OSD core boots with nine calls, and the full docker
-  image (16 plugins) adds only four saved-object finds (spec §3.1,
-  §6.1). OpenSearch plugin APIs (`/_plugins/...`) are implemented per
-  plugin, by value. ISM and observability come first.
+- **Plugin APIs.** OpenSearch plugin APIs (`/_plugins/...`) are
+  implemented per plugin, by value. ISM and observability are done
+  (§20.1).
 - **Mapping-aware checks.** A query is compiled once, without the
   mapping; `os_query_check.go` fails the shards of indices whose mapping
   cannot run it, as OpenSearch does (`geo_bounding_box` on an unmapped
