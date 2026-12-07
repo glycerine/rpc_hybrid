@@ -454,8 +454,13 @@ func TestFileCopy_RestartedMemberGetsDeltaAndKeepsConcurrentWrites(t *testing.T)
 	const maxConcurrent = 1000 // docs written while c restarts and is copied
 	outage := func(missed int) (sent int64, last int) {
 		c.stop("c")
+		stoppedAt := uint64(next) // c held every doc so far
 		c.bulk(c.node("a"), "fc", next, next+missed, "fresh") // > MaxRetainOps: c needs a full copy
 		next += missed
+		// only once c is out of the in-sync set and the log is truncated
+		// past it: if c restarts while the primary still retains its ops,
+		// it catches up by replay and no file copy happens
+		c.waitNeedsFullCopy("c", stoppedAt)
 		before := c.syncs["a"].BytesSent() + c.syncs["b"].BytesSent()
 		// concurrent ingest while c restarts and is copied. The writer
 		// only reports: a failure reaches the test goroutine through
@@ -542,8 +547,8 @@ func TestFileCopy_RestartedMemberGetsDeltaAndKeepsConcurrentWrites(t *testing.T)
 	first, last1 := outage(1500)
 	size1 := storeSize()
 	n1 := next
-	second, last2 := outage(1100)
-	t.Logf("concurrent docs: first %d, second %d", last1-n0-1500, last2-n1-1100)
+	second, last2 := outage(1500) // past MaxRetainOps by a margin: truncation lags it
+	t.Logf("concurrent docs: first %d, second %d", last1-n0-1500, last2-n1-1500)
 	size2 := storeSize()
 	t.Logf("first file copy sent %d bytes (store %d); second sent %d (store %d); pushes a=%d b=%d, aborted a=%d b=%d",
 		first, size1, second, size2, c.syncs["a"].Pushes(), c.syncs["b"].Pushes(), c.syncs["a"].Aborts(), c.syncs["b"].Aborts())
