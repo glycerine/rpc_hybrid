@@ -614,7 +614,9 @@ func plEqual(a, b any) bool {
 	case string, bool:
 		return a == b
 	}
-	return js(a) == js(b)
+	ja, _ := json.Marshal(a)
+	jb, _ := json.Marshal(b)
+	return string(ja) == string(jb)
 }
 
 func plIterate(v any) []any {
