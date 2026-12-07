@@ -47,8 +47,9 @@ type esSearchReq struct {
 	highlight         any
 	hl                *hlSpec
 	now               int64
-	os                bool // the OpenSearch dialect (OPENSEARCH_DASH_SPEC §0.2)
-	phaseTook         bool // OpenSearch's ?phase_took=true
+	os                bool   // the OpenSearch dialect (OPENSEARCH_DASH_SPEC §0.2)
+	phaseTook         bool   // OpenSearch's ?phase_took=true
+	sp                *spReq // the search pipeline (os_search_pipeline.go)
 }
 
 const esMaxResultWindow = 10000
@@ -400,8 +401,11 @@ func (a *esAPI) runSearch(ctx context.Context, expr string, o resolveOpts, r *es
 	if r.pitID != "" {
 		a.pits.touch(r.pitID)
 	}
-	targets, _, err := a.targetsFor(ctx, st, expr, o, r)
+	targets, names, err := a.targetsFor(ctx, st, expr, o, r)
 	if err != nil {
+		return nil, err
+	}
+	if err := a.spBegin(ctx, st, names, r); err != nil {
 		return nil, err
 	}
 	if len(targets) == 0 {
@@ -418,7 +422,7 @@ func (a *esAPI) runSearch(ctx context.Context, expr string, o resolveOpts, r *es
 		if r.pitID != "" {
 			resp["pit_id"] = r.pitID
 		}
-		return resp, nil
+		return a.spEnd(r, resp)
 	}
 	if err := checkScripts(r); err != nil {
 		return nil, err
@@ -688,7 +692,7 @@ func (a *esAPI) runSearch(ctx context.Context, expr string, o resolveOpts, r *es
 	if r.pitID != "" {
 		resp["pit_id"] = r.pitID
 	}
-	return resp, nil
+	return a.spEnd(r, resp)
 }
 
 // dfsRound is the first round of dfs_query_then_fetch: every target
@@ -920,10 +924,15 @@ func (a *esAPI) search(q *esReq) error {
 			return err
 		}
 	}
+	sp, err := a.spResolve(q.ctx, q, body)
+	if err != nil {
+		return err
+	}
 	r, err := parseSearchReq(q, body)
 	if err != nil {
 		return err
 	}
+	r.sp = sp
 	r.phaseTook = q.os && q.param("phase_took") == "true"
 	if sc := q.param("scroll"); sc != "" {
 		return a.startScroll(q, r, sc)
@@ -1076,7 +1085,14 @@ func (a *esAPI) msearch(q *esReq) error {
 					}
 				}
 			}
-			r, err := parseSearchBody(nil, it.body, q.os)
+			sp, err := a.spResolve(q.ctx, nil, it.body)
+			var r *esSearchReq
+			if err == nil {
+				r, err = parseSearchBody(nil, it.body, q.os)
+			}
+			if err == nil {
+				r.sp = sp
+			}
 			if err == nil && q.boolParam("rest_total_hits_as_int", false) {
 				r.totalAsInt, r.trackTotal = true, true
 			}
