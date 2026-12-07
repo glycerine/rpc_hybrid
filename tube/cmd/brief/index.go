@@ -28,13 +28,17 @@ files and files over 4 MB are skipped.
 flags:
 `
 
-// indexCmd runs "brief index <index> <path>...".
-func indexCmd(ctx context.Context, args []string, stdout, stderr io.Writer) int {
+// indexCmd runs "brief index <index> <path>...". verbose (brief -v, or
+// its own -v) lists each file as it is sent. It says at once what it is
+// doing, sends documents in batches while it walks, reports progress
+// every few seconds, and prints the reason of every failed document.
+func indexCmd(ctx context.Context, args []string, stdout, stderr io.Writer, verbose bool) int {
 	fs := flag.NewFlagSet("brief index", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	base := fs.String("url", envOr("BRIEF_URL", "http://127.0.0.1:9200"), "a node's HTTP API base URL ($BRIEF_URL)")
 	shards := fs.Int("shards", 0, "shards of the index if it is created (power of two; 0 = the default)")
 	exts := fs.String("ext", "", "comma-separated file extensions indexed under directories (default: common text types)")
+	fs.BoolVar(&verbose, "v", verbose, "list each file as it is sent")
 	fs.Usage = func() {
 		fmt.Fprint(stderr, indexUsage)
 		fs.PrintDefaults()
@@ -53,20 +57,61 @@ func indexCmd(ctx context.Context, args []string, stdout, stderr io.Writer) int 
 	if *exts != "" {
 		el = strings.Split(*exts, ",")
 	}
-	docs, skipped, err := brief.DocsFromPaths(paths, el)
+	a := &adminClient{base: strings.TrimRight(*base, "/"), http: &http.Client{Timeout: 5 * time.Minute}, stdout: stdout}
+	fmt.Fprintf(stderr, "brief index: indexing %s into %q at %s\n", strings.Join(paths, " "), index, a.base)
+	if err := a.ensureIndex(ctx, index, *shards); err != nil {
+		fmt.Fprintln(stderr, "brief index:", err)
+		return 1
+	}
+	var (
+		b        docBatcher
+		sent     int
+		nfail    int
+		walked   int
+		lastNote = time.Now()
+	)
+	send := func(batches [][]byte) error {
+		for _, body := range batches {
+			n, failed, err := a.bulkItems(ctx, index, body)
+			if err != nil {
+				return err
+			}
+			for _, f := range failed {
+				fmt.Fprintf(stderr, "brief index: failed: %s\n", f)
+			}
+			sent += n
+			nfail += len(failed)
+		}
+		if !verbose && time.Since(lastNote) >= 2*time.Second {
+			fmt.Fprintf(stderr, "brief index: %d files sent so far\n", sent)
+			lastNote = time.Now()
+		}
+		return nil
+	}
+	err = brief.WalkPaths(paths, el, func(d brief.WriteReq, path string) error {
+		walked++
+		if verbose {
+			fmt.Fprintf(stderr, "brief index: %s\n", path)
+		}
+		if b.add(d) {
+			return send(b.batches())
+		}
+		return nil
+	}, func(p string) {
+		fmt.Fprintf(stderr, "brief index: skipped %s (binary, over 4 MB, or not a regular file)\n", p)
+	})
+	if err == nil {
+		err = send(b.batches())
+	}
 	if err != nil {
 		fmt.Fprintln(stderr, "brief index:", err)
 		return 1
 	}
-	for _, p := range skipped {
-		fmt.Fprintf(stderr, "brief index: skipped %s (binary, over 4 MB, or not a regular file)\n", p)
-	}
-	a := &adminClient{base: strings.TrimRight(*base, "/"), http: &http.Client{Timeout: 5 * time.Minute}, stdout: stdout}
-	if err := a.loadDocs(ctx, index, *shards, docs, stderr); err != nil {
-		fmt.Fprintln(stderr, "brief index:", err)
+	if nfail > 0 {
+		fmt.Fprintf(stdout, "indexed %d of %d files from %d path(s) into %s; %d failed\n", sent-nfail, walked, len(paths), index, nfail)
 		return 1
 	}
-	fmt.Fprintf(stdout, "indexed %d files from %d path(s) into %s\n", len(docs), len(paths), index)
+	fmt.Fprintf(stdout, "indexed %d files from %d path(s) into %s\n", sent, len(paths), index)
 	return 0
 }
 

@@ -74,6 +74,21 @@ const MaxFileDocBytes = 4 << 20
 // file name, url its file:// URL, body its content. Hidden files and
 // directories, binary files and files over MaxFileDocBytes are skipped.
 func DocsFromDir(dir string, exts []string) ([]WriteReq, error) {
+	var out []WriteReq
+	err := walkDirDocs(dir, exts, func(d WriteReq, _ string) error {
+		out = append(out, d)
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+// walkDirDocs calls fn, in walk order, with the document DocsFromDir
+// makes for each text file under dir and the file's absolute path. An
+// error from fn stops the walk and is returned.
+func walkDirDocs(dir string, exts []string, fn func(doc WriteReq, path string) error) error {
 	if len(exts) == 0 {
 		exts = DefaultTextExts
 	}
@@ -86,13 +101,22 @@ func DocsFromDir(dir string, exts []string) ([]WriteReq, error) {
 	}
 	abs, err := filepath.Abs(dir)
 	if err != nil {
-		return nil, err
+		return err
 	}
-	var out []WriteReq
-	err = filepath.WalkDir(abs, func(p string, d fs.DirEntry, err error) error {
+	// WalkDir does not follow a symlink at its root (it would see just
+	// the link): walk the target, and name the files under abs as given,
+	// so their urls, and a later deindex of the same path, agree.
+	root := abs
+	if fi, err := os.Lstat(abs); err == nil && fi.Mode()&os.ModeSymlink != 0 {
+		if r, err := filepath.EvalSymlinks(abs); err == nil {
+			root = r
+		}
+	}
+	return filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err
 		}
+		p = abs + p[len(root):]
 		if p != abs && strings.HasPrefix(d.Name(), ".") {
 			if d.IsDir() {
 				return filepath.SkipDir
@@ -107,14 +131,10 @@ func DocsFromDir(dir string, exts []string) ([]WriteReq, error) {
 		}
 		rel, _ := filepath.Rel(abs, p)
 		if doc, ok := fileDoc(p, rel); ok {
-			out = append(out, doc)
+			return fn(doc, p)
 		}
 		return nil
 	})
-	if err != nil {
-		return nil, err
-	}
-	return out, nil
 }
 
 // fileDoc makes the document for the file at absolute path p, shown as
@@ -144,38 +164,62 @@ func fileDoc(p, rel string) (WriteReq, bool) {
 // is reported in skipped. A file reached twice makes one document. A path
 // that does not exist is an error.
 func DocsFromPaths(paths []string, exts []string) (docs []WriteReq, skipped []string, err error) {
-	seen := map[string]bool{}
-	add := func(d WriteReq) {
-		if !seen[d.ID] {
-			seen[d.ID] = true
-			docs = append(docs, d)
-		}
+	err = WalkPaths(paths, exts, func(d WriteReq, _ string) error {
+		docs = append(docs, d)
+		return nil
+	}, func(p string) { skipped = append(skipped, p) })
+	if err != nil {
+		return nil, nil, err
 	}
-	for _, path := range paths {
+	return docs, skipped, nil
+}
+
+// WalkPaths is DocsFromPaths as a stream: it calls fn with each document
+// and its file's absolute path as it is found, and skipped with each named
+// file it cannot index, so a caller can send documents while the walk
+// goes on. Every path is checked to exist before any document is made.
+// An error from fn stops the walk and is returned.
+func WalkPaths(paths []string, exts []string, fn func(doc WriteReq, path string) error, skipped func(path string)) error {
+	abss := make([]string, len(paths))
+	for i, path := range paths {
 		abs, err := filepath.Abs(path)
 		if err != nil {
-			return nil, nil, err
+			return err
 		}
+		if _, err := os.Stat(abs); err != nil {
+			return err
+		}
+		abss[i] = abs
+	}
+	seen := map[string]bool{}
+	once := func(d WriteReq, p string) error {
+		if seen[d.ID] {
+			return nil
+		}
+		seen[d.ID] = true
+		return fn(d, p)
+	}
+	for i, abs := range abss {
 		info, err := os.Stat(abs)
 		if err != nil {
-			return nil, nil, err
+			return err
 		}
 		if info.IsDir() {
-			ds, err := DocsFromDir(abs, exts)
-			if err != nil {
-				return nil, nil, err
-			}
-			for _, d := range ds {
-				add(d)
+			if err := walkDirDocs(abs, exts, once); err != nil {
+				return err
 			}
 			continue
 		}
 		d, ok := fileDoc(abs, filepath.Base(abs))
 		if !ok {
-			skipped = append(skipped, path)
+			if skipped != nil {
+				skipped(paths[i])
+			}
 			continue
 		}
-		add(d)
+		if err := once(d, abs); err != nil {
+			return err
+		}
 	}
-	return docs, skipped, nil
+	return nil
 }

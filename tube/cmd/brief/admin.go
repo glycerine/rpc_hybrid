@@ -167,7 +167,7 @@ func adminCmd(ctx context.Context, args []string, stdin io.Reader, stdout, stder
 		if !need(2) {
 			return 2
 		}
-		err = a.load(ctx, pos[1], pos[2], *shards, *exts)
+		err = a.load(ctx, pos[1], pos[2], *shards, *exts, stderr)
 	default:
 		fmt.Fprintf(stderr, "brief admin: unknown command %q\n\n%s", pos[0], adminUsage)
 		return 2
@@ -246,35 +246,68 @@ func (a *adminClient) show(ctx context.Context, method, path string, body []byte
 }
 
 func (a *adminClient) bulk(ctx context.Context, index string, ndjson []byte) error {
-	out, err := a.do(ctx, "POST", "/"+url.PathEscape(index)+"/_bulk", ndjson, "application/x-ndjson")
+	n, failed, err := a.bulkItems(ctx, index, ndjson)
 	if err != nil {
 		return err
+	}
+	for _, f := range failed {
+		fmt.Fprintf(a.stdout, "error: %s\n", f)
+	}
+	fmt.Fprintf(a.stdout, "%d items, %d errors\n", n, len(failed))
+	if len(failed) > 0 {
+		return fmt.Errorf("%d of %d bulk items failed", len(failed), n)
+	}
+	return nil
+}
+
+// bulkItems sends one bulk request and returns how many items it held
+// and a line per failed item: its op, id, status and error (type and
+// reason). err is for the request as a whole.
+func (a *adminClient) bulkItems(ctx context.Context, index string, ndjson []byte) (n int, failed []string, err error) {
+	out, err := a.do(ctx, "POST", "/"+url.PathEscape(index)+"/_bulk", ndjson, "application/x-ndjson")
+	if err != nil {
+		return 0, nil, err
 	}
 	var r struct {
 		Errors bool                        `json:"errors"`
 		Items  []map[string]map[string]any `json:"items"`
 	}
 	if err := json.Unmarshal(out, &r); err != nil {
-		return err
+		return 0, nil, err
 	}
-	nerr := 0
 	for _, it := range r.Items {
 		for op, res := range it {
-			if st, _ := res["status"].(float64); st >= 300 && !(op == "delete" && st == 404) {
-				nerr++
-				fmt.Fprintf(a.stdout, "error: %s %v: %v\n", op, res["_id"], res["error"])
+			st, _ := res["status"].(float64)
+			if st >= 300 && !(op == "delete" && st == 404) {
+				failed = append(failed, fmt.Sprintf("%s %v: %d %s", op, res["_id"], int(st), itemError(res["error"])))
 			}
 		}
 	}
-	fmt.Fprintf(a.stdout, "%d items, %d errors\n", len(r.Items), nerr)
-	if nerr > 0 {
-		return fmt.Errorf("%d of %d bulk items failed", nerr, len(r.Items))
+	return len(r.Items), failed, nil
+}
+
+// itemError renders a bulk item's error: "type: reason" for an object,
+// the text itself for a string.
+func itemError(e any) string {
+	switch v := e.(type) {
+	case string:
+		return v
+	case map[string]any:
+		t, _ := v["type"].(string)
+		r, _ := v["reason"].(string)
+		if t != "" && r != "" {
+			return t + ": " + r
+		}
+		if r != "" {
+			return r
+		}
 	}
-	return nil
+	b, _ := json.Marshal(e)
+	return string(b)
 }
 
 // load indexes the text files under dir, creating the index if needed.
-func (a *adminClient) load(ctx context.Context, index, dir string, shards int, exts string) error {
+func (a *adminClient) load(ctx context.Context, index, dir string, shards int, exts string, errw io.Writer) error {
 	var el []string
 	if exts != "" {
 		el = strings.Split(exts, ",")
@@ -283,7 +316,7 @@ func (a *adminClient) load(ctx context.Context, index, dir string, shards int, e
 	if err != nil {
 		return err
 	}
-	if err := a.loadDocs(ctx, index, shards, docs, io.Discard); err != nil {
+	if err := a.loadDocs(ctx, index, shards, docs, errw); err != nil {
 		return err
 	}
 	fmt.Fprintf(a.stdout, "loaded %d files from %s into %s\n", len(docs), dir, index)
@@ -291,28 +324,80 @@ func (a *adminClient) load(ctx context.Context, index, dir string, shards int, e
 }
 
 // loadDocs creates index if it does not exist (with shards shards, 0 for
-// the default) and bulk-indexes docs into it.
+// the default) and bulk-indexes docs into it, writing each failed item's
+// reason to errw. It fails if any item did.
 func (a *adminClient) loadDocs(ctx context.Context, index string, shards int, docs []brief.WriteReq, errw io.Writer) error {
+	if err := a.ensureIndex(ctx, index, shards); err != nil {
+		return err
+	}
+	var b docBatcher
+	for _, d := range docs {
+		b.add(d)
+	}
+	nfail := 0
+	for _, batch := range b.batches() {
+		_, failed, err := a.bulkItems(ctx, index, batch)
+		if err != nil {
+			return err
+		}
+		for _, f := range failed {
+			fmt.Fprintf(errw, "brief: failed: %s\n", f)
+		}
+		nfail += len(failed)
+	}
+	if nfail > 0 {
+		return fmt.Errorf("%d of %d documents failed", nfail, len(docs))
+	}
+	return nil
+}
+
+// ensureIndex creates index unless it exists.
+func (a *adminClient) ensureIndex(ctx context.Context, index string, shards int) error {
 	body, _ := json.Marshal(map[string]any{"settings": map[string]any{"shards": shards}})
 	if _, err := a.do(ctx, "PUT", "/"+url.PathEscape(index), body, "application/json"); err != nil && !strings.Contains(err.Error(), "already_exists") {
 		return err
 	}
-	saved := a.stdout
-	a.stdout = io.Discard
-	defer func() { a.stdout = saved }()
-	const batch = 200
-	for i := 0; i < len(docs); i += batch {
-		var b bytes.Buffer
-		for _, d := range docs[i:min(i+batch, len(docs))] {
-			meta, _ := json.Marshal(map[string]any{"index": map[string]string{"_id": d.ID}})
-			b.Write(meta)
-			b.WriteByte('\n')
-			b.Write(d.Source)
-			b.WriteByte('\n')
-		}
-		if err := a.bulk(ctx, index, b.Bytes()); err != nil {
-			return err
-		}
-	}
 	return nil
+}
+
+// docBatcher packs documents into bulk bodies of at most batchDocs
+// documents or about batchBytes bytes, well under the native API's body
+// limit (brief.MaxHTTPBody).
+type docBatcher struct {
+	cur  bytes.Buffer
+	n    int
+	done [][]byte
+}
+
+const (
+	batchDocs  = 200
+	batchBytes = 16 << 20
+)
+
+// add appends d and reports whether the current batch is now full.
+func (b *docBatcher) add(d brief.WriteReq) bool {
+	meta, _ := json.Marshal(map[string]any{"index": map[string]string{"_id": d.ID}})
+	b.cur.Write(meta)
+	b.cur.WriteByte('\n')
+	b.cur.Write(d.Source)
+	b.cur.WriteByte('\n')
+	b.n++
+	if b.n >= batchDocs || b.cur.Len() >= batchBytes {
+		b.done = append(b.done, bytes.Clone(b.cur.Bytes()))
+		b.cur.Reset()
+		b.n = 0
+		return true
+	}
+	return false
+}
+
+// batches returns the full batches and the partial one, and empties b.
+func (b *docBatcher) batches() [][]byte {
+	out := b.done
+	if b.n > 0 {
+		out = append(out, bytes.Clone(b.cur.Bytes()))
+	}
+	b.done, b.n = nil, 0
+	b.cur.Reset()
+	return out
 }

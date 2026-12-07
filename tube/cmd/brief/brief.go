@@ -18,6 +18,7 @@ import (
 const usage = `brief: distributed full-text search (bleve + yogadb + tube)
 
 usage:
+  brief [-v] <command> ...       -v: verbose (brief index lists each file it sends)
   brief serve   [flags]          run a node; -local N runs an in-process cluster
   brief admin   [-url U] <cmd>   administer a cluster (brief admin for commands)
   brief index   [flags] <index> <path>...   index files and directories of text
@@ -36,6 +37,12 @@ func main() {
 
 // run dispatches a command and returns the process exit code.
 func run(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.Writer) int {
+	// global flags, before the command
+	verbose := false
+	for len(args) > 0 && (args[0] == "-v" || args[0] == "--v" || args[0] == "-verbose" || args[0] == "--verbose") {
+		verbose = true
+		args = args[1:]
+	}
 	if len(args) == 0 {
 		fmt.Fprint(stderr, usage)
 		return 2
@@ -46,7 +53,7 @@ func run(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.
 	case "admin":
 		return adminCmd(ctx, args[1:], stdin, stdout, stderr)
 	case "index":
-		return indexCmd(ctx, args[1:], stdout, stderr)
+		return indexCmd(ctx, args[1:], stdout, stderr, verbose)
 	case "deindex":
 		return deindexCmd(ctx, args[1:], stdout, stderr)
 	case "webdemo":
