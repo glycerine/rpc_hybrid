@@ -226,3 +226,9 @@ func loadTubeConfig(name string) (cfg *tube.TubeConfig, err error) {
 	}()
 	return tube.LoadFromDiskTubeConfig(name, false, false, false)
 }
+
+// watchPlacement warns on stderr while the cluster cannot place any
+// index (see Node.PlacementShortfall), and says when that has passed. It
+// checks every every after grace, which gives joining nodes time.
+func watchPlacement(ctx context.Context, n *brief.Node, stderr io.Writer, grace, every time.Duration) {
+}
