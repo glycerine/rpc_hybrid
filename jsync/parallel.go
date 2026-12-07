@@ -78,7 +78,7 @@ func ChunkFile2(
 	// must handle non-existant files without error.
 
 	defer func() {
-		if precis.FileSize > 0 && chunks0 == nil {
+		if err0 == nil && precis != nil && precis.FileSize > 0 && chunks0 == nil {
 			panic(fmt.Sprintf("assertion error: chunks0 should never be nil when FileSize > 0; precis='%#v'", precis))
 		}
 		if chunks0 == nil {
@@ -262,6 +262,27 @@ func ChunkFile2(
 	nW := int(nWorkers)
 	//vv("nW = %v; mincut = %v; maxcut = %v", nW, mincut, maxcut)
 
+	// A worker that cannot read records the first error and drains the
+	// rest of its jobs; ChunkFile2 then returns that error. Workers read
+	// through fd with ReadAt (safe for concurrent use) rather than
+	// reopening path: a caller may remove the file while it is being
+	// chunked (an abandoned copy's view), and an open descriptor still
+	// reads it, where a reopen failed and panicked the process.
+	var workMu sync.Mutex
+	var workErr error
+	setWorkErr := func(err error) {
+		workMu.Lock()
+		if workErr == nil {
+			workErr = err
+		}
+		workMu.Unlock()
+	}
+	failed := func() bool {
+		workMu.Lock()
+		defer workMu.Unlock()
+		return workErr != nil
+	}
+
 	workfunc := func(work chan *job, worker int) {
 
 		defer func() {
@@ -269,10 +290,6 @@ func ChunkFile2(
 		}()
 
 		var job *job
-
-		f, err := os.OpenFile(path, os.O_RDONLY, 0)
-		panicOn(err)
-		defer f.Close()
 
 		var ok bool
 		for {
@@ -304,8 +321,10 @@ func ChunkFile2(
 				}
 			}
 
+			if failed() {
+				continue // drain
+			}
 			seek0 := job.beg - pre
-			f.Seek(int64(seek0), 0)
 
 			lenseg := (job.newEndx - seek0)
 			if lenseg == 0 {
@@ -321,11 +340,15 @@ func ChunkFile2(
 				//vv("on last job: job.beg = %v; job.endx = %v; span =%v", job.beg, job.endx, job.endx-job.beg)
 			}
 
-			nr, err := io.ReadFull(f, buf[worker][:lenseg])
-			_ = nr
-			// either io.EOF (0 bytes) or
-			// io.ErrUnexpectedEOF (nr<lenseg) are problems.
-			panicOn(err)
+			nr, err := fd.ReadAt(buf[worker][:lenseg], int64(seek0))
+			if err == io.EOF && int64(nr) == lenseg {
+				err = nil // ReadAt may report EOF with a full read at the end
+			}
+			if err != nil {
+				// a short read (the file shrank under us) or an I/O error
+				setWorkErr(fmt.Errorf("ChunkFile2 %q: read %d bytes at %d: %w", path, lenseg, seek0, err))
+				continue
+			}
 
 			data := buf[worker][:lenseg]
 			if job.genCuts {
@@ -425,6 +448,9 @@ func ChunkFile2(
 	//vv("we have sent off njob = nJobs = %v to be hashed", nJobs)
 	close(work)
 	wg.Wait()
+	if workErr != nil {
+		return nil, nil, workErr
+	}
 
 	//couldNotResync := 0
 
@@ -539,6 +565,9 @@ func ChunkFile2(
 	}
 	close(work)
 	wg.Wait()
+	if workErr != nil {
+		return nil, nil, workErr
+	}
 
 	// assemble all the []*Chunk in order.
 	// INVAR: nJobs == len(wchunks).
