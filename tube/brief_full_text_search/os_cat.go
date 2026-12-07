@@ -38,6 +38,7 @@ type osCatCol struct {
 	aliases []string
 	hidden  bool
 	desc    string // for help
+	right   bool   // text-align:right: padded on the left in text
 }
 
 // osCatTable is a _cat table as OpenSearch's RestTable renders it. A nil
@@ -192,8 +193,20 @@ func osCatRender(v any) (string, bool) {
 // or null, keyed by the displayed column name in column order; text pads
 // every column but the last.
 func (q *esReq) osCat(t *osCatTable) error {
-	if err := t.order(q.param("s")); err != nil {
+	rows, text, isJSON, err := q.osCatOut(t)
+	switch {
+	case err != nil:
 		return err
+	case isJSON:
+		return q.ok(rows)
+	}
+	return q.osText(text)
+}
+
+// osCatOut is osCat's rendering: the JSON rows, or else the text.
+func (q *esReq) osCatOut(t *osCatTable) (_ []json.RawMessage, _ string, isJSON bool, _ error) {
+	if err := t.order(q.param("s")); err != nil {
+		return nil, "", false, err
 	}
 	cols := t.shown(q.param("h"))
 	if q.osCatWantsJSON() {
@@ -218,7 +231,7 @@ func (q *esReq) osCat(t *osCatTable) error {
 			sb.WriteByte('}')
 			rows = append(rows, json.RawMessage(sb.String()))
 		}
-		return q.ok(rows)
+		return rows, "", true, nil
 	}
 	verbose := q.boolParam("v", false)
 	width := make([]int, len(cols))
@@ -237,9 +250,14 @@ func (q *esReq) osCat(t *osCatTable) error {
 	line := func(cell func(i int) string) {
 		for i := range cols {
 			s := cell(i)
-			sb.WriteString(s)
+			pad := strings.Repeat(" ", width[i]-len(s))
+			if t.cols[cols[i].idx].right {
+				sb.WriteString(pad + s)
+			} else if sb.WriteString(s); i < len(cols)-1 {
+				sb.WriteString(pad)
+			}
 			if i < len(cols)-1 {
-				sb.WriteString(strings.Repeat(" ", width[i]-len(s)+1))
+				sb.WriteByte(' ')
 			}
 		}
 		sb.WriteByte('\n')
@@ -250,9 +268,13 @@ func (q *esReq) osCat(t *osCatTable) error {
 	for _, r := range t.rows {
 		line(func(i int) string { s, _ := osCatRender(r[cols[i].idx]); return s })
 	}
+	return nil, sb.String(), false, nil
+}
+
+func (q *esReq) osText(s string) error {
 	q.w.Header().Set("Content-Type", "text/plain; charset=UTF-8")
 	q.w.WriteHeader(200)
-	_, err := q.w.Write([]byte(sb.String()))
+	_, err := q.w.Write([]byte(s))
 	return err
 }
 

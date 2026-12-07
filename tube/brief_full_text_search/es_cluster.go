@@ -43,13 +43,13 @@ func (a *esAPI) register() {
 	a.route("GET", "/_cluster/state", "local", a.clusterState)
 	a.route("GET", "/_cluster/state/{metric}", "local "+resolveParams, a.clusterState)
 	a.route("GET", "/_cluster/pending_tasks", "local", func(q *esReq) error { return q.ok(map[string]any{"tasks": []any{}}) })
-	a.route("GET", "/_cat/indices", "format h s v bytes health pri expand_wildcards", a.catIndices)
-	a.route("GET", "/_cat/indices/{index}", "format h s v bytes health pri expand_wildcards", a.catIndices)
+	a.route("GET", "/_cat/indices", "format h s v bytes health pri expand_wildcards help local time cluster_manager_timeout include_unloaded_segments", a.catIndices)
+	a.route("GET", "/_cat/indices/{index}", "format h s v bytes health pri expand_wildcards help local time cluster_manager_timeout include_unloaded_segments", a.catIndices)
 	a.route("GET", "/_cat/aliases", "format h s v", a.catAliases)
 	a.route("GET", "/_cat/health", "format h s v ts", a.catHealth)
 	a.route("GET", "/_cat/nodes", "format h s v full_id", a.catNodes)
-	a.route("GET", "/_cat/shards", "format h s v bytes", a.catShards)
-	a.route("GET", "/_cat/shards/{index}", "format h s v bytes", a.catShards)
+	a.route("GET", "/_cat/shards", "format h s v bytes help local time cluster_manager_timeout", a.catShards)
+	a.route("GET", "/_cat/shards/{index}", "format h s v bytes help local time cluster_manager_timeout", a.catShards)
 
 	// indices
 	a.route("PUT", "/{index}", "wait_for_active_shards include_type_name", a.putIndex)
@@ -644,6 +644,9 @@ func (q *esReq) cat(rows []map[string]any, cols []string) error {
 }
 
 func (a *esAPI) catIndices(q *esReq) error {
+	if q.os {
+		return a.osCatIndices(q) // os_list.go
+	}
 	st, err := a.state(q.ctx)
 	if err != nil {
 		return err
@@ -708,6 +711,9 @@ func (a *esAPI) catNodes(q *esReq) error {
 }
 
 func (a *esAPI) catShards(q *esReq) error {
+	if q.os {
+		return a.osCatShards(q) // os_list.go
+	}
 	v := a.n.curView()
 	var rows []map[string]any
 	for _, name := range sortedKeys(v.catalog) {
