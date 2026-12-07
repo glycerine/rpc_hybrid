@@ -443,6 +443,7 @@ func (n *Node) CreateIndex(ctx context.Context, spec IndexSpec) error {
 	if _, err := BumpVersion(ctx, n.cfg.CP); err != nil {
 		return err
 	}
+	checkAt := time.Now().Add(shortfallGrace)
 	for {
 		var cur IndexMeta
 		_, err := GetRecord(ctx, n.cfg.CP, TableCatalog, spec.Name, &cur)
@@ -451,6 +452,15 @@ func (n *Node) CreateIndex(ctx context.Context, spec IndexSpec) error {
 		}
 		if err == nil && cur.UUID != meta.UUID {
 			return fmt.Errorf("brief: index %q was replaced while being created", spec.Name)
+		}
+		// past the grace, an index that cannot be placed at all is refused
+		// now rather than at the caller's deadline; it stays recorded, and
+		// is placed once enough nodes join
+		if now := time.Now(); now.After(checkAt) {
+			checkAt = now.Add(time.Second)
+			if why := n.PlacementShortfall(ctx); why != "" {
+				return fmt.Errorf("%w: index %q cannot be placed: %s", ErrUnavailable, spec.Name, why)
+			}
 		}
 		select {
 		case <-ctx.Done():
