@@ -139,8 +139,9 @@ func (h *httpAPI) createIndex(w http.ResponseWriter, r *http.Request) {
 	}
 	var req struct {
 		Settings struct {
-			Shards       int `json:"shards"`
-			NumberShards int `json:"number_of_shards"`
+			Shards       int    `json:"shards"`
+			NumberShards int    `json:"number_of_shards"`
+			Durability   string `json:"durability"`
 		} `json:"settings"`
 		Mappings json.RawMessage `json:"mappings"`
 	}
@@ -150,7 +151,13 @@ func (h *httpAPI) createIndex(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	spec := IndexSpec{Name: r.PathValue("index"), Shards: max(req.Settings.Shards, req.Settings.NumberShards)}
+	spec := IndexSpec{Name: r.PathValue("index"), Shards: max(req.Settings.Shards, req.Settings.NumberShards), Durability: req.Settings.Durability}
+	switch spec.Durability {
+	case "", "durable", "async":
+	default:
+		writeErr(w, 400, "illegal_argument_exception", fmt.Sprintf("settings.durability [%s] must be durable or async", spec.Durability))
+		return
+	}
 	if len(req.Mappings) > 0 && string(req.Mappings) != "null" {
 		spec.Mapping = req.Mappings
 	}

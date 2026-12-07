@@ -1042,12 +1042,38 @@ func (a *esAPI) putSettings(q *esReq) error {
 			return esErr(400, "illegal_argument_exception", "final %s setting [%s], not updateable", q.vars["index"], k)
 		}
 	}
+	if e := checkTranslogSettings(flat); e != nil {
+		return e
+	}
 	for _, n := range names {
 		if err := a.setSettings(q.ctx, n, flat); err != nil {
 			return err
 		}
 	}
 	return q.ack()
+}
+
+// checkTranslogSettings validates index.translog.durability (request or
+// async, any case) and index.translog.sync_interval (>= 100ms) with
+// OpenSearch 3.10.1's errors. Brief applies them (IndexMeta.SyncPolicy).
+func checkTranslogSettings(flat map[string]string) error {
+	if v, ok := flat["index.translog.durability"]; ok && v != "" {
+		switch strings.ToUpper(v) {
+		case "REQUEST", "ASYNC":
+		default:
+			return esErr(400, "illegal_argument_exception", "No enum constant org.opensearch.index.translog.Translog.Durability.%s", strings.ToUpper(v))
+		}
+	}
+	if v, ok := flat["index.translog.sync_interval"]; ok && v != "" {
+		d, err := parseESDuration(v)
+		if err != nil {
+			return esErr(400, "illegal_argument_exception", "failed to parse setting [index.translog.sync_interval] with value [%s] as a time value: unit is missing or unrecognized", v)
+		}
+		if d < 100*time.Millisecond {
+			return esErr(400, "illegal_argument_exception", "failed to parse value [%s] for setting [index.translog.sync_interval], must be >= [100ms]", v)
+		}
+	}
+	return nil
 }
 
 // setSettings updates an index's settings; a change of the write block

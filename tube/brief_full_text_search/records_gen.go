@@ -1139,7 +1139,7 @@ func (z *IndexMeta) DecodeMsg(dc *msgp.Reader) (err error) {
 
 	var field []byte
 	_ = field
-	const maxFields27zgensym_b7a928c28eb6fa0f_28 = 8
+	const maxFields27zgensym_b7a928c28eb6fa0f_28 = 9
 
 	// -- templateDecodeMsg starts here--
 	var totalEncodedFields27zgensym_b7a928c28eb6fa0f_28 uint32
@@ -1240,6 +1240,12 @@ doneWithStruct27zgensym_b7a928c28eb6fa0f_28:
 			if err != nil {
 				return
 			}
+		case "Durability_zid08_str":
+			found27zgensym_b7a928c28eb6fa0f_28[8] = true
+			z.Durability, err = dc.ReadString()
+			if err != nil {
+				return
+			}
 		default:
 			err = dc.Skip()
 			if err != nil {
@@ -1263,16 +1269,16 @@ doneWithStruct27zgensym_b7a928c28eb6fa0f_28:
 }
 
 // fields of IndexMeta
-var decodeMsgFieldOrder27zgensym_b7a928c28eb6fa0f_28 = []string{"Name_zid00_str", "UUID_zid01_str", "Shards_zid02_int", "Replicas_zid03_int", "Mapping_zid04_bin", "State_zid05_rct", "Created_zid06_tim", "ES_zid07_bin"}
+var decodeMsgFieldOrder27zgensym_b7a928c28eb6fa0f_28 = []string{"Name_zid00_str", "UUID_zid01_str", "Shards_zid02_int", "Replicas_zid03_int", "Mapping_zid04_bin", "State_zid05_rct", "Created_zid06_tim", "ES_zid07_bin", "Durability_zid08_str"}
 
-var decodeMsgFieldSkip27zgensym_b7a928c28eb6fa0f_28 = []bool{false, false, false, false, false, false, false, false}
+var decodeMsgFieldSkip27zgensym_b7a928c28eb6fa0f_28 = []bool{false, false, false, false, false, false, false, false, false}
 
 // fieldsNotEmpty supports omitempty tags
 func (z *IndexMeta) fieldsNotEmpty(isempty []bool) uint32 {
 	if len(isempty) == 0 {
-		return 8
+		return 9
 	}
-	var fieldsInUse uint32 = 8
+	var fieldsInUse uint32 = 9
 	isempty[0] = (len(z.Name) == 0) // string, omitempty
 	if isempty[0] {
 		fieldsInUse--
@@ -1305,6 +1311,10 @@ func (z *IndexMeta) fieldsNotEmpty(isempty []bool) uint32 {
 	if isempty[7] {
 		fieldsInUse--
 	}
+	isempty[8] = (len(z.Durability) == 0) // string, omitempty
+	if isempty[8] {
+		fieldsInUse--
+	}
 
 	return fieldsInUse
 }
@@ -1316,7 +1326,7 @@ func (z *IndexMeta) EncodeMsg(en *msgp.Writer) (err error) {
 	}
 
 	// honor the omitempty tags
-	var empty_zgensym_b7a928c28eb6fa0f_30 [8]bool
+	var empty_zgensym_b7a928c28eb6fa0f_30 [9]bool
 	fieldsInUse_zgensym_b7a928c28eb6fa0f_31 := z.fieldsNotEmpty(empty_zgensym_b7a928c28eb6fa0f_30[:])
 
 	// map header
@@ -1431,6 +1441,18 @@ func (z *IndexMeta) EncodeMsg(en *msgp.Writer) (err error) {
 		}
 	}
 
+	if !empty_zgensym_b7a928c28eb6fa0f_30[8] {
+		// write "Durability_zid08_str"
+		err = en.Append(0xb4, 0x44, 0x75, 0x72, 0x61, 0x62, 0x69, 0x6c, 0x69, 0x74, 0x79, 0x5f, 0x7a, 0x69, 0x64, 0x30, 0x38, 0x5f, 0x73, 0x74, 0x72)
+		if err != nil {
+			return err
+		}
+		err = en.WriteString(z.Durability)
+		if err != nil {
+			return
+		}
+	}
+
 	return
 }
 
@@ -1443,7 +1465,7 @@ func (z *IndexMeta) MarshalMsg(b []byte) (o []byte, err error) {
 	o = msgp.Require(b, z.Msgsize())
 
 	// honor the omitempty tags
-	var empty [8]bool
+	var empty [9]bool
 	fieldsInUse := z.fieldsNotEmpty(empty[:])
 	o = msgp.AppendMapHeader(o, fieldsInUse)
 
@@ -1495,6 +1517,12 @@ func (z *IndexMeta) MarshalMsg(b []byte) (o []byte, err error) {
 		o = msgp.AppendBytes(o, z.ES)
 	}
 
+	if !empty[8] {
+		// string "Durability_zid08_str"
+		o = append(o, 0xb4, 0x44, 0x75, 0x72, 0x61, 0x62, 0x69, 0x6c, 0x69, 0x74, 0x79, 0x5f, 0x7a, 0x69, 0x64, 0x30, 0x38, 0x5f, 0x73, 0x74, 0x72)
+		o = msgp.AppendString(o, z.Durability)
+	}
+
 	return
 }
 
@@ -1513,7 +1541,7 @@ func (z *IndexMeta) UnmarshalMsgWithCfg(bts []byte, cfg *msgp.RuntimeConfig) (o 
 
 	var field []byte
 	_ = field
-	const maxFields32zgensym_b7a928c28eb6fa0f_33 = 8
+	const maxFields32zgensym_b7a928c28eb6fa0f_33 = 9
 
 	// -- templateUnmarshalMsg starts here--
 	var totalEncodedFields32zgensym_b7a928c28eb6fa0f_33 uint32
@@ -1643,6 +1671,13 @@ doneWithStruct32zgensym_b7a928c28eb6fa0f_33:
 			if err != nil {
 				return
 			}
+		case "Durability_zid08_str":
+			found32zgensym_b7a928c28eb6fa0f_33[8] = true
+			z.Durability, bts, err = nbs.ReadStringBytes(bts)
+
+			if err != nil {
+				return
+			}
 		default:
 			bts, err = msgp.Skip(bts)
 			if err != nil {
@@ -1666,25 +1701,26 @@ doneWithStruct32zgensym_b7a928c28eb6fa0f_33:
 }
 
 // fields of IndexMeta
-var unmarshalMsgFieldOrder32zgensym_b7a928c28eb6fa0f_33 = []string{"Name_zid00_str", "UUID_zid01_str", "Shards_zid02_int", "Replicas_zid03_int", "Mapping_zid04_bin", "State_zid05_rct", "Created_zid06_tim", "ES_zid07_bin"}
+var unmarshalMsgFieldOrder32zgensym_b7a928c28eb6fa0f_33 = []string{"Name_zid00_str", "UUID_zid01_str", "Shards_zid02_int", "Replicas_zid03_int", "Mapping_zid04_bin", "State_zid05_rct", "Created_zid06_tim", "ES_zid07_bin", "Durability_zid08_str"}
 
-var unmarshalMsgFieldSkip32zgensym_b7a928c28eb6fa0f_33 = []bool{false, false, false, false, false, false, false, false}
+var unmarshalMsgFieldSkip32zgensym_b7a928c28eb6fa0f_33 = []bool{false, false, false, false, false, false, false, false, false}
 
 // Msgsize returns an upper bound estimate of the number of bytes occupied by the serialized message
 func (z *IndexMeta) Msgsize() (s int) {
-	s = 1 + 15 + msgp.StringPrefixSize + len(z.Name) + 15 + msgp.StringPrefixSize + len(z.UUID) + 17 + msgp.IntSize + 19 + msgp.IntSize + 18 + msgp.BytesPrefixSize + len(z.Mapping) + 16 + msgp.StringPrefixSize + len(string(z.State)) + 18 + msgp.TimeSize + 13 + msgp.BytesPrefixSize + len(z.ES)
+	s = 1 + 15 + msgp.StringPrefixSize + len(z.Name) + 15 + msgp.StringPrefixSize + len(z.UUID) + 17 + msgp.IntSize + 19 + msgp.IntSize + 18 + msgp.BytesPrefixSize + len(z.Mapping) + 16 + msgp.StringPrefixSize + len(string(z.State)) + 18 + msgp.TimeSize + 13 + msgp.BytesPrefixSize + len(z.ES) + 21 + msgp.StringPrefixSize + len(z.Durability)
 	return
 }
 func (z *IndexMeta) Gstring() (r string) {
 	r = "&IndexMeta{\n"
-	r += fmt.Sprintf("    Name: \"%v\",\n", z.Name)
-	r += fmt.Sprintf("    UUID: \"%v\",\n", z.UUID)
-	r += fmt.Sprintf("  Shards: %v,\n", z.Shards)
-	r += fmt.Sprintf("Replicas: %v,\n", z.Replicas)
-	r += fmt.Sprintf(" Mapping: %v,\n", z.Mapping)
-	r += fmt.Sprintf("   State: %v,\n", z.State)
-	r += fmt.Sprintf(" Created: %v,\n", z.Created)
-	r += fmt.Sprintf("      ES: %v,\n", z.ES)
+	r += fmt.Sprintf("      Name: \"%v\",\n", z.Name)
+	r += fmt.Sprintf("      UUID: \"%v\",\n", z.UUID)
+	r += fmt.Sprintf("    Shards: %v,\n", z.Shards)
+	r += fmt.Sprintf("  Replicas: %v,\n", z.Replicas)
+	r += fmt.Sprintf("   Mapping: %v,\n", z.Mapping)
+	r += fmt.Sprintf("     State: %v,\n", z.State)
+	r += fmt.Sprintf("   Created: %v,\n", z.Created)
+	r += fmt.Sprintf("        ES: %v,\n", z.ES)
+	r += fmt.Sprintf("Durability: \"%v\",\n", z.Durability)
 	r += "}\n"
 	return
 }

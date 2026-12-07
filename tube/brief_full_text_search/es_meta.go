@@ -815,6 +815,9 @@ func (a *esAPI) createIndex(ctx context.Context, name string, def *esIndexDef, a
 	if m := st.indices[name]; m != nil {
 		return esErr(400, "resource_already_exists_exception", "index [%s/%s] already exists", name, m.UUID).with("index", name).with("index_uuid", m.UUID)
 	}
+	if e := checkTranslogSettings(def.Settings); e != nil {
+		return e
+	}
 	shards := 1
 	if s := def.Settings["index.number_of_shards"]; s != "" {
 		n, err := strconv.Atoi(s)

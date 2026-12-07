@@ -8,11 +8,13 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log"
 	"os"
 	"path/filepath"
 	"reflect"
 	"sync"
 	"sync/atomic"
+	"time"
 
 	"github.com/blevesearch/bleve/v2"
 	"github.com/blevesearch/bleve/v2/analysis/lang/en"
@@ -98,8 +100,13 @@ type Shard struct {
 	images chan struct{}
 
 	syncs atomic.Int64 // store syncs made (Syncs)
-	meta   ShardMeta
-	db     *yogadb.FlexDB
+	// durability (SetDurability): async commits are not synced one by
+	// one; the syncer syncs the store every syncEvery while dirty
+	async     atomic.Bool
+	dirty     atomic.Bool
+	syncEvery atomic.Int64 // time.Duration
+	meta      ShardMeta
+	db        *yogadb.FlexDB
 	// dbmu guards the db handle itself: readers outside mu hold it shared;
 	// InstallDocStore holds it exclusively while it swaps the store.
 	// Lock order: imu, mu, dbmu.
@@ -228,8 +235,9 @@ func OpenShard(cfg ShardConfig) (*Shard, error) {
 		s.db.Close()
 		return nil, err
 	}
-	s.wg.Add(1)
+	s.wg.Add(2)
 	go s.indexLoop()
+	go s.syncLoop()
 	s.kick()
 	return s, nil
 }
@@ -368,8 +376,56 @@ func (s *Shard) update(fn func(tx *yogadb.WriteTx) error) error {
 	if err := s.db.Update(fn); err != nil {
 		return err
 	}
+	if s.async.Load() {
+		s.dirty.Store(true) // the syncer syncs it within syncEvery
+		return nil
+	}
 	s.syncs.Add(1)
 	return s.db.Sync()
+}
+
+// SetDurability sets how commits reach the disk: synced each before it is
+// acked (async false, the default), or, async, synced together every
+// syncEvery (an acked write then survives R-1 process crashes but not
+// R-1 simultaneous power losses). Close syncs in either case.
+func (s *Shard) SetDurability(async bool, syncEvery time.Duration) {
+	if syncEvery <= 0 {
+		syncEvery = DefaultSyncInterval
+	}
+	s.syncEvery.Store(int64(syncEvery))
+	s.async.Store(async)
+}
+
+// DefaultSyncInterval is how often an async-durability shard syncs.
+const DefaultSyncInterval = 5 * time.Second
+
+// syncLoop syncs the store while async commits are unsynced.
+func (s *Shard) syncLoop() {
+	defer s.wg.Done()
+	for {
+		d := time.Duration(s.syncEvery.Load())
+		if d <= 0 {
+			d = DefaultSyncInterval
+		}
+		select {
+		case <-s.closed:
+			return
+		case <-time.After(d):
+		}
+		if !s.dirty.Swap(false) {
+			continue
+		}
+		s.mu.Lock()
+		if s.rlockDB() {
+			s.syncs.Add(1)
+			if err := s.db.Sync(); err != nil {
+				log.Printf("brief: shard %v: sync: %v", s.cfg.Key, err)
+				s.dirty.Store(true)
+			}
+			s.dbmu.RUnlock()
+		}
+		s.mu.Unlock()
+	}
 }
 
 // Syncs counts the store syncs this replica has made.

@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"slices"
 	"sort"
+	"strings"
 	"time"
 )
 
@@ -352,6 +353,29 @@ type IndexMeta struct {
 	// mappings, flat settings, blocks. Empty for indexes made by Brief's
 	// own API.
 	ES []byte `json:"es,omitempty" zid:"7"`
+	// Durability is Brief's own API's setting: "" or "durable" (each
+	// commit synced before it is acked) or "async" (synced every
+	// DefaultSyncInterval). The ES/OS index.translog.* settings, in ES,
+	// take precedence (SyncPolicy).
+	Durability string `json:"durability,omitempty" zid:"8"`
+}
+
+// SyncPolicy is how the index's replicas sync commits (Shard.SetDurability).
+func (m *IndexMeta) SyncPolicy() (async bool, every time.Duration) {
+	async, every = m.Durability == "async", DefaultSyncInterval
+	if len(m.ES) == 0 {
+		return
+	}
+	d := esDef(m)
+	if v := d.Settings["index.translog.durability"]; v != "" {
+		async = strings.EqualFold(v, "async")
+	}
+	if v := d.Settings["index.translog.sync_interval"]; v != "" {
+		if t, err := parseESDuration(v); err == nil && t >= 100*time.Millisecond {
+			every = t
+		}
+	}
+	return
 }
 
 func (m *IndexMeta) Validate() error {
@@ -360,6 +384,11 @@ func (m *IndexMeta) Validate() error {
 	}
 	if m.UUID == "" {
 		return errors.New("brief: index uuid missing")
+	}
+	switch m.Durability {
+	case "", "durable", "async":
+	default:
+		return fmt.Errorf("brief: durability %q must be durable or async", m.Durability)
 	}
 	if !ValidShardCount(m.Shards) {
 		return fmt.Errorf("brief: shard count %d must be a power of two in [1,%d]", m.Shards, MaxShards)

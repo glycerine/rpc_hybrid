@@ -1,6 +1,7 @@
 package brief
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -152,6 +153,11 @@ type localReplica struct {
 	rep  *Replica
 	sh   *Shard
 	uuid string
+	// the index definition SetDurability was last derived from (the
+	// reconcile loop runs every Poll; decoding ES each time is waste)
+	durES  []byte
+	durNat string
+	durSet bool
 }
 
 // Node is one Brief server: it hosts shard replicas as placement says,
@@ -359,6 +365,10 @@ func (n *Node) reconcile(v *view) {
 			}
 			n.reps[k] = lr
 			n.mu.Unlock()
+		}
+		if !lr.durSet || lr.durNat != w.meta.Durability || !bytes.Equal(lr.durES, w.meta.ES) {
+			lr.sh.SetDurability(w.meta.SyncPolicy())
+			lr.durSet, lr.durNat, lr.durES = true, w.meta.Durability, w.meta.ES
 		}
 		lr.rep.SetConfig(w.cfg, w.members)
 	}
