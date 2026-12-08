@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 )
 
 // shardFields lists the fields of node a's copy of shard 0 of index.
@@ -15,11 +16,18 @@ func shardFields(t *testing.T, c *testCluster, index string) []string {
 	if lr == nil || lr.sh == nil {
 		t.Fatalf("node a holds no shard 0 of %s", index)
 	}
-	fs, err := lr.sh.idx.Fields()
-	if err != nil {
-		t.Fatal(err)
+	// a backup indexes on its own time: wait until it has
+	deadline := time.Now().Add(10 * time.Second)
+	for {
+		fs, err := lr.sh.idx.Fields()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(fs) > 1 || time.Now().After(deadline) {
+			return fs
+		}
+		time.Sleep(10 * time.Millisecond)
 	}
-	return fs
 }
 
 // The composite _all field (every field's terms indexed a second time)

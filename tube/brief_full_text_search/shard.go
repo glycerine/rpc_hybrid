@@ -1477,6 +1477,19 @@ func (s *Shard) Search(ctx context.Context, req *bleve.SearchRequest) (*bleve.Se
 	if s.isClosed() {
 		return nil, ErrClosed
 	}
+	if allFieldOff(s.im) && req.Query != nil {
+		fs, err := idx.Fields()
+		if err != nil {
+			return nil, err
+		}
+		q, err := allFieldless(req.Query, searchFields(fs))
+		if err != nil {
+			return nil, err
+		}
+		r := *req
+		r.Query = q
+		req = &r
+	}
 	return idx.SearchInContext(ctx, req)
 }
 

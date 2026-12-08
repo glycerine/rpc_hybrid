@@ -163,6 +163,7 @@ func (h *httpAPI) createIndex(w http.ResponseWriter, r *http.Request) {
 			Shards       int    `json:"shards"`
 			NumberShards int    `json:"number_of_shards"`
 			Durability   string `json:"durability"`
+			AllField     bool   `json:"all_field"`
 		} `json:"settings"`
 		Mappings json.RawMessage `json:"mappings"`
 	}
@@ -172,7 +173,8 @@ func (h *httpAPI) createIndex(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	spec := IndexSpec{Name: r.PathValue("index"), Shards: max(req.Settings.Shards, req.Settings.NumberShards), Durability: req.Settings.Durability}
+	spec := IndexSpec{Name: r.PathValue("index"), Shards: max(req.Settings.Shards, req.Settings.NumberShards), Durability: req.Settings.Durability,
+		AllField: req.Settings.AllField}
 	switch spec.Durability {
 	case "", "durable", "async":
 	default:

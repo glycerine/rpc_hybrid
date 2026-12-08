@@ -22,6 +22,8 @@ type IndexSpec struct {
 	ES      []byte `json:"es,omitempty"`      // Elasticsearch definition (esIndexDef JSON)
 	// Durability: "" or "durable", or "async" (IndexMeta.Durability).
 	Durability string `json:"durability,omitempty"`
+	// AllField gives documents the composite _all field (allfield.go).
+	AllField bool `json:"all_field,omitempty"`
 }
 
 // SearchOptions tune a distributed search.
@@ -431,6 +433,11 @@ func (n *Node) CreateIndex(ctx context.Context, spec IndexSpec) error {
 	}
 	if len(spec.Mapping) == 0 {
 		spec.Mapping = DefaultNativeMapping()
+	}
+	if m, err := withAllField(spec.Mapping, spec.AllField); err != nil {
+		return fmt.Errorf("%w: mapping: %v", ErrInvalid, err)
+	} else {
+		spec.Mapping = m
 	}
 	if _, err := buildMapping(spec.Mapping); err != nil {
 		return fmt.Errorf("%w: mapping: %v", ErrInvalid, err)

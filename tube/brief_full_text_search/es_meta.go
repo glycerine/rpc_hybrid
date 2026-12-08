@@ -862,7 +862,7 @@ func (a *esAPI) createIndex(ctx context.Context, name string, def *esIndexDef, a
 	if err != nil {
 		return err
 	}
-	err = a.n.CreateIndex(ctx, IndexSpec{Name: name, Shards: shards, ES: b})
+	err = a.n.CreateIndex(ctx, IndexSpec{Name: name, Shards: shards, ES: b, AllField: def.Settings["index.brief.all_field"] == "true"})
 	if errors.Is(err, ErrIndexExists) {
 		var cur IndexMeta
 		uuid := "_na_"
