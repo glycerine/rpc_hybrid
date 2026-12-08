@@ -7068,7 +7068,14 @@ func (s *TubeNode) beginElection() {
 
 			// no point in waiting for votes because it
 			// is only us, all alone, and there is no one to ask.
+			// Still, as in any election, take a new term and
+			// vote for ourselves in it, durably, before leading:
+			// a vote left from an older term makes our saved
+			// state untrustworthy to PAR at the next start
+			// (TestSoleMemberElectionVotesInItsNewTerm).
 			//vv("%v beginElection() sees we are a single node and a replica, becoming leader", s.name)
+			s.state.CurrentTerm++
+			s.persistSelfVote()
 			s.becomeLeader()
 			return
 		}
