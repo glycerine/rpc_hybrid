@@ -51,7 +51,7 @@ var (
 	ErrClosed       = errors.New("brief: shard closed")
 )
 
-func (o *OpRec) size() int { return len(o.Source) + len(o.DocID) + 64 }
+func (o *OpRec) size() int { return max(len(o.Source), int(o.Size)) + len(o.DocID) + 64 }
 
 // ErrStaleTerm is returned to a sender whose term is older than one this
 // replica has already seen: it fences deposed primaries.
@@ -144,6 +144,21 @@ const (
 
 func docKey(id string) string { return "d/" + id }
 func opKey(seq uint64) string { return fmt.Sprintf("o/%016x", seq) }
+
+// verKey holds the source of the document version written by op seq,
+// as raw bytes. Each version's source is stored once, there: the doc
+// record (d/) and op records (o/, and their before-images) carry it
+// out of line, as a nil Source. A record that still carries its source
+// inline (an older store) is read as is, and moved out of line when
+// rewritten.
+//
+// A version is needed while it is a current doc, while the op that
+// wrote it is in the op log (OpsFrom ships it), and while the op that
+// replaced it is (its before-image, for rollback and snapshots). The
+// op that replaced it is the later of those ops, so the version is
+// dropped when that op is truncated (Truncate); a version whose op is
+// rolled back is dropped then (rollbackAbove).
+func verKey(seq uint64) string { return fmt.Sprintf("v/%016x", seq) }
 
 func randomHex(n int) string {
 	b := make([]byte, n)
@@ -326,7 +341,50 @@ func getDoc(g getter, id string) (*DocRec, error) {
 	if err := unmarshalAliasing(b, d); err != nil {
 		return nil, err
 	}
+	if d.Source != nil {
+		return d, nil
+	}
+	if err := loadSource(g, d); err != nil {
+		return nil, err
+	}
+	d.stored = true // in this store's v/: a rewrite need not store it again
 	return d, nil
+}
+
+// loadSource fills an out-of-line Source from its version record.
+func loadSource(g getter, d *DocRec) error {
+	if d == nil || d.Source != nil {
+		return nil
+	}
+	v, found, _, _, err := g.Get(verKey(d.Seq))
+	if err != nil {
+		return err
+	}
+	if !found {
+		return fmt.Errorf("brief: source of doc %q version %d (seq %d) is missing", d.ID, d.Version, d.Seq)
+	}
+	d.Source = v
+	return nil
+}
+
+// putSource stores the source d carries in its version record, unless
+// getDoc read it from there.
+func putSource(tx *storeTx, d *DocRec) error {
+	if d == nil || d.Source == nil || d.stored {
+		return nil
+	}
+	_, err := tx.Put(verKey(d.Seq), d.Source, 0)
+	return err
+}
+
+// outOfLine is d's record without its source (stored in v/<Seq>).
+func outOfLine(d *DocRec) *DocRec {
+	if d == nil {
+		return nil
+	}
+	m := *d
+	m.Source, m.stored = nil, false
+	return &m
 }
 
 // setDoc stores d or, when d is nil, deletes the doc.
@@ -337,7 +395,45 @@ func setDoc(tx *storeTx, id string, d *DocRec) error {
 		}
 		return tx.Delete(docKey(id))
 	}
-	return putMsg(tx, docKey(id), d)
+	if err := putSource(tx, d); err != nil {
+		return err
+	}
+	return putMsg(tx, docKey(id), outOfLine(d))
+}
+
+// putOp appends op to the op log, its source and before-image's
+// source out of line.
+func putOp(tx *storeTx, op *OpRec) error {
+	if op.Kind == KindIndex && op.Source != nil {
+		if err := putSource(tx, &DocRec{Seq: op.Seq, Source: op.Source}); err != nil {
+			return err
+		}
+	}
+	if err := putSource(tx, op.Prev); err != nil {
+		return err
+	}
+	m := *op
+	if op.Source != nil {
+		m.Size = int64(len(op.Source))
+	}
+	m.Source, m.Prev = nil, outOfLine(op.Prev)
+	return putMsg(tx, opKey(op.Seq), &m)
+}
+
+// loadOp fills an op's out-of-line sources: its own and, withPrev, its
+// before-image's.
+func loadOp(g getter, op *OpRec, withPrev bool) error {
+	if op.Kind == KindIndex && op.Source == nil {
+		d := DocRec{ID: op.DocID, Seq: op.Seq, Version: op.Version}
+		if err := loadSource(g, &d); err != nil {
+			return err
+		}
+		op.Source = d.Source
+	}
+	if withPrev {
+		return loadSource(g, op.Prev)
+	}
+	return nil
 }
 
 // Meta returns a copy of the replication state.
@@ -612,7 +708,8 @@ func (s *Shard) applyOne(tx *storeTx, term int64, seq uint64, r WriteReq) (Write
 	return res, op, nil
 }
 
-// writeOp applies op to d/ and appends it to o/.
+// writeOp applies op to d/ and appends it to o/; its source is stored
+// once, in v/<seq>.
 func writeOp(tx *storeTx, op *OpRec) error {
 	var d *DocRec
 	if op.Kind == KindIndex {
@@ -621,7 +718,15 @@ func writeOp(tx *storeTx, op *OpRec) error {
 	if err := setDoc(tx, op.DocID, d); err != nil {
 		return err
 	}
-	return putMsg(tx, opKey(op.Seq), op)
+	if d != nil {
+		d.stored = true // setDoc stored it
+	}
+	m := *op
+	m.Source, m.Size = nil, int64(len(op.Source)) // in v/<seq> (setDoc) or, a delete, none
+	if err := putOp(tx, &m); err != nil {
+		return err
+	}
+	return nil
 }
 
 func compactJSON(b []byte) []byte {
@@ -815,14 +920,27 @@ func rollbackAbove(tx *storeTx, r, lcp uint64, affected map[string]bool) error {
 		if err := tx.Delete(opKey(seq)); err != nil {
 			return err
 		}
+		if op.Kind == KindIndex && op.Source == nil {
+			// the version this op wrote is gone with it
+			if err := tx.Delete(verKey(seq)); err != nil {
+				return err
+			}
+		}
 		affected[op.DocID] = true
 	}
 	return nil
 }
 
 // OpsFrom returns up to maxOps ops starting at from (at least one if any
-// exist, whatever maxBytes says).
+// exist, whatever maxBytes says), with their sources and before-images.
 func (s *Shard) OpsFrom(from uint64, maxOps, maxBytes int) ([]OpRec, error) {
+	return s.opsFrom(from, maxOps, maxBytes, true)
+}
+
+// opsFrom is OpsFrom; withPrev false leaves before-images' sources out
+// (nil), for a receiver that recomputes before-images itself
+// (ApplyReplica, Resync).
+func (s *Shard) opsFrom(from uint64, maxOps, maxBytes int, withPrev bool) ([]OpRec, error) {
 	m := s.Meta()
 	if from < m.OplogLow {
 		return nil, ErrOpsTruncated
@@ -842,7 +960,13 @@ func (s *Shard) OpsFrom(from uint64, maxOps, maxBytes int) ([]OpRec, error) {
 			if op.Seq > m.LCP {
 				return false
 			}
-			if len(out) > 0 && (len(out) >= maxOps || size+op.size() > maxBytes) {
+			if len(out) > 0 && len(out) >= maxOps {
+				return false
+			}
+			if err = loadOp(tx, &op, withPrev); err != nil {
+				return false
+			}
+			if len(out) > 0 && size+op.size() > maxBytes {
 				return false
 			}
 			out = append(out, op)
@@ -934,11 +1058,41 @@ func (s *Shard) Truncate(target uint64) error {
 	if floor < s.meta.OplogLow {
 		return nil
 	}
+	// the versions the truncated ops replaced are now unreachable
+	var drop []uint64
+	var err error
+	if !s.rlockDB() {
+		return ErrClosed
+	}
+	s.db.View(func(tx *yogadb.ReadOnlyTx) error {
+		tx.AscendRange(opKey(s.meta.OplogLow), opKey(floor+1), func(k string, v []byte, _ uint64, _ yogadb.HLC) bool {
+			var op OpRec
+			if err = unmarshalAliasing(v, &op); err != nil {
+				return false
+			}
+			if op.Prev != nil && op.Prev.Source == nil {
+				drop = append(drop, op.Prev.Seq)
+			}
+			return true
+		})
+		return nil
+	})
+	s.dbmu.RUnlock()
+	if err != nil {
+		return err
+	}
 	nm := s.meta
 	nm.OplogLow = floor + 1
 	return s.commitMeta(&nm, func(tx *storeTx) error {
-		_, _, err := tx.DeleteRange(true, opKey(s.meta.OplogLow), opKey(floor), true, true)
-		return err
+		if _, _, err := tx.DeleteRange(true, opKey(s.meta.OplogLow), opKey(floor), true, true); err != nil {
+			return err
+		}
+		for _, seq := range drop {
+			if err := tx.Delete(verKey(seq)); err != nil {
+				return err
+			}
+		}
+		return nil
 	})
 }
 
@@ -959,7 +1113,7 @@ func (s *Shard) DocPage(after string, maxBytes int) (docs []DocRec, more bool, e
 	}
 	s.db.View(func(tx *yogadb.ReadOnlyTx) error {
 		tx.AscendRange(start, "d0", func(k string, v []byte, _ uint64, _ yogadb.HLC) bool {
-			if len(docs) > 0 && size+len(v) > maxBytes {
+			if len(docs) > 0 && size >= maxBytes {
 				more = true
 				return false
 			}
@@ -967,8 +1121,11 @@ func (s *Shard) DocPage(after string, maxBytes int) (docs []DocRec, more bool, e
 			if err = unmarshalMsg(v, &d); err != nil {
 				return false
 			}
+			if err = loadSource(tx, &d); err != nil {
+				return false
+			}
 			docs = append(docs, d)
-			size += len(v)
+			size += len(v) + len(d.Source)
 			return true
 		})
 		return nil
@@ -1048,7 +1205,7 @@ func (s *Shard) FinishCopy(lcp, gcp uint64, term int64, above []OpRec) error {
 	nm.KnownTerm, nm.SyncedTerm = max(nm.KnownTerm, term), term
 	err := s.commitMeta(&nm, func(tx *storeTx) error {
 		for i := range above {
-			if err := putMsg(tx, opKey(above[i].Seq), &above[i]); err != nil {
+			if err := putOp(tx, &above[i]); err != nil {
 				return err
 			}
 		}

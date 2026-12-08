@@ -43,6 +43,10 @@ type DocRec struct {
 	Seq     uint64 `json:"seq" zid:"2"`
 	Version int64  `json:"version" zid:"3"`
 	Source  []byte `json:"source" zid:"4"`
+
+	// stored: Source was loaded from its version record (v/<Seq>), so
+	// that record exists. Not serialized.
+	stored bool
 }
 
 // OpRec is one entry of the shard operation log (o/<seq>). Ops are
@@ -56,6 +60,9 @@ type OpRec struct {
 	Source  []byte  `json:"source,omitempty" zid:"4"`
 	Version int64   `json:"version" zid:"5"`
 	Prev    *DocRec `json:"prev,omitempty" zid:"6"`
+	// Size is the length of Source, kept in the op log, where Source is
+	// stored out of line (verKey).
+	Size int64 `json:"size,omitempty" zid:"7"`
 }
 
 // ShardMeta is the persistent replication state of one replica (m/meta).

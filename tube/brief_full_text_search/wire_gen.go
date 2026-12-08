@@ -6429,7 +6429,7 @@ func (z *OpRec) DecodeMsg(dc *msgp.Reader) (err error) {
 
 	var field []byte
 	_ = field
-	const maxFields120zgensym_b622c988693923f0_121 = 7
+	const maxFields120zgensym_b622c988693923f0_121 = 8
 
 	// -- templateDecodeMsg starts here--
 	var totalEncodedFields120zgensym_b622c988693923f0_121 uint32
@@ -6542,6 +6542,12 @@ doneWithStruct120zgensym_b622c988693923f0_121:
 					return
 				}
 			}
+		case "Size_zid07_i64":
+			found120zgensym_b622c988693923f0_121[7] = true
+			z.Size, err = dc.ReadInt64()
+			if err != nil {
+				return
+			}
 		default:
 			err = dc.Skip()
 			if err != nil {
@@ -6565,16 +6571,16 @@ doneWithStruct120zgensym_b622c988693923f0_121:
 }
 
 // fields of OpRec
-var decodeMsgFieldOrder120zgensym_b622c988693923f0_121 = []string{"Seq_zid00_u64", "Term_zid01_i64", "DocID_zid02_str", "Kind_zid03_int", "Source_zid04_bin", "Version_zid05_i64", "Prev_zid06_ptr"}
+var decodeMsgFieldOrder120zgensym_b622c988693923f0_121 = []string{"Seq_zid00_u64", "Term_zid01_i64", "DocID_zid02_str", "Kind_zid03_int", "Source_zid04_bin", "Version_zid05_i64", "Prev_zid06_ptr", "Size_zid07_i64"}
 
-var decodeMsgFieldSkip120zgensym_b622c988693923f0_121 = []bool{false, false, false, false, false, false, false}
+var decodeMsgFieldSkip120zgensym_b622c988693923f0_121 = []bool{false, false, false, false, false, false, false, false}
 
 // fieldsNotEmpty supports omitempty tags
 func (z *OpRec) fieldsNotEmpty(isempty []bool) uint32 {
 	if len(isempty) == 0 {
-		return 7
+		return 8
 	}
-	var fieldsInUse uint32 = 7
+	var fieldsInUse uint32 = 8
 	isempty[0] = (z.Seq == 0) // number, omitempty
 	if isempty[0] {
 		fieldsInUse--
@@ -6603,6 +6609,10 @@ func (z *OpRec) fieldsNotEmpty(isempty []bool) uint32 {
 	if isempty[6] {
 		fieldsInUse--
 	}
+	isempty[7] = (z.Size == 0) // number, omitempty
+	if isempty[7] {
+		fieldsInUse--
+	}
 
 	return fieldsInUse
 }
@@ -6614,7 +6624,7 @@ func (z *OpRec) EncodeMsg(en *msgp.Writer) (err error) {
 	}
 
 	// honor the omitempty tags
-	var empty_zgensym_b622c988693923f0_122 [7]bool
+	var empty_zgensym_b622c988693923f0_122 [8]bool
 	fieldsInUse_zgensym_b622c988693923f0_123 := z.fieldsNotEmpty(empty_zgensym_b622c988693923f0_122[:])
 
 	// map header
@@ -6726,6 +6736,18 @@ func (z *OpRec) EncodeMsg(en *msgp.Writer) (err error) {
 		}
 	}
 
+	if !empty_zgensym_b622c988693923f0_122[7] {
+		// write "Size_zid07_i64"
+		err = en.Append(0xae, 0x53, 0x69, 0x7a, 0x65, 0x5f, 0x7a, 0x69, 0x64, 0x30, 0x37, 0x5f, 0x69, 0x36, 0x34)
+		if err != nil {
+			return err
+		}
+		err = en.WriteInt64(z.Size)
+		if err != nil {
+			return
+		}
+	}
+
 	return
 }
 
@@ -6738,7 +6760,7 @@ func (z *OpRec) MarshalMsg(b []byte) (o []byte, err error) {
 	o = msgp.Require(b, z.Msgsize())
 
 	// honor the omitempty tags
-	var empty [7]bool
+	var empty [8]bool
 	fieldsInUse := z.fieldsNotEmpty(empty[:])
 	o = msgp.AppendMapHeader(o, fieldsInUse)
 
@@ -6795,6 +6817,12 @@ func (z *OpRec) MarshalMsg(b []byte) (o []byte, err error) {
 		}
 	}
 
+	if !empty[7] {
+		// string "Size_zid07_i64"
+		o = append(o, 0xae, 0x53, 0x69, 0x7a, 0x65, 0x5f, 0x7a, 0x69, 0x64, 0x30, 0x37, 0x5f, 0x69, 0x36, 0x34)
+		o = msgp.AppendInt64(o, z.Size)
+	}
+
 	return
 }
 
@@ -6813,7 +6841,7 @@ func (z *OpRec) UnmarshalMsgWithCfg(bts []byte, cfg *msgp.RuntimeConfig) (o []by
 
 	var field []byte
 	_ = field
-	const maxFields124zgensym_b622c988693923f0_125 = 7
+	const maxFields124zgensym_b622c988693923f0_125 = 8
 
 	// -- templateUnmarshalMsg starts here--
 	var totalEncodedFields124zgensym_b622c988693923f0_125 uint32
@@ -6945,6 +6973,13 @@ doneWithStruct124zgensym_b622c988693923f0_125:
 					}
 				}
 			}
+		case "Size_zid07_i64":
+			found124zgensym_b622c988693923f0_125[7] = true
+			z.Size, bts, err = nbs.ReadInt64Bytes(bts)
+
+			if err != nil {
+				return
+			}
 		default:
 			bts, err = msgp.Skip(bts)
 			if err != nil {
@@ -6968,9 +7003,9 @@ doneWithStruct124zgensym_b622c988693923f0_125:
 }
 
 // fields of OpRec
-var unmarshalMsgFieldOrder124zgensym_b622c988693923f0_125 = []string{"Seq_zid00_u64", "Term_zid01_i64", "DocID_zid02_str", "Kind_zid03_int", "Source_zid04_bin", "Version_zid05_i64", "Prev_zid06_ptr"}
+var unmarshalMsgFieldOrder124zgensym_b622c988693923f0_125 = []string{"Seq_zid00_u64", "Term_zid01_i64", "DocID_zid02_str", "Kind_zid03_int", "Source_zid04_bin", "Version_zid05_i64", "Prev_zid06_ptr", "Size_zid07_i64"}
 
-var unmarshalMsgFieldSkip124zgensym_b622c988693923f0_125 = []bool{false, false, false, false, false, false, false}
+var unmarshalMsgFieldSkip124zgensym_b622c988693923f0_125 = []bool{false, false, false, false, false, false, false, false}
 
 // Msgsize returns an upper bound estimate of the number of bytes occupied by the serialized message
 func (z *OpRec) Msgsize() (s int) {
@@ -6980,6 +7015,7 @@ func (z *OpRec) Msgsize() (s int) {
 	} else {
 		s += z.Prev.Msgsize()
 	}
+	s += 15 + msgp.Int64Size
 	return
 }
 func (z *OpRec) Gstring() (r string) {
@@ -6991,6 +7027,7 @@ func (z *OpRec) Gstring() (r string) {
 	r += fmt.Sprintf(" Source: %v,\n", z.Source)
 	r += fmt.Sprintf("Version: %v,\n", z.Version)
 	r += fmt.Sprintf("   Prev: %v,\n", z.Prev)
+	r += fmt.Sprintf("   Size: %v,\n", z.Size)
 	r += "}\n"
 	return
 }

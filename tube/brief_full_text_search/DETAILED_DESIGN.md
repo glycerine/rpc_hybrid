@@ -282,11 +282,21 @@ One `*Shard` per replica: a yogadb `FlexDB` and a bleve index.
 
 | Key | Value |
 |---|---|
-| `d/<docid>` | `DocRec{Term, Seq, Version, Source json.RawMessage}` (absent = no doc) |
-| `o/<seq:%016x>` | `OpRec{Seq, Term, DocID, Kind(index/delete), Source, Version, Prev *DocRec}` |
+| `d/<docid>` | `DocRec{Term, Seq, Version}`, Source nil: it is at `v/<Seq>` (absent = no doc) |
+| `o/<seq:%016x>` | `OpRec{Seq, Term, DocID, Kind(index/delete), Version, Size, Prev *DocRec}`, Source nil (at `v/<seq>`), Prev's Source nil (at `v/<Prev.Seq>`) |
+| `v/<seq:%016x>` | the raw source of the doc version op `seq` wrote: stored **once** |
 | `m/meta` | `ShardMeta{Index, UUID, Shard, LCP, GCP, KnownTerm, SyncedTerm, OplogLow}` |
 
-`Prev` is the before-image used for rollback (TLA §1.2). Every mutation of
+`Prev` is the before-image used for rollback (TLA §1.2). A version's source
+is needed while it is a current doc, while the op that wrote it is in the
+op log, and while the op that replaced it is (as that op's `Prev`); the
+replacing op is the later one, so truncating it deletes `v/<Prev.Seq>`, and
+rolling an op back deletes `v/<its seq>`. `OpsFrom` and `DocPage` fill the
+sources back in for the wire (replication frames omit before-images'
+sources: the backup recomputes them). Records written before this layout
+carry Source inline; they read as is, and a rewrite moves the source out
+of line. Before it, a version was stored up to three times (its doc, its
+op, and the next op's `Prev`): `TestStore_EachSourceStoredOnce`. Every mutation of
 `d/`, `o/` and `m/meta` for one batch happens in **one** `db.Update`
 transaction, so a crash leaves them consistent.
 

@@ -45,7 +45,10 @@ func mustApplyOps(t *testing.T, s *Shard, reqs ...WriteReq) []OpRec {
 func TestGetLive_DoesNotCopyTheSource(t *testing.T) {
 	const n = 8 << 20
 	s := bigDocShard(t, n)
-	store := allocOf(func() { s.db.Get(docKey("big")) })
+	store := allocOf(func() {
+		s.db.Get(docKey("big"))
+		s.db.Get(verKey(1))
+	})
 	var d *DocRec
 	got := allocOf(func() {
 		var err error

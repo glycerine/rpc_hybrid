@@ -96,7 +96,7 @@ func (c *esCorpus) refresh(sh *Shard) error {
 	if c.ok && gen == c.gen && epoch == c.epoch && lcp >= c.seq {
 		from := c.seq + 1
 		for from <= lcp {
-			ops, err := sh.OpsFrom(from, 4096, 8<<20)
+			ops, err := sh.opHeadsFrom(from, 4096, 8<<20)
 			if errors.Is(err, ErrOpsTruncated) {
 				c.ok = false
 				break

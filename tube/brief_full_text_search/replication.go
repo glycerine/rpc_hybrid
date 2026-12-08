@@ -992,7 +992,7 @@ func (r *Replica) syncPeer(p *pump, term int64) error {
 	need := min(resp.LCP, m.LCP)
 	var ops []OpRec
 	if from <= m.LCP {
-		ops, err = r.rc.Shard.OpsFrom(from, int(m.LCP-from+1), 1<<62)
+		ops, err = r.rc.Shard.opsFrom(from, int(m.LCP-from+1), 1<<62, false)
 		if errors.Is(err, ErrOpsTruncated) {
 			return r.fullCopy(p, term)
 		}
@@ -1014,7 +1014,7 @@ func (r *Replica) appendTo(p *pump, term int64, from uint64) error {
 	var ops []OpRec
 	if from <= m.LCP {
 		var err error
-		ops, err = r.rc.Shard.OpsFrom(from, r.t.MaxFrameOps, r.t.MaxFrameBytes)
+		ops, err = r.rc.Shard.opsFrom(from, r.t.MaxFrameOps, r.t.MaxFrameBytes, false)
 		if errors.Is(err, ErrOpsTruncated) {
 			r.mu.Lock()
 			p.syncedTerm = 0 // forces Hello, then full copy

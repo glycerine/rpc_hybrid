@@ -75,3 +75,43 @@ func TestStore_EachSourceStoredOnce(t *testing.T) {
 		t.Fatalf("after truncation, %d bytes stored for 2 reachable versions of %d", got, n)
 	}
 }
+
+// A store written before sources moved out of line keeps them inline in
+// its doc and op records: they still read, ship and roll back, and a
+// rewrite moves the source out of line.
+func TestStore_ReadsInlineSources(t *testing.T) {
+	s := memShard(t)
+	old := src("w", "old")
+	nm := s.Meta()
+	nm.LCP, nm.KnownTerm, nm.SyncedTerm = 1, 1, 1
+	s.mu.Lock()
+	err := s.commitMeta(&nm, func(tx *storeTx) error {
+		if err := putMsg(tx, docKey("d"), &DocRec{ID: "d", Term: 1, Seq: 1, Version: 1, Source: old}); err != nil {
+			return err
+		}
+		return putMsg(tx, opKey(1), &OpRec{Seq: 1, Term: 1, DocID: "d", Kind: KindIndex, Version: 1, Source: old})
+	})
+	s.mu.Unlock()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if d, err := s.Get("d"); err != nil || d == nil || string(d.Source) != string(old) {
+		t.Fatalf("inline doc: %+v %v", d, err)
+	}
+	mustApply(t, s, 1, idx("d", "w", "new"))
+	ops, err := s.OpsFrom(1, 10, 1<<30)
+	if err != nil || len(ops) != 2 || string(ops[0].Source) != string(old) ||
+		ops[1].Prev == nil || string(ops[1].Prev.Source) != string(old) {
+		t.Fatalf("ops: %+v %v", ops, err)
+	}
+	// roll op 2 back: the old version is the doc again
+	s.mu.Lock()
+	err = s.update(func(tx *storeTx) error { return rollbackAbove(tx, 1, 2, map[string]bool{}) })
+	s.mu.Unlock()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if d, err := s.Get("d"); err != nil || d == nil || string(d.Source) != string(old) {
+		t.Fatalf("after rollback: %+v %v", d, err)
+	}
+}
