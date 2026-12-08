@@ -148,6 +148,45 @@ func TestMemCorpus(t *testing.T) {
 	t.Logf("%d docs of 100 MB: _bulk done %v, indexed %v", len(docs), bulkDone.Round(time.Millisecond), took.Round(100*time.Millisecond))
 	t.Logf("peak heap growth %.0f MB (%.2fx); allocated %.0f MB (%.2fx); peak RSS %d MB; on disk %.0f MB (%.2fx)",
 		ph/(1<<20), x(ph), float64(a1-a0)/(1<<20), x(float64(a1-a0)), procStatusKB("VmHWM")>>10, float64(disk)/(1<<20), x(float64(disk)))
+
+	// searches: what they leave live (once, the shard phase kept a
+	// decoded copy of every source), and their peak
+	runtime.GC()
+	h1, _ := read()
+	peak.Store(0)
+	stop, done = make(chan struct{}), make(chan struct{})
+	go func() {
+		defer close(done)
+		tk := time.NewTicker(2 * time.Millisecond)
+		defer tk.Stop()
+		for {
+			select {
+			case <-stop:
+				return
+			case <-tk.C:
+				if h, _ := read(); h > peak.Load() {
+					peak.Store(h)
+				}
+			}
+		}
+	}()
+	t1 := time.Now()
+	for _, q := range []string{
+		`{"query":{"match":{"body":"whale"}},"size":10}`,
+		`{"query":{"match_phrase":{"body":"the sea"}},"size":10}`,
+		`{"query":{"bool":{"must":[{"match":{"body":"captain"}}],"filter":[{"range":{"n":{"lt":10000}}}]}},"size":10}`,
+		`{"query":{"match":{"body":"whale"}},"size":10}`,
+	} {
+		do("POST", "/corpus/_search", []byte(q))
+	}
+	took = time.Since(t1)
+	close(stop)
+	<-done
+	runtime.GC()
+	h2, _ := read()
+	t.Logf("4 searches %v: peak heap above the index's %.0f MB (%.2fx); left live %.0f MB (%.2fx)",
+		took.Round(time.Millisecond), (float64(peak.Load())-float64(h1))/(1<<20), x(float64(peak.Load())-float64(h1)),
+		(float64(h2)-float64(h1))/(1<<20), x(float64(h2)-float64(h1)))
 }
 
 func procStatusKB(key string) int64 {

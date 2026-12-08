@@ -30,15 +30,16 @@ const esLongValue = "\x00long"
 const esNumericSuffix = "\x00n"
 
 // esStdAnalyzer analyzes as the ES engine does (analyze): its tokens,
-// in order.
+// in order, their terms in one buffer.
 type esStdAnalyzer struct{}
 
 func (esStdAnalyzer) Analyze(input []byte) analysis.TokenStream {
-	toks := analyze(string(input))
-	ts := make(analysis.TokenStream, len(toks))
-	slab := make([]analysis.Token, len(toks))
-	for i, t := range toks {
-		slab[i] = analysis.Token{Term: []byte(t), Position: i + 1, Type: analysis.AlphaNumeric}
+	buf, bounds := esTokens(input, make([]byte, 0, len(input)+8), make([]int32, 0, len(input)/3+2))
+	n := len(bounds) / 2
+	ts := make(analysis.TokenStream, n)
+	slab := make([]analysis.Token, n)
+	for i := range slab {
+		slab[i] = analysis.Token{Term: buf[bounds[2*i]:bounds[2*i+1]:bounds[2*i+1]], Position: i + 1, Type: analysis.AlphaNumeric}
 		ts[i] = &slab[i]
 	}
 	return ts

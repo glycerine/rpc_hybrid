@@ -17,6 +17,7 @@ import (
 	"strings"
 	"time"
 	"unicode"
+	"unicode/utf8"
 )
 
 // The exact Elasticsearch query evaluator (DETAILED_DESIGN §20.5): a pure
@@ -274,27 +275,47 @@ func isNumeric(f *esField) bool {
 // maxTokenLength, as Elasticsearch's max_token_length splits it.
 func analyze(s string) []string {
 	var out []string
-	var cur []rune
-	flush := func() {
-		if len(cur) > 0 {
-			out = append(out, string(cur))
-			cur = cur[:0]
-		}
+	var bounds []int32
+	buf, bounds := esTokens(s, nil, bounds[:0])
+	for k := 0; k < len(bounds); k += 2 {
+		out = append(out, string(buf[bounds[k]:bounds[k+1]]))
 	}
-	rs := []rune(s)
+	return out
+}
+
+// esTokens is analyze's tokenizer: it appends each token of s
+// (lowercased, UTF-8) to buf, and its start and end in buf to bounds.
+func esTokens[T string | []byte](s T, buf []byte, bounds []int32) ([]byte, []int32) {
+	start, runes := len(buf), 0
+	flush := func() {
+		if runes > 0 {
+			bounds = append(bounds, int32(start), int32(len(buf)))
+			runes = 0
+		}
+		start = len(buf)
+	}
+	add := func(r rune) {
+		buf = utf8.AppendRune(buf, r)
+		runes++
+	}
+	var prev rune // the last rune of the current token
 	letter := func(r rune) bool { return unicode.IsLetter(r) && !ideographic(r) }
-	for i, r := range rs {
+	for i := 0; i < len(s); {
+		r, w := esDecodeRune(s, i)
+		i += w
 		switch {
 		case ideographic(r):
 			flush()
-			out = append(out, string(r))
-		case unicode.IsLetter(r) || unicode.IsDigit(r) || unicode.Is(unicode.Mn, r) && len(cur) > 0 || r == '_':
-			if len(cur) == maxTokenLength {
+			add(r)
+			flush()
+		case unicode.IsLetter(r) || unicode.IsDigit(r) || unicode.Is(unicode.Mn, r) && runes > 0 || r == '_':
+			if runes == maxTokenLength {
 				flush()
 			}
-			cur = append(cur, unicode.ToLower(r))
-		case len(cur) > 0 && i+1 < len(rs):
-			prev, next := cur[len(cur)-1], rs[i+1]
+			prev = unicode.ToLower(r)
+			add(prev)
+		case runes > 0 && i < len(s):
+			next, _ := esDecodeRune(s, i)
 			join := false
 			switch {
 			case wbMidNumLet(r):
@@ -305,10 +326,11 @@ func analyze(s string) []string {
 				join = unicode.IsDigit(prev) && unicode.IsDigit(next)
 			}
 			if join {
-				if len(cur) == maxTokenLength {
+				if runes == maxTokenLength {
 					flush()
 				}
-				cur = append(cur, r)
+				prev = r
+				add(r)
 			} else {
 				flush()
 			}
@@ -317,7 +339,22 @@ func analyze(s string) []string {
 		}
 	}
 	flush()
-	return out
+	return buf, bounds
+}
+
+// esDecodeRune decodes the rune at s[i:] as a range over a string does
+// (an invalid byte is utf8.RuneError, one byte wide).
+func esDecodeRune[T string | []byte](s T, i int) (rune, int) {
+	if c := s[i]; c < utf8.RuneSelf {
+		return rune(c), 1
+	}
+	switch x := any(s).(type) {
+	case string:
+		return utf8.DecodeRuneInString(x[i:])
+	case []byte:
+		return utf8.DecodeRune(x[i:])
+	}
+	return utf8.RuneError, 1
 }
 
 // maxTokenLength is the standard tokenizer's max_token_length: the
