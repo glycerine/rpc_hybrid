@@ -313,13 +313,17 @@ type getter interface {
 	Get(key string) ([]byte, bool, uint64, yogadb.HLC, error)
 }
 
+// getDoc reads doc id. Its Source points into the bytes g returned,
+// which are not copied again: the store returns a fresh copy for each
+// Get, and a storeTx returns the bytes a Put gave it, which nothing
+// changes.
 func getDoc(g getter, id string) (*DocRec, error) {
 	b, found, _, _, err := g.Get(docKey(id))
 	if err != nil || !found {
 		return nil, err
 	}
 	d := &DocRec{}
-	if err := unmarshalMsg(b, d); err != nil {
+	if err := unmarshalAliasing(b, d); err != nil {
 		return nil, err
 	}
 	return d, nil
@@ -862,17 +866,47 @@ type opHead struct {
 	DocID string
 }
 
-// opHeadsFrom is OpsFrom for the indexer: the heads of the same ops.
+// opHeadsFrom is OpsFrom for the indexer: the heads of the same ops,
+// read without copying their sources.
 func (s *Shard) opHeadsFrom(from uint64, maxOps, maxBytes int) ([]opHead, error) {
-	ops, err := s.OpsFrom(from, maxOps, maxBytes)
+	m := s.Meta()
+	if from < m.OplogLow {
+		return nil, ErrOpsTruncated
+	}
+	var out []opHead
+	var err error
+	size := 0
+	if !s.rlockDB() {
+		return nil, ErrClosed
+	}
+	s.db.View(func(tx *yogadb.ReadOnlyTx) error {
+		tx.AscendRange(opKey(from), "o0", func(k string, v []byte, _ uint64, _ yogadb.HLC) bool {
+			// the sources alias v, which the iterator may reuse: only
+			// the seq and doc id (a string, so copied) are kept
+			var op OpRec
+			if err = unmarshalAliasing(v, &op); err != nil {
+				return false
+			}
+			if op.Seq > m.LCP {
+				return false
+			}
+			if len(out) > 0 && (len(out) >= maxOps || size+op.size() > maxBytes) {
+				return false
+			}
+			out = append(out, opHead{op.Seq, op.DocID})
+			size += op.size()
+			return true
+		})
+		return nil
+	})
+	s.dbmu.RUnlock()
 	if err != nil {
 		return nil, err
 	}
-	heads := make([]opHead, len(ops))
-	for i, op := range ops {
-		heads[i] = opHead{op.Seq, op.DocID}
+	if len(out) > 0 && out[0].Seq != from {
+		return nil, ErrOpsTruncated
 	}
-	return heads, nil
+	return out, nil
 }
 
 // SetGCP raises the global checkpoint (never above LCP). It is persisted
@@ -1144,7 +1178,7 @@ func (s *Shard) indexOnce() (bool, error) {
 	if from > lcp {
 		return false, nil
 	}
-	ops, err := s.OpsFrom(from, s.cfg.IndexBatch, 16<<20)
+	ops, err := s.opHeadsFrom(from, s.cfg.IndexBatch, 16<<20)
 	if err != nil || len(ops) == 0 {
 		return false, err
 	}
