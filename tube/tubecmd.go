@@ -243,6 +243,41 @@ func (cfg *TubeConfig) RunTubeServiceMain(cmdCfg *ConfigTubeCmd) {
 	case leaderName == "" || !reallyLeader:
 		vv("%v: empty leaderName('%v') OR !reallyLeader(%v), just let Start() loop run", cfg.MyName, leaderName, reallyLeader)
 
+		if cmdCfg.Demo {
+			// Make ourselves the only member of this cluster, and so
+			// its leader. With an empty membership, a self-add whose
+			// leader guess is our own URL bootstraps us (see
+			// bootstrappedOrForcedMembership): we become sole member
+			// and leader at once. On a restart we are already the
+			// sole member, so we skip the add: the election timer
+			// makes us leader by itself, in a new term.
+			member := false
+			if look := node.Inspect(); look.MC != nil {
+				_, member = look.MC.PeerNames.Get2(cfg.MyName)
+			}
+			if !member {
+				ctx10, canc10 := context.WithTimeout(ctx, 10*time.Second)
+				_, _, err := node.AddPeerIDToCluster(ctx10, false, false, cfg.MyName, node.PeerID, node.PeerServiceName, node.BaseServerHostPort(), node.URL, 10*time.Second)
+				canc10()
+				if err != nil {
+					alwaysPrintf("%v -demo: could not add ourselves to the cluster: '%v'", cfg.MyName, err)
+				}
+			}
+			deadline := time.Now().Add(30 * time.Second)
+			for {
+				look := node.Inspect()
+				if look.Role == LEADER {
+					alwaysPrintf("%v -demo: single-node cluster up; we are its leader (term %v); our URL: %v", cfg.MyName, look.State.CurrentTerm, node.URL)
+					break
+				}
+				if time.Now().After(deadline) {
+					alwaysPrintf("%v -demo: not leader after 30s: role %v, leader '%v', MC %v", cfg.MyName, look.Role, look.CurrentLeaderName, look.MC)
+					break
+				}
+				time.Sleep(100 * time.Millisecond)
+			}
+		}
+
 	default:
 		vv("%v non-empty leaderName='%v' reallyLeader='%v'", cfg.MyName, leaderName, reallyLeader)
 		if cmdCfg.AddRegularFollower || cmdCfg.NonVotingShadowFollower {
@@ -290,7 +325,9 @@ func (cfg *TubeConfig) RunTubeServiceMain(cmdCfg *ConfigTubeCmd) {
 					continue retryLoop
 				}
 			}
+
 		}
+
 	}
 	select {
 	case <-node.Halt.Done.Chan:
