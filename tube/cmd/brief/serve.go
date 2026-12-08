@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"crypto/tls"
 	"errors"
 	"flag"
 	"fmt"
@@ -31,6 +32,8 @@ type serveOpts struct {
 	sample                bool
 	loadFilesIndexFromDir string
 	securityPath          string
+	tlsCert, tlsKey       string
+	tls                   *tls.Config
 	es                    brief.ESConfig
 }
 
@@ -53,7 +56,9 @@ func serve(ctx context.Context, args []string, stderr io.Writer, ready func([]st
 	fs.BoolVar(&o.sample, "sample", false, "index the built-in sample corpus into index \"docs\" (-local mode)")
 	fs.StringVar(&o.loadFilesIndexFromDir, "load", "", "index the text files under this directory into index \"files\" (-local mode)")
 	fs.IntVar(&o.shards, "shards", 2, "shards for -sample/-load indexes")
-	fs.StringVar(&o.securityPath, "security", "", "turn on the Security plugin (HTTP Basic auth, /_plugins/_security, roles): JSON bootstrap file with admin_password and/or internalusers, roles, rolesmapping, actiongroups, tenants; plain HTTP, no TLS")
+	fs.StringVar(&o.securityPath, "security", "", "turn on the Security plugin (HTTP Basic auth, /_plugins/_security, roles): JSON bootstrap file with admin_password and/or internalusers, roles, rolesmapping, actiongroups, tenants; add -tls-cert and -tls-key for HTTPS")
+	fs.StringVar(&o.tlsCert, "tls-cert", "", "serve the HTTP API over TLS with this PEM certificate (chain); needs -tls-key")
+	fs.StringVar(&o.tlsKey, "tls-key", "", "the PEM private key of -tls-cert")
 	if err := fs.Parse(args); err != nil {
 		return 2
 	}
@@ -64,6 +69,18 @@ func serve(ctx context.Context, args []string, stderr io.Writer, ready func([]st
 			return 2
 		}
 		o.es.Security = sc
+	}
+	if (o.tlsCert == "") != (o.tlsKey == "") {
+		fmt.Fprintln(stderr, "brief serve: -tls-cert and -tls-key go together")
+		return 2
+	}
+	if o.tlsCert != "" {
+		tc, err := brief.LoadTLSConfig(o.tlsCert, o.tlsKey)
+		if err != nil {
+			fmt.Fprintln(stderr, "brief serve: -tls-cert/-tls-key:", err)
+			return 2
+		}
+		o.tls = tc
 	}
 	if o.localTestModeNumNodes < 0 || o.replicas < 1 {
 		fmt.Fprintln(stderr, "brief serve: -local must be >= 0 and -replicas >= 1")
@@ -87,7 +104,7 @@ func serveLocal(ctx context.Context, o serveOpts, stderr io.Writer, ready func([
 	if err != nil {
 		return err
 	}
-	lc, err := brief.StartLocalCluster(ctx, brief.LocalClusterConfig{Nodes: o.localTestModeNumNodes, DataDir: o.dataDir, HTTPHost: host, HTTPPort: port, ES: o.es})
+	lc, err := brief.StartLocalCluster(ctx, brief.LocalClusterConfig{Nodes: o.localTestModeNumNodes, DataDir: o.dataDir, HTTPHost: host, HTTPPort: port, ES: o.es, TLS: o.tls})
 	if err != nil {
 		return err
 	}
@@ -192,12 +209,11 @@ func serveTube(ctx context.Context, o serveOpts, stderr io.Writer, ready func([]
 	if h, p, err := net.SplitHostPort(adv); err == nil && (h == "0.0.0.0" || h == "::") {
 		adv = net.JoinHostPort(member.AdvertisedHost(), p)
 	}
-	ln, err := net.Listen("tcp", o.openSearchApiAddr)
+	ln, httpURL, err := brief.ListenHTTP(o.openSearchApiAddr, o.tls)
 	if err != nil {
 		tr.Close()
 		return err
 	}
-	httpURL := "http://" + ln.Addr().String()
 	node, err := brief.StartNode(ctx, brief.NodeConfig{
 		Info: brief.NodeInfo{ID: cfg.MyName, Addr: adv, HTTP: httpURL, Domain: o.failureDomain},
 		CP:   cp, Transport: tr, Files: files, Membership: mem, DataDir: o.dataDir,

@@ -2,6 +2,7 @@ package brief
 
 import (
 	"context"
+	"crypto/tls"
 	"errors"
 	"fmt"
 	"net"
@@ -22,9 +23,10 @@ type LocalClusterConfig struct {
 	HTTPHost string // "" = no HTTP servers
 	HTTPPort int    // first node's port; node i uses HTTPPort+i; 0 = any free port
 	Timing   Timing
-	KeepOps  int      // ops each shard keeps below its truncation floor (0 = the default)
-	Replicas int      // copyset size (0 = min(3, Nodes))
-	ES       ESConfig // the OpenSearch API's configuration (e.g. Security)
+	KeepOps  int         // ops each shard keeps below its truncation floor (0 = the default)
+	Replicas int         // copyset size (0 = min(3, Nodes))
+	ES       ESConfig    // the OpenSearch API's configuration (e.g. Security)
+	TLS      *tls.Config // serve HTTPS with it; nil = plain HTTP
 }
 
 // LocalCluster is a running in-process cluster.
@@ -95,11 +97,11 @@ func StartLocalCluster(ctx context.Context, cfg LocalClusterConfig) (*LocalClust
 			if cfg.HTTPPort != 0 {
 				port = cfg.HTTPPort + i
 			}
-			ln, err := net.Listen("tcp", net.JoinHostPort(cfg.HTTPHost, fmt.Sprint(port)))
+			ln, u, err := ListenHTTP(net.JoinHostPort(cfg.HTTPHost, fmt.Sprint(port)), cfg.TLS)
 			if err != nil {
 				return nil, err
 			}
-			ncfg.Info.HTTP = "http://" + ln.Addr().String()
+			ncfg.Info.HTTP = u
 			n, err := StartNode(ctx, ncfg)
 			if err != nil {
 				ln.Close()
@@ -160,4 +162,27 @@ func (lc *LocalCluster) Close() {
 	for _, tr := range lc.fileTrs {
 		tr.Close()
 	}
+}
+
+// ListenHTTP listens on addr for the HTTP API, over TLS when tlsCfg is
+// set, and returns the listener and its base URL (http:// or https://).
+func ListenHTTP(addr string, tlsCfg *tls.Config) (net.Listener, string, error) {
+	ln, err := net.Listen("tcp", addr)
+	if err != nil {
+		return nil, "", err
+	}
+	if tlsCfg == nil {
+		return ln, "http://" + ln.Addr().String(), nil
+	}
+	return tls.NewListener(ln, tlsCfg), "https://" + ln.Addr().String(), nil
+}
+
+// LoadTLSConfig is the server TLS configuration of a PEM certificate
+// (chain) and key; TLS 1.2 at least.
+func LoadTLSConfig(certFile, keyFile string) (*tls.Config, error) {
+	c, err := tls.LoadX509KeyPair(certFile, keyFile)
+	if err != nil {
+		return nil, err
+	}
+	return &tls.Config{Certificates: []tls.Certificate{c}, MinVersion: tls.VersionTLS12}, nil
 }
