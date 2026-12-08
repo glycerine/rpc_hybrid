@@ -1,0 +1,108 @@
+[
+ {
+  "name": "restore",
+  "user": "admin",
+  "method": "PUT",
+  "path": "/_plugins/_security/api/audit/config",
+  "body": "{\"enabled\": true, \"audit\": {\"enable_rest\": true, \"disabled_rest_categories\": [], \"enable_transport\": true, \"disabled_transport_categories\": [], \"resolve_bulk_requests\": false, \"log_request_body\": true, \"resolve_indices\": true, \"exclude_sensitive_headers\": true, \"ignore_users\": [\"kibanaserver\"], \"ignore_requests\": [], \"ignore_headers\": [], \"ignore_url_params\": [], \"disabled_categories\": [\"AUTHENTICATED\", \"GRANTED_PRIVILEGES\", \"CLUSTER_SETTINGS_CHANGED\", \"INDEX_SETTINGS_CHANGED\"]}, \"compliance\": {\"enabled\": true, \"internal_config\": true, \"external_config\": false, \"read_metadata_only\": true, \"read_watched_fields\": {}, \"read_ignore_users\": [\"kibanaserver\"], \"write_metadata_only\": true, \"write_log_diffs\": false, \"write_watched_indices\": [], \"write_ignore_users\": [\"kibanaserver\"]}}"
+ },
+ {
+  "name": "get_default",
+  "user": "admin",
+  "method": "GET",
+  "path": "/_plugins/_security/api/audit"
+ },
+ {
+  "name": "put_partial",
+  "user": "admin",
+  "method": "PUT",
+  "path": "/_plugins/_security/api/audit/config",
+  "body": "{\"enabled\": true, \"audit\": {\"disabled_categories\": [\"GRANTED_PRIVILEGES\"], \"ignore_users\": [\"alice\"]}, \"compliance\": {\"enabled\": false}}"
+ },
+ {
+  "name": "get_after_put",
+  "user": "admin",
+  "method": "GET",
+  "path": "/_plugins/_security/api/audit"
+ },
+ {
+  "name": "patch_enable_rest",
+  "user": "admin",
+  "method": "PATCH",
+  "path": "/_plugins/_security/api/audit",
+  "body": "[{\"op\": \"replace\", \"path\": \"/config/audit/enable_rest\", \"value\": false}]"
+ },
+ {
+  "name": "get_after_patch",
+  "user": "admin",
+  "method": "GET",
+  "path": "/_plugins/_security/api/audit"
+ },
+ {
+  "name": "patch_add_category",
+  "user": "admin",
+  "method": "PATCH",
+  "path": "/_plugins/_security/api/audit",
+  "body": "[{\"op\": \"add\", \"path\": \"/config/audit/disabled_categories/-\", \"value\": \"AUTHENTICATED\"}]"
+ },
+ {
+  "name": "get_after_patch2",
+  "user": "admin",
+  "method": "GET",
+  "path": "/_plugins/_security/api/audit"
+ },
+ {
+  "name": "put_bad_type",
+  "user": "admin",
+  "method": "PUT",
+  "path": "/_plugins/_security/api/audit/config",
+  "body": "{\"enabled\": \"yes\"}"
+ },
+ {
+  "name": "put_unknown",
+  "user": "admin",
+  "method": "PUT",
+  "path": "/_plugins/_security/api/audit/config",
+  "body": "{\"enabled\": true, \"nope\": 1}"
+ },
+ {
+  "name": "put_bad_category",
+  "user": "admin",
+  "method": "PUT",
+  "path": "/_plugins/_security/api/audit/config",
+  "body": "{\"enabled\": true, \"audit\": {\"disabled_categories\": [\"NOPE\"]}}"
+ },
+ {
+  "name": "put_no_config_suffix",
+  "user": "admin",
+  "method": "PUT",
+  "path": "/_plugins/_security/api/audit",
+  "body": "{\"enabled\": true, \"audit\": {\"enable_rest\": true, \"disabled_rest_categories\": [], \"enable_transport\": true, \"disabled_transport_categories\": [], \"resolve_bulk_requests\": false, \"log_request_body\": true, \"resolve_indices\": true, \"exclude_sensitive_headers\": true, \"ignore_users\": [\"kibanaserver\"], \"ignore_requests\": [], \"ignore_headers\": [], \"ignore_url_params\": [], \"disabled_categories\": [\"AUTHENTICATED\", \"GRANTED_PRIVILEGES\", \"CLUSTER_SETTINGS_CHANGED\", \"INDEX_SETTINGS_CHANGED\"]}, \"compliance\": {\"enabled\": true, \"internal_config\": true, \"external_config\": false, \"read_metadata_only\": true, \"read_watched_fields\": {}, \"read_ignore_users\": [\"kibanaserver\"], \"write_metadata_only\": true, \"write_log_diffs\": false, \"write_watched_indices\": [], \"write_ignore_users\": [\"kibanaserver\"]}}"
+ },
+ {
+  "name": "get_config_suffix",
+  "user": "admin",
+  "method": "GET",
+  "path": "/_plugins/_security/api/audit/config"
+ },
+ {
+  "name": "put_empty",
+  "user": "admin",
+  "method": "PUT",
+  "path": "/_plugins/_security/api/audit/config",
+  "body": "{}"
+ },
+ {
+  "name": "restore2",
+  "user": "admin",
+  "method": "PUT",
+  "path": "/_plugins/_security/api/audit/config",
+  "body": "{\"enabled\": true, \"audit\": {\"enable_rest\": true, \"disabled_rest_categories\": [], \"enable_transport\": true, \"disabled_transport_categories\": [], \"resolve_bulk_requests\": false, \"log_request_body\": true, \"resolve_indices\": true, \"exclude_sensitive_headers\": true, \"ignore_users\": [\"kibanaserver\"], \"ignore_requests\": [], \"ignore_headers\": [], \"ignore_url_params\": [], \"disabled_categories\": [\"AUTHENTICATED\", \"GRANTED_PRIVILEGES\", \"CLUSTER_SETTINGS_CHANGED\", \"INDEX_SETTINGS_CHANGED\"]}, \"compliance\": {\"enabled\": true, \"internal_config\": true, \"external_config\": false, \"read_metadata_only\": true, \"read_watched_fields\": {}, \"read_ignore_users\": [\"kibanaserver\"], \"write_metadata_only\": true, \"write_log_diffs\": false, \"write_watched_indices\": [], \"write_ignore_users\": [\"kibanaserver\"]}}"
+ },
+ {
+  "name": "get_restored",
+  "user": "admin",
+  "method": "GET",
+  "path": "/_plugins/_security/api/audit"
+ }
+]

@@ -1,0 +1,310 @@
+{
+ "get_after_patch": {
+  "status": 200,
+  "body": {
+   "_readonly": [],
+   "config": {
+    "audit": {
+     "disabled_categories": [
+      "GRANTED_PRIVILEGES"
+     ],
+     "disabled_rest_categories": [],
+     "disabled_transport_categories": [],
+     "enable_rest": false,
+     "enable_transport": true,
+     "exclude_sensitive_headers": true,
+     "ignore_headers": [],
+     "ignore_requests": [],
+     "ignore_url_params": [],
+     "ignore_users": [
+      "alice"
+     ],
+     "log_request_body": true,
+     "resolve_bulk_requests": false,
+     "resolve_indices": true
+    },
+    "compliance": {
+     "enabled": false,
+     "external_config": false,
+     "internal_config": false,
+     "read_ignore_users": [
+      "kibanaserver"
+     ],
+     "read_metadata_only": false,
+     "read_watched_fields": {},
+     "write_ignore_users": [
+      "kibanaserver"
+     ],
+     "write_log_diffs": false,
+     "write_metadata_only": false,
+     "write_watched_indices": []
+    },
+    "enabled": true
+   }
+  }
+ },
+ "get_after_patch2": {
+  "status": 200,
+  "body": {
+   "_readonly": [],
+   "config": {
+    "audit": {
+     "disabled_categories": [
+      "GRANTED_PRIVILEGES",
+      "AUTHENTICATED"
+     ],
+     "disabled_rest_categories": [],
+     "disabled_transport_categories": [],
+     "enable_rest": false,
+     "enable_transport": true,
+     "exclude_sensitive_headers": true,
+     "ignore_headers": [],
+     "ignore_requests": [],
+     "ignore_url_params": [],
+     "ignore_users": [
+      "alice"
+     ],
+     "log_request_body": true,
+     "resolve_bulk_requests": false,
+     "resolve_indices": true
+    },
+    "compliance": {
+     "enabled": false,
+     "external_config": false,
+     "internal_config": false,
+     "read_ignore_users": [
+      "kibanaserver"
+     ],
+     "read_metadata_only": false,
+     "read_watched_fields": {},
+     "write_ignore_users": [
+      "kibanaserver"
+     ],
+     "write_log_diffs": false,
+     "write_metadata_only": false,
+     "write_watched_indices": []
+    },
+    "enabled": true
+   }
+  }
+ },
+ "get_after_put": {
+  "status": 200,
+  "body": {
+   "_readonly": [],
+   "config": {
+    "audit": {
+     "disabled_categories": [
+      "GRANTED_PRIVILEGES"
+     ],
+     "disabled_rest_categories": [],
+     "disabled_transport_categories": [],
+     "enable_rest": true,
+     "enable_transport": true,
+     "exclude_sensitive_headers": true,
+     "ignore_headers": [],
+     "ignore_requests": [],
+     "ignore_url_params": [],
+     "ignore_users": [
+      "alice"
+     ],
+     "log_request_body": true,
+     "resolve_bulk_requests": false,
+     "resolve_indices": true
+    },
+    "compliance": {
+     "enabled": false,
+     "external_config": false,
+     "internal_config": false,
+     "read_ignore_users": [
+      "kibanaserver"
+     ],
+     "read_metadata_only": false,
+     "read_watched_fields": {},
+     "write_ignore_users": [
+      "kibanaserver"
+     ],
+     "write_log_diffs": false,
+     "write_metadata_only": false,
+     "write_watched_indices": []
+    },
+    "enabled": true
+   }
+  }
+ },
+ "get_config_suffix": {
+  "status": 405,
+  "body": {
+   "error": "Incorrect HTTP method for uri [/_plugins/_security/api/audit/config] and method [GET], allowed: [PUT]",
+   "status": 405
+  }
+ },
+ "get_default": {
+  "status": 200,
+  "body": {
+   "_readonly": [],
+   "config": {
+    "audit": {
+     "disabled_categories": [
+      "AUTHENTICATED",
+      "GRANTED_PRIVILEGES",
+      "CLUSTER_SETTINGS_CHANGED",
+      "INDEX_SETTINGS_CHANGED"
+     ],
+     "disabled_rest_categories": [],
+     "disabled_transport_categories": [],
+     "enable_rest": true,
+     "enable_transport": true,
+     "exclude_sensitive_headers": true,
+     "ignore_headers": [],
+     "ignore_requests": [],
+     "ignore_url_params": [],
+     "ignore_users": [
+      "kibanaserver"
+     ],
+     "log_request_body": true,
+     "resolve_bulk_requests": false,
+     "resolve_indices": true
+    },
+    "compliance": {
+     "enabled": true,
+     "external_config": false,
+     "internal_config": true,
+     "read_ignore_users": [
+      "kibanaserver"
+     ],
+     "read_metadata_only": true,
+     "read_watched_fields": {},
+     "write_ignore_users": [
+      "kibanaserver"
+     ],
+     "write_log_diffs": false,
+     "write_metadata_only": true,
+     "write_watched_indices": []
+    },
+    "enabled": true
+   }
+  }
+ },
+ "get_restored": {
+  "status": 200,
+  "body": {
+   "_readonly": [],
+   "config": {
+    "audit": {
+     "disabled_categories": [
+      "AUTHENTICATED",
+      "GRANTED_PRIVILEGES",
+      "CLUSTER_SETTINGS_CHANGED",
+      "INDEX_SETTINGS_CHANGED"
+     ],
+     "disabled_rest_categories": [],
+     "disabled_transport_categories": [],
+     "enable_rest": true,
+     "enable_transport": true,
+     "exclude_sensitive_headers": true,
+     "ignore_headers": [],
+     "ignore_requests": [],
+     "ignore_url_params": [],
+     "ignore_users": [
+      "kibanaserver"
+     ],
+     "log_request_body": true,
+     "resolve_bulk_requests": false,
+     "resolve_indices": true
+    },
+    "compliance": {
+     "enabled": true,
+     "external_config": false,
+     "internal_config": true,
+     "read_ignore_users": [
+      "kibanaserver"
+     ],
+     "read_metadata_only": true,
+     "read_watched_fields": {},
+     "write_ignore_users": [
+      "kibanaserver"
+     ],
+     "write_log_diffs": false,
+     "write_metadata_only": true,
+     "write_watched_indices": []
+    },
+    "enabled": true
+   }
+  }
+ },
+ "patch_add_category": {
+  "status": 200,
+  "body": {
+   "message": "Resource updated.",
+   "status": "OK"
+  }
+ },
+ "patch_enable_rest": {
+  "status": 200,
+  "body": {
+   "message": "Resource updated.",
+   "status": "OK"
+  }
+ },
+ "put_bad_category": {
+  "status": 400,
+  "body": {
+   "reason": "Could not parse content of request.",
+   "status": "error"
+  }
+ },
+ "put_bad_type": {
+  "status": 400,
+  "body": {
+   "enabled": "Boolean expected",
+   "reason": "Wrong datatype",
+   "status": "error"
+  }
+ },
+ "put_empty": {
+  "status": 400,
+  "body": {
+   "reason": "Request body required for this action.",
+   "status": "error"
+  }
+ },
+ "put_no_config_suffix": {
+  "status": 405,
+  "body": {
+   "error": "Incorrect HTTP method for uri [/_plugins/_security/api/audit] and method [PUT], allowed: [PATCH, GET]",
+   "status": 405
+  }
+ },
+ "put_partial": {
+  "status": 200,
+  "body": {
+   "message": "'config' updated.",
+   "status": "OK"
+  }
+ },
+ "put_unknown": {
+  "status": 400,
+  "body": {
+   "invalid_keys": {
+    "keys": "nope"
+   },
+   "reason": "Invalid configuration",
+   "status": "error"
+  }
+ },
+ "restore": {
+  "status": 200,
+  "body": {
+   "message": "'config' updated.",
+   "status": "OK"
+  }
+ },
+ "restore2": {
+  "status": 200,
+  "body": {
+   "message": "'config' updated.",
+   "status": "OK"
+  }
+ }
+}
