@@ -30,26 +30,8 @@ func TestMemCorpus(t *testing.T) {
 	if path == "" {
 		t.Skip("BRIEF_MEM_CORPUS names no text file")
 	}
-	raw, err := os.ReadFile(path)
-	if err != nil {
-		t.Fatal(err)
-	}
+	docs := memCorpusDocs(t, path)
 	const corpus = 100 << 20
-	if len(raw) < corpus {
-		t.Fatalf("%s: %d bytes, want at least 100 MB", path, len(raw))
-	}
-	raw = raw[:corpus]
-	var docs [][]byte
-	for len(raw) > 0 {
-		n := min(4096, len(raw))
-		if n < len(raw) {
-			if i := bytes.LastIndexByte(raw[:n], ' '); i > 2048 {
-				n = i + 1
-			}
-		}
-		docs = append(docs, raw[:n])
-		raw = raw[n:]
-	}
 	data := t.TempDir()
 	lc, err := StartLocalCluster(context.Background(), LocalClusterConfig{Nodes: 1, DataDir: data, HTTPHost: "127.0.0.1"})
 	if err != nil {
@@ -72,6 +54,20 @@ func TestMemCorpus(t *testing.T) {
 	}
 	do("PUT", "/corpus", []byte(`{"settings":{"number_of_shards":1},"mappings":{"properties":{"body":{"type":"text"},"n":{"type":"long"}}}}`))
 
+	// the client's work, the _bulk bodies, is done before measuring: only
+	// the node's is measured
+	var bodies [][]byte
+	var body bytes.Buffer
+	enc := json.NewEncoder(&body)
+	for i, d := range docs {
+		body.WriteString(`{"index":{}}` + "\n")
+		enc.Encode(map[string]any{"n": i, "body": string(d)})
+		if body.Len() > 4<<20 || i == len(docs)-1 {
+			bodies = append(bodies, bytes.Clone(body.Bytes()))
+			body.Reset()
+		}
+	}
+
 	samples := []metrics.Sample{{Name: "/memory/classes/heap/objects:bytes"}, {Name: "/gc/heap/allocs:bytes"}}
 	read := func() (heap, alloc uint64) {
 		metrics.Read(samples)
@@ -80,6 +76,8 @@ func TestMemCorpus(t *testing.T) {
 	runtime.GC()
 	debug.FreeOSMemory()
 	h0, a0 := read()
+	rss0 := procStatusKB("VmRSS")
+	resetPeakRSS()
 	var peak atomic.Uint64
 	stop, done := make(chan struct{}), make(chan struct{})
 	go func() {
@@ -98,25 +96,12 @@ func TestMemCorpus(t *testing.T) {
 		}
 	}()
 	t0 := time.Now()
-	var body bytes.Buffer
-	enc := json.NewEncoder(&body)
-	flush := func() {
-		if body.Len() > 0 {
-			r := do("POST", "/corpus/_bulk", body.Bytes())
-			if bytes.Contains(r[:min(len(r), 200)], []byte(`"errors":true`)) {
-				t.Fatalf("bulk errors: %s", r[:min(len(r), 1000)])
-			}
-			body.Reset()
+	for _, b := range bodies {
+		r := do("POST", "/corpus/_bulk", b)
+		if bytes.Contains(r[:min(len(r), 200)], []byte(`"errors":true`)) {
+			t.Fatalf("bulk errors: %s", r[:min(len(r), 1000)])
 		}
 	}
-	for i, d := range docs {
-		body.WriteString(`{"index":{}}` + "\n")
-		enc.Encode(map[string]any{"n": i, "body": string(d)})
-		if body.Len() > 4<<20 {
-			flush()
-		}
-	}
-	flush()
 	bulkDone := time.Since(t0)
 	_, last := read()
 	for {
@@ -146,8 +131,10 @@ func TestMemCorpus(t *testing.T) {
 	x := func(b float64) float64 { return b / corpus }
 	ph := float64(peak.Load()) - float64(h0)
 	t.Logf("%d docs of 100 MB: _bulk done %v, indexed %v", len(docs), bulkDone.Round(time.Millisecond), took.Round(100*time.Millisecond))
-	t.Logf("peak heap growth %.0f MB (%.2fx); allocated %.0f MB (%.2fx); peak RSS %d MB; on disk %.0f MB (%.2fx)",
-		ph/(1<<20), x(ph), float64(a1-a0)/(1<<20), x(float64(a1-a0)), procStatusKB("VmHWM")>>10, float64(disk)/(1<<20), x(float64(disk)))
+	rssPeak := procStatusKB("VmHWM")
+	t.Logf("peak heap growth %.0f MB (%.2fx); allocated %.0f MB (%.2fx); RSS start %d MB, peak %d MB, growth %d MB (%.2fx); on disk %.0f MB (%.2fx)",
+		ph/(1<<20), x(ph), float64(a1-a0)/(1<<20), x(float64(a1-a0)), rss0>>10, rssPeak>>10, (rssPeak-rss0)>>10, x(float64((rssPeak-rss0)<<10)),
+		float64(disk)/(1<<20), x(float64(disk)))
 
 	// searches: what they leave live (once, the shard phase kept a
 	// decoded copy of every source), and their peak
@@ -188,6 +175,36 @@ func TestMemCorpus(t *testing.T) {
 		took.Round(time.Millisecond), (float64(peak.Load())-float64(h1))/(1<<20), x(float64(peak.Load())-float64(h1)),
 		(float64(h2)-float64(h1))/(1<<20), x(float64(h2)-float64(h1)))
 }
+
+// memCorpusDocs splits the first 100 MB of the text file at path into
+// documents of about 4 KB, at a space; tantivy's benchmark splits alike.
+func memCorpusDocs(t *testing.T, path string) [][]byte {
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const corpus = 100 << 20
+	if len(raw) < corpus {
+		t.Fatalf("%s: %d bytes, want at least 100 MB", path, len(raw))
+	}
+	raw = raw[:corpus]
+	var docs [][]byte
+	for len(raw) > 0 {
+		n := min(4096, len(raw))
+		if n < len(raw) {
+			if i := bytes.LastIndexByte(raw[:n], ' '); i > 2048 {
+				n = i + 1
+			}
+		}
+		docs = append(docs, raw[:n])
+		raw = raw[n:]
+	}
+	return docs
+}
+
+// resetPeakRSS restarts the process's peak RSS (VmHWM) from its current
+// RSS, so a measure's peak excludes what came before it (Linux).
+func resetPeakRSS() { os.WriteFile("/proc/self/clear_refs", []byte("5"), 0) }
 
 func procStatusKB(key string) int64 {
 	b, _ := os.ReadFile("/proc/self/status")
