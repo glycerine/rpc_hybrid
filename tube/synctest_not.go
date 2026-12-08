@@ -27,3 +27,8 @@ func onlyBubbled(t *testing.T, f func(t *testing.T)) {
 	}
 	t.Skip("onlyBubbled: skipping test")
 }
+
+// onlyUnbubbled runs f only in builds without the synctest tag.
+func onlyUnbubbled(t *testing.T, f func(t *testing.T)) {
+	f(t)
+}

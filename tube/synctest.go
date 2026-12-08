@@ -37,3 +37,10 @@ func bubbleOrNot(t *testing.T, f func(t *testing.T)) {
 func onlyBubbled(t *testing.T, f func(t *testing.T)) {
 	synctest.Test(t, f)
 }
+
+// onlyUnbubbled runs f only in builds without the synctest tag: for
+// tests that use real time or real config loading (TubeConfig.Init
+// panics under faketime outside a bubble).
+func onlyUnbubbled(t *testing.T, f func(t *testing.T)) {
+	t.Skip("onlyUnbubbled: skipping test under synctest")
+}
