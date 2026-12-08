@@ -356,6 +356,19 @@ func asList(v any) []any {
 	return []any{v}
 }
 
+// checkReadsStrings reports whether checkValue looks at a string's text
+// for a field of type typ. For every other type any string passes, so
+// applyDynamicRaw gives it "" rather than decode the string; keep the two
+// in step.
+func checkReadsStrings(typ string) bool {
+	switch typ {
+	case "long", "integer", "short", "byte", "double", "float", "half_float", "scaled_float", "unsigned_long",
+		"boolean", "date", "date_nanos":
+		return true
+	}
+	return false
+}
+
 // checkValue rejects a value that does not fit its field's type.
 func checkValue(path, typ string, fm map[string]any, v any) error {
 	if v == nil || fm["ignore_malformed"] == true {

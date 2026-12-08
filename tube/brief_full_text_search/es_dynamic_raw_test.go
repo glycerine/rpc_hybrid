@@ -7,8 +7,11 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"sort"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
 )
 
@@ -29,21 +32,28 @@ type dynCase struct {
 // checkDynamicRaw runs both on c and fails t if they differ.
 func checkDynamicRaw(t testing.TB, c dynCase) {
 	t.Helper()
+	if err := diffDynamicRaw(c); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// diffDynamicRaw runs both on c and says how they differ, if they do.
+func diffDynamicRaw(c dynCase) error {
 	var m1, m2 map[string]any
 	if err := decodeJSONNumber([]byte(c.mapping), &m1); err != nil {
-		t.Fatalf("%s: mapping: %v", c.name, err)
+		return fmt.Errorf("%s: mapping: %v", c.name, err)
 	}
 	decodeJSONNumber([]byte(c.mapping), &m2)
 	var src map[string]any
 	if err := decodeJSONNumber([]byte(c.doc), &src); err != nil || src == nil {
-		return // not a document applyDynamic is given
+		return nil // not a document applyDynamic is given
 	}
 	want, wantCh, wantErr := applyDynamic(m1, src)
 	before, _ := json.Marshal(m2)
 	got, gotCh, gotErr := applyDynamicRaw(m2, []byte(c.doc))
 	after, _ := json.Marshal(m2)
 	if !bytes.Equal(before, after) {
-		t.Fatalf("%s: applyDynamicRaw changed the mappings it was given:\n%s\nto\n%s", c.name, before, after)
+		return fmt.Errorf("%s: applyDynamicRaw changed the mappings it was given:\n%s\nto\n%s", c.name, before, after)
 	}
 	es := func(err error) string {
 		if err == nil {
@@ -53,19 +63,20 @@ func checkDynamicRaw(t testing.TB, c dynCase) {
 		return fmt.Sprintf("%d %s %s", e.Status, e.Type, e.Reason)
 	}
 	if es(wantErr) != es(gotErr) {
-		t.Fatalf("%s: doc %s\nmapping %s\nerror %s, want %s", c.name, c.doc, c.mapping, es(gotErr), es(wantErr))
+		return fmt.Errorf("%s: doc %s\nmapping %s\nerror %s, want %s", c.name, c.doc, c.mapping, es(gotErr), es(wantErr))
 	}
 	if wantErr != nil {
-		return
+		return nil
 	}
 	if gotCh != wantCh {
-		t.Fatalf("%s: doc %s\nmapping %s\nchanged %v, want %v", c.name, c.doc, c.mapping, gotCh, wantCh)
+		return fmt.Errorf("%s: doc %s\nmapping %s\nchanged %v, want %v", c.name, c.doc, c.mapping, gotCh, wantCh)
 	}
 	wb, _ := json.Marshal(want)
 	gb, _ := json.Marshal(got)
 	if !bytes.Equal(wb, gb) {
-		t.Fatalf("%s: doc %s\nmapping %s\nmappings\n%s\nwant\n%s", c.name, c.doc, c.mapping, gb, wb)
+		return fmt.Errorf("%s: doc %s\nmapping %s\nmappings\n%s\nwant\n%s", c.name, c.doc, c.mapping, gb, wb)
 	}
+	return nil
 }
 
 // goldenDynamicInputs harvests every _source document and every mappings
@@ -156,7 +167,7 @@ func withDynamic(mapping, dyn string) string {
 func TestApplyDynamicRawEqualsApplyDynamic_Golden(t *testing.T) {
 	docs, mappings := goldenDynamicInputs(t)
 	fb0 := dynRawFallbacks.Load()
-	n := 0
+	var cases []dynCase
 	for i, d := range docs {
 		ms := []string{`{}`, `{"dynamic":"strict"}`, `{"dynamic":"false"}`}
 		for j := 0; j < 4; j++ {
@@ -164,10 +175,40 @@ func TestApplyDynamicRawEqualsApplyDynamic_Golden(t *testing.T) {
 			ms = append(ms, mp, withDynamic(mp, "strict"), withDynamic(mp, "false"))
 		}
 		for k, mp := range ms {
-			checkDynamicRaw(t, dynCase{name: fmt.Sprintf("doc %d mapping %d", i, k), mapping: mp, doc: d})
-			n++
+			cases = append(cases, dynCase{name: fmt.Sprintf("doc %d mapping %d", i, k), mapping: mp, doc: d})
 		}
 	}
+	// the reference copies each mapping per document: check in parallel
+	errs := make(chan error, 1)
+	var next atomic.Int64
+	var wg sync.WaitGroup
+	for range runtime.GOMAXPROCS(0) {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for {
+				i := int(next.Add(1)) - 1
+				if i >= len(cases) {
+					return
+				}
+				if err := diffDynamicRaw(cases[i]); err != nil {
+					select {
+					case errs <- err:
+					default:
+					}
+					next.Store(int64(len(cases)))
+					return
+				}
+			}
+		}()
+	}
+	wg.Wait()
+	select {
+	case err := <-errs:
+		t.Fatal(err)
+	default:
+	}
+	n := len(cases)
 	// documents in sequence against a growing mapping, as _bulk applies them
 	cur := `{}`
 	for i, d := range docs {
