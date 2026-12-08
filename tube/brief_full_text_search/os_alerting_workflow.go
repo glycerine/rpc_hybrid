@@ -45,8 +45,10 @@ func alertValidation(msg string) *esError {
 
 // wfDelegate is one delegate of a workflow.
 type wfDelegate struct {
-	order int64
-	id    string
+	order   int64
+	id      string
+	chained []string // chained_monitor_findings: run over only the docs these delegates matched
+	cmf     map[string]any
 }
 
 func wfDelegates(m map[string]any) []wfDelegate {
@@ -58,7 +60,20 @@ func wfDelegates(m map[string]any) []wfDelegate {
 			dm, _ := x.(map[string]any)
 			o, _ := jsonInt(dm["order"])
 			id, _ := dm["monitor_id"].(string)
-			out = append(out, wfDelegate{order: o, id: id})
+			d := wfDelegate{order: o, id: id}
+			if c, ok := dm["chained_monitor_findings"].(map[string]any); ok {
+				d.cmf = c
+				if s, _ := c["monitor_id"].(string); s != "" {
+					d.chained = append(d.chained, s)
+				}
+				l, _ := c["monitor_ids"].([]any)
+				for _, x := range l {
+					if s, ok := x.(string); ok && s != "" {
+						d.chained = append(d.chained, s)
+					}
+				}
+			}
+			out = append(out, d)
 		}
 	}
 	sort.SliceStable(out, func(i, j int) bool { return out[i].order < out[j].order })
@@ -95,7 +110,15 @@ func (a *esAPI) wfParse(ctx context.Context, body map[string]any, prev map[strin
 			dupID = dupID || seenID[id]
 			dupOrder = dupOrder || seenOrder[o]
 			seenID[id], seenOrder[o] = true, true
-			dels = append(dels, map[string]any{"order": o, "monitor_id": id})
+			d := map[string]any{"order": o, "monitor_id": id}
+			if c, ok := dm["chained_monitor_findings"].(map[string]any); ok {
+				ids, _ := c["monitor_ids"].([]any)
+				if ids == nil {
+					ids = []any{}
+				}
+				d["chained_monitor_findings"] = map[string]any{"monitor_id": c["monitor_id"], "monitor_ids": ids}
+			}
+			dels = append(dels, d)
 		}
 	}
 	switch {
@@ -105,6 +128,19 @@ func (a *esAPI) wfParse(ctx context.Context, body map[string]any, prev map[strin
 		return nil, alertValidation("Duplicate delegates not allowed")
 	case dupOrder:
 		return nil, alertValidation("Sequence ordering of delegate monitor shouldn't contain duplicate order values")
+	}
+	// a delegate's chained findings come from delegates that run before it
+	ordered := wfDelegates(map[string]any{"inputs": []any{map[string]any{"composite_input": map[string]any{"sequence": map[string]any{"delegates": dels}}}}})
+	for i, d := range ordered {
+		for _, c := range d.chained {
+			earlier := false
+			for _, e := range ordered[:i] {
+				earlier = earlier || e.id == c
+			}
+			if !earlier {
+				return nil, alertValidation(fmt.Sprintf("Chained Findings Monitor %s should be executed before monitor %s", c, d.id))
+			}
+		}
 	}
 	var missing []string
 	for _, d := range dels {
@@ -170,7 +206,11 @@ func wfRender(m map[string]any) *jmap {
 	}
 	var dels []any
 	for _, d := range wfDelegates(m) {
-		dels = append(dels, jmapOf("order", d.order, "monitor_id", d.id))
+		j := jmapOf("order", d.order, "monitor_id", d.id)
+		if d.cmf != nil {
+			j.set("chained_monitor_findings", jmapOf("monitor_id", d.cmf["monitor_id"], "monitor_ids", anyOr(d.cmf["monitor_ids"], []any{})))
+		}
+		dels = append(dels, j)
 	}
 	if dels == nil {
 		dels = []any{}
@@ -397,6 +437,10 @@ type alertWf struct {
 	execID string
 	audit  map[string][]string // delegate monitor id -> its audit alert ids
 	order  []string            // audit alert ids in the order written
+	// matched: the docs ("id|index") each doc-level delegate matched;
+	// only, while a chained delegate runs, the docs it may consider
+	matched map[string][]string
+	only    map[string]bool
 }
 
 func (a *esAPI) wfExecute(q *esReq) error {
@@ -429,7 +473,7 @@ func (a *esAPI) wfRun(ctx context.Context, id string, m map[string]any, dry bool
 	if dry {
 		execID = fmt.Sprintf("_%s_%s", start.UTC().Format("2006-01-02T15:04:05.000000000"), alertUUID())
 	}
-	wf := &alertWf{id: id, name: fmt.Sprint(m["name"]), execID: execID, audit: map[string][]string{}}
+	wf := &alertWf{id: id, name: fmt.Sprint(m["name"]), execID: execID, audit: map[string][]string{}, matched: map[string][]string{}}
 	var runs []any
 	for _, d := range wfDelegates(m) {
 		mon, err := a.alertLoad(ctx, d.id)
@@ -455,6 +499,15 @@ func (a *esAPI) wfRun(ctx context.Context, id string, m map[string]any, dry bool
 			trs = append(trs, tm)
 		}
 		mm["triggers"] = trs
+		wf.only = nil
+		if len(d.chained) > 0 {
+			wf.only = map[string]bool{}
+			for _, c := range d.chained {
+				for _, ref := range wf.matched[c] {
+					wf.only[ref] = true
+				}
+			}
+		}
 		res, err := a.alertRunMonitorIn(ctx, d.id, mon.ver, mm, dry, wf)
 		if err != nil {
 			return nil, err

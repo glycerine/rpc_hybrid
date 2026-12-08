@@ -1362,6 +1362,11 @@ func (r *alertRunner) runDoc() (*jmap, error) {
 		}
 	}
 	isNew := func(ref, st string) bool {
+		// a chained delegate of a workflow sees only the documents the
+		// delegates it chains to matched in this execution
+		if r.wf != nil && r.wf.only != nil && !r.wf.only[ref] {
+			return false
+		}
 		if seen == nil {
 			return true
 		}
@@ -1394,6 +1399,9 @@ func (r *alertRunner) runDoc() (*jmap, error) {
 		perQuery.set(q.id, refs)
 	}
 	results := []any{perQuery}
+	if r.wf != nil {
+		r.wf.matched[r.id] = docOrder
+	}
 	trs := newJmap()
 	now := r.now.UnixMilli()
 	findingOf := map[string]string{}
