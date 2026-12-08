@@ -22,7 +22,7 @@ func TestOS_PPLStreamstatsResetGlobal(t *testing.T) {
 		{"streamstats reset_before=(bytes=3) sum(bytes) as s", "[1 3 3 7 12 18]"},
 		{"streamstats reset_after=(bytes=3) sum(bytes) as s", "[1 3 6 4 9 15]"},
 		{"streamstats reset_after=bytes>=3 count() as s", "[1 2 3 1 1 1]"},
-		{"streamstats reset_before=(bytes=4) sum(bytes) as s by host", "[1 2 4 4 9 15]"},
+		{"streamstats reset_before=(bytes=4) sum(bytes) as s by host", "[1 2 4 4 5 11]"}, // a restarts at row 5 too
 		{"streamstats window=2 sum(bytes) as s by host", "[1 2 3 4 5 11]"},
 		{"streamstats window=2 global=true sum(bytes) as s by host", "[1 2 3 4 5 11]"},
 		{"streamstats window=2 global=false sum(bytes) as s by host", "[1 2 4 6 8 11]"},

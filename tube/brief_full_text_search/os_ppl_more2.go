@@ -17,7 +17,11 @@ import (
 type pplStreamstatsCmd struct {
 	window  int
 	current bool // the current row counts in its own statistics
-	stats   *pplStatsCmd
+	global  bool // a window counts all rows, not the group's
+	// reset every group's statistics before or after a row where the
+	// expression holds
+	resetBefore, resetAfter pplExpr
+	stats                   *pplStatsCmd
 }
 
 // pplChartCmd: limit (0 none) keeps the top (or bottom) limit values
@@ -149,16 +153,46 @@ func (p *pplParser) moreCommand2(kw string, kwTok pplTok) (pplCmd, bool, error) 
 		c, err := p.join(kw)
 		return c, true, err
 	case "streamstats":
-		o, err := p.options("window", "current", "global", "reset_before", "reset_after")
-		if err != nil {
-			return nil, true, err
+		c := &pplStreamstatsCmd{current: true, global: true}
+		o := map[string]pplTok{}
+		for p.tok.kind == ptIdent && p.peek2().is("=") {
+			k := strings.ToLower(p.tok.text)
+			if k != "window" && k != "current" && k != "global" && k != "reset_before" && k != "reset_after" {
+				break
+			}
+			if err := p.advance(); err != nil {
+				return nil, true, err
+			}
+			if err := p.advance(); err != nil {
+				return nil, true, err
+			}
+			if k == "reset_before" || k == "reset_after" {
+				// an expression: (e), or one comparison bound tighter
+				// than the aggregations after it
+				e, err := p.expr()
+				if err != nil {
+					return nil, true, err
+				}
+				if k == "reset_before" {
+					c.resetBefore = e
+				} else {
+					c.resetAfter = e
+				}
+				continue
+			}
+			o[k] = p.tok
+			if err := p.advance(); err != nil {
+				return nil, true, err
+			}
 		}
-		c := &pplStreamstatsCmd{current: true}
 		if w, ok := o["window"]; ok {
 			c.window, _ = strconv.Atoi(w.text)
 		}
 		if v, ok := o["current"]; ok {
 			c.current = pplTokBool(v, true)
+		}
+		if v, ok := o["global"]; ok {
+			c.global = pplTokBool(v, true)
 		}
 		s, err := p.stats()
 		if err != nil {
@@ -402,22 +436,67 @@ func (t *pplTable) streamstats(c *pplStreamstatsCmd) error {
 	if err != nil {
 		return err
 	}
+	var before, after *pplCExpr
+	for _, x := range []struct {
+		e   pplExpr
+		out **pplCExpr
+	}{{c.resetBefore, &before}, {c.resetAfter, &after}} {
+		if x.e != nil {
+			if *x.out, err = t.compiler().compile(x.e); err != nil {
+				return err
+			}
+		}
+	}
+	holds := func(e *pplCExpr, r []any) bool {
+		b, _ := e.eval(r).(bool)
+		return b
+	}
 	tsCol := t.find("@timestamp")
+	// since the last reset: each group's rows, and all rows with their
+	// group (for a global window)
+	type keyed struct {
+		k string
+		r []any
+	}
 	seen := map[string][][]any{}
+	var all []keyed
 	out := make([][]any, len(t.rows))
 	for k, r := range t.rows {
+		if before != nil && holds(before, r) {
+			seen, all = map[string][][]any{}, nil
+		}
 		kv, skip := keyOf(keys, r)
 		vals := make([]any, len(aggs))
 		if !skip {
 			b, _ := json.Marshal(pplJSONable(kv))
-			g := append(seen[string(b)], r)
-			seen[string(b)] = g
-			win := g
-			if !c.current {
-				win = g[:len(g)-1]
-			}
-			if c.window > 0 && len(win) > c.window {
-				win = win[len(win)-c.window:]
+			key := string(b)
+			g := append(seen[key], r)
+			seen[key] = g
+			all = append(all, keyed{key, r})
+			var win [][]any
+			switch {
+			case c.window > 0 && c.global && len(keys) > 0:
+				// the last window rows of all, then this group's
+				w := all
+				if !c.current {
+					w = w[:len(w)-1]
+				}
+				if len(w) > c.window {
+					w = w[len(w)-c.window:]
+				}
+				for _, x := range w {
+					if x.k == key {
+						win = append(win, x.r)
+					}
+				}
+			default:
+				win = g
+				if !c.current {
+					win = g[:len(g)-1]
+				}
+				if c.window > 0 && len(win) > c.window {
+					win = win[len(win)-c.window:]
+				}
 			}
 			for i, a := range aggs {
 				if len(win) == 0 && !strings.HasPrefix(strings.ToLower(a.spec.text), "count") {
@@ -427,6 +506,9 @@ func (t *pplTable) streamstats(c *pplStreamstatsCmd) error {
 			}
 		}
 		out[k] = vals
+		if after != nil && holds(after, r) {
+			seen, all = map[string][][]any{}, nil
+		}
 	}
 	for i, a := range aggs {
 		name := a.spec.text
