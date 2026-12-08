@@ -49,7 +49,7 @@ func serve(ctx context.Context, args []string, stderr io.Writer, ready func([]st
 	var o serveOpts
 	fs.IntVar(&o.storeFormat, "store-format", 0, "record format shards write: 0 the newest; 1 the inline format of binaries from before store-once, so that a rolling upgrade can still be rolled back (switch to 0 once every node runs this binary)")
 	fs.BoolVar(&o.memOnly, "memonly", false, "run one node in this process, in memory: no Tube, nothing on disk, every document gone when it stops (tests and demos)")
-	fs.StringVar(&o.dataDir, "data", "", "data directory: documents and bleve indexes of every shard, kept across restarts until \"brief wipe\" (default: the brief directory of the server data directory: $RPC25519_SERVER_DATA_DIR/brief, else $XDG_DATA_HOME/rpc_hybrid/brief, else ~/.local/share/rpc_hybrid/brief)")
+	fs.StringVar(&o.dataDir, "data", "", "directory of the Brief data, each shard's documents and bleve index, kept across restarts until \"brief wipe\" (default: the brief directory of the Tube config's DataDir; if that is empty, of the server data directory: $RPC25519_SERVER_DATA_DIR/brief, else $XDG_DATA_HOME/rpc_hybrid/brief, else ~/.local/share/rpc_hybrid/brief)")
 	fs.StringVar(&o.openSearchApiAddr, "http", "127.0.0.1:9200", "HTTP listen address: the OpenSearch API at / (Elasticsearch clients get its Elasticsearch dialect), Brief's own API under /_brief/")
 	fs.StringVar(&o.configName, "config", "brief", "Tube client config name (tube mode)")
 	fs.StringVar(&o.tubeName, "name", "", "this node's Tube member name, which is its Brief node id (tube mode; default: the name kept in -data from its first start, else a fresh random one each start)")
@@ -93,23 +93,6 @@ func serve(ctx context.Context, args []string, stderr io.Writer, ready func([]st
 	if o.memOnly && o.dataDir != "" {
 		fmt.Fprintln(stderr, "brief serve: -memonly keeps nothing on disk; -data is for a Tube node")
 		return 2
-	}
-	if !o.memOnly {
-		if o.dataDir == "" {
-			dir, err := defaultDataDir()
-			if err != nil {
-				fmt.Fprintln(stderr, "brief serve:", err)
-				return 1
-			}
-			o.dataDir = dir
-		}
-		unlock, err := lockDataDir(o.dataDir)
-		if err != nil {
-			fmt.Fprintln(stderr, "brief serve:", err)
-			return 1
-		}
-		defer unlock()
-		fmt.Fprintf(stderr, "brief serve: data in %s\n", o.dataDir)
 	}
 	var err error
 	if o.memOnly {
@@ -200,6 +183,19 @@ func serveTube(ctx context.Context, o serveOpts, stderr io.Writer, ready func([]
 	if err != nil {
 		return fmt.Errorf("loading Tube config %q: %w", o.configName, err)
 	}
+	// the Brief data: each shard's documents and bleve index
+	if o.dataDir, err = briefDataDirPath(o.dataDir, cfg); err != nil {
+		return err
+	}
+	if err := os.MkdirAll(o.dataDir, 0o700); err != nil {
+		return err
+	}
+	unlock, err := lockDataDir(o.dataDir)
+	if err != nil {
+		return err
+	}
+	defer unlock()
+	fmt.Fprintf(stderr, "brief serve: Brief data (documents and bleve indexes) in %s\n", o.dataDir)
 	if o.tubeName != "" {
 		cfg.MyName = o.tubeName
 	} else if cfg.MyName, err = nodeName(o.dataDir, cfg.MyName); err != nil {
@@ -344,20 +340,9 @@ func nodeName(dataDir, fresh string) (string, error) {
 // nodeNameFile holds a node's name in its data directory.
 const nodeNameFile = "brief-node-name"
 
-// defaultDataDir is where a Tube node keeps its data with no -data: the
-// brief directory of rpc_hybrid's server data directory.
-func defaultDataDir() (string, error) {
-	dir, err := defaultDataDirPath()
-	if err != nil {
-		return "", err
-	}
-	if err := os.MkdirAll(dir, 0o700); err != nil {
-		return "", err
-	}
-	return dir, nil
-}
-
-// defaultDataDirPath is defaultDataDir's path, not made.
+// defaultDataDirPath is where brief serve keeps its Brief data when
+// neither -data nor its Tube config names a directory: the brief
+// directory of rpc_hybrid's server data directory.
 func defaultDataDirPath() (string, error) {
 	base, err := rpc.GetServerDataDir()
 	if err != nil {
@@ -366,10 +351,16 @@ func defaultDataDirPath() (string, error) {
 	return filepath.Join(base, "brief"), nil
 }
 
-// briefDataDirPath is not written yet: it ignores the config.
+// briefDataDirPath is where brief serve keeps its Brief data (each
+// shard's documents and bleve index): -data (flagDir) if given; else the
+// brief directory of its Tube config's DataDir, a directory of its own
+// beside Tube's own files there; else defaultDataDirPath.
 func briefDataDirPath(flagDir string, cfg *tube.TubeConfig) (string, error) {
-	if flagDir != "" {
+	switch {
+	case flagDir != "":
 		return flagDir, nil
+	case cfg != nil && cfg.DataDir != "":
+		return filepath.Join(cfg.DataDir, "brief"), nil
 	}
 	return defaultDataDirPath()
 }

@@ -24,7 +24,7 @@ func wipeCmd(ctx context.Context, args []string, stdin io.Reader, stdout, stderr
 	fs.SetOutput(stderr)
 	configName := fs.String("config", "brief", "Tube client config name")
 	prefix := fs.String("prefix", "brief-", "Tube table prefix of the cluster to wipe")
-	data := fs.String("data", "", "a data directory to delete too, besides the default one and those recorded for this host")
+	data := fs.String("data", "", "a Brief data directory to delete too, besides brief serve's default one (from the Tube config's DataDir) and those recorded for this host")
 	diskOnly := fs.Bool("disk-only", false, "leave Tube alone: delete only this host's data (e.g. on further hosts, once the records are gone)")
 	force := fs.Bool("force", false, "wipe even though a recorded node still answers at its address")
 	yes := fs.Bool("y", false, "do not ask for confirmation")
@@ -46,7 +46,15 @@ func wipeCmd(ctx context.Context, args []string, stdin io.Reader, stdout, stderr
 		report = r
 		dirs = append(dirs, r.LocalDirs...)
 	}
-	if d, err := defaultDataDirPath(); err == nil {
+	// the Brief data directory brief serve uses by default here: in the
+	// Tube config's DataDir, else in the server data directory
+	var cfg *tube.TubeConfig
+	if c, err := loadTubeConfig(*configName); err == nil {
+		cfg = c
+	} else {
+		fmt.Fprintf(stderr, "brief wipe: no Tube config %q (%v); looking for Brief data in the server data directory\n", *configName, err)
+	}
+	if d, err := briefDataDirPath("", cfg); err == nil {
 		dirs = append(dirs, d)
 	}
 	if *data != "" {
