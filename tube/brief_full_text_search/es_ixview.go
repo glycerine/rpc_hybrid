@@ -75,7 +75,7 @@ type esFieldIx struct {
 func ixViewOf(ctx context.Context, sh *Shard, mapping []byte) (*esIxView, func(), error) {
 	v := &esIxView{sh: sh}
 	em := sh.esMap.Load()
-	if em == nil || sh.esStale.Load() {
+	if em == nil {
 		return v, func() {}, nil
 	}
 	if err := sh.WaitIndexed(ctx, sh.Meta().LCP); err != nil {
@@ -93,7 +93,7 @@ func ixViewOf(ctx context.Context, sh *Shard, mapping []byte) (*esIxView, func()
 		return nil, nil, err
 	}
 	fl, ok := r.(esFieldLengther)
-	if !ok || sh.esStale.Load() {
+	if !ok {
 		r.Close()
 		return v, func() {}, nil
 	}

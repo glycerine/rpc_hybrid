@@ -1,20 +1,14 @@
 package brief
 
 import (
-	"bytes"
 	"encoding/json"
 	"encoding/json/jsontext"
 	jsonv2 "encoding/json/v2"
 	"errors"
-	"fmt"
-	"log"
-	"reflect"
 	"sort"
-	"strings"
 	"sync"
 
 	index "github.com/blevesearch/bleve_index_api"
-	"github.com/glycerine/bleve/v2"
 	"github.com/glycerine/bleve/v2/analysis"
 	"github.com/glycerine/bleve/v2/document"
 )
@@ -140,13 +134,9 @@ type esShardMap struct {
 // (esIndexDef JSON; empty: none, documents indexed natively). Documents
 // indexed after are indexed under its mappings.
 //
-// If the change reaches documents already indexed (a field they may have
-// is mapped anew or differently), the shard re-indexes every document,
-// in the background; until it has, searches read no postings or
-// statistics from the index (esStale).
+// As in OpenSearch, a change applies to documents indexed after it:
+// those already indexed are not re-indexed (_update_by_query does that).
 func (s *Shard) SetESDef(es []byte) {
-	s.esMu.Lock()
-	defer s.esMu.Unlock()
 	if len(es) == 0 {
 		s.esMap.Store(nil)
 		return
@@ -159,107 +149,6 @@ func (s *Shard) SetESDef(es []byte) {
 		def.Mappings = map[string]any{}
 	}
 	s.esMap.Store(&esShardMap{mappings: def.Mappings, fields: esFieldTable(def.Mappings)})
-	s.imu.Lock()
-	idx := s.idx
-	s.imu.Unlock()
-	if idx != nil {
-		s.checkESIndex(idx)
-	}
-}
-
-// esMappingsKey records in bleve the mappings its documents were indexed
-// under.
-const esMappingsKey = "brief.es.mappings"
-
-// checkESIndex compares the mappings idx was built under with the
-// shard's, re-indexing (in the background) when documents already
-// indexed would be indexed differently now. The caller holds esMu.
-func (s *Shard) checkESIndex(idx bleve.Index) {
-	em := s.esMap.Load()
-	if em == nil || idx == nil {
-		return
-	}
-	now, err := json.Marshal(em.mappings)
-	if err != nil {
-		return
-	}
-	if built, err := idx.GetInternal([]byte(esMappingsKey)); err == nil && len(built) > 0 {
-		var bm map[string]any
-		if decodeJSONNumber(built, &bm) == nil && !esNeedsReindex(bm, em.mappings) {
-			if !bytes.Equal(built, now) && !s.esStale.Load() {
-				idx.SetInternal([]byte(esMappingsKey), now)
-			}
-			return
-		}
-	}
-	s.esStale.Store(true)
-	gen := s.esGen.Add(1)
-	go func() {
-		if err := s.RebuildIndex(); err != nil {
-			if !s.isClosed() {
-				log.Printf("brief: %s: re-index for a mapping change: %v", s.cfg.Key, err)
-			}
-			return
-		}
-		s.esMu.Lock()
-		defer s.esMu.Unlock()
-		if s.esGen.Load() != gen {
-			return // a later change re-indexes again
-		}
-		s.imu.Lock()
-		idx := s.idx
-		s.imu.Unlock()
-		if err := idx.SetInternal([]byte(esMappingsKey), now); err == nil {
-			s.esStale.Store(false)
-		}
-	}()
-}
-
-// esNeedsReindex reports whether documents indexed under old mappings
-// would be indexed differently under nw: a leaf field changed or removed
-// (a multi-field added changes its parent), or one added where old
-// mappings did not map new fields dynamically (documents may already
-// have it).
-func esNeedsReindex(old, nw map[string]any) bool {
-	of, nf := esFieldTable(old), esFieldTable(nw)
-	leaf := func(f *esField) bool { return f.Type != "object" && f.Type != "nested" }
-	for p, f := range of {
-		if !leaf(f) {
-			continue
-		}
-		if g := nf[p]; g == nil || !reflect.DeepEqual(*f, *g) {
-			return true
-		}
-	}
-	for p, g := range nf {
-		if leaf(g) && of[p] == nil && esDynamicAt(old, p) != "true" {
-			return true
-		}
-	}
-	return false
-}
-
-// esDynamicAt is the dynamic setting mappings apply at path ("true",
-// "false", "strict" or "runtime").
-func esDynamicAt(mappings map[string]any, path string) string {
-	dyn := "true"
-	m := mappings
-	parts := strings.Split(path, ".")
-	for i, part := range parts {
-		if v, ok := m["dynamic"]; ok {
-			dyn = fmt.Sprint(v)
-		}
-		if i == len(parts)-1 {
-			break
-		}
-		props, _ := m["properties"].(map[string]any)
-		next, _ := props[part].(map[string]any)
-		if next == nil {
-			break
-		}
-		m = next
-	}
-	return dyn
 }
 
 // fieldsFor is the field table a document is indexed under: the

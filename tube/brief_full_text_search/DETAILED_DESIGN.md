@@ -1530,11 +1530,10 @@ evaluator stays the semantics; `TestES_IxViewEqualsFullScan` checks
 hits and scores equal a full scan. A query that cannot be narrowed, a
 DFS gather pass and a `_doc`/`_shard_doc` sort read every source, for
 that search only. A field is read from bleve only if the shard's
-mappings have it as the request's do. A mapping change that would
-index documents already indexed differently (a leaf field changed or
-removed, a field mapped where new ones were not mapped dynamically)
-re-indexes the shard in the background; until then the shard phase
-reads every source. Indexing 100 MB of text: 38.9x allocated, 4.7x peak
+mappings have it as the request's do. As in OpenSearch, a mapping
+change applies to documents indexed after it (a multi-field added, a
+field mapped under `dynamic: false`): those already indexed are not
+re-indexed, and `_update_by_query` re-indexes them. Indexing 100 MB of text: 38.9x allocated, 4.7x peak
 heap; four searches: 0.02x peak, nothing left live (`TestMemCorpus`).
 The corpus cache this replaced kept every source decoded, several
 times the shard's size, for as long as the replica was open.

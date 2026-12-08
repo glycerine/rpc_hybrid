@@ -126,14 +126,9 @@ var testTakerMaxFormat atomic.Int64
 type Shard struct {
 	cfg ShardConfig
 	// esMap: the index's ES mappings, when it has an ES definition (its
-	// documents are then indexed by esBleveDoc); esStale: the index
-	// does not yet hold them as the mappings say (a rebuild is due), so
-	// the shard phase reads no statistics or postings from it
-	esMap   atomic.Pointer[esShardMap]
-	esStale atomic.Bool
-	esMu    sync.Mutex    // serializes ES definition changes (SetESDef)
-	esGen   atomic.Uint64 // the latest re-index for a mapping change
-	mu      sync.Mutex // serializes mutations of db and meta
+	// documents are then indexed by esBleveDoc)
+	esMap atomic.Pointer[esShardMap]
+	mu    sync.Mutex // serializes mutations of db and meta
 
 	// images holds a token while a file-copy image exists, from
 	// SnapshotDocs until its End has finished (yogadb has one snapshot).
@@ -354,9 +349,6 @@ func (s *Shard) openIndex() error {
 		seq = 0
 	}
 	s.indexed.Store(seq)
-	s.esMu.Lock()
-	s.checkESIndex(s.idx)
-	s.esMu.Unlock()
 	return nil
 }
 
