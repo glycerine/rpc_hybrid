@@ -1486,23 +1486,29 @@ mostly keyword-typed corpus) as well as over user data. Each kind of field must 
 Brief's native API searches bleve with bleve mappings, not OpenSearch
 ones. So the API layer has its **own exact evaluator**: a pure Go
 function of (document `_source`, ES mapping, query). The same code runs
-on the shard (filtering) and the coordinator (sorting, aggregating).
-Steps:
+on the shard (filtering, aggregating) and the coordinator (sorting,
+merging). Steps:
 
 1. **Shard phase:** an RPC per shard, sent to the primary, or to the
-   node pinned by a PIT.
-   1. Take the shard's documents: the candidates bleve's postings
-      allow, read from the store (`es_ixview.go`, below), or under a
-      PIT the `DocPage` scan with the PIT's ops undone.
-   2. Evaluate the query. BM25 for `match`-family clauses uses
-      shard-local statistics (the default `query_then_fetch`).
-   3. Return the count. With no aggregations, also return the shard's
-      top `from+size` by the sort, after `search_after`. With
-      aggregations, return every matching doc's `_source`.
-2. **Coordinator phase:** merge, sort and page, compute aggregations
-   over the matched docs (exact, as with one shard), then shape the
-   response (`hits.total` modes, `_source` filtering, `fields`,
-   `seq_no_primary_term`, `version`, `sort` values, `pit_id`).
+   node holding a PIT.
+   1. Take a view of the shard's bleve index (`esIxView`, below).
+   2. If the search wants no hits (`size: 0`) and bleve answers its
+      query exactly (`es_exact.go`), the matches are a set of bleve
+      document numbers: the count is the set's, the aggregations are
+      collected from doc values, and no source is read.
+   3. Otherwise read the candidates bleve's postings allow, from the
+      store, and evaluate the query. BM25 for `match`-family clauses
+      uses shard-local statistics (the default `query_then_fetch`).
+   4. Return the count and the shard's top `from+size` by the sort,
+      after `search_after`; with aggregations, their partial results
+      (below). When the coordinator needs every match (`post_filter`,
+      `collapse`, `min_score`, OpenSearch's `terminate_after`, or an
+      aggregation not collected as parts), return every match instead.
+2. **Coordinator phase:** merge, sort and page; merge the shards'
+   aggregation parts and render them (or aggregate every match's
+   document); then shape the response (`hits.total` modes, `_source`
+   filtering, `fields`, `seq_no_primary_term`, `version`, `sort`
+   values, `pit_id`).
 
 Visibility: the shard phase first waits until the shard's bleve index
 covers every write committed so far (`WaitIndexed` to the LCP), then
@@ -1511,52 +1517,111 @@ the shard has indexed it; `refresh` (including `wait_for`) and
 `_refresh` need not wait. A write racing a search may or may not be
 seen.
 
-Cost. Nothing is kept per replica beyond the store and bleve. A shard
-of an index with an ES definition indexes each document into bleve as
-the evaluator sees it (`esBleveDoc`): each mapped field's values as the
-mapping converts them, a text field's by the evaluator's own analyzer
-(`analyze`, as a chunkable bleve tokenizer), any other field's distinct
-values a term each (a value over 256 bytes as one shared term), numbers
-and dates also as numbers. Postings only: no locations, stored fields or
-doc values. A search's view (`esIxView`) is a bleve snapshot, from which
-come the field statistics (documents with the field and their total
-length: the field lengths section of the zapx fork), `docFreq` (a term's
-postings) and phrase-prefix expansion (the field dictionary), without a
-pass over the documents, and a candidate superset (bleve document
-numbers) for `term`, `terms`, `match`, `match_phrase`,
-`match_phrase_prefix` and `bool`/`constant_score` over them. Only the
-candidates' sources are read and decoded, for that search. The
-evaluator stays the semantics; `TestES_IxViewEqualsFullScan` checks
-hits and scores equal a full scan. A query that cannot be narrowed, a
-DFS gather pass and a `_doc`/`_shard_doc` sort read every source, for
-that search only. A field is read from bleve only if the shard's
-mappings have it as the request's do. As in OpenSearch, a mapping
-change applies to documents indexed after it (a multi-field added, a
-field mapped under `dynamic: false`): those already indexed are not
-re-indexed, and `_update_by_query` re-indexes them. Indexing 100 MB of text: 38.9x allocated, 4.7x peak
-heap; four searches: 0.02x peak, nothing left live (`TestMemCorpus`).
+Indexing. Nothing is kept per replica beyond the store and bleve. A
+shard of an index with an ES definition indexes each document into
+bleve as the evaluator sees it (`esBleveDoc`):
+
+- each mapped field's values as the mapping converts them;
+- a text field's by the evaluator's own analyzer (`analyze`, as a
+  chunkable bleve tokenizer), with frequencies and the field's length
+  (its norm), no locations;
+- any other field's distinct values a term each (a value over 256 bytes
+  as one shared term); numbers and dates also as numbers, for ranges;
+- a keyword, number, date or boolean field's values, in order with
+  duplicates, as one doc value of a field of its own that has no terms
+  (the zapx fork's `DocValueField`); and a marker, so a document
+  indexed before doc values existed is read from its source instead.
+
+As in OpenSearch, a mapping change applies to documents indexed after
+it (a multi-field added, a field mapped under `dynamic: false`): those
+already indexed are not re-indexed, and `_update_by_query` re-indexes
+them. A field is read from bleve only if the shard's mappings have it
+as the request's do.
+
+Searching. A search's view is a bleve snapshot, from which come:
+
+- the field statistics (documents with the field and their total
+  length: the field lengths section of the zapx fork), `docFreq` (a
+  term's postings) and phrase-prefix expansion (the field dictionary),
+  without a pass over the documents;
+- a candidate superset (bleve document numbers) for `term`, `terms`,
+  `match`, `match_phrase`, `match_phrase_prefix`, `multi_match` and
+  `bool`/`constant_score` over them;
+- a candidate's term frequency and field length, for BM25, from the
+  postings, when bleve holds the candidate's current version: scoring
+  tokenizes only phrase and prefix candidates;
+- exact sets, for `match_all`, `match_none`, `term`/`terms` on a plain
+  keyword field, `range` on a number or date, and `bool`/
+  `constant_score` over them;
+- `_shard_doc` positions, from the sorted `_id` dictionary.
+
+Candidates' sources are read from the store and decoded through a
+node-wide cache of decoded sources (least recently used out, at most
+`NodeConfig.SourceCacheBytes`, 64 MB by default), each entry checked
+against the document's current term and seq. The evaluator stays the
+semantics: `TestES_IxViewEqualsFullScan` checks hits and scores equal a
+full scan, `TestES_ExactScanEqualsDocuments` that exact sets and
+aggregations from doc values equal evaluating the documents. A query
+that cannot be narrowed, a DFS gather pass and a `_doc` sort with
+nested objects read every source, for that search only.
+
+Aggregations (`es_aggs_part.go`). The bucket aggregations (`terms`,
+`rare_terms`, `histogram`, `date_histogram`, `auto_date_histogram`,
+`range`, `date_range`, `filter`, `filters`, `missing`) and the metrics
+(`avg`, `sum`, `min`, `max`, `value_count`, `stats`, `extended_stats`,
+`cardinality`, `percentiles`, `percentile_ranks`,
+`median_absolute_deviation`) collect, over documents, a part: a
+bucket's key, count and sub-aggregations' parts; a metric's count, sum,
+sum of squares and extremes, HyperLogLog++ registers, a t-digest, or
+its values (HDR percentiles, MAD). A response is rendered from a part.
+Parts of one aggregation merge. When every aggregation of a search is
+of these kinds (pipelines aside, which run on the merged result), each
+shard collects over its matches, in id order (or, from an exact set,
+bleve's order), and sends its parts; the coordinator merges them shard
+by shard and renders once. Buckets are exact, not cut to a shard size.
+A shard that cannot collect (an aggregation's error) says so, and the
+coordinator aggregates every match's document, reporting the error as
+it always has. Scripted aggregations, `top_hits`, `composite`,
+`global`, `significant_terms`, `nested` and the like, indexes without
+mappings and `min_score` searches aggregate documents at the
+coordinator.
+
+Cost. Indexing 100 MB of text: 39.1x allocated, 4.9x peak heap, 171 MB
+on disk; four searches: 0.02x peak, nothing left live
+(`TestMemCorpus`). A dashboard search (`size: 0`, a filtered
+`date_histogram` with `avg`, `terms`, `stats`, `cardinality`) over a
+shard of 20000 documents: 17.7 ms and 7.8 MB from bleve, against
+127 ms and 36.6 MB from the documents (`BenchmarkES_DashboardAggs`).
 The corpus cache this replaced kept every source decoded, several
 times the shard's size, for as long as the replica was open.
 
 Point in time (shared with status-board row 17):
 
 - At open, on the shard's primary, the PIT records per shard (node,
-  S = the primary's LCP, store generation). S is the LCP, not the GCP:
-  right after a failover the new primary's GCP lags the last writes the
-  old one acknowledged, and a PIT at the GCP would leave them out
-  (`TestES_PitAfterFailoverSeesAckedWrite`; TLA+ BriefSnapshot
-  `OpenAtGCP`).
+  S = the primary's LCP, store generation), and pins a bleve snapshot
+  covering S (the seq it covers, at least S, becomes the PIT's). S is
+  the LCP, not the GCP: right after a failover the new primary's GCP
+  lags the last writes the old one acknowledged, and a PIT at the GCP
+  would leave them out (`TestES_PitAfterFailoverSeesAckedWrite`; TLA+
+  BriefSnapshot `OpenAtGCP`).
 - It pins that node's op-log truncation at its GCP (ops above the GCP
   are needed to undo writes, and may be rolled back).
-- A PIT read scans the current docs and undoes every op above S, using
-  the before-image (`OpRec.Prev`) of the earliest such op per doc.
+- A search under the PIT reads its candidates, statistics, exact sets
+  and doc values from the pinned snapshot, and a candidate's source as
+  of the PIT: the current document if unchanged since, else the
+  before-image (`OpRec.Prev`) of the earliest op above the PIT's seq.
+  Only a query that cannot be narrowed reads every document as of the
+  PIT (the current docs with those ops undone).
 - PITs live on the node that opened them. If that node or its replica
   goes away (restart; a full copy or a `Resync` rollback, both of which
   move the shard's generation counter), a search with the PIT gets 404
-  `search_context_missing_exception`, never a different snapshot.
+  `search_context_missing_exception`, never a different snapshot. The
+  snapshot is released when the PIT closes or expires, or the node
+  stops.
 - `keep_alive` expiry is measured from the last use.
 - `_shard_doc` = `shardIndex<<32 | ordinal`, the ordinal being the
-  doc's position in id order within the snapshot.
+  doc's position in the snapshot's `_id` dictionary: unique and in id
+  order, not dense (it may list documents deleted since a merge).
 
 ### 20.6 Write blocks and their linearization
 
