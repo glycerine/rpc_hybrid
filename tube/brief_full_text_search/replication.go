@@ -64,13 +64,19 @@ type Timing struct {
 	// of 1 s and half the ReplicaTimeout, so a backup silent long enough
 	// to be shrunk has already lost its lease.
 	ReadLease time.Duration
+	// ReadWait and WriteWait: how long a request with no deadline of its
+	// own waits for a shard with no reachable copy (its nodes restarting,
+	// or gone) before failing unavailable (503). WriteWait defaults to
+	// OpenSearch's default write timeout, a minute; ReadWait to 10 s.
+	ReadWait  time.Duration
+	WriteWait time.Duration
 }
 
 // DefaultTiming is the production default.
 func DefaultTiming() Timing {
 	return Timing{ReplicaTimeout: 5 * time.Second, Heartbeat: 250 * time.Millisecond, Retry: 50 * time.Millisecond,
 		MaxBatchOps: 2000, MaxFrameOps: 2000, MaxFrameBytes: 8 << 20, MaxRetainOps: 1 << 20, CopyPageBytes: 2 << 20,
-		CopyStallTimeout: 2 * time.Minute}
+		CopyStallTimeout: 2 * time.Minute, ReadWait: 10 * time.Second, WriteWait: time.Minute}
 }
 
 func (t *Timing) fill() {
@@ -101,6 +107,12 @@ func (t *Timing) fill() {
 	}
 	if t.CopyStallTimeout <= 0 {
 		t.CopyStallTimeout = d.CopyStallTimeout
+	}
+	if t.ReadWait <= 0 {
+		t.ReadWait = d.ReadWait
+	}
+	if t.WriteWait <= 0 {
+		t.WriteWait = d.WriteWait
 	}
 	if t.ReadLease <= 0 {
 		t.ReadLease = min(time.Second, t.ReplicaTimeout/2)
