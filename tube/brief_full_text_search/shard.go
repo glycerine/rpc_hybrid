@@ -131,6 +131,8 @@ type Shard struct {
 	// the shard phase reads no statistics or postings from it
 	esMap   atomic.Pointer[esShardMap]
 	esStale atomic.Bool
+	esMu    sync.Mutex    // serializes ES definition changes (SetESDef)
+	esGen   atomic.Uint64 // the latest re-index for a mapping change
 	mu      sync.Mutex // serializes mutations of db and meta
 
 	// images holds a token while a file-copy image exists, from
@@ -352,6 +354,9 @@ func (s *Shard) openIndex() error {
 		seq = 0
 	}
 	s.indexed.Store(seq)
+	s.esMu.Lock()
+	s.checkESIndex(s.idx)
+	s.esMu.Unlock()
 	return nil
 }
 
