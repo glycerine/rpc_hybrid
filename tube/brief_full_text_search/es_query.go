@@ -2645,7 +2645,7 @@ func (in *esInner) render(index, id string) map[string]any {
 				wrapped := map[string]any{}
 				setPath(wrapped, sp.path, h.obj)
 				b, _ := json.Marshal(wrapped)
-				if f, ok := sp.source.apply(b).(map[string]any); ok {
+				if f, ok := sp.source.applyMap(b); ok {
 					src = map[string]any{}
 					if l := fieldValues(f, sp.path); len(l) > 0 {
 						src = l[0]

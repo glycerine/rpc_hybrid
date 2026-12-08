@@ -6,7 +6,6 @@ package brief
 // See the header of es_http.go.
 
 import (
-	"bufio"
 	"bytes"
 	"context"
 	"encoding/json"
@@ -129,6 +128,10 @@ type esWriteItem struct {
 	res    WriteResult
 	err    *esError
 	getSrc []byte // update with _source: the new source
+	// raw, when source is nil: index/create's doc as the client sent it,
+	// one JSON object (rawJSONObject). It is stored as it is, and checked
+	// by applyDynamicRaw, never decoded into a map here.
+	raw []byte
 }
 
 // esBlockReason is ES's message for the write block.
@@ -263,13 +266,13 @@ func (a *esAPI) prepare(ctx context.Context, st **esState, it *esWriteItem) bool
 // mapDocs applies dynamic mapping for docs about to be written to index,
 // CASing the mapping once if they add fields. errs[i] is set for a doc
 // that does not fit.
-func (a *esAPI) mapDocs(ctx context.Context, st *esState, index string, docs []map[string]any) []*esError {
+func (a *esAPI) mapDocs(ctx context.Context, st *esState, index string, docs []*esWriteItem) []*esError {
 	errs := make([]*esError, len(docs))
 	def := st.defs[index]
 	cur := def.Mappings
 	changed := false
 	for i, d := range docs {
-		m, ch, err := applyDynamic(cur, d)
+		m, ch, err := d.applyDynamic(cur)
 		if err != nil {
 			errs[i] = toESError(err)
 			errs[i].with("index", index)
@@ -288,7 +291,7 @@ func (a *esAPI) mapDocs(ctx context.Context, st *esState, index string, docs []m
 			if errs[i] != nil {
 				continue
 			}
-			nm, _, err := applyDynamic(m, doc)
+			nm, _, err := doc.applyDynamic(m)
 			if err != nil {
 				errs[i] = toESError(err)
 				continue
@@ -307,6 +310,14 @@ func (a *esAPI) mapDocs(ctx context.Context, st *esState, index string, docs []m
 		}
 	}
 	return errs
+}
+
+// applyDynamic is applyDynamic, or applyDynamicRaw, on the item's doc.
+func (it *esWriteItem) applyDynamic(mappings map[string]any) (map[string]any, bool, error) {
+	if it.source == nil && it.raw != nil {
+		return applyDynamicRaw(mappings, it.raw)
+	}
+	return applyDynamic(mappings, it.source)
 }
 
 // writeItems performs items in order. Items for the same document keep
@@ -354,14 +365,26 @@ func (a *esAPI) writeBatch(ctx context.Context, st *esState, batch []*esWriteIte
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			var docs []map[string]any
+			var docs []*esWriteItem
 			var di []int
+			knn := false
+			if def := st.defs[index]; def != nil {
+				props, _ := def.Mappings["properties"].(map[string]any)
+				knn = knnHasVectors(props)
+			}
 			for i, it := range its {
+				if knn && it.source == nil && it.raw != nil {
+					// k-NN may rewrite the doc's vectors: it needs the map
+					if err := decodeJSONNumber(it.raw, &it.source); err != nil {
+						it.err = esErr(400, "document_parsing_exception", "[1:1] failed to parse: %v", err)
+					}
+					it.raw = nil
+				}
 				if it.op != OpDelete && it.err == nil {
 					it.err = knnPrepareSource(st.defs[index], it.id, it.source) // os_knn.go
 				}
 				if it.op != OpDelete && it.err == nil {
-					docs = append(docs, it.source)
+					docs = append(docs, it)
 					di = append(di, i)
 				}
 			}
@@ -377,7 +400,9 @@ func (a *esAPI) writeBatch(ctx context.Context, st *esState, batch []*esWriteIte
 					continue
 				}
 				r := WriteReq{Op: it.op, ID: it.id, IfSeq: it.ifSeq, IfTerm: it.ifTerm}
-				if it.source != nil {
+				if it.source == nil && it.raw != nil {
+					r.Source = it.raw // as the client sent it
+				} else if it.source != nil {
 					b, err := json.Marshal(it.source)
 					if err != nil {
 						it.err = esErr(400, "document_parsing_exception", "%v", err)
@@ -553,15 +578,21 @@ func seqTermParams(q *esReq) (*uint64, *int64, error) {
 	return s, t, nil
 }
 
-func (q *esReq) docBody() (map[string]any, error) {
+// docBody is a _doc or _create body: the document as sent (raw) when it
+// is one JSON object as rawJSONObject takes it, else decoded (src).
+func (q *esReq) docBody() (src map[string]any, raw []byte, err error) {
+	body := bytes.TrimSpace(q.body)
+	if len(body) == 0 {
+		return nil, nil, esErr(400, "action_request_validation_exception", "Validation Failed: 1: source is missing;")
+	}
+	if rawJSONObject(body) {
+		return nil, body, nil
+	}
 	var m map[string]any
-	if len(bytes.TrimSpace(q.body)) == 0 {
-		return nil, esErr(400, "action_request_validation_exception", "Validation Failed: 1: source is missing;")
-	}
 	if err := decodeJSONNumber(q.body, &m); err != nil || m == nil {
-		return nil, esErr(400, "document_parsing_exception", "[1:1] failed to parse: not a JSON object")
+		return nil, nil, esErr(400, "document_parsing_exception", "[1:1] failed to parse: not a JSON object")
 	}
-	return m, nil
+	return m, nil, nil
 }
 
 func (a *esAPI) shardsOf(index string) int {
@@ -646,7 +677,7 @@ func (a *esAPI) indexDoc(q *esReq) error {
 	if err := noPipelines(q); err != nil {
 		return err
 	}
-	src, err := q.docBody()
+	src, raw, err := q.docBody()
 	if err != nil {
 		return err
 	}
@@ -654,7 +685,7 @@ func (a *esAPI) indexDoc(q *esReq) error {
 	if err != nil {
 		return err
 	}
-	it := &esWriteItem{op: OpIndex, target: q.vars["index"], id: q.vars["id"], source: src, ifSeq: s, ifTerm: t,
+	it := &esWriteItem{op: OpIndex, target: q.vars["index"], id: q.vars["id"], source: src, raw: raw, ifSeq: s, ifTerm: t,
 		requireAlias: q.boolParam("require_alias", false)}
 	switch q.param("op_type") {
 	case "create":
@@ -673,11 +704,11 @@ func (a *esAPI) createDoc(q *esReq) error {
 	if err := noPipelines(q); err != nil {
 		return err
 	}
-	src, err := q.docBody()
+	src, raw, err := q.docBody()
 	if err != nil {
 		return err
 	}
-	it := &esWriteItem{op: OpCreate, target: q.vars["index"], id: q.vars["id"], source: src, requireAlias: q.boolParam("require_alias", false)}
+	it := &esWriteItem{op: OpCreate, target: q.vars["index"], id: q.vars["id"], source: src, raw: raw, requireAlias: q.boolParam("require_alias", false)}
 	return a.writeOneAndRespond(q, it)
 }
 
@@ -793,14 +824,31 @@ func (sf *sourceFilter) apply(src []byte) any {
 	if sf != nil && sf.off {
 		return nil
 	}
+	if sf == nil || len(sf.includes) == 0 && len(sf.excludes) == 0 {
+		// unfiltered: the stored bytes, in the client's key order
+		if isJSONObject(src) {
+			return json.RawMessage(src)
+		}
+	}
 	var m map[string]any
 	if decodeJSONNumber(src, &m) != nil {
 		return json.RawMessage(src)
 	}
-	if sf == nil || len(sf.includes) == 0 && len(sf.excludes) == 0 {
-		return m
-	}
 	return filterSourceMap(m, "", sf.includes, sf.excludes)
+}
+
+// applyMap is apply, as a map when the source is an object.
+func (sf *sourceFilter) applyMap(src []byte) (map[string]any, bool) {
+	switch v := sf.apply(src).(type) {
+	case map[string]any:
+		return v, true
+	case json.RawMessage:
+		var m map[string]any
+		if decodeJSONNumber(v, &m) == nil && m != nil {
+			return m, true
+		}
+	}
+	return nil, false
 }
 
 func filterSourceMap(m map[string]any, prefix string, inc, exc []string) map[string]any {
@@ -1019,14 +1067,20 @@ func (a *esAPI) bulk(q *esReq) error {
 	requireAlias := q.boolParam("require_alias", false)
 	var items []*esWriteItem
 	var ops []string
-	sc := bufio.NewScanner(bytes.NewReader(q.body))
-	sc.Buffer(make([]byte, 1<<20), int(a.cfg.MaxBody)+1)
+	// lines are slices of the body, not copies: a document's line is
+	// stored as it is
+	rest := q.body
 	line := 0
 	next := func() ([]byte, bool) {
-		for sc.Scan() {
+		for len(rest) > 0 {
+			l := rest
+			if i := bytes.IndexByte(rest, '\n'); i >= 0 {
+				l, rest = rest[:i], rest[i+1:]
+			} else {
+				rest = nil
+			}
 			line++
-			b := bytes.TrimSpace(sc.Bytes())
-			if len(b) > 0 {
+			if b := bytes.TrimSpace(l); len(b) > 0 {
 				return b, true
 			}
 		}
@@ -1078,14 +1132,18 @@ func (a *esAPI) bulk(q *esReq) error {
 			if !ok {
 				return esErr(400, "illegal_argument_exception", "The bulk request must be terminated by a newline [\\n]")
 			}
-			var src map[string]any
-			if err := decodeJSONNumber(sb, &src); err != nil || src == nil {
-				it.err = esErr(400, "document_parsing_exception", "[1:1] failed to parse: %v", err)
-			}
-			if op == "update" {
-				it.update = src
+			if op != "update" && rawJSONObject(sb) {
+				it.raw = sb // checked and stored as sent (applyDynamicRaw)
 			} else {
-				it.source = src
+				var src map[string]any
+				if err := decodeJSONNumber(sb, &src); err != nil || src == nil {
+					it.err = esErr(400, "document_parsing_exception", "[1:1] failed to parse: %v", err)
+				}
+				if op == "update" {
+					it.update = src
+				} else {
+					it.source = src
+				}
 			}
 		}
 		if it.target == "" {
