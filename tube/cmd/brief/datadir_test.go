@@ -9,8 +9,6 @@ import (
 	"path/filepath"
 	"testing"
 	"time"
-
-	"github.com/glycerine/rpc_hybrid/tube"
 )
 
 // startServe runs "brief serve" with args until the returned stop is
@@ -60,10 +58,9 @@ func docCount(t *testing.T, url, index string) int {
 }
 
 // brief serve keeps its Brief data (each shard's documents and bleve
-// index) on disk: in -data, else in the DataDir of its own config
-// (brief.default.config, which only lives in Tube's config directory),
-// else in brief-full-text-search under the XDG data directory
-// ($XDG_DATA_HOME, else ~/.local/share), apart from rpc_hybrid's.
+// index) on disk: in -data, else in brief-full-text-search under the XDG
+// data directory ($XDG_DATA_HOME, else ~/.local/share), apart from
+// rpc_hybrid's; never in its config's DataDir.
 // -memonly, for tests and demos, runs one node in memory and writes
 // nothing to disk.
 func TestServeDataDirs(t *testing.T) {
@@ -71,28 +68,20 @@ func TestServeDataDirs(t *testing.T) {
 	t.Setenv("XDG_DATA_HOME", root)
 	t.Setenv("RPC25519_SERVER_DATA_DIR", t.TempDir()) // rpc_hybrid's, not Brief's
 	def := filepath.Join(root, "brief-full-text-search")
-	// -data, else brief.default.config's DataDir, else the XDG data
-	// directory's brief-full-text-search
-	cfgDir := filepath.Join(t.TempDir(), "briefdata")
-	for _, tc := range []struct {
-		flag, cfgData, want string
-	}{
-		{"", "", def},
-		{"", cfgDir, cfgDir},
-		{"/flag/dir", cfgDir, "/flag/dir"},
+	// -data, else the XDG data directory's brief-full-text-search
+	for _, tc := range []struct{ flag, want string }{
+		{"", def},
+		{"/flag/dir", "/flag/dir"},
 	} {
-		if d, err := briefDataDirPath(tc.flag, &tube.TubeConfig{DataDir: tc.cfgData}); err != nil || d != tc.want {
-			t.Fatalf("-data %q, config DataDir %q: Brief data in %q (%v), want %s", tc.flag, tc.cfgData, d, err, tc.want)
+		if d, err := briefDataDirPath(tc.flag); err != nil || d != tc.want {
+			t.Fatalf("-data %q: Brief data in %q (%v), want %s", tc.flag, d, err, tc.want)
 		}
-	}
-	if d, err := briefDataDirPath("", nil); err != nil || d != def {
-		t.Fatalf("no config: Brief data in %q (%v), want %s", d, err, def)
 	}
 	// no XDG_DATA_HOME: ~/.local/share/brief-full-text-search
 	home := t.TempDir()
 	t.Setenv("HOME", home)
 	t.Setenv("XDG_DATA_HOME", "")
-	if d, err := briefDataDirPath("", nil); err != nil || d != filepath.Join(home, ".local", "share", "brief-full-text-search") {
+	if d, err := briefDataDirPath(""); err != nil || d != filepath.Join(home, ".local", "share", "brief-full-text-search") {
 		t.Fatalf("no XDG_DATA_HOME: Brief data in %q (%v), want ~/.local/share/brief-full-text-search", d, err)
 	}
 	t.Setenv("XDG_DATA_HOME", root)

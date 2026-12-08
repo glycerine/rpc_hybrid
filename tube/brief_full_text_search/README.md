@@ -28,10 +28,10 @@ tube -demo &> log.tube.demo & # omit if tube cluster already available.
 
 # set up one backend indexer. One replica per shard is the default;
 # with N nodes, brief serve -replicas N keeps each shard on N of them.
-# The Brief data (documents and bleve indexes) is kept on disk, in the
-# DataDir of brief serve's own config, ~/.config/tube/brief.default.config;
-# if that DataDir is empty, in ~/.local/share/brief-full-text-search/
-# ($XDG_DATA_HOME/brief-full-text-search/ if set); -data DIR elsewhere.
+# The Brief data (documents and bleve indexes) is kept on disk, in
+# ~/.local/share/brief-full-text-search/ ($XDG_DATA_HOME/brief-full-text-search/
+# if set; it may be a symlink to a directory on a bigger disk);
+# -data DIR elsewhere.
 # A restarted brief serve has it all again.
 brief serve &> log.brief.serve &
 
