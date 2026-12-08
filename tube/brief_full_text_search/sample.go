@@ -29,7 +29,7 @@ func slug(s string) string {
 }
 
 // SampleDocs is the built-in demo corpus: Brief's own design documents,
-// one document per section, so "brief webdemo -local" has something to
+// one document per section, so "brief webdemo -memonly" has something to
 // search out of the box.
 func SampleDocs() []WriteReq {
 	var out []WriteReq

@@ -10,7 +10,7 @@ import (
 )
 
 // TestLocalCluster_OnDiskCopyIsFileCopy: a member of an on-disk local
-// cluster (brief serve -local -data, the web demo) that falls too far
+// cluster (a test cluster with a DataDir) that falls too far
 // behind is refilled by a file copy (jsync), as on a networked node; page
 // copies are only for in-memory shards, which have no files.
 func TestLocalCluster_OnDiskCopyIsFileCopy(t *testing.T) {

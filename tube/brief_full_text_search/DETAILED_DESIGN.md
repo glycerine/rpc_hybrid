@@ -233,7 +233,7 @@ type ControlPlane interface {
 }
 ```
 
-`MemControlPlane` (tests, `brief serve -local`): a mutex-protected map,
+`MemControlPlane` (tests, `brief serve -memonly`): a mutex-protected map,
 with fault hooks: `FailNext(n)` makes the next n calls fail with
 `ErrUnavailable`; a call counter per method (used by the Tube-quietness
 tests).
@@ -615,7 +615,7 @@ query-string), `/_cat/nodes|copysets|shards`, `/_cluster/health`.
 list with title, URL/path, snippet, hit count, latency, pagination) that
 calls a brief node's `_search` (proxied to avoid CORS): by default the
 node at `http://localhost:9200` (`-backend URL` for another), or, with
-`-local N`, an in-process cluster of N nodes loaded with the sample
+`-memonly`, one node in this process, in memory, loaded with the sample
 corpus.
 
 ## 13. Unit test design
@@ -885,8 +885,8 @@ Wiring:
 - `RPCFileSync` (jsync over the `RPCTransport`'s rpc_hybrid server,
   service `brief-sync-<node>`) is the `FileCopier`. `brief serve` in Tube
   mode enables it.
-- The in-process local clusters (`brief serve -local`, the web demo) run on
-  `MemNetwork`; with a data directory each node also gets a loopback
+- The in-process local clusters (tests; `brief serve -memonly` and the web
+  demo run one node, in memory) run on `MemNetwork`; with a data directory each node also gets a loopback
   rpc_hybrid server for `RPCFileSync`, so their on-disk shards are copied
   as files too. Without one, every shard is in memory and copied by pages.
 

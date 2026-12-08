@@ -49,5 +49,5 @@ brief wipe
 
 an even simpler demo (does all three steps for you, in one process):
 ~~~
-brief webdemo -local # starts an in-process 1-node cluster loaded with Brief's design documents
+brief webdemo -memonly # starts one node in this process, in memory, loaded with Brief's design documents
 ~~~

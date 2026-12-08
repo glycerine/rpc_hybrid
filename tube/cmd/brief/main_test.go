@@ -176,7 +176,7 @@ func TestServeLocal(t *testing.T) {
 		t.Fatal("sample corpus not searchable through the ES API")
 	}
 	// Brief's own API is under /_brief
-	resp, err = http.Get(urls[1] + "/_brief/docs/_search?q=" + url.QueryEscape("replication"))
+	resp, err = http.Get(urls[0] + "/_brief/docs/_search?q=" + url.QueryEscape("replication"))
 	if err != nil {
 		t.Fatal(err)
 	}

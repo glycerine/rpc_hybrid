@@ -1,7 +1,7 @@
 // Command brief runs and administers Brief, the distributed full-text
 // search engine in tube/brief_full_text_search.
 //
-//	brief serve    run a node (Tube-backed), or a local cluster (-local N)
+//	brief serve    run a node (Tube-backed), or one in memory (-memonly)
 //	brief admin    administer a cluster over its HTTP API
 //	brief webdemo  serve a search-engine style demo page
 //	brief wipe     delete a cluster's records in Tube and this host's data
@@ -20,11 +20,11 @@ const usage = `brief: distributed full-text search (bleve + yogadb + tube)
 
 usage:
   brief [-v] <command> ...       -v: verbose (brief index lists each file it sends)
-  brief serve   [flags]          run a node; -local N runs an in-process cluster
+  brief serve   [flags]          run a node (data kept on disk); -memonly runs one in memory
   brief admin   [-url U] <cmd>   administer a cluster (brief admin for commands)
   brief index   [flags] <index> <path>...   index files and directories of text
   brief deindex [flags] <index> <path>...   remove what brief index made for them
-  brief webdemo [flags]          serve a web search page for the node at localhost:9200 (-local N: a demo cluster)
+  brief webdemo [flags]          serve a web search page for the node at localhost:9200 (-memonly: an in-memory demo node)
   brief wipe    [flags]          delete every brief record in Tube and this host's brief data (stop brief serve first)
   brief help
 

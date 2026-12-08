@@ -874,7 +874,7 @@ For OpenSearch steps:
 
 ### 8.4 Real OSD
 
-Two runs, both from `tools/osd/capture.sh` with `brief serve -local 1 -http 127.0.0.1:9333` as the backend:
+Two runs, both from `tools/osd/capture.sh` with `brief serve -memonly -http 127.0.0.1:9333` as the backend:
 1. `OSD_CORE=1`: OSD reaches green.
 2. The full image: OSD reaches green, with plugins reporting "not installed" (§6).
 

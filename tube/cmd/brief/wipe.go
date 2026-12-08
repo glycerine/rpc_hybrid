@@ -24,7 +24,7 @@ func wipeCmd(ctx context.Context, args []string, stdin io.Reader, stdout, stderr
 	fs.SetOutput(stderr)
 	configName := fs.String("config", "brief", "Tube client config name")
 	prefix := fs.String("prefix", "brief-", "Tube table prefix of the cluster to wipe")
-	data := fs.String("data", "", "a data directory to delete too, besides the default ones and those recorded for this host")
+	data := fs.String("data", "", "a data directory to delete too, besides the default one and those recorded for this host")
 	diskOnly := fs.Bool("disk-only", false, "leave Tube alone: delete only this host's data (e.g. on further hosts, once the records are gone)")
 	force := fs.Bool("force", false, "wipe even though a recorded node still answers at its address")
 	yes := fs.Bool("y", false, "do not ask for confirmation")
@@ -46,10 +46,8 @@ func wipeCmd(ctx context.Context, args []string, stdin io.Reader, stdout, stderr
 		report = r
 		dirs = append(dirs, r.LocalDirs...)
 	}
-	for _, local := range []bool{false, true} {
-		if d, err := defaultDataDirPathOf(local); err == nil {
-			dirs = append(dirs, d)
-		}
+	if d, err := defaultDataDirPath(); err == nil {
+		dirs = append(dirs, d)
 	}
 	if *data != "" {
 		dirs = append(dirs, *data)

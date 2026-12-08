@@ -51,7 +51,7 @@ func NewMemControlPlane() *MemControlPlane {
 
 // OpenFileControlPlane is a MemControlPlane persisted to one file (a
 // greenpack CPSnapshot, replaced atomically on every write). It serves
-// single-machine clusters (brief serve -local); production uses Tube.
+// single-machine clusters (tests, brief serve -memonly); production uses Tube.
 func OpenFileControlPlane(path string) (*MemControlPlane, error) {
 	m := NewMemControlPlane()
 	m.path = path

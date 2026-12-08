@@ -15,7 +15,7 @@ import (
 
 // LocalClusterConfig configures an in-process cluster: N nodes on one
 // machine sharing an in-memory network, membership and a control plane
-// (file-backed when DataDir is set). It serves "brief serve -local" and
+// (file-backed when DataDir is set). It serves "brief serve -memonly" and
 // the web demo; production clusters use Tube (cmd/brief serve).
 type LocalClusterConfig struct {
 	Nodes    int
