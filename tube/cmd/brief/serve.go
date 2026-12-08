@@ -365,3 +365,11 @@ func defaultDataDirPath() (string, error) {
 	}
 	return filepath.Join(base, "brief"), nil
 }
+
+// briefDataDirPath is not written yet: it ignores the config.
+func briefDataDirPath(flagDir string, cfg *tube.TubeConfig) (string, error) {
+	if flagDir != "" {
+		return flagDir, nil
+	}
+	return defaultDataDirPath()
+}

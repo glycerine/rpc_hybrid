@@ -9,6 +9,8 @@ import (
 	"path/filepath"
 	"testing"
 	"time"
+
+	"github.com/glycerine/rpc_hybrid/tube"
 )
 
 // startServe runs "brief serve" with args until the returned stop is
@@ -57,15 +59,31 @@ func docCount(t *testing.T, url, index string) int {
 	return int(n)
 }
 
-// A Tube node keeps its documents and indexes on disk by default, in the
-// brief directory of the server data directory (rpc_hybrid's
-// GetServerDataDir) itself. -memonly, for tests and demos, runs one node
+// brief serve keeps its Brief data (each shard's documents and bleve
+// index) on disk: in -data, else in the brief directory of its Tube
+// config's DataDir, else in the brief directory of rpc_hybrid's
+// GetServerDataDir. -memonly, for tests and demos, runs one node
 // in memory and writes nothing to disk.
 func TestServeDataDirs(t *testing.T) {
 	root := t.TempDir()
 	t.Setenv("RPC25519_SERVER_DATA_DIR", root)
-	if d, err := defaultDataDirPath(); err != nil || d != filepath.Join(root, "brief") {
-		t.Fatalf("a node's default data directory %q (%v), want %s", d, err, filepath.Join(root, "brief"))
+	// -data, else the Tube config's DataDir, else the server data
+	// directory; Brief data in a brief directory of its own, never among
+	// Tube's own files (its Raft log) in DataDir
+	cfgDir := filepath.Join(t.TempDir(), "tubedata")
+	for _, tc := range []struct {
+		flag, cfgData, want string
+	}{
+		{"", "", filepath.Join(root, "brief")},
+		{"", cfgDir, filepath.Join(cfgDir, "brief")},
+		{"/flag/dir", cfgDir, "/flag/dir"},
+	} {
+		if d, err := briefDataDirPath(tc.flag, &tube.TubeConfig{DataDir: tc.cfgData}); err != nil || d != tc.want {
+			t.Fatalf("-data %q, config DataDir %q: Brief data in %q (%v), want %s", tc.flag, tc.cfgData, d, err, tc.want)
+		}
+	}
+	if d, err := briefDataDirPath("", nil); err != nil || d != filepath.Join(root, "brief") {
+		t.Fatalf("no config: Brief data in %q (%v), want %s", d, err, filepath.Join(root, "brief"))
 	}
 	urls, stop := startServe(t, "-memonly", "-sample")
 	if len(urls) != 1 {
