@@ -12,6 +12,7 @@ import (
 	"errors"
 	"sort"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -95,8 +96,12 @@ func esPitShard(n *Node, lr *localReplica, q *ESPitRPC) (*ESPitResp, error) {
 	return &ESPitResp{ID: q.ID, Found: found}, nil
 }
 
+// fullScans counts the reads of every document of a replica (shardDocs).
+var fullScans atomic.Int64
+
 // shardDocs reads every document of the replica, in id order.
 func shardDocs(sh *Shard) ([]DocRec, error) {
+	fullScans.Add(1)
 	var out []DocRec
 	after := ""
 	for {
