@@ -45,13 +45,17 @@ func specularTestCfg(t *testing.T, clusterSize int) *TubeConfig {
 		PeerServiceName: TUBE_REPLICA,
 		ClusterID:       t.Name(),
 		ClusterSize:     clusterSize,
-		TCPonly_no_TLS:  true,
-		NoDisk:          true,
-		HeartbeatDur:    time.Millisecond * 15,
-		MinElectionDur:  time.Millisecond * 150,
-		UseSimNet:       true,
-		isTest:          true,
-		testNum:         802,
+		// never the server data directory (~/.local/state/tube): a node
+		// with no DataDir is given one there, and the KV store a
+		// persistor opens goes in it, NoDisk or not
+		DataDir:        t.TempDir(),
+		TCPonly_no_TLS: true,
+		NoDisk:         true,
+		HeartbeatDur:   time.Millisecond * 15,
+		MinElectionDur: time.Millisecond * 150,
+		UseSimNet:      true,
+		isTest:         true,
+		testNum:        802,
 	}
 	cfg.Init(true, true)
 	return cfg
