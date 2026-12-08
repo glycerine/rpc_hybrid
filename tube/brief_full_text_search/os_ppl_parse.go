@@ -227,6 +227,20 @@ type pplStatsCmd struct {
 	aggs []pplAggSpec
 	by   []pplGroupSpec
 }
+
+// pplEventstatsCmd adds its aggregations, over each row's group, to
+// every row.
+type pplEventstatsCmd struct{ *pplStatsCmd }
+
+// pplTimechartCmd aggregates by span(@timestamp) and, optionally, a field
+// whose values beyond the top limit fold into OTHER.
+type pplTimechartCmd struct {
+	span     *pplSpan
+	limit    int
+	useOther bool
+	agg      pplAggSpec
+	by       *pplName
+}
 type pplSortKey struct {
 	e    pplExpr
 	desc bool
@@ -608,7 +622,8 @@ func (p *pplParser) command() (pplCmd, error) {
 	}
 	kw := strings.ToLower(t.text)
 	switch kw {
-	case "where", "fields", "table", "stats", "sort", "head", "eval", "rename", "dedup", "top", "rare", "parse", "fillnull":
+	case "where", "fields", "table", "stats", "sort", "head", "eval", "rename", "dedup", "top", "rare", "parse", "fillnull",
+		"eventstats", "timechart":
 	default:
 		return nil, p.syntaxErr(t.pos, t.text, fmt.Sprintf("extraneous input '%s' expecting <EOF>", t.text))
 	}
@@ -642,6 +657,14 @@ func (p *pplParser) command() (pplCmd, error) {
 		return c, nil
 	case "stats":
 		return p.stats()
+	case "eventstats":
+		c, err := p.stats()
+		if err != nil {
+			return nil, err
+		}
+		return &pplEventstatsCmd{c.(*pplStatsCmd)}, nil
+	case "timechart":
+		return p.timechart()
 	case "sort":
 		c := &pplSortCmd{}
 		if p.tok.kind == ptInt {
@@ -980,6 +1003,72 @@ var pplAggFuncs = map[string]bool{
 	"distinct_count_approx": true, "percentile": true, "percentile_approx": true, "median": true,
 	"stddev_pop": true, "stddev_samp": true, "var_pop": true, "var_samp": true, "take": true,
 	"values": true, "list": true, "earliest": true, "latest": true,
+}
+
+// timechart [span=<interval>] [limit=<n>] [useother=<bool>] <agg> [by <field>]
+func (p *pplParser) timechart() (pplCmd, error) {
+	c := &pplTimechartCmd{limit: 10, useOther: true,
+		span: &pplSpan{field: pplName{name: "@timestamp"}, value: 1, unit: "m", lit: "1m"}}
+	for p.tok.kind == ptIdent && p.peek2().is("=") {
+		opt := strings.ToLower(p.tok.text)
+		if err := p.advance(); err != nil {
+			return nil, err
+		}
+		if err := p.expectOp("="); err != nil {
+			return nil, err
+		}
+		v := p.tok
+		switch opt {
+		case "span":
+			i := 0
+			for i < len(v.text) && (v.text[i] >= '0' && v.text[i] <= '9' || v.text[i] == '.') {
+				i++
+			}
+			n, err := strconv.ParseFloat(v.text[:i], 64)
+			unit := pplSpanUnit(v.text[i:])
+			if v.kind != ptSpanLit || err != nil || unit == "" {
+				return nil, p.syntaxErr(v.pos, v.text, "Expecting a span like 1h.")
+			}
+			c.span.value, c.span.unit, c.span.lit = n, unit, v.text
+		case "limit":
+			n, err := strconv.Atoi(v.text)
+			if v.kind != ptInt || err != nil {
+				return nil, p.syntaxErr(v.pos, v.text, "Expecting an integer.")
+			}
+			c.limit = n
+		case "useother":
+			switch strings.ToLower(v.text) {
+			case "true", "t":
+				c.useOther = true
+			case "false", "f":
+				c.useOther = false
+			default:
+				return nil, p.syntaxErr(v.pos, v.text, "Expecting true or false.")
+			}
+		default:
+			return nil, p.syntaxErr(v.pos, opt, fmt.Sprintf("Unknown timechart option '%s'.", opt))
+		}
+		if err := p.advance(); err != nil {
+			return nil, err
+		}
+	}
+	sc, err := p.stats()
+	if err != nil {
+		return nil, err
+	}
+	s := sc.(*pplStatsCmd)
+	if len(s.aggs) != 1 {
+		return nil, p.syntaxErr(s.aggs[0].pos, s.aggs[0].text, "timechart takes one aggregation.")
+	}
+	c.agg = s.aggs[0]
+	if len(s.by) > 1 || len(s.by) == 1 && s.by[0].span != nil {
+		return nil, p.syntaxErr(s.by[0].fieldPos, s.by[0].text, "timechart groups by one field.")
+	}
+	if len(s.by) == 1 {
+		f := s.by[0].e.(*pplField)
+		c.by = &pplName{name: f.name, pos: f.pos}
+	}
+	return c, nil
 }
 
 func (p *pplParser) stats() (pplCmd, error) {

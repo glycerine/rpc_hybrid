@@ -68,8 +68,10 @@ func (s *pplSchema) fieldNotFound(name string, pos int) error {
 		if c.meta {
 			continue
 		}
+		// OpenSearch 3.10.1 suggests the first closest field within an
+		// edit distance of 4
 		d := pplLevenshtein(name, c.name)
-		if d < bestD && 4*d < 3*max(len(name), len(c.name)) {
+		if d < bestD && d <= 4 {
 			best, bestD = c.name, d
 		}
 	}
@@ -906,6 +908,10 @@ func (t *pplTable) apply(cmd pplCmd) error {
 		return t.dedup(c)
 	case *pplStatsCmd:
 		return t.stats(c)
+	case *pplEventstatsCmd:
+		return t.eventstats(c)
+	case *pplTimechartCmd:
+		return t.timechart(c)
 	case *pplTopCmd:
 		return t.top(c)
 	case *pplParseCmd:
@@ -1482,31 +1488,25 @@ func pplFloorDiv(a, b int64) int64 {
 	return q
 }
 
-func (t *pplTable) stats(c *pplStatsCmd) error {
-	var aggs []*pplAgg
-	for _, a := range c.aggs {
-		g, err := t.compileAgg(a)
-		if err != nil {
-			return err
-		}
-		aggs = append(aggs, g)
-	}
-	type key struct {
-		e    *pplCExpr
-		span *pplSpan
-		name string
-		typ  string
-	}
-	var keys []key
-	for _, g := range c.by {
-		k := key{name: g.text, span: g.span}
+// pplKey is a compiled group-by key of stats or eventstats.
+type pplKey struct {
+	e    *pplCExpr
+	span *pplSpan
+	name string
+	typ  string
+}
+
+func (t *pplTable) groupKeys(by []pplGroupSpec) ([]pplKey, error) {
+	var keys []pplKey
+	for _, g := range by {
+		k := pplKey{name: g.text, span: g.span}
 		if g.alias != "" {
 			k.name = g.alias
 		}
 		if g.span != nil {
 			i, err := t.lookup(g.span.field.name, g.span.field.pos)
 			if err != nil {
-				return err
+				return nil, err
 			}
 			k.e = &pplCExpr{typ: t.cols[i].typ, eval: func(r []any) any { return r[i] }}
 			k.typ = t.cols[i].typ
@@ -1519,11 +1519,49 @@ func (t *pplTable) stats(c *pplStatsCmd) error {
 		} else {
 			e, err := t.compiler().compile(g.e)
 			if err != nil {
-				return err
+				return nil, err
 			}
 			k.e, k.typ = e, e.typ
 		}
 		keys = append(keys, k)
+	}
+	return keys, nil
+}
+
+// keyOf is row r's group key; skip: r has no time bucket (a date
+// histogram has no missing bucket).
+func keyOf(keys []pplKey, r []any) (kv []any, skip bool) {
+	kv = make([]any, len(keys))
+	for i, k := range keys {
+		v := k.e.eval(r)
+		if k.span != nil && v != nil {
+			v = pplSpanKey(v, k.span)
+		}
+		if k.span != nil && v == nil && pplIsTime(k.e.typ) {
+			skip = true
+		}
+		if k.span != nil && k.typ == "double" {
+			if n, ok := v.(int64); ok {
+				v = float64(n)
+			}
+		}
+		kv[i] = v
+	}
+	return kv, skip
+}
+
+func (t *pplTable) stats(c *pplStatsCmd) error {
+	var aggs []*pplAgg
+	for _, a := range c.aggs {
+		g, err := t.compileAgg(a)
+		if err != nil {
+			return err
+		}
+		aggs = append(aggs, g)
+	}
+	keys, err := t.groupKeys(c.by)
+	if err != nil {
+		return err
 	}
 	tsCol := t.find("@timestamp")
 	type group struct {
@@ -1533,23 +1571,7 @@ func (t *pplTable) stats(c *pplStatsCmd) error {
 	groups := map[string]*group{}
 	var order []*group
 	for _, r := range t.rows {
-		kv := make([]any, len(keys))
-		skip := false
-		for i, k := range keys {
-			v := k.e.eval(r)
-			if k.span != nil && v != nil {
-				v = pplSpanKey(v, k.span)
-			}
-			if k.span != nil && v == nil && pplIsTime(k.e.typ) {
-				skip = true // a date histogram has no missing bucket
-			}
-			if k.span != nil && k.typ == "double" {
-				if n, ok := v.(int64); ok {
-					v = float64(n)
-				}
-			}
-			kv[i] = v
-		}
+		kv, skip := keyOf(keys, r)
 		if skip {
 			continue
 		}
@@ -1738,4 +1760,198 @@ func (t *pplTable) visible() []int {
 		out = append(out, i)
 	}
 	return out
+}
+
+// ---------------- eventstats ----------------
+
+// eventstats appends to every row its group's aggregations; rows keep
+// their order, and a row with no time bucket gets nulls.
+func (t *pplTable) eventstats(c *pplEventstatsCmd) error {
+	var aggs []*pplAgg
+	for _, a := range c.aggs {
+		g, err := t.compileAgg(a)
+		if err != nil {
+			return err
+		}
+		aggs = append(aggs, g)
+	}
+	keys, err := t.groupKeys(c.by)
+	if err != nil {
+		return err
+	}
+	tsCol := t.find("@timestamp")
+	groupOf := make([]string, len(t.rows))
+	members := map[string][][]any{}
+	for i, r := range t.rows {
+		kv, skip := keyOf(keys, r)
+		if skip {
+			groupOf[i] = "\x00skip"
+			continue
+		}
+		b, _ := json.Marshal(pplJSONable(kv))
+		groupOf[i] = string(b)
+		members[string(b)] = append(members[string(b)], r)
+	}
+	vals := map[string][]any{}
+	for k, rows := range members {
+		v := make([]any, len(aggs))
+		for j, a := range aggs {
+			v[j] = a.compute(rows, tsCol)
+		}
+		vals[k] = v
+	}
+	for _, a := range aggs {
+		name := a.spec.text
+		if a.spec.alias != "" {
+			name = a.spec.alias
+		}
+		t.cols = append(t.cols, pplCol{name: name, typ: a.typ})
+	}
+	for i, r := range t.rows {
+		v := vals[groupOf[i]]
+		if v == nil {
+			v = make([]any, len(aggs))
+		}
+		nr := make([]any, 0, len(r)+len(v))
+		t.rows[i] = append(append(nr, r...), v...)
+	}
+	// OpenSearch's window runs partition by partition: grouped by a
+	// string field, the partitions come in java.util.HashMap order of
+	// their values, each partition's rows in their order
+	if len(keys) == 1 && keys[0].span == nil && keys[0].typ == "string" {
+		var names []string
+		part := map[string][][]any{}
+		for i, r := range t.rows {
+			k := groupOf[i]
+			if _, ok := part[k]; !ok {
+				names = append(names, k)
+			}
+			part[k] = append(part[k], r)
+		}
+		val := map[string]string{} // the value's text -> the group key
+		var texts []string
+		for _, k := range names {
+			var s any
+			json.Unmarshal([]byte(k), &s)
+			txt := fmt.Sprint(s)
+			if l, ok := s.([]any); ok && len(l) == 1 {
+				txt = fmt.Sprint(l[0])
+			}
+			val[txt] = k
+			texts = append(texts, txt)
+		}
+		if len(val) == len(names) {
+			rows := t.rows[:0:0]
+			for _, txt := range pplHashOrder(texts) {
+				rows = append(rows, part[val[txt]]...)
+			}
+			t.rows = rows
+		}
+		t.sorted = false
+	}
+	return nil
+}
+
+// ---------------- timechart ----------------
+
+// timechart is stats by span(@timestamp) and the by field, with the by
+// field's values beyond the top limit (ranked by the sum of their
+// aggregated values) folded into OTHER, or dropped with useother=false.
+// Rows come by time, then value; columns are @timestamp, the field, the
+// aggregation.
+func (t *pplTable) timechart(c *pplTimechartCmd) error {
+	st := &pplStatsCmd{aggs: []pplAggSpec{c.agg},
+		by: []pplGroupSpec{{span: c.span, alias: "@timestamp", text: "@timestamp", fieldPos: c.span.field.pos}}}
+	if c.by == nil {
+		if err := t.stats(st); err != nil {
+			return err
+		}
+		t.reorder([]int{1, 0})
+		t.sortBy(0)
+		return nil
+	}
+	col, err := t.lookup(c.by.name, c.by.pos)
+	if err != nil {
+		return err
+	}
+	st.by = append(st.by, pplGroupSpec{e: &pplField{name: c.by.name, pos: c.by.pos}, text: c.by.name, fieldPos: c.by.pos})
+	src := &pplTable{pplSchema: t.pplSchema, rows: t.rows}
+	first := &pplTable{pplSchema: t.pplSchema, rows: t.rows}
+	if err := first.stats(st); err != nil {
+		return err
+	}
+	// rank the values by the sum of their buckets' aggregations
+	total := map[string]float64{}
+	var cats []string
+	catKey := func(v any) string { b, _ := json.Marshal(pplJSONable(v)); return string(b) }
+	vals := map[string]any{}
+	for _, r := range first.rows {
+		k := catKey(r[2])
+		if _, ok := vals[k]; !ok {
+			vals[k] = r[2]
+			cats = append(cats, k)
+		}
+		f, _ := pplF(r[0])
+		total[k] += f
+	}
+	out := first
+	if c.limit > 0 && len(cats) > c.limit {
+		sort.SliceStable(cats, func(i, j int) bool {
+			if total[cats[i]] != total[cats[j]] {
+				return total[cats[i]] > total[cats[j]]
+			}
+			return pplSortCmp(vals[cats[i]], vals[cats[j]]) < 0
+		})
+		top := map[string]bool{}
+		for _, k := range cats[:c.limit] {
+			top[k] = true
+		}
+		var rows [][]any
+		for _, r := range src.rows {
+			if top[catKey(r[col])] {
+				rows = append(rows, r)
+			} else if c.useOther {
+				nr := append([]any(nil), r...)
+				nr[col] = "OTHER"
+				rows = append(rows, nr)
+			}
+		}
+		out = &pplTable{pplSchema: t.pplSchema, rows: rows}
+		if err := out.stats(st); err != nil {
+			return err
+		}
+	}
+	t.pplSchema, t.rows, t.implicit, t.sorted = out.pplSchema, out.rows, false, false
+	t.reorder([]int{1, 2, 0})
+	t.sortBy(0, 1)
+	return nil
+}
+
+// reorder makes column order[i] the i'th.
+func (t *pplTable) reorder(order []int) {
+	cols := make([]pplCol, len(order))
+	for i, j := range order {
+		cols[i] = t.cols[j]
+	}
+	for ri, r := range t.rows {
+		nr := make([]any, len(order))
+		for i, j := range order {
+			nr[i] = r[j]
+		}
+		t.rows[ri] = nr
+	}
+	t.cols = cols
+}
+
+// sortBy sorts the rows by the columns given, ascending.
+func (t *pplTable) sortBy(cols ...int) {
+	sort.SliceStable(t.rows, func(a, b int) bool {
+		for _, c := range cols {
+			if x := pplSortCmp(t.rows[a][c], t.rows[b][c]); x != 0 {
+				return x < 0
+			}
+		}
+		return false
+	})
+	t.sorted = true
 }
