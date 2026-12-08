@@ -6951,10 +6951,10 @@
   "status": 400,
   "body": {
    "error": {
-    "reason": "Failed to parse value [1] for setting [index.knn.algo_param.ef_search] must be \u003e= 2",
+    "reason": "Failed to parse value [1] for setting [index.knn.algo_param.ef_search] must be >= 2",
     "root_cause": [
      {
-      "reason": "Failed to parse value [1] for setting [index.knn.algo_param.ef_search] must be \u003e= 2",
+      "reason": "Failed to parse value [1] for setting [index.knn.algo_param.ef_search] must be >= 2",
       "type": "illegal_argument_exception"
      }
     ],
@@ -11171,10 +11171,10 @@
   "status": 400,
   "body": {
    "error": {
-    "reason": "Failed to parse value [1] for setting [index.knn.algo_param.ef_search] must be \u003e= 2",
+    "reason": "Failed to parse value [1] for setting [index.knn.algo_param.ef_search] must be >= 2",
     "root_cause": [
      {
-      "reason": "Failed to parse value [1] for setting [index.knn.algo_param.ef_search] must be \u003e= 2",
+      "reason": "Failed to parse value [1] for setting [index.knn.algo_param.ef_search] must be >= 2",
       "type": "illegal_argument_exception"
      }
     ],
@@ -15470,5 +15470,444 @@
  "warmup_two": {
   "status": 200,
   "body": {}
+ },
+ "dfs_knn": {
+  "status": 200,
+  "body": {
+   "hits": {
+    "hits": [
+     {
+      "_id": "d7",
+      "_index": "knn-m",
+      "_score": 0.990099,
+      "_source": {
+       "s": 0,
+       "v": [
+        1.1,
+        0.5
+       ]
+      }
+     },
+     {
+      "_id": "d2",
+      "_index": "knn-m",
+      "_score": 0.5,
+      "_source": {
+       "s": 0,
+       "v": [
+        0,
+        0.5
+       ]
+      }
+     },
+     {
+      "_id": "d6",
+      "_index": "knn-m",
+      "_score": 0.48543692,
+      "_source": {
+       "s": 1,
+       "v": [
+        1.5,
+        -0.4
+       ]
+      }
+     },
+     {
+      "_id": "d10",
+      "_index": "knn-m",
+      "_score": 0.40983605,
+      "_source": {
+       "s": 0,
+       "v": [
+        2.2,
+        0.5
+       ]
+      }
+     },
+     {
+      "_id": "d4",
+      "_index": "knn-m",
+      "_score": 0.40816325,
+      "_source": {
+       "s": 1,
+       "v": [
+        0.2,
+        -0.4
+       ]
+      }
+     },
+     {
+      "_id": "d13",
+      "_index": "knn-m",
+      "_score": 0.19801982,
+      "_source": {
+       "s": 1,
+       "v": [
+        2.8,
+        -0.4
+       ]
+      }
+     }
+    ],
+    "max_score": 0.990099,
+    "total": {
+     "relation": "eq",
+     "value": 6
+    }
+   },
+   "timed_out": false
+  }
+ },
+ "dfs_knn_bool": {
+  "status": 200,
+  "body": {
+   "hits": {
+    "hits": [
+     {
+      "_id": "d13",
+      "_index": "knn-m",
+      "_score": 1.8333333,
+      "_source": {
+       "s": 1,
+       "v": [
+        2.8,
+        -0.4
+       ]
+      }
+     },
+     {
+      "_id": "d16",
+      "_index": "knn-m",
+      "_score": 1.4219409,
+      "_source": {
+       "s": 1,
+       "v": [
+        4.1,
+        -0.4
+       ]
+      }
+     },
+     {
+      "_id": "d6",
+      "_index": "knn-m",
+      "_score": 1.2932551,
+      "_source": {
+       "s": 1,
+       "v": [
+        1.5,
+        -0.4
+       ]
+      }
+     },
+     {
+      "_id": "d19",
+      "_index": "knn-m",
+      "_score": 1.1445087,
+      "_source": {
+       "s": 1,
+       "v": [
+        5.4,
+        -0.4
+       ]
+      }
+     },
+     {
+      "_id": "d4",
+      "_index": "knn-m",
+      "_score": 1,
+      "_source": {
+       "s": 1,
+       "v": [
+        0.2,
+        -0.4
+       ]
+      }
+     },
+     {
+      "_id": "d33",
+      "_index": "knn-m",
+      "_score": 1,
+      "_source": {
+       "s": 1,
+       "v": [
+        6.7,
+        -0.4
+       ]
+      }
+     },
+     {
+      "_id": "d39",
+      "_index": "knn-m",
+      "_score": 1,
+      "_source": {
+       "s": 1,
+       "v": [
+        8,
+        -0.4
+       ]
+      }
+     },
+     {
+      "_id": "d15",
+      "_index": "knn-m",
+      "_score": 0.7462687,
+      "_source": {
+       "s": 0,
+       "v": [
+        3.3,
+        0.5
+       ]
+      }
+     },
+     {
+      "_id": "d10",
+      "_index": "knn-m",
+      "_score": 0.52910054,
+      "_source": {
+       "s": 0,
+       "v": [
+        2.2,
+        0.5
+       ]
+      }
+     },
+     {
+      "_id": "d27",
+      "_index": "knn-m",
+      "_score": 0.31152645,
+      "_source": {
+       "s": 0,
+       "v": [
+        4.4,
+        0.5
+       ]
+      }
+     },
+     {
+      "_id": "d7",
+      "_index": "knn-m",
+      "_score": 0.20576133,
+      "_source": {
+       "s": 0,
+       "v": [
+        1.1,
+        0.5
+       ]
+      }
+     }
+    ],
+    "max_score": 1.8333333,
+    "total": {
+     "relation": "eq",
+     "value": 11
+    }
+   },
+   "timed_out": false
+  }
+ },
+ "dfs_post_filter": {
+  "status": 200,
+  "body": {
+   "hits": {
+    "hits": [
+     {
+      "_id": "d27",
+      "_index": "knn-m",
+      "_score": 0.7092198,
+      "_source": {
+       "s": 0,
+       "v": [
+        4.4,
+        0.5
+       ]
+      }
+     },
+     {
+      "_id": "d15",
+      "_index": "knn-m",
+      "_score": 0.57471263,
+      "_source": {
+       "s": 0,
+       "v": [
+        3.3,
+        0.5
+       ]
+      }
+     },
+     {
+      "_id": "d31",
+      "_index": "knn-m",
+      "_score": 0.2857143,
+      "_source": {
+       "s": 0,
+       "v": [
+        5.5,
+        0.5
+       ]
+      }
+     },
+     {
+      "_id": "d10",
+      "_index": "knn-m",
+      "_score": 0.22271717,
+      "_source": {
+       "s": 0,
+       "v": [
+        2.2,
+        0.5
+       ]
+      }
+     }
+    ],
+    "max_score": 0.7092198,
+    "total": {
+     "relation": "eq",
+     "value": 4
+    }
+   },
+   "timed_out": false
+  }
+ },
+ "post_filter_aggs": {
+  "status": 200,
+  "body": {
+   "aggregations": {
+    "ss": {
+     "buckets": [
+      {
+       "doc_count": 3,
+       "key": 0
+      },
+      {
+       "doc_count": 3,
+       "key": 1
+      }
+     ],
+     "doc_count_error_upper_bound": 0,
+     "sum_other_doc_count": 0
+    }
+   },
+   "hits": {
+    "hits": [
+     {
+      "_id": "d6",
+      "_index": "knn-m",
+      "_score": 0.7092199,
+      "_source": {
+       "s": 1,
+       "v": [
+        1.5,
+        -0.4
+       ]
+      }
+     },
+     {
+      "_id": "d13",
+      "_index": "knn-m",
+      "_score": 0.5555556,
+      "_source": {
+       "s": 1,
+       "v": [
+        2.8,
+        -0.4
+       ]
+      }
+     },
+     {
+      "_id": "d4",
+      "_index": "knn-m",
+      "_score": 0.22727275,
+      "_source": {
+       "s": 1,
+       "v": [
+        0.2,
+        -0.4
+       ]
+      }
+     }
+    ],
+    "max_score": 0.7092199,
+    "total": {
+     "relation": "eq",
+     "value": 3
+    }
+   },
+   "timed_out": false
+  }
+ },
+ "post_filter_multi": {
+  "status": 200,
+  "body": {
+   "hits": {
+    "hits": [
+     {
+      "_id": "d6",
+      "_index": "knn-m",
+      "_score": 0.7092199,
+      "_source": {
+       "s": 1,
+       "v": [
+        1.5,
+        -0.4
+       ]
+      }
+     },
+     {
+      "_id": "d13",
+      "_index": "knn-m",
+      "_score": 0.5555556,
+      "_source": {
+       "s": 1,
+       "v": [
+        2.8,
+        -0.4
+       ]
+      }
+     },
+     {
+      "_id": "d4",
+      "_index": "knn-m",
+      "_score": 0.22727275,
+      "_source": {
+       "s": 1,
+       "v": [
+        0.2,
+        -0.4
+       ]
+      }
+     },
+     {
+      "_id": "d16",
+      "_index": "knn-m",
+      "_score": 0.17953324,
+      "_source": {
+       "s": 1,
+       "v": [
+        4.1,
+        -0.4
+       ]
+      }
+     },
+     {
+      "_id": "d19",
+      "_index": "knn-m",
+      "_score": 0.07861635,
+      "_source": {
+       "s": 1,
+       "v": [
+        5.4,
+        -0.4
+       ]
+      }
+     }
+    ],
+    "max_score": 0.7092199,
+    "total": {
+     "relation": "eq",
+     "value": 5
+    }
+   },
+   "timed_out": false
+  }
  }
 }

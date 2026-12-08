@@ -3126,5 +3126,136 @@
   "contains": {
    "component": "opensearch-knn"
   }
+ },
+ {
+  "name": "dfs_knn",
+  "method": "POST",
+  "path": "/knn-m/_search?search_type=dfs_query_then_fetch",
+  "body": {
+   "query": {
+    "knn": {
+     "v": {
+      "vector": [
+       1,
+       0.5
+      ],
+      "k": 3
+     }
+    }
+   }
+  }
+ },
+ {
+  "name": "dfs_knn_bool",
+  "method": "POST",
+  "path": "/knn-m/_search?search_type=dfs_query_then_fetch",
+  "body": {
+   "query": {
+    "bool": {
+     "should": [
+      {
+       "knn": {
+        "v": {
+         "vector": [
+          3,
+          0
+         ],
+         "k": 4
+        }
+       }
+      },
+      {
+       "range": {
+        "s": {
+         "gte": 1
+        }
+       }
+      }
+     ]
+    }
+   },
+   "size": 20
+  }
+ },
+ {
+  "name": "post_filter_aggs",
+  "method": "POST",
+  "path": "/knn-m/_search",
+  "body": {
+   "query": {
+    "knn": {
+     "v": {
+      "vector": [
+       2,
+       0
+      ],
+      "k": 3
+     }
+    }
+   },
+   "post_filter": {
+    "term": {
+     "s": 1
+    }
+   },
+   "aggs": {
+    "ss": {
+     "terms": {
+      "field": "s"
+     }
+    }
+   },
+   "size": 10
+  }
+ },
+ {
+  "name": "post_filter_multi",
+  "method": "POST",
+  "path": "/knn-m/_search",
+  "body": {
+   "query": {
+    "knn": {
+     "v": {
+      "vector": [
+       2,
+       0
+      ],
+      "k": 5
+     }
+    }
+   },
+   "post_filter": {
+    "term": {
+     "s": 1
+    }
+   },
+   "size": 10
+  }
+ },
+ {
+  "name": "dfs_post_filter",
+  "method": "POST",
+  "path": "/knn-m/_search?search_type=dfs_query_then_fetch",
+  "body": {
+   "query": {
+    "knn": {
+     "v": {
+      "vector": [
+       4,
+       0
+      ],
+      "k": 4
+     }
+    }
+   },
+   "post_filter": {
+    "range": {
+     "s": {
+      "lt": 1
+     }
+    }
+   },
+   "size": 10
+  }
  }
 ]
