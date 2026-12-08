@@ -1,6 +1,7 @@
 package brief
 
 import (
+	"encoding/json"
 	"strings"
 	"testing"
 )
@@ -64,7 +65,17 @@ func TestOS_AlertingFindings(t *testing.T) {
 	jsonEq(t, get(six, "finding.queries"), `[{"id":"q1","name":"errs","fields":[],"query":"level:\"error\"","tags":["t1"],"query_field_names":[]},
 		{"id":"q3","name":"h2","fields":[],"query":"host:\"h2\"","tags":[],"query_field_names":[]}]`)
 	jsonEq(t, get(seven, "finding.queries"), `[{"id":"q2","name":"infos","fields":[],"query":"level:\"info\"","tags":["t2"],"query_field_names":[]}]`)
-	jsonEq(t, get(six, "document_list"), `[{"index":"alert-logs","id":"6","found":true,"document":"{\"level\":\"error\",\"msg\":\"m6\",\"host\":\"h2\"}"}]`)
+	// the document is its source as a JSON string (OpenSearch keeps the
+	// indexed key order; Brief stores sources with sorted keys)
+	dl := get(six, "document_list.0").(map[string]any)
+	if dl["index"] != "alert-logs" || dl["id"] != "6" || dl["found"] != true {
+		t.Fatalf("document_list %v", dl)
+	}
+	var doc any
+	if err := json.Unmarshal([]byte(dl["document"].(string)), &doc); err != nil {
+		t.Fatalf("document %v: %v", dl["document"], err)
+	}
+	jsonEq(t, doc, `{"level":"error","msg":"m6","host":"h2"}`)
 
 	// the alert (doc 6 triggered; 7 did not) names 6's finding
 	al := env.must(200, "GET", "/_plugins/_alerting/monitors/alerts?monitorId="+id, "")

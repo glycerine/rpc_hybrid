@@ -44,6 +44,9 @@ func init() {
 }
 
 func registerOSAlerting(a *esAPI) {
+	// OpenSearch 3.10.1 serves findings under _plugins only
+	a.route("GET", "/_plugins/_alerting/findings/_search", "findingId sortString sortOrder missing size startIndex searchString",
+		osObsOnly(a.alertFindings))
 	for _, base := range []string{"/_plugins/_alerting", "/_opendistro/_alerting"} {
 		m := base + "/monitors"
 		a.route("POST", m, "refresh", osObsOnly(a.alertCreate))

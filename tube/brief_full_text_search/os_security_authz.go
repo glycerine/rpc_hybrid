@@ -246,6 +246,7 @@ GET,HEAD /_plugins/_alerting/monitors/{monitorID} C cluster:admin/opendistro/ale
 PUT /_plugins/_alerting/monitors/{monitorID} C cluster:admin/opendistro/alerting/monitor/write
 DELETE /_plugins/_alerting/monitors/{monitorID} C cluster:admin/opendistro/alerting/monitor/delete
 GET,POST /_plugins/_alerting/monitors/_search C cluster:admin/opendistro/alerting/monitor/search
+GET /_plugins/_alerting/findings/_search C cluster:admin/opensearch/alerting/findings/get
 POST /_plugins/_alerting/monitors/{monitorID}/_execute C cluster:admin/opendistro/alerting/monitor/execute
 POST /_plugins/_alerting/monitors/_execute C cluster:admin/opendistro/alerting/monitor/execute
 GET /_plugins/_alerting/monitors/alerts C cluster:admin/opendistro/alerting/alerts/get

@@ -1356,6 +1356,13 @@ func (r *alertRunner) runDoc() (*jmap, error) {
 	results := []any{perQuery}
 	trs := newJmap()
 	now := r.now.UnixMilli()
+	findingOf := map[string]string{}
+	if r.persist && inErr == nil {
+		var err error
+		if findingOf, err = r.writeFindings(docOrder, matchedBy); err != nil {
+			return nil, err
+		}
+	}
 	for _, t := range alertTriggers(r.m) {
 		src, _ := obsGet(t.m, "condition.script.source").(string)
 		var triggered []any
@@ -1377,7 +1384,11 @@ func (r *alertRunner) runDoc() (*jmap, error) {
 		for _, ref := range triggered {
 			asrc := r.newAlertSrc(t, "ACTIVE")
 			asrc["related_doc_ids"] = []any{ref}
-			asrc["finding_ids"] = []any{alertUUID()}
+			fid := findingOf[ref.(string)]
+			if fid == "" {
+				fid = alertUUID()
+			}
+			asrc["finding_ids"] = []any{fid}
 			var doc *alertDoc
 			alertID := alertUUID()
 			if r.persist {
