@@ -52,7 +52,7 @@ func TestES_DashboardAggsReadNoSources(t *testing.T) {
 		}
 	}
 
-	decodes, scans := sourceDecodes.Load(), fullScans.Load()
+	decodes, scans, onShards := sourceDecodes.Load(), fullScans.Load(), shardAggSearches.Load()
 	m := e.must(200, "POST", "/dash/_search", `{"size":0,
 		"query":{"bool":{"filter":[{"range":{"n":{"gte":20}}},{"terms":{"status":["ok","warn"]}}]}},
 		"aggs":{
@@ -69,6 +69,9 @@ func TestES_DashboardAggsReadNoSources(t *testing.T) {
 	}
 	if d := fullScans.Load() - scans; d != 0 {
 		t.Errorf("the dashboard search read every document %d times, want never", d)
+	}
+	if shardAggSearches.Load() == onShards {
+		t.Errorf("the shards did not collect the aggregations")
 	}
 	if n := num(m["hits"].(map[string]any)["total"].(map[string]any)["value"]); n != len(in) {
 		t.Fatalf("total %d, want %d", n, len(in))

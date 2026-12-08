@@ -28,6 +28,7 @@ import (
 type esSearchReq struct {
 	searchType        string // query_then_fetch (default) or dfs_query_then_fetch
 	dfsGather         bool   // the DFS statistics round
+	shardAggs         bool   // the shards collect the aggregations (es_shard_aggs.go)
 	dfsStats          []byte // corpus-wide statistics for the scoring round
 	query, postFilter any
 	from, size        int
@@ -335,6 +336,9 @@ func (a *esAPI) fanOut(ctx context.Context, st *esState, targets []shardTarget, 
 		rpc := &ESScanRPC{Shard: ShardKey{t.index, t.shard}, Query: qb, Mapping: mb, Sort: sb, Size: size, After: after,
 			PIT: t.pit, Runtime: rb, Now: r.now, ShardIx: i, Stats: r.dfsStats, DFS: r.dfsGather, OS: r.os,
 			Restrict: a.secRestrict(ctx, t.index)}
+		if r.shardAggs {
+			rpc.Aggs, _ = json.Marshal(r.aggs)
+		}
 		wg.Add(1)
 		go func(i int, t shardTarget) {
 			defer wg.Done()
@@ -446,7 +450,14 @@ func (a *esAPI) runSearch(ctx context.Context, expr string, o resolveOpts, r *es
 	// OpenSearch's terminate_after stops each shard after N docs: the
 	// shards return every match, in shard doc order, cut here
 	osTerminate := r.os && r.terminateAfter > 0
-	needAll := len(r.aggs) > 0 || r.postFilter != nil || r.collapse != "" || r.minScore != nil || osTerminate
+	r.shardAggs = shardAggsOK(r, func(index string) bool {
+		if st.defs[index] == nil {
+			return false
+		}
+		mb, _ := json.Marshal(st.defs[index].Mappings)
+		return !noMappings(mb)
+	}, targets)
+	needAll := len(r.aggs) > 0 && !r.shardAggs || r.postFilter != nil || r.collapse != "" || r.minScore != nil || osTerminate
 	size := r.from + r.size
 	if needAll {
 		size = -1
@@ -529,28 +540,25 @@ func (a *esAPI) runSearch(ctx context.Context, expr string, o resolveOpts, r *es
 	}
 	var aggs map[string]any
 	if len(r.aggs) > 0 {
-		docs := make([]aggDoc, len(hits))
-		for i := range hits {
-			docs[i] = aggDoc{d: toDoc(&hits[i]), env: compiledFor(hits[i].index).env}
+		var parts map[string]*aggPart
+		merged := false
+		if r.shardAggs {
+			parts, merged = mergeShardAggs(results)
 		}
-		all := func() ([]aggDoc, error) {
-			// the global aggregation: every doc of the targets, query ignored
-			gr := *r
-			gr.query, gr.sort, gr.searchAfter = nil, nil, nil
-			res, err := a.fanOut(ctx, st, targets, &gr, -1)
-			if err != nil {
+		if merged {
+			// the shards' parts, merged; the fields as the targets map them
+			ac := &aggCtx{now: r.now, fieldDef: func(field string) *esField {
+				for _, t := range targets {
+					if f := compiledFor(t.index).env.field(field); f != nil {
+						return f
+					}
+				}
+				return nil
+			}}
+			if aggs, err = ac.render(r.aggs, parts, nil); err != nil {
 				return nil, err
 			}
-			var out []aggDoc
-			for _, sr := range res {
-				for p, h := range sr.resp.Hits {
-					ho := esHitOut{index: sr.t.index, hit: h, shard: sr.ix, pos: p}
-					out = append(out, aggDoc{d: toDoc(&ho), env: compiledFor(sr.t.index).env})
-				}
-			}
-			return out, nil
-		}
-		if aggs, err = runAggs(r.aggs, docs, r.now, all); err != nil {
+		} else if aggs, err = a.docAggs(ctx, st, targets, r, hits, toDoc, compiledFor); err != nil {
 			return nil, err
 		}
 	}

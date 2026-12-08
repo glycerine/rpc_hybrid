@@ -494,6 +494,10 @@ func esScanShard(ctx context.Context, n *Node, lr *localReplica, q *ESScanRPC) (
 			hits = kept
 		}
 	}
+	if len(q.Aggs) > 0 {
+		b, ok := shardAggParts(c, q, hits)
+		resp.Aggs, resp.NoAggs = b, !ok
+	}
 	if q.Size >= 0 {
 		sortScored(c.sort, hits)
 		if len(hits) > q.Size {
@@ -514,7 +518,7 @@ func esScanShard(ctx context.Context, n *Node, lr *localReplica, q *ESScanRPC) (
 // query, or a bare match_all; no PIT, security restriction, runtime
 // fields or search_after) and wants none of them, only their number.
 func countsEverything(q *ESScanRPC) bool {
-	if q.Size != 0 || q.PIT != "" || len(q.Restrict) > 0 || q.DFS || q.Scroll ||
+	if q.Size != 0 || q.PIT != "" || len(q.Restrict) > 0 || q.DFS || q.Scroll || len(q.Aggs) > 0 ||
 		len(q.After) > 0 || len(q.Runtime) > 0 {
 		return false
 	}

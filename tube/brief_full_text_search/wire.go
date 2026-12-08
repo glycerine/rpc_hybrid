@@ -178,6 +178,9 @@ type ESScanRPC struct {
 	// Restrict is the user's document- and field-level security on the
 	// index (osSecRestrict JSON); empty: none
 	Restrict []byte `json:"restrict,omitempty" zid:"14"`
+	// Aggs: the search's aggregations (JSON), which the shard collects
+	// over its matches as partial results (es_aggs_part.go); empty: none
+	Aggs []byte `json:"aggs,omitempty" zid:"15"`
 }
 
 type ESScanResp struct {
@@ -187,6 +190,11 @@ type ESScanResp struct {
 	// MaxScore is the best score of every match on the shard (hits
 	// holds only the top by the sort); nil with no match or no score
 	MaxScore *float64 `json:"max_score,omitempty" zid:"3"`
+	// Aggs: the shard's partial aggregations (JSON map of aggPart)
+	Aggs []byte `json:"aggs,omitempty" zid:"4"`
+	// NoAggs: the shard could not collect them (an aggregation's error,
+	// which the coordinator reports by aggregating the documents)
+	NoAggs bool `json:"no_aggs,omitempty" zid:"5"`
 }
 
 // ESHit is one matching document with its score and sort values.
