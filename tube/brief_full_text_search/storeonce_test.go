@@ -115,3 +115,20 @@ func TestStore_ReadsInlineSources(t *testing.T) {
 		t.Fatalf("after rollback: %+v %v", d, err)
 	}
 }
+
+// Writing a large document costs about one copy of its source (its
+// compacted JSON): storing it hands that copy to the store rather than
+// copying it again.
+func TestStore_WriteCostsOneCopy(t *testing.T) {
+	const n = 8 << 20
+	s := memShard(t)
+	mustApply(t, s, 1, idx("warm", "w", "x"))
+	src := bigSource('w', n)
+	s.imu.Lock() // keep the indexer (bleve analysis) out of the count
+	got := allocOf(func() { mustApply(t, s, 1, WriteReq{Op: OpIndex, ID: "big", Source: src}) })
+	s.imu.Unlock()
+	t.Logf("writing a %d byte doc allocated %d bytes", len(src), got)
+	if got > uint64(n)*3/2 {
+		t.Fatalf("writing a %d byte doc allocated %d bytes: over 1.5 copies", len(src), got)
+	}
+}
