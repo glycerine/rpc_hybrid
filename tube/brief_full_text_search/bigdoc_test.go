@@ -74,3 +74,7 @@ func bigDocOverTCP(t *testing.T, size int) {
 // A document over rpc_hybrid's single-message payload (about 1.2 MB) is
 // written and replicated between nodes like any other.
 func TestBigDoc_OverOneMessage(t *testing.T) { bigDocOverTCP(t, 5<<20) }
+
+// A document at the 100 MB file limit (MaxFileDocBytes) is written,
+// replicated and found over TCP.
+func TestBigDoc_AtTheFileLimit(t *testing.T) { bigDocOverTCP(t, MaxFileDocBytes-4096) }
