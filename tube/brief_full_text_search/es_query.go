@@ -1670,9 +1670,20 @@ func nestedQuery(m map[string]any) (esQuery, error) {
 	if err != nil {
 		return nil, err
 	}
+	mode := "avg" // OpenSearch's default
+	if sm, ok := m["score_mode"].(string); ok {
+		mode = sm
+	}
+	switch mode {
+	case "avg", "max", "min", "sum", "none":
+	default:
+		return nil, esErr(400, "illegal_argument_exception", "[nested] query does not support [score_mode] value [%s]", mode)
+	}
 	return qFunc(func(e *esEnv, d *esDoc) (bool, float64) {
 		// evaluate the inner query on each nested object alone, with field
-		// paths still absolute
+		// paths still absolute; the parent's score combines its matching
+		// children's by score_mode
+		n, sum, best, least := 0, 0.0, 0.0, 0.0
 		for _, obj := range fieldValues(d.src, path) {
 			om, ok := obj.(map[string]any)
 			if !ok {
@@ -1681,11 +1692,33 @@ func nestedQuery(m map[string]any) (esQuery, error) {
 			sub := map[string]any{}
 			setPath(sub, path, om)
 			nd := &esDoc{index: d.index, rec: d.rec, src: sub, ord: d.ord}
-			if ok, s := inner.match(e, nd); ok {
-				return true, s
+			ok, sc := inner.match(e, nd)
+			if !ok {
+				continue
 			}
+			if n == 0 || sc > best {
+				best = sc
+			}
+			if n == 0 || sc < least {
+				least = sc
+			}
+			sum += sc
+			n++
 		}
-		return false, 0
+		if n == 0 {
+			return false, 0
+		}
+		switch mode {
+		case "max":
+			return true, best
+		case "min":
+			return true, least
+		case "sum":
+			return true, sum
+		case "none":
+			return true, 0
+		}
+		return true, sum / float64(n)
 	}), nil
 }
 
