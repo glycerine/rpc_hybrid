@@ -22,9 +22,9 @@ import (
 func wipeCmd(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	fs := flag.NewFlagSet("brief wipe", flag.ContinueOnError)
 	fs.SetOutput(stderr)
-	configName := fs.String("config", "brief", "Tube client config name")
+	configName := fs.String("config", "brief", "config name: <name>.default.config in ~/.config/tube, as brief serve's -config")
 	prefix := fs.String("prefix", "brief-", "Tube table prefix of the cluster to wipe")
-	data := fs.String("data", "", "a Brief data directory to delete too, besides brief serve's default one (from the Tube config's DataDir) and those recorded for this host")
+	data := fs.String("data", "", "a Brief data directory to delete too, besides brief serve's default one (its config's DataDir) and those recorded for this host")
 	diskOnly := fs.Bool("disk-only", false, "leave Tube alone: delete only this host's data (e.g. on further hosts, once the records are gone)")
 	force := fs.Bool("force", false, "wipe even though a recorded node still answers at its address")
 	yes := fs.Bool("y", false, "do not ask for confirmation")
@@ -46,13 +46,13 @@ func wipeCmd(ctx context.Context, args []string, stdin io.Reader, stdout, stderr
 		report = r
 		dirs = append(dirs, r.LocalDirs...)
 	}
-	// the Brief data directory brief serve uses by default here: in the
-	// Tube config's DataDir, else in the server data directory
+	// the Brief data directory brief serve uses by default here: its
+	// config's DataDir, else the server data directory's brief directory
 	var cfg *tube.TubeConfig
 	if c, err := loadTubeConfig(*configName); err == nil {
 		cfg = c
 	} else {
-		fmt.Fprintf(stderr, "brief wipe: no Tube config %q (%v); looking for Brief data in the server data directory\n", *configName, err)
+		fmt.Fprintf(stderr, "brief wipe: no config %s.default.config (%v); looking for Brief data in the server data directory\n", *configName, err)
 	}
 	if d, err := briefDataDirPath("", cfg); err == nil {
 		dirs = append(dirs, d)
@@ -149,7 +149,7 @@ func removeDataDir(dir string) error {
 func wipeTube(ctx context.Context, configName, prefix string, o brief.WipeOptions) (*brief.WipeReport, error) {
 	cfg, err := loadTubeConfig(configName)
 	if err != nil {
-		return nil, fmt.Errorf("loading Tube config %q: %w", configName, err)
+		return nil, fmt.Errorf("loading config %s.default.config: %w", configName, err)
 	}
 	node := tube.NewTubeNode(cfg.MyName, cfg)
 	if err := node.InitAndStart(); err != nil {

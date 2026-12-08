@@ -29,10 +29,10 @@ tube -demo &> log.tube.demo & # omit if tube cluster already available.
 # set up one backend indexer. One replica per shard is the default;
 # with N nodes, brief serve -replicas N keeps each shard on N of them.
 # The Brief data (documents and bleve indexes) is kept on disk, in the
-# brief/ directory of the DataDir in brief serve's Tube config
-# (~/.config/tube/brief.default.config); if that DataDir is empty, in
-# ~/.local/share/rpc_hybrid/brief/ ($RPC25519_SERVER_DATA_DIR/brief/ if set);
-# -data DIR elsewhere. A restarted brief serve has it all again.
+# DataDir of brief serve's own config, ~/.config/tube/brief.default.config;
+# if that DataDir is empty, in ~/.local/share/rpc_hybrid/brief/
+# ($RPC25519_SERVER_DATA_DIR/brief/ if set); -data DIR elsewhere.
+# A restarted brief serve has it all again.
 brief serve &> log.brief.serve &
 
 # add documents
