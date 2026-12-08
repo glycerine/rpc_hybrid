@@ -647,6 +647,23 @@ func (n *Node) LocalStatus() []ReplicaStatus {
 // call sends an RPC to a node, short-circuiting calls to itself.
 func (n *Node) call(ctx context.Context, to NodeID, method string, req Msg, resp Msg) error {
 	if to == n.ID() {
+		// a write to a local primary: the requests as they are, not
+		// encoded and decoded again (Replica.Write only reads them, and
+		// nothing reuses the buffers they point into)
+		if q, ok := req.(*WriteRPC); ok && method == "write" {
+			if out, ok := resp.(*WriteRPCResp); ok {
+				lr := n.local(q.Shard)
+				if lr == nil {
+					return ErrNoReplica{Shard: q.Shard.String()}
+				}
+				res, err := lr.rep.Write(ctx, q.Reqs)
+				if err != nil {
+					return err
+				}
+				*out = WriteRPCResp{Results: res}
+				return nil
+			}
+		}
 		selfCallEncodes.Add(1)
 		b, err := encode(req)
 		if err != nil {
