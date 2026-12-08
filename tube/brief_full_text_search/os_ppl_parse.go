@@ -152,9 +152,10 @@ func (p *pplParser) peek2() pplTok {
 
 // syntaxErr is OpenSearch's SyntaxCheckException for the token at pos.
 func (p *pplParser) syntaxErr(pos int, tok, msg string) *pplError {
+	// ANTLR's context: up to 20 characters before the token, and it
 	ctx := p.src[:min(len(p.src), pos+len(tok))]
-	if len(ctx) > 25 {
-		ctx = "..." + ctx[len(ctx)-25:]
+	if pos > 20 {
+		ctx = "..." + p.src[pos-20:min(len(p.src), pos+len(tok))]
 	}
 	if tok == "" {
 		tok = "<EOF>"
@@ -1094,6 +1095,11 @@ func (p *pplParser) stats() (pplCmd, error) {
 		for !p.tok.is(")") {
 			if p.tok.is("*") {
 				return nil, p.syntaxErr(p.tok.pos, "*", "Expecting an expression.")
+			}
+			// an aggregation's argument is no call of a non-function
+			// (sum(count()))
+			if nx := p.peek2(); p.tok.kind == ptIdent && nx.is("(") && !pplKnownFunc(strings.ToLower(p.tok.text)) {
+				return nil, p.syntaxErr(nx.pos, "(", "extraneous input '(' expecting ')'")
 			}
 			e, err := p.expr()
 			if err != nil {

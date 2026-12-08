@@ -534,6 +534,24 @@ func (a *esAPI) pplApply(q *esReq, t *pplTable, c pplCmd, src string) error {
 		}
 		t.appendWith(rt)
 		return nil
+	case *pplAppendcolCmd:
+		rt := t.copyTable()
+		for _, sc := range c.sub {
+			if err := a.pplApply(q, rt, sc, src); err != nil {
+				return err
+			}
+		}
+		t.appendcolWith(rt)
+		return nil
+	case *pplAppendpipeCmd:
+		rt := t.copyTable()
+		for _, sc := range c.sub {
+			if err := a.pplApply(q, rt, sc, src); err != nil {
+				return err
+			}
+		}
+		t.appendWith(rt)
+		return nil
 	}
 	return t.apply(c)
 }

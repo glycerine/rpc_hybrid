@@ -70,6 +70,9 @@ var pplMoreCommands = map[string]bool{"reverse": true, "regex": true, "rex": tru
 
 // moreCommand parses the commands of this file; the keyword is consumed.
 func (p *pplParser) moreCommand(kw string, kwTok pplTok) (pplCmd, error) {
+	if c, ok, err := p.moreCommand2(kw, kwTok); ok {
+		return c, err
+	}
 	switch kw {
 	case "reverse":
 		return &pplReverseCmd{}, nil
@@ -307,8 +310,20 @@ func (p *pplParser) join(typ string) (pplCmd, error) {
 			c.ralias = v
 		}
 	}
-	if c.typ != "inner" && c.typ != "left" {
-		return nil, pplSemantic("UnsupportedOperationException", fmt.Sprintf("Unsupported join type: %s", c.typ))
+	switch c.typ {
+	case "outer":
+		c.typ = "left"
+	case "right", "full":
+		return nil, &pplError{status: 400, plainType: "SemanticCheckException",
+			details: fmt.Sprintf("Join type %s is performance sensitive. Set plugins.calcite.all_join_types.allowed to true to enable it.", strings.ToUpper(c.typ))}
+	}
+	if (c.lalias != "" || c.ralias != "") && !p.tok.is("on") && !p.tok.is("[") {
+		t := p.tok
+		end := t.pos // the index name, raw
+		for end < len(p.src) && !strings.ContainsRune(" \t\n\r|,()=", rune(p.src[end])) {
+			end++
+		}
+		return nil, p.syntaxErr(t.pos, p.src[t.pos:end], "Expecting tokens: 'WHERE', 'ON', 'HINT.LEFT', 'HINT.RIGHT'")
 	}
 	side := func(n pplName) (string, bool) { // the name without its alias, and whether it names the right side
 		if c.ralias != "" && strings.HasPrefix(n.name, c.ralias+".") {
@@ -488,7 +503,7 @@ func (t *pplTable) applyMore(cmd pplCmd) (bool, error) {
 	case *pplTrendlineCmd:
 		return true, t.trendline(c)
 	default:
-		return false, nil
+		return t.applyMore2(cmd)
 	}
 	return true, nil
 }
@@ -787,6 +802,23 @@ func (t *pplTable) joinWith(c *pplJoinCmd, rt *pplTable) error {
 			return err
 		}
 		lidx, ridx = append(lidx, i), append(ridx, j)
+	}
+	if c.typ == "semi" || c.typ == "anti" {
+		keys := map[string]bool{}
+		for _, rr := range rt.rows {
+			if k, ok := pplKeyOf(rr, ridx); ok {
+				keys[k] = true
+			}
+		}
+		var rows [][]any
+		for _, r := range t.rows {
+			k, ok := pplKeyOf(r, lidx)
+			if (ok && keys[k]) == (c.typ == "semi") {
+				rows = append(rows, r)
+			}
+		}
+		t.rows = rows
+		return nil
 	}
 	// a field-list join keeps one copy of its fields
 	skip := map[int]bool{}

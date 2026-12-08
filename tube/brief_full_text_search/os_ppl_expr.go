@@ -929,7 +929,7 @@ func init() {
 		subdate unix_timestamp from_unixtime now current_timestamp sysdate localtimestamp curdate current_date
 		str_to_date last_day makedate timestampdiff timestampadd extract to_days
 		if ifnull nullif isnull isnotnull coalesce case cast isempty isblank ispresent
-		like match match_phrase query_string`) {
+		like match match_phrase query_string array`) {
 		pplFuncs[f] = true
 	}
 }
@@ -1323,6 +1323,14 @@ func (c *pplCompiler) compileCall(x *pplCall) (*pplCExpr, error) {
 			}
 			return b.String()
 		}), nil
+	case "array":
+		return &pplCExpr{typ: "array", eval: func(r []any) any {
+			out := make([]any, len(args))
+			for i, a := range args {
+				out[i] = a.eval(r)
+			}
+			return out
+		}}, nil
 	case "concat_ws":
 		if len(args) < 2 {
 			return nil, nargs(2)
