@@ -26,7 +26,7 @@ func TestDeriveClientConfigFromTup(t *testing.T) {
 		t.Fatal("made a config with no tup config to make it from")
 	}
 
-	if err := os.WriteFile(filepath.Join(dir, DefaultTupConfig), []byte(demoTestConfig), 0o600); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, DefaultTupConfig), []byte(tupTestConfig), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	path, created, err = DeriveClientConfigFromTup("brief")
@@ -51,3 +51,8 @@ func TestDeriveClientConfigFromTup(t *testing.T) {
 		t.Fatal("an existing config was rewritten")
 	}
 }
+
+// tupTestConfig is demoTestConfig with the TLS key pairs a usable client
+// config names, as a real tup.default.config does.
+var tupTestConfig = strings.Replace(demoTestConfig, "Node2Addr: remoteNode2Addr",
+	"Node2Addr: remoteNode2Addr\n RpcCfg: (rpc_Config ClientKeyPairName: \"tube\" ServerKeyPairName: \"tube\")", 1)

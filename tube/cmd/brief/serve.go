@@ -114,7 +114,7 @@ func loadLocal(ctx context.Context, lc *brief.LocalCluster, o serveOpts, stderr 
 		fmt.Fprintf(stderr, "brief: indexed %d sample documents into \"docs\"\n", len(docs))
 	}
 	if o.loadFilesIndexFromDir != "" {
-		docs, err := brief.DocsFromDir(o.loadFilesIndexFromDir, nil)
+		docs, err := brief.DocsFromDirExcluding(o.loadFilesIndexFromDir, nil, []string{o.dataDir})
 		if err != nil {
 			return err
 		}
@@ -144,6 +144,13 @@ func splitHostPort(addr string) (string, int, error) {
 // serveTube runs one production node: Tube for membership and the control
 // plane, rpc_hybrid for the data plane, HTTP for clients.
 func serveTube(ctx context.Context, o serveOpts, stderr io.Writer, ready func([]string)) error {
+	// With no config of our own yet, start from the cluster's client
+	// config, tup.default.config, if there is one.
+	if path, created, derr := tube.DeriveClientConfigFromTup(o.configName); derr != nil {
+		fmt.Fprintf(stderr, "brief serve: could not make %s from %s: %v\n", path, tube.DefaultTupConfig, derr)
+	} else if created {
+		fmt.Fprintf(stderr, "brief serve: made %s from %s (ConfigName %q)\n", path, tube.DefaultTupConfig, o.configName)
+	}
 	cfg, err := loadTubeConfig(o.configName)
 	if err != nil {
 		return fmt.Errorf("loading Tube config %q: %w", o.configName, err)
