@@ -11,7 +11,10 @@ import (
 // configuration directory from tup.default.config when the former is
 // missing and the latter is there: the same cluster (ClusterID,
 // Node2Addr, timings, keys), with ConfigName configName, a MyName of its
-// own and the client role. It returns the config's path and whether it
+// own and the client role. Never tup's DataDir: that is where the Tube
+// replicas keep their data, while a client's DataDir is its own (brief
+// serve keeps its Brief data there), so the derived config has none and
+// the client's default applies. It returns the config's path and whether it
 // made it. An existing config is never touched; with no tup config it
 // makes nothing (and the client's own template applies).
 func DeriveClientConfigFromTup(configName string) (path string, created bool, err error) {
@@ -35,6 +38,7 @@ func DeriveClientConfigFromTup(configName string) (path string, created bool, er
 	cfg.ConfigName = configName
 	cfg.MyName = configName + "_" + CryRand15B()
 	cfg.PeerServiceName = TUBE_CLIENT
+	cfg.DataDir = "" // never tup's: the replicas' data is not the client's
 	fd, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
 	if err != nil {
 		if errors.Is(err, os.ErrExist) {
