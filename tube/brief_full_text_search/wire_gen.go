@@ -9035,7 +9035,7 @@ func (z *ReplicateReq) DecodeMsg(dc *msgp.Reader) (err error) {
 
 	var field []byte
 	_ = field
-	const maxFields153zgensym_b622c988693923f0_154 = 11
+	const maxFields153zgensym_b622c988693923f0_154 = 14
 
 	// -- templateDecodeMsg starts here--
 	var totalEncodedFields153zgensym_b622c988693923f0_154 uint32
@@ -9242,6 +9242,24 @@ doneWithStruct153zgensym_b622c988693923f0_154:
 			if err != nil {
 				return
 			}
+		case "LeaseEpoch_zid11_i64":
+			found153zgensym_b622c988693923f0_154[11] = true
+			z.LeaseEpoch, err = dc.ReadInt64()
+			if err != nil {
+				return
+			}
+		case "LeaseStamp_zid12_i64":
+			found153zgensym_b622c988693923f0_154[12] = true
+			z.LeaseStamp, err = dc.ReadInt64()
+			if err != nil {
+				return
+			}
+		case "LeaseNanos_zid13_i64":
+			found153zgensym_b622c988693923f0_154[13] = true
+			z.LeaseNanos, err = dc.ReadInt64()
+			if err != nil {
+				return
+			}
 		default:
 			err = dc.Skip()
 			if err != nil {
@@ -9265,9 +9283,9 @@ doneWithStruct153zgensym_b622c988693923f0_154:
 }
 
 // fields of ReplicateReq
-var decodeMsgFieldOrder153zgensym_b622c988693923f0_154 = []string{"Shard_zid00_rct", "Term_zid01_i64", "Primary_zid02_str", "GCP_zid03_u64", "Kind_zid04_int", "From_zid05_u64", "Ops_zid06_slc", "Docs_zid07_slc", "CopyLCP_zid08_u64", "UUID_zid09_str", "File_zid10_str"}
+var decodeMsgFieldOrder153zgensym_b622c988693923f0_154 = []string{"Shard_zid00_rct", "Term_zid01_i64", "Primary_zid02_str", "GCP_zid03_u64", "Kind_zid04_int", "From_zid05_u64", "Ops_zid06_slc", "Docs_zid07_slc", "CopyLCP_zid08_u64", "UUID_zid09_str", "File_zid10_str", "LeaseEpoch_zid11_i64", "LeaseStamp_zid12_i64", "LeaseNanos_zid13_i64"}
 
-var decodeMsgFieldSkip153zgensym_b622c988693923f0_154 = []bool{false, false, false, false, false, false, false, false, false, false, false}
+var decodeMsgFieldSkip153zgensym_b622c988693923f0_154 = []bool{false, false, false, false, false, false, false, false, false, false, false, false, false, false}
 
 // fields of ShardKey
 var decodeMsgFieldOrder155zgensym_b622c988693923f0_156 = []string{"Index_zid00_str", "Shard_zid01_int"}
@@ -9277,9 +9295,9 @@ var decodeMsgFieldSkip155zgensym_b622c988693923f0_156 = []bool{false, false}
 // fieldsNotEmpty supports omitempty tags
 func (z *ReplicateReq) fieldsNotEmpty(isempty []bool) uint32 {
 	if len(isempty) == 0 {
-		return 11
+		return 14
 	}
-	var fieldsInUse uint32 = 11
+	var fieldsInUse uint32 = 14
 	isempty[0] = false // struct values are never empty
 	if isempty[0] {
 		fieldsInUse--
@@ -9324,6 +9342,18 @@ func (z *ReplicateReq) fieldsNotEmpty(isempty []bool) uint32 {
 	if isempty[10] {
 		fieldsInUse--
 	}
+	isempty[11] = (z.LeaseEpoch == 0) // number, omitempty
+	if isempty[11] {
+		fieldsInUse--
+	}
+	isempty[12] = (z.LeaseStamp == 0) // number, omitempty
+	if isempty[12] {
+		fieldsInUse--
+	}
+	isempty[13] = (z.LeaseNanos == 0) // number, omitempty
+	if isempty[13] {
+		fieldsInUse--
+	}
 
 	return fieldsInUse
 }
@@ -9335,7 +9365,7 @@ func (z *ReplicateReq) EncodeMsg(en *msgp.Writer) (err error) {
 	}
 
 	// honor the omitempty tags
-	var empty_zgensym_b622c988693923f0_159 [11]bool
+	var empty_zgensym_b622c988693923f0_159 [14]bool
 	fieldsInUse_zgensym_b622c988693923f0_160 := z.fieldsNotEmpty(empty_zgensym_b622c988693923f0_159[:])
 
 	// map header
@@ -9539,6 +9569,42 @@ func (z *ReplicateReq) EncodeMsg(en *msgp.Writer) (err error) {
 		}
 	}
 
+	if !empty_zgensym_b622c988693923f0_159[11] {
+		// write "LeaseEpoch_zid11_i64"
+		err = en.Append(0xb4, 0x4c, 0x65, 0x61, 0x73, 0x65, 0x45, 0x70, 0x6f, 0x63, 0x68, 0x5f, 0x7a, 0x69, 0x64, 0x31, 0x31, 0x5f, 0x69, 0x36, 0x34)
+		if err != nil {
+			return err
+		}
+		err = en.WriteInt64(z.LeaseEpoch)
+		if err != nil {
+			return
+		}
+	}
+
+	if !empty_zgensym_b622c988693923f0_159[12] {
+		// write "LeaseStamp_zid12_i64"
+		err = en.Append(0xb4, 0x4c, 0x65, 0x61, 0x73, 0x65, 0x53, 0x74, 0x61, 0x6d, 0x70, 0x5f, 0x7a, 0x69, 0x64, 0x31, 0x32, 0x5f, 0x69, 0x36, 0x34)
+		if err != nil {
+			return err
+		}
+		err = en.WriteInt64(z.LeaseStamp)
+		if err != nil {
+			return
+		}
+	}
+
+	if !empty_zgensym_b622c988693923f0_159[13] {
+		// write "LeaseNanos_zid13_i64"
+		err = en.Append(0xb4, 0x4c, 0x65, 0x61, 0x73, 0x65, 0x4e, 0x61, 0x6e, 0x6f, 0x73, 0x5f, 0x7a, 0x69, 0x64, 0x31, 0x33, 0x5f, 0x69, 0x36, 0x34)
+		if err != nil {
+			return err
+		}
+		err = en.WriteInt64(z.LeaseNanos)
+		if err != nil {
+			return
+		}
+	}
+
 	return
 }
 
@@ -9551,7 +9617,7 @@ func (z *ReplicateReq) MarshalMsg(b []byte) (o []byte, err error) {
 	o = msgp.Require(b, z.Msgsize())
 
 	// honor the omitempty tags
-	var empty [11]bool
+	var empty [14]bool
 	fieldsInUse := z.fieldsNotEmpty(empty[:])
 	o = msgp.AppendMapHeader(o, fieldsInUse)
 
@@ -9650,6 +9716,24 @@ func (z *ReplicateReq) MarshalMsg(b []byte) (o []byte, err error) {
 		o = msgp.AppendString(o, z.File)
 	}
 
+	if !empty[11] {
+		// string "LeaseEpoch_zid11_i64"
+		o = append(o, 0xb4, 0x4c, 0x65, 0x61, 0x73, 0x65, 0x45, 0x70, 0x6f, 0x63, 0x68, 0x5f, 0x7a, 0x69, 0x64, 0x31, 0x31, 0x5f, 0x69, 0x36, 0x34)
+		o = msgp.AppendInt64(o, z.LeaseEpoch)
+	}
+
+	if !empty[12] {
+		// string "LeaseStamp_zid12_i64"
+		o = append(o, 0xb4, 0x4c, 0x65, 0x61, 0x73, 0x65, 0x53, 0x74, 0x61, 0x6d, 0x70, 0x5f, 0x7a, 0x69, 0x64, 0x31, 0x32, 0x5f, 0x69, 0x36, 0x34)
+		o = msgp.AppendInt64(o, z.LeaseStamp)
+	}
+
+	if !empty[13] {
+		// string "LeaseNanos_zid13_i64"
+		o = append(o, 0xb4, 0x4c, 0x65, 0x61, 0x73, 0x65, 0x4e, 0x61, 0x6e, 0x6f, 0x73, 0x5f, 0x7a, 0x69, 0x64, 0x31, 0x33, 0x5f, 0x69, 0x36, 0x34)
+		o = msgp.AppendInt64(o, z.LeaseNanos)
+	}
+
 	return
 }
 
@@ -9668,7 +9752,7 @@ func (z *ReplicateReq) UnmarshalMsgWithCfg(bts []byte, cfg *msgp.RuntimeConfig) 
 
 	var field []byte
 	_ = field
-	const maxFields163zgensym_b622c988693923f0_164 = 11
+	const maxFields163zgensym_b622c988693923f0_164 = 14
 
 	// -- templateUnmarshalMsg starts here--
 	var totalEncodedFields163zgensym_b622c988693923f0_164 uint32
@@ -9897,6 +9981,27 @@ doneWithStruct163zgensym_b622c988693923f0_164:
 			if err != nil {
 				return
 			}
+		case "LeaseEpoch_zid11_i64":
+			found163zgensym_b622c988693923f0_164[11] = true
+			z.LeaseEpoch, bts, err = nbs.ReadInt64Bytes(bts)
+
+			if err != nil {
+				return
+			}
+		case "LeaseStamp_zid12_i64":
+			found163zgensym_b622c988693923f0_164[12] = true
+			z.LeaseStamp, bts, err = nbs.ReadInt64Bytes(bts)
+
+			if err != nil {
+				return
+			}
+		case "LeaseNanos_zid13_i64":
+			found163zgensym_b622c988693923f0_164[13] = true
+			z.LeaseNanos, bts, err = nbs.ReadInt64Bytes(bts)
+
+			if err != nil {
+				return
+			}
 		default:
 			bts, err = msgp.Skip(bts)
 			if err != nil {
@@ -9920,9 +10025,9 @@ doneWithStruct163zgensym_b622c988693923f0_164:
 }
 
 // fields of ReplicateReq
-var unmarshalMsgFieldOrder163zgensym_b622c988693923f0_164 = []string{"Shard_zid00_rct", "Term_zid01_i64", "Primary_zid02_str", "GCP_zid03_u64", "Kind_zid04_int", "From_zid05_u64", "Ops_zid06_slc", "Docs_zid07_slc", "CopyLCP_zid08_u64", "UUID_zid09_str", "File_zid10_str"}
+var unmarshalMsgFieldOrder163zgensym_b622c988693923f0_164 = []string{"Shard_zid00_rct", "Term_zid01_i64", "Primary_zid02_str", "GCP_zid03_u64", "Kind_zid04_int", "From_zid05_u64", "Ops_zid06_slc", "Docs_zid07_slc", "CopyLCP_zid08_u64", "UUID_zid09_str", "File_zid10_str", "LeaseEpoch_zid11_i64", "LeaseStamp_zid12_i64", "LeaseNanos_zid13_i64"}
 
-var unmarshalMsgFieldSkip163zgensym_b622c988693923f0_164 = []bool{false, false, false, false, false, false, false, false, false, false, false}
+var unmarshalMsgFieldSkip163zgensym_b622c988693923f0_164 = []bool{false, false, false, false, false, false, false, false, false, false, false, false, false, false}
 
 // fields of ShardKey
 var unmarshalMsgFieldOrder165zgensym_b622c988693923f0_166 = []string{"Index_zid00_str", "Shard_zid01_int"}
@@ -9939,22 +10044,25 @@ func (z *ReplicateReq) Msgsize() (s int) {
 	for zgensym_b622c988693923f0_152 := range z.Docs {
 		s += z.Docs[zgensym_b622c988693923f0_152].Msgsize()
 	}
-	s += 18 + msgp.Uint64Size + 15 + msgp.StringPrefixSize + len(z.UUID) + 15 + msgp.StringPrefixSize + len(z.File)
+	s += 18 + msgp.Uint64Size + 15 + msgp.StringPrefixSize + len(z.UUID) + 15 + msgp.StringPrefixSize + len(z.File) + 21 + msgp.Int64Size + 21 + msgp.Int64Size + 21 + msgp.Int64Size
 	return
 }
 func (z *ReplicateReq) Gstring() (r string) {
 	r = "&ReplicateReq{\n"
-	r += fmt.Sprintf("  Shard: %v,\n", z.Shard)
-	r += fmt.Sprintf("   Term: %v,\n", z.Term)
-	r += fmt.Sprintf("Primary: \"%v\",\n", z.Primary)
-	r += fmt.Sprintf("    GCP: %v,\n", z.GCP)
-	r += fmt.Sprintf("   Kind: %v,\n", z.Kind)
-	r += fmt.Sprintf("   From: %v,\n", z.From)
-	r += fmt.Sprintf("    Ops: %v,\n", z.Ops)
-	r += fmt.Sprintf("   Docs: %v,\n", z.Docs)
-	r += fmt.Sprintf("CopyLCP: %v,\n", z.CopyLCP)
-	r += fmt.Sprintf("   UUID: \"%v\",\n", z.UUID)
-	r += fmt.Sprintf("   File: \"%v\",\n", z.File)
+	r += fmt.Sprintf("     Shard: %v,\n", z.Shard)
+	r += fmt.Sprintf("      Term: %v,\n", z.Term)
+	r += fmt.Sprintf("   Primary: \"%v\",\n", z.Primary)
+	r += fmt.Sprintf("       GCP: %v,\n", z.GCP)
+	r += fmt.Sprintf("      Kind: %v,\n", z.Kind)
+	r += fmt.Sprintf("      From: %v,\n", z.From)
+	r += fmt.Sprintf("       Ops: %v,\n", z.Ops)
+	r += fmt.Sprintf("      Docs: %v,\n", z.Docs)
+	r += fmt.Sprintf("   CopyLCP: %v,\n", z.CopyLCP)
+	r += fmt.Sprintf("      UUID: \"%v\",\n", z.UUID)
+	r += fmt.Sprintf("      File: \"%v\",\n", z.File)
+	r += fmt.Sprintf("LeaseEpoch: %v,\n", z.LeaseEpoch)
+	r += fmt.Sprintf("LeaseStamp: %v,\n", z.LeaseStamp)
+	r += fmt.Sprintf("LeaseNanos: %v,\n", z.LeaseNanos)
 	r += "}\n"
 	return
 }
@@ -9974,7 +10082,7 @@ func (z *ReplicateResp) DecodeMsg(dc *msgp.Reader) (err error) {
 
 	var field []byte
 	_ = field
-	const maxFields169zgensym_b622c988693923f0_170 = 4
+	const maxFields169zgensym_b622c988693923f0_170 = 6
 
 	// -- templateDecodeMsg starts here--
 	var totalEncodedFields169zgensym_b622c988693923f0_170 uint32
@@ -10047,6 +10155,18 @@ doneWithStruct169zgensym_b622c988693923f0_170:
 			if err != nil {
 				return
 			}
+		case "StampEpoch_zid04_i64":
+			found169zgensym_b622c988693923f0_170[4] = true
+			z.StampEpoch, err = dc.ReadInt64()
+			if err != nil {
+				return
+			}
+		case "Stamp_zid05_i64":
+			found169zgensym_b622c988693923f0_170[5] = true
+			z.Stamp, err = dc.ReadInt64()
+			if err != nil {
+				return
+			}
 		default:
 			err = dc.Skip()
 			if err != nil {
@@ -10070,16 +10190,16 @@ doneWithStruct169zgensym_b622c988693923f0_170:
 }
 
 // fields of ReplicateResp
-var decodeMsgFieldOrder169zgensym_b622c988693923f0_170 = []string{"LCP_zid00_u64", "NeedFrom_zid01_u64", "Path_zid02_str", "Activity_zid03_i64"}
+var decodeMsgFieldOrder169zgensym_b622c988693923f0_170 = []string{"LCP_zid00_u64", "NeedFrom_zid01_u64", "Path_zid02_str", "Activity_zid03_i64", "StampEpoch_zid04_i64", "Stamp_zid05_i64"}
 
-var decodeMsgFieldSkip169zgensym_b622c988693923f0_170 = []bool{false, false, false, false}
+var decodeMsgFieldSkip169zgensym_b622c988693923f0_170 = []bool{false, false, false, false, false, false}
 
 // fieldsNotEmpty supports omitempty tags
 func (z *ReplicateResp) fieldsNotEmpty(isempty []bool) uint32 {
 	if len(isempty) == 0 {
-		return 4
+		return 6
 	}
-	var fieldsInUse uint32 = 4
+	var fieldsInUse uint32 = 6
 	isempty[0] = (z.LCP == 0) // number, omitempty
 	if isempty[0] {
 		fieldsInUse--
@@ -10096,6 +10216,14 @@ func (z *ReplicateResp) fieldsNotEmpty(isempty []bool) uint32 {
 	if isempty[3] {
 		fieldsInUse--
 	}
+	isempty[4] = (z.StampEpoch == 0) // number, omitempty
+	if isempty[4] {
+		fieldsInUse--
+	}
+	isempty[5] = (z.Stamp == 0) // number, omitempty
+	if isempty[5] {
+		fieldsInUse--
+	}
 
 	return fieldsInUse
 }
@@ -10107,7 +10235,7 @@ func (z *ReplicateResp) EncodeMsg(en *msgp.Writer) (err error) {
 	}
 
 	// honor the omitempty tags
-	var empty_zgensym_b622c988693923f0_171 [4]bool
+	var empty_zgensym_b622c988693923f0_171 [6]bool
 	fieldsInUse_zgensym_b622c988693923f0_172 := z.fieldsNotEmpty(empty_zgensym_b622c988693923f0_171[:])
 
 	// map header
@@ -10174,6 +10302,30 @@ func (z *ReplicateResp) EncodeMsg(en *msgp.Writer) (err error) {
 		}
 	}
 
+	if !empty_zgensym_b622c988693923f0_171[4] {
+		// write "StampEpoch_zid04_i64"
+		err = en.Append(0xb4, 0x53, 0x74, 0x61, 0x6d, 0x70, 0x45, 0x70, 0x6f, 0x63, 0x68, 0x5f, 0x7a, 0x69, 0x64, 0x30, 0x34, 0x5f, 0x69, 0x36, 0x34)
+		if err != nil {
+			return err
+		}
+		err = en.WriteInt64(z.StampEpoch)
+		if err != nil {
+			return
+		}
+	}
+
+	if !empty_zgensym_b622c988693923f0_171[5] {
+		// write "Stamp_zid05_i64"
+		err = en.Append(0xaf, 0x53, 0x74, 0x61, 0x6d, 0x70, 0x5f, 0x7a, 0x69, 0x64, 0x30, 0x35, 0x5f, 0x69, 0x36, 0x34)
+		if err != nil {
+			return err
+		}
+		err = en.WriteInt64(z.Stamp)
+		if err != nil {
+			return
+		}
+	}
+
 	return
 }
 
@@ -10186,7 +10338,7 @@ func (z *ReplicateResp) MarshalMsg(b []byte) (o []byte, err error) {
 	o = msgp.Require(b, z.Msgsize())
 
 	// honor the omitempty tags
-	var empty [4]bool
+	var empty [6]bool
 	fieldsInUse := z.fieldsNotEmpty(empty[:])
 	o = msgp.AppendMapHeader(o, fieldsInUse)
 
@@ -10214,6 +10366,18 @@ func (z *ReplicateResp) MarshalMsg(b []byte) (o []byte, err error) {
 		o = msgp.AppendInt64(o, z.Activity)
 	}
 
+	if !empty[4] {
+		// string "StampEpoch_zid04_i64"
+		o = append(o, 0xb4, 0x53, 0x74, 0x61, 0x6d, 0x70, 0x45, 0x70, 0x6f, 0x63, 0x68, 0x5f, 0x7a, 0x69, 0x64, 0x30, 0x34, 0x5f, 0x69, 0x36, 0x34)
+		o = msgp.AppendInt64(o, z.StampEpoch)
+	}
+
+	if !empty[5] {
+		// string "Stamp_zid05_i64"
+		o = append(o, 0xaf, 0x53, 0x74, 0x61, 0x6d, 0x70, 0x5f, 0x7a, 0x69, 0x64, 0x30, 0x35, 0x5f, 0x69, 0x36, 0x34)
+		o = msgp.AppendInt64(o, z.Stamp)
+	}
+
 	return
 }
 
@@ -10232,7 +10396,7 @@ func (z *ReplicateResp) UnmarshalMsgWithCfg(bts []byte, cfg *msgp.RuntimeConfig)
 
 	var field []byte
 	_ = field
-	const maxFields173zgensym_b622c988693923f0_174 = 4
+	const maxFields173zgensym_b622c988693923f0_174 = 6
 
 	// -- templateUnmarshalMsg starts here--
 	var totalEncodedFields173zgensym_b622c988693923f0_174 uint32
@@ -10310,6 +10474,20 @@ doneWithStruct173zgensym_b622c988693923f0_174:
 			if err != nil {
 				return
 			}
+		case "StampEpoch_zid04_i64":
+			found173zgensym_b622c988693923f0_174[4] = true
+			z.StampEpoch, bts, err = nbs.ReadInt64Bytes(bts)
+
+			if err != nil {
+				return
+			}
+		case "Stamp_zid05_i64":
+			found173zgensym_b622c988693923f0_174[5] = true
+			z.Stamp, bts, err = nbs.ReadInt64Bytes(bts)
+
+			if err != nil {
+				return
+			}
 		default:
 			bts, err = msgp.Skip(bts)
 			if err != nil {
@@ -10333,21 +10511,23 @@ doneWithStruct173zgensym_b622c988693923f0_174:
 }
 
 // fields of ReplicateResp
-var unmarshalMsgFieldOrder173zgensym_b622c988693923f0_174 = []string{"LCP_zid00_u64", "NeedFrom_zid01_u64", "Path_zid02_str", "Activity_zid03_i64"}
+var unmarshalMsgFieldOrder173zgensym_b622c988693923f0_174 = []string{"LCP_zid00_u64", "NeedFrom_zid01_u64", "Path_zid02_str", "Activity_zid03_i64", "StampEpoch_zid04_i64", "Stamp_zid05_i64"}
 
-var unmarshalMsgFieldSkip173zgensym_b622c988693923f0_174 = []bool{false, false, false, false}
+var unmarshalMsgFieldSkip173zgensym_b622c988693923f0_174 = []bool{false, false, false, false, false, false}
 
 // Msgsize returns an upper bound estimate of the number of bytes occupied by the serialized message
 func (z *ReplicateResp) Msgsize() (s int) {
-	s = 1 + 14 + msgp.Uint64Size + 19 + msgp.Uint64Size + 15 + msgp.StringPrefixSize + len(z.Path) + 19 + msgp.Int64Size
+	s = 1 + 14 + msgp.Uint64Size + 19 + msgp.Uint64Size + 15 + msgp.StringPrefixSize + len(z.Path) + 19 + msgp.Int64Size + 21 + msgp.Int64Size + 16 + msgp.Int64Size
 	return
 }
 func (z *ReplicateResp) Gstring() (r string) {
 	r = "&ReplicateResp{\n"
-	r += fmt.Sprintf("     LCP: %v,\n", z.LCP)
-	r += fmt.Sprintf("NeedFrom: %v,\n", z.NeedFrom)
-	r += fmt.Sprintf("    Path: \"%v\",\n", z.Path)
-	r += fmt.Sprintf("Activity: %v,\n", z.Activity)
+	r += fmt.Sprintf("       LCP: %v,\n", z.LCP)
+	r += fmt.Sprintf("  NeedFrom: %v,\n", z.NeedFrom)
+	r += fmt.Sprintf("      Path: \"%v\",\n", z.Path)
+	r += fmt.Sprintf("  Activity: %v,\n", z.Activity)
+	r += fmt.Sprintf("StampEpoch: %v,\n", z.StampEpoch)
+	r += fmt.Sprintf("     Stamp: %v,\n", z.Stamp)
 	r += "}\n"
 	return
 }

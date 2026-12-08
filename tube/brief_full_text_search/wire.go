@@ -83,6 +83,12 @@ type ReplicateReq struct {
 	CopyLCP uint64   `json:"copy_lcp,omitempty" zid:"8"`
 	UUID    string   `json:"uuid,omitempty" zid:"9"`  // index incarnation; replicas reject a mismatch
 	File    string   `json:"file,omitempty" zid:"10"` // KindFileBegin: the giver's jsync service name
+	// A read lease for the backup: LeaseStamp is a Stamp the backup sent
+	// (in the incarnation LeaseEpoch), and the backup may serve reads
+	// until LeaseNanos after it, by its own clock. 0: no grant.
+	LeaseEpoch int64 `json:"lease_epoch,omitempty" zid:"11"`
+	LeaseStamp int64 `json:"lease_stamp,omitempty" zid:"12"`
+	LeaseNanos int64 `json:"lease_nanos,omitempty" zid:"13"`
 }
 
 // ReplicateResp is the replica's answer.
@@ -93,6 +99,11 @@ type ReplicateResp struct {
 	// KindFileStatus: a value that changes while the push writes into the
 	// staging directory; -1 if the taker no longer expects this giver.
 	Activity int64 `json:"activity,omitempty" zid:"3"`
+	// Stamp is the replica's monotonic clock (nanoseconds into its
+	// incarnation StampEpoch) when it took the request: what the primary
+	// echoes to grant a read lease (ReplicateReq.LeaseStamp).
+	StampEpoch int64 `json:"stamp_epoch,omitempty" zid:"4"`
+	Stamp      int64 `json:"stamp,omitempty" zid:"5"`
 }
 
 // WireErr carries an error across the wire, keeping the typed errors the

@@ -405,6 +405,38 @@ node's membership lease is valid:
 - Lease check before every batch: `membership.LeaseValid(now)`; if not,
   the batch fails `ErrNotPrimary` (fencing, TLA `alive`).
 
+### 7.3a Backup read leases (`leases.go`)
+
+A backup shrunk or removed from the in-sync set may not learn it for a
+while (a stale view), and searches routed to it (`readAny`) would miss
+acknowledged writes. So a backup serves reads only under a read lease
+from its primary, and the primary never acknowledges a write that a
+replica still able to serve reads lacks.
+
+- Every `ReplicateResp` carries the backup's `Stamp`: its monotonic
+  clock when it took the request, in its incarnation `StampEpoch`.
+- The primary grants a lease by echoing the latest stamp of an in-sync,
+  synced backup in the next frame (`LeaseStamp`, `LeaseNanos`); not
+  without its own membership lease, nor to a backup it is shrinking
+  (`revoked`). The backup serves reads until `stamp + ReadLease` by its
+  own clock. The stamp predates the primary's receipt of it, so the
+  lease ends by that receipt plus `ReadLease` plus a 10% clock-rate
+  margin (`leaseEnd`); a delayed frame only shortens it.
+- `waitInSync` also waits for every peer outside the in-sync set that
+  may still hold a lease: it must have acked through the batch, or its
+  lease must run out. On promotion a primary waits out the leases an
+  earlier primary may have granted (`fenceUntil`, one `leaseBound`).
+- `ServesReads`: in sync in its latest config, and the primary holding
+  its membership lease, or a backup holding a read lease.
+- `ReadLease` defaults to min(1 s, ReplicaTimeout/2): a backup silent
+  long enough to be shrunk has already lost its lease, so a dead backup
+  adds no delay. A live backup the primary shrinks (too slow) delays
+  that ack by at most one `leaseBound`; so does the first write after a
+  failover whose old primary is gone (the fence).
+- Tests: `TestReplication_ShrunkBackupStopsServingReads`,
+  `TestReplication_RemovedBackupStopsServingReads` (stale backup view;
+  failed before the change). Not yet in the TLA+ model.
+
 ### 7.4 Full copy
 
 `CopyBegin{CopyLCP = S}` (taker resets to an empty store at a new

@@ -59,6 +59,11 @@ type Timing struct {
 	// for this long is cancelled and the copy starts over. Generous: a big
 	// file can be hashed for a while before its first bytes arrive.
 	CopyStallTimeout time.Duration
+	// ReadLease: how long a backup may serve reads after the stamp its
+	// primary last granted a lease with (leases.go). Default the lesser
+	// of 1 s and half the ReplicaTimeout, so a backup silent long enough
+	// to be shrunk has already lost its lease.
+	ReadLease time.Duration
 }
 
 // DefaultTiming is the production default.
@@ -97,6 +102,9 @@ func (t *Timing) fill() {
 	if t.CopyStallTimeout <= 0 {
 		t.CopyStallTimeout = d.CopyStallTimeout
 	}
+	if t.ReadLease <= 0 {
+		t.ReadLease = min(time.Second, t.ReplicaTimeout/2)
+	}
 }
 
 // ReplEnv is what a replica needs from its node.
@@ -129,11 +137,11 @@ type writeJob struct {
 	unblock bool  // the barrier waits for the block to be cleared instead
 	// read, if set: a realtime read, run on the writer goroutine once
 	// every op applied here is on every in-sync backup (ReadCommitted)
-	read    func()
-	reqs    []WriteReq
-	res     []WriteResult
-	err     error
-	done    chan struct{}
+	read func()
+	reqs []WriteReq
+	res  []WriteResult
+	err  error
+	done chan struct{}
 }
 
 type pump struct {
@@ -182,9 +190,18 @@ type Replica struct {
 	fileRelease func()
 
 	// rec is the latest recovery (Status); guarded by mu
-	rec RecoveryRec
+	rec                    RecoveryRec
 	fileCopies, pageCopies atomic.Uint64
 	copyFallback           atomic.Value // string: why the last full copy was by pages
+
+	// read leases (leases.go); the maps and times are guarded by mu
+	epoch      int64     // this incarnation, for stamps
+	base       time.Time // origin of stampNow
+	readUntil  time.Time // backup: may serve reads until then
+	stamps     map[NodeID]leaseStamp
+	leaseEnd   map[NodeID]time.Time // primary: a peer's lease may last until
+	revoked    map[NodeID]int64     // primary: no grants to the peer in this term
+	fenceUntil time.Time            // primary: earlier grants may last until
 
 	closed chan struct{}
 	once   sync.Once
@@ -194,7 +211,8 @@ type Replica struct {
 // NewReplica creates the replica; it acts once SetConfig is called.
 func NewReplica(rc ReplicaConfig) *Replica {
 	rc.Timing.fill()
-	r := &Replica{rc: rc, t: rc.Timing, pumps: map[NodeID]*pump{}, progress: make(chan struct{}), closed: make(chan struct{})}
+	r := &Replica{rc: rc, t: rc.Timing, pumps: map[NodeID]*pump{}, progress: make(chan struct{}), closed: make(chan struct{}),
+		epoch: newEpoch(), base: time.Now(), stamps: map[NodeID]leaseStamp{}, leaseEnd: map[NodeID]time.Time{}, revoked: map[NodeID]int64{}}
 	now := time.Now().UnixMilli()
 	r.rec = RecoveryRec{Type: "empty_store", Stage: "done", Start: now, Stop: now}
 	if m := rc.Shard.Meta(); m.LCP > 0 {
@@ -289,6 +307,9 @@ func (r *Replica) isClosed() bool {
 
 func (r *Replica) startPrimaryLocked() {
 	r.primary = true
+	// leases granted before now, by an earlier primary or incarnation,
+	// are unknown here: wait them out (leases.go)
+	r.fenceUntil = time.Now().Add(r.leaseBound())
 	r.stop = make(chan struct{})
 	r.queue = make(chan *writeJob, 1024)
 	r.joins = make(chan joinReq, 16)
@@ -623,15 +644,19 @@ func (r *Replica) waitInSync(stop chan struct{}, end uint64, extra time.Duration
 				lagging = append(lagging, b)
 			}
 		}
+		// a peer out of sync that may still serve reads must have the
+		// write, or its read lease must run out first (leases.go)
+		now := time.Now()
+		leased, leaseOut := r.leaseBlockersLocked(end, now)
 		ch := r.progress
 		r.mu.Unlock()
-		if len(lagging) == 0 {
+		if len(lagging) == 0 && !leased {
 			return nil
 		}
 		if !r.rc.Env.LeaseValid() {
 			return ErrNotPrimary{}
 		}
-		if time.Since(start) >= timeout {
+		if len(lagging) > 0 && time.Since(start) >= timeout {
 			for _, b := range lagging {
 				if err := r.shrink(b); err != nil {
 					var np ErrNotPrimary
@@ -644,7 +669,14 @@ func (r *Replica) waitInSync(stop chan struct{}, end uint64, extra time.Duration
 			start, timeout = time.Now(), r.t.ReplicaTimeout
 			continue
 		}
-		timer := time.NewTimer(timeout - time.Since(start))
+		wait := time.Duration(1<<63 - 1)
+		if len(lagging) > 0 {
+			wait = timeout - time.Since(start)
+		}
+		if leased {
+			wait = min(wait, leaseOut.Sub(now))
+		}
+		timer := time.NewTimer(wait)
 		select {
 		case <-ch:
 		case <-timer.C:
@@ -663,6 +695,7 @@ func (r *Replica) waitInSync(stop chan struct{}, end uint64, extra time.Duration
 func (r *Replica) shrink(b NodeID) error {
 	r.mu.Lock()
 	term, members := r.term, r.members
+	r.revoked[b] = term // grant b no more read leases (leases.go)
 	r.mu.Unlock()
 	if !r.rc.Env.LeaseValid() {
 		return ErrNotPrimary{}
@@ -898,6 +931,10 @@ func (r *Replica) callT(peer NodeID, req *ReplicateReq, d time.Duration) (*Repli
 		return nil, ErrUnreachable
 	}
 	req.Shard, req.Primary, req.UUID = r.rc.Key, r.rc.Self, r.rc.Shard.Meta().UUID
+	leaseOK := r.rc.Env.LeaseValid()
+	r.mu.Lock()
+	r.grantLocked(peer, req, leaseOK)
+	r.mu.Unlock()
 	d += transferAllowance(req.Msgsize())
 	ctx, cancel := context.WithTimeout(context.Background(), d)
 	defer cancel()
@@ -905,6 +942,7 @@ func (r *Replica) callT(peer NodeID, req *ReplicateReq, d time.Duration) (*Repli
 	if err := r.rc.Transport.Call(ctx, info, "replicate", req, &resp); err != nil {
 		return nil, err
 	}
+	r.noteStamp(peer, &resp)
 	return &resp, nil
 }
 
@@ -1193,6 +1231,16 @@ func (r *Replica) dropFileCopyLocked() {
 
 // HandleReplicate is the backup side of the protocol (DETAILED_DESIGN §7.2).
 func (r *Replica) HandleReplicate(ctx context.Context, req *ReplicateReq) (*ReplicateResp, error) {
+	stamp := r.stampNow()
+	resp, err := r.handleReplicate(ctx, req)
+	if err != nil {
+		return nil, err
+	}
+	r.takeLease(req, resp, stamp)
+	return resp, nil
+}
+
+func (r *Replica) handleReplicate(ctx context.Context, req *ReplicateReq) (*ReplicateResp, error) {
 	r.hmu.Lock()
 	defer r.hmu.Unlock()
 	sh := r.rc.Shard
@@ -1364,11 +1412,19 @@ func (r *Replica) Status() ReplicaStatus {
 }
 
 // ServesReads reports whether this replica may answer reads: its latest
-// known config lists it as in sync.
+// known config lists it as in sync, and it is the primary holding its
+// membership lease, or a backup holding a read lease (leases.go).
 func (r *Replica) ServesReads() bool {
+	leaseOK := r.rc.Env.LeaseValid()
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	return r.cfg != nil && r.cfg.IsInSync(r.rc.Self)
+	if r.cfg == nil || !r.cfg.IsInSync(r.rc.Self) {
+		return false
+	}
+	if r.primary && r.cfg.Primary == r.rc.Self {
+		return leaseOK
+	}
+	return time.Now().Before(r.readUntil)
 }
 
 // ServesPrimaryReads is nil if this replica may answer a realtime get:
