@@ -19,6 +19,22 @@ type WriteReq struct {
 	Upsert bool    `json:"upsert,omitempty" zid:"3"` // update: create when missing
 	IfSeq  *uint64 `json:"if_seq_no,omitempty" zid:"4"`
 	IfTerm *int64  `json:"if_primary_term,omitempty" zid:"5"`
+	// Ref: index/create of a file by path (brief index). Source is the
+	// document read from the file, sent so the write can index it; the
+	// store keeps only Ref (f/<seq>), and reads the file again for it.
+	Ref *FileRef `json:"ref,omitempty" zid:"6"`
+}
+
+// FileRef is a document version kept by path: the file the operator
+// guarantees stays where it is, unchanged, for as long as the index
+// does. Size and MtimeNs tell a read whether the file is still that
+// version; Blake3 is its content hash.
+type FileRef struct {
+	Path    string `json:"path" zid:"0"` // absolute
+	Rel     string `json:"rel" zid:"1"`  // as brief index showed it: the source's "path"
+	Size    int64  `json:"size" zid:"2"`
+	MtimeNs int64  `json:"mtime_ns" zid:"3"`
+	Blake3  []byte `json:"blake3" zid:"4"`
 }
 
 // WriteResult is the per-item outcome of a write.
@@ -43,11 +59,21 @@ type DocRec struct {
 	Seq     uint64 `json:"seq" zid:"2"`
 	Version int64  `json:"version" zid:"3"`
 	Source  []byte `json:"source" zid:"4"`
+	// Ref: this version is kept by path (f/<Seq>), and Source was read
+	// from the file. Carried when a doc is copied to another replica.
+	Ref *FileRef `json:"ref,omitempty" zid:"5"`
 
-	// stored: Source was loaded from its version record (v/<Seq>), so
-	// that record exists. Not serialized.
+	// stored: Source was loaded from its version record (v/<Seq> or
+	// f/<Seq>), so that record exists. Not serialized.
 	stored bool
+	// fileErr: kept by path, and the file is missing or no longer this
+	// version. Source then has no body. Not serialized.
+	fileErr error
 }
+
+// FileErr is why a doc kept by path was read without its body: its file
+// is missing or changed. nil when Source is whole.
+func (d *DocRec) FileErr() error { return d.fileErr }
 
 // OpRec is one entry of the shard operation log (o/<seq>). Ops are
 // whole-document writes, so replay in seq order is idempotent. Prev is the
@@ -63,6 +89,9 @@ type OpRec struct {
 	// Size is the length of Source, kept in the op log, where Source is
 	// stored out of line (verKey).
 	Size int64 `json:"size,omitempty" zid:"7"`
+	// Ref: the version this op wrote is kept by path (f/<Seq>). Shipped
+	// with Source so a replica indexes the body and stores the path.
+	Ref *FileRef `json:"ref,omitempty" zid:"8"`
 }
 
 // ShardMeta is the persistent replication state of one replica (m/meta).
