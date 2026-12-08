@@ -90,7 +90,7 @@ func (e *pplError) body() obsObj {
 		o = obsObj{{"reason", "Invalid Query"}, {"details", e.details}, {"type", "SyntaxCheckException"}}
 	case e.plainType != "":
 		o = obsObj{{"reason", "Invalid Query"}, {"details", e.details}, {"type", e.plainType}}
-	case e.code == "FIELD_NOT_FOUND":
+	case e.code == "FIELD_NOT_FOUND" || e.suggestion != "":
 		o = obsObj{{"reason", e.reason}, {"code", e.code}}
 		if e.suggestion != "" {
 			o = append(o, obsKV{"suggestion", e.suggestion})

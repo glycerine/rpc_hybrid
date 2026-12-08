@@ -4,8 +4,10 @@ import (
 	"encoding/json"
 	"fmt"
 	"math"
+	"sort"
 	"strconv"
 	"strings"
+	"time"
 )
 
 // More PPL 3.x commands: streamstats, chart, bin, appendcol, appendpipe,
@@ -13,17 +15,34 @@ import (
 // OpenSearch 3.10.1 answers them (test_vectors/os_ppl).
 
 type pplStreamstatsCmd struct {
-	window int
-	stats  *pplStatsCmd
+	window  int
+	current bool // the current row counts in its own statistics
+	stats   *pplStatsCmd
 }
 
-type pplChartCmd struct{ stats *pplStatsCmd }
+// pplChartCmd: limit (0 none) keeps the top (or bottom) limit values
+// of the column split, by their aggregate; the rest are otherstr
+// (dropped without useother); a null column value is nullstr (dropped
+// without usenull).
+type pplChartCmd struct {
+	stats    *pplStatsCmd
+	limit    int
+	bottom   bool
+	useother bool
+	otherstr string
+	usenull  bool
+	nullstr  string
+}
 
 type pplBinCmd struct {
-	field pplName
-	span  float64
-	bins  int
-	alias string
+	field      pplName
+	span       float64
+	spanUnit   string // a time span's unit ("" a number)
+	bins       int
+	minspan    float64
+	start, end *float64
+	aligntime  string
+	alias      string
 }
 
 type pplAppendcolCmd struct{ sub []pplCmd }
@@ -134,9 +153,12 @@ func (p *pplParser) moreCommand2(kw string, kwTok pplTok) (pplCmd, bool, error) 
 		if err != nil {
 			return nil, true, err
 		}
-		c := &pplStreamstatsCmd{}
+		c := &pplStreamstatsCmd{current: true}
 		if w, ok := o["window"]; ok {
 			c.window, _ = strconv.Atoi(w.text)
+		}
+		if v, ok := o["current"]; ok {
+			c.current = pplTokBool(v, true)
 		}
 		s, err := p.stats()
 		if err != nil {
@@ -145,8 +167,36 @@ func (p *pplParser) moreCommand2(kw string, kwTok pplTok) (pplCmd, bool, error) 
 		c.stats = s.(*pplStatsCmd)
 		return c, true, nil
 	case "chart":
-		if _, err := p.options("limit", "useother", "otherstr", "nullstr", "usenull"); err != nil {
+		o, err := p.options("limit", "useother", "otherstr", "nullstr", "usenull")
+		if err != nil {
 			return nil, true, err
+		}
+		cc := &pplChartCmd{limit: 10, useother: true, otherstr: "OTHER", usenull: true, nullstr: "NULL"}
+		if v, ok := o["limit"]; ok {
+			lt := strings.ToLower(v.text)
+			switch {
+			case strings.HasPrefix(lt, "top"):
+				lt = lt[3:]
+			case strings.HasPrefix(lt, "bottom"):
+				lt, cc.bottom = lt[6:], true
+			}
+			n, err := strconv.Atoi(lt)
+			if err != nil || n < 0 {
+				return nil, true, p.syntaxErr(v.pos, v.text, "Expecting a limit like 10, top10 or bottom10.")
+			}
+			cc.limit = n
+		}
+		if v, ok := o["useother"]; ok {
+			cc.useother = pplTokBool(v, true)
+		}
+		if v, ok := o["usenull"]; ok {
+			cc.usenull = pplTokBool(v, true)
+		}
+		if v, ok := o["otherstr"]; ok {
+			cc.otherstr = v.text
+		}
+		if v, ok := o["nullstr"]; ok {
+			cc.nullstr = v.text
 		}
 		s, err := p.stats()
 		if err != nil {
@@ -175,7 +225,8 @@ func (p *pplParser) moreCommand2(kw string, kwTok pplTok) (pplCmd, bool, error) 
 			}
 			sc.by = by
 		}
-		return &pplChartCmd{stats: sc}, true, nil
+		cc.stats = sc
+		return cc, true, nil
 	case "bin":
 		f, err := p.fieldName()
 		if err != nil {
@@ -187,10 +238,38 @@ func (p *pplParser) moreCommand2(kw string, kwTok pplTok) (pplCmd, bool, error) 
 			return nil, true, err
 		}
 		if s, ok := o["span"]; ok {
-			c.span, _ = strconv.ParseFloat(s.text, 64)
+			i := 0
+			for i < len(s.text) && (s.text[i] >= '0' && s.text[i] <= '9' || s.text[i] == '.') {
+				i++
+			}
+			c.span, _ = strconv.ParseFloat(s.text[:i], 64)
+			if i < len(s.text) {
+				if c.spanUnit = pplSpanUnit(s.text[i:]); c.spanUnit == "" {
+					return nil, true, p.syntaxErr(s.pos, s.text, "Expecting a span like 1h.")
+				}
+			}
 		}
 		if s, ok := o["bins"]; ok {
 			c.bins, _ = strconv.Atoi(s.text)
+		}
+		if s, ok := o["minspan"]; ok {
+			c.minspan, _ = strconv.ParseFloat(s.text, 64)
+		}
+		for _, k := range []string{"start", "end"} {
+			if s, ok := o[k]; ok {
+				f, err := strconv.ParseFloat(s.text, 64)
+				if err != nil {
+					return nil, true, p.syntaxErr(s.pos, s.text, "Expecting a number.")
+				}
+				if k == "start" {
+					c.start = &f
+				} else {
+					c.end = &f
+				}
+			}
+		}
+		if s, ok := o["aligntime"]; ok {
+			c.aligntime = strings.ToLower(s.text)
 		}
 		if p.tok.is("as") && p.tok.kind == ptIdent {
 			if err := p.advance(); err != nil {
@@ -334,10 +413,16 @@ func (t *pplTable) streamstats(c *pplStreamstatsCmd) error {
 			g := append(seen[string(b)], r)
 			seen[string(b)] = g
 			win := g
+			if !c.current {
+				win = g[:len(g)-1]
+			}
 			if c.window > 0 && len(win) > c.window {
 				win = win[len(win)-c.window:]
 			}
 			for i, a := range aggs {
+				if len(win) == 0 && !strings.HasPrefix(strings.ToLower(a.spec.text), "count") {
+					continue // only a count is defined over no rows
+				}
 				vals[i] = a.compute(win, tsCol)
 			}
 		}
@@ -360,6 +445,11 @@ func (t *pplTable) streamstats(c *pplStreamstatsCmd) error {
 // the first as strings (booleans upper-case), groups with a null key
 // dropped.
 func (t *pplTable) chart(c *pplChartCmd) error {
+	if len(c.stats.by) == 2 {
+		if err := t.chartSplit(c); err != nil {
+			return err
+		}
+	}
 	if err := t.stats(c.stats); err != nil {
 		return err
 	}
@@ -391,6 +481,88 @@ func (t *pplTable) chart(c *pplChartCmd) error {
 	return nil
 }
 
+// chartSplit readies the column split of chart over x by y: its values
+// as strings (booleans upper-case), nulls nullstr (or dropped), and those
+// outside the top (or bottom) limit by their aggregate over all rows
+// otherstr (or dropped).
+func (t *pplTable) chartSplit(c *pplChartCmd) error {
+	split := c.stats.by[1]
+	j, err := t.lookup(split.text, split.fieldPos)
+	if err != nil {
+		return err
+	}
+	str := func(v any) any {
+		if v == nil {
+			return nil
+		}
+		if b, ok := v.(bool); ok {
+			return strings.ToUpper(strconv.FormatBool(b))
+		}
+		return pplText(v, t.cols[j].typ)
+	}
+	var rows [][]any
+	for _, r := range t.rows {
+		r[j] = str(r[j])
+		if r[j] == nil {
+			if !c.usenull {
+				continue
+			}
+			r[j] = c.nullstr
+		}
+		rows = append(rows, r)
+	}
+	t.rows = rows
+	t.cols[j].typ = "string"
+	if c.limit <= 0 || len(c.stats.aggs) == 0 {
+		return nil
+	}
+	// each value's aggregate over all rows
+	rank := t.copyTable()
+	rs := &pplStatsCmd{aggs: c.stats.aggs[:1], by: []pplGroupSpec{split}}
+	if err := rank.stats(rs); err != nil {
+		return err
+	}
+	type val struct {
+		v     string
+		total float64
+	}
+	var vals []val
+	for _, r := range rank.rows {
+		v, _ := r[1].(string)
+		if v == c.nullstr && c.usenull {
+			continue // null keeps its own column
+		}
+		f, _ := pplF(r[0])
+		vals = append(vals, val{v, f})
+	}
+	if len(vals) <= c.limit {
+		return nil
+	}
+	sort.SliceStable(vals, func(a, b int) bool {
+		if vals[a].total != vals[b].total {
+			return (vals[a].total > vals[b].total) != c.bottom
+		}
+		return vals[a].v < vals[b].v
+	})
+	keep := map[string]bool{}
+	for _, v := range vals[:c.limit] {
+		keep[v.v] = true
+	}
+	rows = rows[:0]
+	for _, r := range t.rows {
+		v, _ := r[j].(string)
+		if !keep[v] && !(c.usenull && v == c.nullstr) {
+			if !c.useother {
+				continue
+			}
+			r[j] = c.otherstr
+		}
+		rows = append(rows, r)
+	}
+	t.rows = rows
+	return nil
+}
+
 func pplBinNum(f float64) string {
 	if f == math.Trunc(f) && math.Abs(f) < 1e15 {
 		return strconv.FormatInt(int64(f), 10)
@@ -403,18 +575,35 @@ func (t *pplTable) bin(c *pplBinCmd) error {
 	if err != nil {
 		return err
 	}
+	if pplIsTime(t.cols[i].typ) {
+		return t.binTime(c, i)
+	}
 	width := c.span
-	if width <= 0 && c.bins > 0 {
+	if width <= 0 {
+		// the range, widened by start and end
 		lo, hi, any := math.Inf(1), math.Inf(-1), false
 		for _, r := range t.rows {
 			if f, ok := pplF(r[i]); ok && r[i] != nil {
 				lo, hi, any = math.Min(lo, f), math.Max(hi, f), true
 			}
 		}
-		if any && hi > lo {
-			width = math.Pow(10, math.Ceil(math.Log10((hi-lo)/float64(c.bins))))
-		} else {
+		if c.start != nil {
+			lo, any = math.Min(lo, *c.start), true
+		}
+		if c.end != nil {
+			hi, any = math.Max(hi, *c.end), true
+		}
+		switch {
+		case !any || hi <= lo:
 			width = 1
+		case c.bins > 0:
+			width = math.Pow(10, math.Ceil(math.Log10((hi-lo)/float64(c.bins))))
+		default:
+			// a tenth of the range's power of ten
+			width = math.Pow(10, math.Ceil(math.Log10(hi-lo))-1)
+		}
+		for c.minspan > 0 && width < c.minspan {
+			width *= 10
 		}
 	}
 	if width <= 0 {
@@ -434,6 +623,52 @@ func (t *pplTable) bin(c *pplBinCmd) error {
 		name = c.alias
 	}
 	t.cols[i] = pplCol{name: name, typ: "string"}
+	return nil
+}
+
+// binTime floors a time column to the span, aligned to the epoch, or
+// to the earliest or latest time (aligntime).
+func (t *pplTable) binTime(c *pplBinCmd, i int) error {
+	if c.bins > 0 && c.span <= 0 {
+		return &pplError{status: 500, typ: "SQLException", code: "UNSUPPORTED_OPERATION",
+			reason:     "The 'bins' parameter is not supported on a timestamp field in this context.",
+			suggestion: "check pushdown is enabled and review the aggregation",
+			context:    obsObj{{"is_window_bin_on_time_field", true}},
+			details: "The 'bins' parameter on timestamp fields requires: (1) pushdown to be enabled (controlled by " +
+				"plugins.calcite.pushdown.enabled, enabled by default), and (2) the timestamp field to be used as an " +
+				"aggregation bucket (e.g., 'stats count() by @timestamp').",
+			location: []string{"while compiling the optimized query plan for physical execution"}}
+	}
+	sp := &pplSpan{value: c.span, unit: c.spanUnit}
+	if sp.unit == "" {
+		sp.unit = "ms"
+	}
+	var off time.Duration
+	if c.aligntime == "earliest" || c.aligntime == "latest" {
+		var ref time.Time
+		for _, r := range t.rows {
+			if tv, ok := r[i].(time.Time); ok {
+				if ref.IsZero() || (c.aligntime == "earliest") == tv.Before(ref) {
+					ref = tv
+				}
+			}
+		}
+		if b, ok := pplSpanKey(ref, sp).(time.Time); ok && !ref.IsZero() {
+			off = ref.Sub(b)
+		}
+	}
+	for _, r := range t.rows {
+		tv, ok := r[i].(time.Time)
+		if !ok {
+			r[i] = nil
+			continue
+		}
+		b, _ := pplSpanKey(tv.Add(-off), sp).(time.Time)
+		r[i] = b.Add(off)
+	}
+	if c.alias != "" {
+		t.cols[i].name = c.alias
+	}
 	return nil
 }
 
