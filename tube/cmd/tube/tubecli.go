@@ -90,19 +90,39 @@ func main() {
 	var cfg *tube.TubeConfig
 	if cmdCfg.Demo {
 		tubeCfgDir := tube.GetConfigDir()
-		_ = tubeCfgDir
+
+		// By default node_0 on all interfaces, port 7000. But if
+		// the client config (tup.default.config, which tubels and
+		// tup read) lists this host, take that node's name and
+		// address, and its cluster ID, so they find us.
+		demoName, demoAddr, clusterID := "node_0", "0.0.0.0:7000", "123"
+		tupPath := filepath.Join(tubeCfgDir, tube.DefaultTupConfig)
+		if by, err := os.ReadFile(tupPath); err == nil {
+			tupCfg, err := tube.NewTubeConfigFromSexpString(string(by), nil)
+			if err != nil {
+				fmt.Fprintf(os.Stderr, "tube -demo: ignoring unreadable %v: %v\n", tupPath, err)
+			} else if name, addr, ok := tube.DemoNodeFromConfig(tupCfg, tube.LocalIPs()); ok {
+				demoName, demoAddr = name, addr
+				if tupCfg.ClusterID != "" {
+					clusterID = tupCfg.ClusterID
+				}
+				fmt.Printf("tube -demo: %v lists this host as '%v' at %v (cluster '%v'); using that\n", tupPath, demoName, demoAddr, clusterID)
+			} else {
+				fmt.Printf("tube -demo: %v does not list this host; using '%v' at %v\n", tupPath, demoName, demoAddr)
+			}
+		}
 
 		cfg = &tube.TubeConfig{
 			ConfigName:        "tube-demo-config",
-			ClusterID:         "123",
+			ClusterID:         clusterID,
 			HeartbeatDur:      200 * time.Millisecond,
 			MinElectionDur:    1200 * time.Millisecond,
 			ClusterSize:       1,
 			ClockDriftBound:   500 * time.Millisecond,
-			InitialLeaderName: "node_0",
-			MyName:            "node_0",
+			InitialLeaderName: demoName,
+			MyName:            demoName,
 			PeerServiceName:   "tube-replica",
-			Node2Addr:         map[string]string{"node_0": "0.0.0.0:7000"},
+			Node2Addr:         map[string]string{demoName: demoAddr},
 
 			RpcCfg: rpc.NewConfig(),
 		}
@@ -125,7 +145,7 @@ func main() {
 			panicOn(rpc.SelfyNewKey("tube", ca1path))
 			vv("created %v/tube.crt", ca1path)
 		}
-		vv("tube -demo using config:\n%v\n", cfg.String())
+		//vv("tube -demo using config:\n%v\n", cfg.String())
 		vv("tube -demo node '%v' will listen on '%v'", cfg.MyName, cfg.Node2Addr[cfg.MyName])
 	} else {
 
