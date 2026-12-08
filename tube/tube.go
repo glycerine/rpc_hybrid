@@ -14483,6 +14483,15 @@ func (s *TubeNode) handleLocalModifyMembership(tkt *Ticket) (onlyPossibleAddr st
 				// try someone else?
 				if s.leaderID != "" && s.leaderID != s.PeerID {
 					// try s.leaderID
+				} else if s.bootstrappedOrForcedMembership(tkt) {
+					// A replica with no membership adding itself
+					// (tube -demo, or a first node bringing up a
+					// new cluster): it is now the sole member and
+					// leader, and the ticket is answered. This is
+					// the self-add tubeadd sends from another
+					// process; bootstrappedOrForcedMembership
+					// refuses it if another member is visible.
+					return
 				} else {
 					// error out for now
 					tkt.Err = fmt.Errorf("%v: tkt.GuessLeaderURL '%v' pointed to oursevles, but we are not leader.", s.name, tkt.GuessLeaderURL)
@@ -18700,7 +18709,10 @@ func (s *TubeNode) bootstrappedOrForcedMembership(tkt *Ticket) bool {
 		//vv("%v tkt.Op is not membership Add peer", s.me())
 		return false
 	}
-	n := s.state.MC.PeerNames.Len()
+	n := 0 // a fresh node may have no membership at all yet
+	if s.state.MC != nil {
+		n = s.state.MC.PeerNames.Len()
+	}
 	//	if n > 1 {
 	if n > 0 {
 		//vv("%v in bootstrappedOrForcedMembership(): not just me, n=%v; return false; MC=%v", s.name, n, s.state.MC)
@@ -18742,6 +18754,9 @@ func (s *TubeNode) bootstrappedOrForcedMembership(tkt *Ticket) bool {
 	}
 
 	detail := s.getMyDetails()
+	if s.state.MC == nil {
+		s.state.MC = s.NewMemberConfig("bootstrappedOrForcedMembership")
+	}
 	s.state.MC.setNameDetail(s.name, detail, s)
 	s.state.Known.PeerNames.Set(s.name, detail)
 
