@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log"
 	"sort"
 	"sync"
 	"sync/atomic"
@@ -673,3 +674,7 @@ func (n *Node) Health(ctx context.Context) *Health {
 	}
 	return h
 }
+
+// logWarnf is where a node warns of a shard waiting on a node that is
+// gone (tests watch it).
+var logWarnf = log.Printf
