@@ -31,7 +31,7 @@ func TestStemming_NativeDefaultEnglish(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if im, err := buildMapping(m.Mapping); err != nil || im.DefaultAnalyzer != "en" {
+	if im, err := buildMapping(m.Mapping); err != nil || im.DefaultAnalyzer != en255AnalyzerName {
 		t.Fatalf("stored mapping %s: default analyzer %v, %v", m.Mapping, im, err)
 	}
 }
