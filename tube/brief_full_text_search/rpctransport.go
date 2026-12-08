@@ -2,6 +2,7 @@ package brief
 
 import (
 	"context"
+	"encoding/binary"
 	"errors"
 	"fmt"
 	"net"
@@ -89,18 +90,36 @@ func (t *RPCTransport) serve(req *rpc.Message, reply *rpc.Message) error {
 		ctx, cancel = context.WithDeadline(ctx, req.HDR.Deadline)
 		defer cancel()
 	}
-	rb := serveEnvelope(ctx, h, f.From, f.Method, f.Body)
+	kind, rb := serveReply(ctx, h, f.From, f.Method, f.Body)
 	if len(rb) > rpcPartBytes {
 		// too large for one message: hold it for the caller to fetch
 		// as a download stream (serveFetch)
 		if reply.HDR.Args == nil {
 			reply.HDR.Args = map[string]string{}
 		}
-		reply.HDR.Args[rpcHeldArg] = t.hold(rb)
+		reply.HDR.Args[rpcHeldArg] = t.hold(kind, rb)
 		return nil
 	}
 	reply.JobSerz = rb
 	return nil
+}
+
+// Replies over rpcPartBytes are streamed, and a successful one is sent
+// as its body alone (replyRaw) rather than inside an Envelope, which
+// would cost a copy to wrap and another to unwrap.
+const (
+	replyEnvelope byte = 0 // the payload is an Envelope
+	replyRaw      byte = 1 // the payload is a successful reply's body
+)
+
+// serveReply runs h and returns its reply: a successful body over
+// rpcPartBytes as itself (replyRaw), anything else as an Envelope.
+func serveReply(ctx context.Context, h Handler, from NodeID, method string, req []byte) (byte, []byte) {
+	body, err := h(ctx, from, method, req)
+	if err == nil && len(body) > rpcPartBytes {
+		return replyRaw, body
+	}
+	return replyEnvelope, envelopeOf(body, err)
 }
 
 func (t *RPCTransport) client(ctx context.Context, addr string) (*rpc.Client, error) {
@@ -185,11 +204,6 @@ func (t *RPCTransport) Call(ctx context.Context, to NodeInfo, method string, req
 	if err != nil {
 		return err
 	}
-	f := RPCFrame{From: t.self, Method: method, Body: body}
-	fb, err := f.MarshalMsg(nil)
-	if err != nil {
-		return err
-	}
 	dctx := ctx
 	if _, ok := ctx.Deadline(); !ok {
 		var cancel context.CancelFunc
@@ -209,13 +223,14 @@ func (t *RPCTransport) Call(ctx context.Context, to NodeInfo, method string, req
 	// rpc_hybrid's own 20s default timeout, and we return early on ctx.
 	type result struct {
 		rb      []byte
+		raw     bool
 		jobErrs string
 		err     error
 	}
 	ch := make(chan result, 1)
 	go func() {
-		rb, jobErrs, err := t.exchange(dctx, c, fb)
-		ch <- result{rb, jobErrs, err}
+		rb, raw, jobErrs, err := t.exchange(dctx, c, method, body)
+		ch <- result{rb, raw, jobErrs, err}
 	}()
 	var r result
 	select {
@@ -248,6 +263,9 @@ func (t *RPCTransport) Call(ctx context.Context, to NodeInfo, method string, req
 		}
 		return errors.New(r.jobErrs)
 	}
+	if r.raw {
+		return decode(r.rb, resp)
+	}
 	return openEnvelope(r.rb, resp)
 }
 
@@ -267,16 +285,24 @@ const (
 const heldReplyTTL = 2 * time.Minute
 
 type heldReply struct {
-	b  []byte
-	at time.Time
+	kind byte // replyEnvelope or replyRaw
+	b    []byte
+	at   time.Time
 }
 
-// exchange sends the frame fb to c's server and returns the reply
-// envelope, or the server's job error text. A frame over rpcPartBytes
-// goes as a bistream, in parts; a reply over it comes back as a stream.
-func (t *RPCTransport) exchange(ctx context.Context, c *rpc.Client, fb []byte) (rb []byte, jobErrs string, err error) {
-	if len(fb) > rpcPartBytes {
-		return t.callBig(ctx, c, fb)
+// exchange sends method and its encoded request body to c's server and
+// returns the reply payload (an Envelope, or with raw set a successful
+// reply's body), or the server's job error text. A body over
+// rpcPartBytes goes as a bistream, in parts (callBig); a reply over it
+// comes back as a stream.
+func (t *RPCTransport) exchange(ctx context.Context, c *rpc.Client, method string, body []byte) (rb []byte, raw bool, jobErrs string, err error) {
+	if len(body) > rpcPartBytes {
+		return t.callBig(ctx, c, method, body)
+	}
+	f := RPCFrame{From: t.self, Method: method, Body: body}
+	fb, err := f.MarshalMsg(nil)
+	if err != nil {
+		return nil, false, "", err
 	}
 	m := rpc.NewMessage()
 	m.HDR.ToServiceName = RPCServiceName
@@ -287,41 +313,74 @@ func (t *RPCTransport) exchange(ctx context.Context, c *rpc.Client, fb []byte) (
 	}
 	reply, err := c.SendAndGetReply(m, nil, 0)
 	if err != nil {
-		return nil, "", err
+		return nil, false, "", err
 	}
 	if reply.JobErrs != "" {
-		return nil, reply.JobErrs, nil
+		return nil, false, reply.JobErrs, nil
 	}
 	if id := reply.HDR.Args[rpcHeldArg]; id != "" {
 		return t.fetch(ctx, c, id)
 	}
-	return reply.JobSerz, "", nil
+	return reply.JobSerz, false, "", nil
 }
 
-// callBig streams the frame fb to the server in parts of rpcPartBytes
-// and reads back the reply envelope, which serveBig streams in parts.
-func (t *RPCTransport) callBig(ctx context.Context, c *rpc.Client, fb []byte) (rb []byte, jobErrs string, err error) {
+// A large request is streamed with a header at the start of its first
+// part, ahead of the body: the caller's node id, the method, and the
+// body's length, so the server gathers it into one buffer of the right
+// size. No RPCFrame wraps it.
+func appendBigHeader(b []byte, from NodeID, method string, n int) []byte {
+	b = binary.AppendUvarint(b, uint64(len(from)))
+	b = append(b, from...)
+	b = binary.AppendUvarint(b, uint64(len(method)))
+	b = append(b, method...)
+	return binary.AppendUvarint(b, uint64(n))
+}
+
+func readBigHeader(b []byte) (from NodeID, method string, n int, rest []byte, err error) {
+	str := func() (string, bool) {
+		l, k := binary.Uvarint(b)
+		if k <= 0 || uint64(len(b)-k) < l {
+			return "", false
+		}
+		v := string(b[k : k+int(l)])
+		b = b[k+int(l):]
+		return v, true
+	}
+	f, ok1 := str()
+	m, ok2 := str()
+	l, k := binary.Uvarint(b)
+	if !ok1 || !ok2 || k <= 0 {
+		return "", "", 0, nil, errors.New("brief: bad large request header")
+	}
+	return NodeID(f), m, int(l), b[k:], nil
+}
+
+// callBig streams a large request body to the server in parts of
+// rpcPartBytes (the first led by its header) and reads back the reply,
+// which serveBig streams in parts.
+func (t *RPCTransport) callBig(ctx context.Context, c *rpc.Client, method string, body []byte) (rb []byte, raw bool, jobErrs string, err error) {
 	b, err := c.NewBistreamer(rpcBigService)
 	if err != nil {
-		return nil, "", err
+		return nil, false, "", err
 	}
 	defer c.UnregisterChannel(b.CallID(), rpc.CallIDReadMap)
 	defer c.UnregisterChannel(b.CallID(), rpc.CallIDErrorMap)
-	for off, part := 0, int64(0); off < len(fb); part++ {
-		end := min(off+rpcPartBytes, len(fb))
+	for off, part := 0, 0; off < len(body); part++ {
+		end := min(off+rpcPartBytes, len(body))
 		m := rpc.NewMessage()
-		m.JobSerz = fb[off:end]
 		if dl, ok := ctx.Deadline(); ok {
 			m.HDR.Deadline = dl
 		}
 		if part == 0 {
+			m.JobSerz = append(appendBigHeader(make([]byte, 0, 64+end), t.self, method, len(body)), body[:end]...)
 			err = b.Begin(ctx, m)
 		} else {
-			err = b.UploadMore(ctx, m, end == len(fb), 0)
+			m.JobSerz = body[off:end]
+			err = b.UploadMore(ctx, m, end == len(body), 0)
 		}
 		if err != nil {
 			b.Close()
-			return nil, "", err
+			return nil, false, "", err
 		}
 		off = end
 	}
@@ -329,51 +388,68 @@ func (t *RPCTransport) callBig(ctx context.Context, c *rpc.Client, fb []byte) (r
 }
 
 // fetch downloads the held reply id from c's server.
-func (t *RPCTransport) fetch(ctx context.Context, c *rpc.Client, id string) (rb []byte, jobErrs string, err error) {
+func (t *RPCTransport) fetch(ctx context.Context, c *rpc.Client, id string) (rb []byte, raw bool, jobErrs string, err error) {
 	d, err := c.NewDownloader(ctx, rpcFetchService)
 	if err != nil {
-		return nil, "", err
+		return nil, false, "", err
 	}
 	defer c.UnregisterChannel(d.CallID(), rpc.CallIDReadMap)
 	defer c.UnregisterChannel(d.CallID(), rpc.CallIDErrorMap)
 	if err := d.BeginDownload(ctx, id); err != nil {
 		d.Close()
-		return nil, "", err
+		return nil, false, "", err
 	}
 	return readParts(ctx, d.ReadDownloadsCh, d.ErrorCh, d.Close)
 }
 
-// readParts gathers a stream's download parts until the stream's final
-// reply, which carries the server function's error, if any.
-func readParts(ctx context.Context, parts, errs <-chan *rpc.Message, cancel func()) (rb []byte, jobErrs string, err error) {
+// readParts gathers a streamed reply (sendParts) until the stream's
+// final reply, which carries the server function's error, if any. The
+// first part's header gives the reply's kind and length, so it is
+// gathered into one buffer of the right size.
+func readParts(ctx context.Context, parts, errs <-chan *rpc.Message, cancel func()) (rb []byte, raw bool, jobErrs string, err error) {
 	var buf []byte
+	first := true
 	for {
 		select {
 		case <-ctx.Done():
 			cancel()
-			return nil, "", ctx.Err()
+			return nil, false, "", ctx.Err()
 		case m := <-errs:
 			if m.JobErrs != "" {
-				return nil, m.JobErrs, nil
+				return nil, false, m.JobErrs, nil
 			}
-			return nil, "", errors.New("brief: stream failed")
+			return nil, false, "", errors.New("brief: stream failed")
 		case m := <-parts:
 			switch m.HDR.Typ {
 			case rpc.CallRPCReply:
 				if m.JobErrs != "" {
-					return nil, m.JobErrs, nil
+					return nil, false, m.JobErrs, nil
 				}
-				return buf, "", nil
+				if first {
+					return nil, false, "", errors.New("brief: empty reply stream")
+				}
+				return buf, raw, "", nil
 			default:
-				buf = append(buf, m.JobSerz...)
+				b := m.JobSerz
+				if first {
+					first = false
+					l, k := binary.Uvarint(b[min(1, len(b)):])
+					if len(b) < 1 || k <= 0 {
+						return nil, false, "", errors.New("brief: bad reply stream header")
+					}
+					raw = b[0] == replyRaw
+					buf = make([]byte, 0, l)
+					b = b[1+k:]
+				}
+				buf = append(buf, b...)
 			}
 		}
 	}
 }
 
-// hold keeps a large reply envelope for its fetch, and drops any held
-// longer than heldReplyTTL (their callers gave up).
-func (t *RPCTransport) hold(rb []byte) string {
+// hold keeps a large reply for its fetch, and drops any held longer
+// than heldReplyTTL (their callers gave up).
+func (t *RPCTransport) hold(kind byte, rb []byte) string {
 	id := rpc.NewCallID(rpcFetchService)
 	now := time.Now()
 	t.mu.Lock()
@@ -383,17 +459,23 @@ func (t *RPCTransport) hold(rb []byte) string {
 			delete(t.held, k)
 		}
 	}
-	t.held[id] = heldReply{b: rb, at: now}
+	t.held[id] = heldReply{kind: kind, b: rb, at: now}
 	return id
 }
 
-// sendParts streams b to the client in parts of rpcPartBytes, the last
+// sendParts streams a reply of kind to the client in parts of
+// rpcPartBytes, the first led by its header (kind, length), the last
 // marked so.
-func sendParts(ctx context.Context, b []byte, send func(ctx context.Context, msg *rpc.Message, last bool) error) error {
+func sendParts(ctx context.Context, kind byte, b []byte, send func(ctx context.Context, msg *rpc.Message, last bool) error) error {
 	for off := 0; ; {
 		end := min(off+rpcPartBytes, len(b))
 		m := rpc.NewMessage()
-		m.JobSerz = b[off:end]
+		if off == 0 {
+			hdr := binary.AppendUvarint(append(make([]byte, 0, 16+end), kind), uint64(len(b)))
+			m.JobSerz = append(hdr, b[:end]...)
+		} else {
+			m.JobSerz = b[off:end]
+		}
 		if err := send(ctx, m, end == len(b)); err != nil {
 			return err
 		}
@@ -414,11 +496,11 @@ func (t *RPCTransport) serveFetch(srv *rpc.Server, ctx context.Context, req *rpc
 	if !ok {
 		return fmt.Errorf("brief: held reply %s is gone", id)
 	}
-	return sendParts(ctx, h.b, send)
+	return sendParts(ctx, h.kind, h.b, send)
 }
 
-// serveBig gathers a large request's parts, serves it as serve does,
-// and streams the reply envelope back in parts.
+// serveBig gathers a large request (callBig) into one buffer, serves it
+// as serve does, and streams the reply back in parts.
 func (t *RPCTransport) serveBig(srv *rpc.Server, ctx context.Context, req *rpc.Message, uploads <-chan *rpc.Message, send func(ctx context.Context, msg *rpc.Message, last bool) error, lastReply *rpc.Message) error {
 	t.mu.Lock()
 	h, closed := t.h, t.closed
@@ -426,7 +508,11 @@ func (t *RPCTransport) serveBig(srv *rpc.Server, ctx context.Context, req *rpc.M
 	if closed || h == nil {
 		return ErrClosed
 	}
-	var fb []byte
+	var (
+		from   NodeID
+		method string
+		body   []byte
+	)
 	next := int64(0)
 	for done := false; !done; {
 		select {
@@ -436,16 +522,22 @@ func (t *RPCTransport) serveBig(srv *rpc.Server, ctx context.Context, req *rpc.M
 			if m.HDR.StreamPart != next {
 				return fmt.Errorf("brief: request part %d arrived where %d was due", m.HDR.StreamPart, next)
 			}
+			b := m.JobSerz
+			if next == 0 {
+				var n int
+				var err error
+				if from, method, n, b, err = readBigHeader(b); err != nil {
+					return err
+				}
+				body = make([]byte, 0, n)
+			}
 			next++
-			fb = append(fb, m.JobSerz...)
+			body = append(body, b...)
 			done = m.HDR.Typ == rpc.CallUploadEnd
 		}
 	}
-	var f RPCFrame
-	if err := unmarshalMsg(fb, &f); err != nil {
-		return fmt.Errorf("brief: bad frame: %w", err)
-	}
-	return sendParts(ctx, serveEnvelope(ctx, h, f.From, f.Method, f.Body), send)
+	kind, rb := serveReply(ctx, h, from, method, body)
+	return sendParts(ctx, kind, rb, send)
 }
 
 func (t *RPCTransport) Close() error {

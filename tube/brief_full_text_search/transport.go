@@ -129,7 +129,11 @@ func (w *WireErr) toErr() error {
 }
 
 func serveEnvelope(ctx context.Context, h Handler, from NodeID, method string, req []byte) []byte {
-	body, err := h(ctx, from, method, req)
+	return envelopeOf(h(ctx, from, method, req))
+}
+
+// envelopeOf is the encoded Envelope of a handler's reply.
+func envelopeOf(body []byte, err error) []byte {
 	env := Envelope{Err: toWire(err), Body: body}
 	b, _ := env.MarshalMsg(nil)
 	return b
