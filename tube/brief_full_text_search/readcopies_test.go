@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"unsafe"
 
 	"github.com/glycerine/yogadb"
 )
@@ -86,5 +87,36 @@ func TestOpHeads_DoNotCopySources(t *testing.T) {
 	}
 	if got > raw+n/2 {
 		t.Fatalf("opHeadsFrom allocated %d bytes over the store's %d: sources were copied", got-raw, raw)
+	}
+}
+
+func within(v, b []byte) bool {
+	p := uintptr(unsafe.Pointer(unsafe.SliceData(v)))
+	lo := uintptr(unsafe.Pointer(unsafe.SliceData(b)))
+	return len(v) > 0 && p >= lo && p < lo+uintptr(len(b))
+}
+
+// A received request or reply is the receiver's own buffer: decoding it
+// leaves sources pointing into it rather than copying them out.
+func TestDecode_AliasesReceivedBytes(t *testing.T) {
+	big := []byte(strings.Repeat("s", 1<<20))
+	b, err := encode(&DocRec{ID: "d", Source: big})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var d DocRec
+	if err := decode(b, &d); err != nil || string(d.Source) != string(big) {
+		t.Fatalf("decode: %v", err)
+	}
+	if !within(d.Source, b) {
+		t.Fatal("decode copied the source out of the request")
+	}
+	env := envelopeOf(b, nil)
+	var r DocRec
+	if err := openEnvelope(env, &r); err != nil || string(r.Source) != string(big) {
+		t.Fatalf("openEnvelope: %v", err)
+	}
+	if !within(r.Source, env) {
+		t.Fatal("openEnvelope copied the source out of the reply")
 	}
 }
