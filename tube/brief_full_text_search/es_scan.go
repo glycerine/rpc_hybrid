@@ -470,6 +470,9 @@ func esScanShard(ctx context.Context, n *Node, lr *localReplica, q *ESScanRPC) (
 		b, _ := json.Marshal(g)
 		return &ESScanResp{Stats: b}, nil
 	}
+	if resp, ok := exactScan(c, q, view); ok {
+		return resp, nil
+	}
 	hits := eval()
 	if view != nil && view.err != nil {
 		return nil, view.err
