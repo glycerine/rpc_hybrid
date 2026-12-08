@@ -318,6 +318,7 @@ GET /_plugins/_notifications/channels C cluster:admin/opensearch/notifications/c
 GET,POST /_plugins/_notifications/feature/test/{configID} C cluster:admin/opensearch/notifications/feature/send
 POST /_plugins/_ppl C cluster:admin/opensearch/ppl
 POST /_plugins/_ppl/_explain C cluster:admin/opensearch/ppl
+GET /_plugins/_ppl/_grammar C cluster:admin/opensearch/ppl
 POST /_plugins/_sql C cluster:admin/opensearch/ql/sql
 POST /_plugins/_sql/_explain C cluster:admin/opensearch/ql/sql
 POST /_plugins/_sql/close C cluster:admin/opensearch/ql/sql

@@ -2,12 +2,16 @@ package brief
 
 import (
 	"bytes"
+	"compress/gzip"
+	_ "embed"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -27,7 +31,30 @@ func init() { esRouteHooks = append(esRouteHooks, registerOSPPL) }
 func registerOSPPL(a *esAPI) {
 	a.route("POST", "/_plugins/_ppl", "format sanitize", osObsOnly(a.pplQuery))
 	a.route("POST", "/_plugins/_ppl/_explain", "format", osObsOnly(a.pplExplain))
+	a.route("GET", "/_plugins/_ppl/_grammar", "", osObsOnly(pplGrammar))
 }
+
+// os_ppl_grammar.json.gz is OpenSearch 3.10.1's answer to GET
+// /_plugins/_ppl/_grammar: the PPL grammar's serialized ANTLR lexer and
+// parser, its rule and token names, for OSD's PPL autocomplete. It
+// describes the grammar Brief's parser follows.
+//
+//go:embed os_ppl_grammar.json.gz
+var pplGrammarGz []byte
+
+var pplGrammarJSON = sync.OnceValue(func() json.RawMessage {
+	zr, err := gzip.NewReader(bytes.NewReader(pplGrammarGz))
+	if err != nil {
+		panic(err)
+	}
+	b, err := io.ReadAll(zr)
+	if err != nil {
+		panic(err)
+	}
+	return b
+})
+
+func pplGrammar(q *esReq) error { return q.ok(pplGrammarJSON()) }
 
 // ---------------- errors ----------------
 
