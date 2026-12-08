@@ -1,0 +1,77 @@
+package brief
+
+import (
+	"context"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/glycerine/yogadb"
+)
+
+// storedBytes is the size of every value in the shard's store.
+func storedBytes(s *Shard) int {
+	n := 0
+	s.db.View(func(tx *yogadb.ReadOnlyTx) error {
+		tx.AscendRange("", "\xff", func(_ string, v []byte, _ uint64, _ yogadb.HLC) bool {
+			n += len(v)
+			return true
+		})
+		return nil
+	})
+	return n
+}
+
+func bigSource(c byte, n int) []byte {
+	return []byte(`{"t":"` + strings.Repeat(string(c), n) + `"}`)
+}
+
+// Each version of a document's source is stored once, however many
+// records refer to it: the doc, the op that wrote it, and the op that
+// replaced it (whose before-image it is). Once the op log no longer
+// reaches a replaced version, it is gone.
+func TestStore_EachSourceStoredOnce(t *testing.T) {
+	const n = 1 << 20
+	s, err := OpenShard(ShardConfig{Key: ShardKey{"idx", 0}, UUID: "u1", KeepOps: 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { s.Close() })
+	for _, c := range []byte("abc") {
+		mustApply(t, s, 1, WriteReq{Op: OpIndex, ID: "d", Source: bigSource(c, n)})
+	}
+	// three versions; ops 2 and 3 hold 1 and 2 as before-images
+	if got := storedBytes(s); got > 3*n+n/5 {
+		t.Fatalf("3 versions of a %d byte doc take %d bytes: sources stored more than once", n, got)
+	}
+	d, err := s.Get("d")
+	if err != nil || d == nil || string(d.Source) != string(bigSource('c', n)) {
+		t.Fatalf("current doc: %v", err)
+	}
+	ops, err := s.OpsFrom(1, 10, 1<<30)
+	if err != nil || len(ops) != 3 {
+		t.Fatalf("ops: %d, %v", len(ops), err)
+	}
+	for i, c := range []byte("abc") {
+		if string(ops[i].Source) != string(bigSource(c, n)) {
+			t.Fatalf("op %d source", i+1)
+		}
+		if i > 0 && (ops[i].Prev == nil || string(ops[i].Prev.Source) != string(bigSource("abc"[i-1], n))) {
+			t.Fatalf("op %d before-image", i+1)
+		}
+	}
+	s.SetGCP(3)
+	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+	defer cancel()
+	if err := s.WaitIndexed(ctx, 3); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Truncate(3); err != nil {
+		t.Fatal(err)
+	}
+	// ops 1 and 2 are gone, so version a is unreachable; b is op 3's
+	// before-image and c is the doc
+	if got := storedBytes(s); got > 2*n+n/5 {
+		t.Fatalf("after truncation, %d bytes stored for 2 reachable versions of %d", got, n)
+	}
+}
