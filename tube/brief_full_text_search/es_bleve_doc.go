@@ -8,6 +8,7 @@ import (
 	"reflect"
 	"sort"
 	"strings"
+	"sync"
 
 	index "github.com/blevesearch/bleve_index_api"
 	"github.com/glycerine/bleve/v2"
@@ -29,20 +30,50 @@ const esLongValue = "\x00long"
 // terms could collide with.
 const esNumericSuffix = "\x00n"
 
-// esStdAnalyzer analyzes as the ES engine does (analyze): its tokens,
-// in order, their terms in one buffer.
-type esStdAnalyzer struct{}
+// esStdAnalyzer analyzes as the ES engine does (analyze): a
+// DefaultAnalyzer of esStdTokenizer alone, which bleve analyzes a chunk
+// at a time into packed terms (analysis.Chunkable), reusing its tokens.
+var esStdAnalyzer = &analysis.DefaultAnalyzer{Tokenizer: esStdTokenizer{}}
 
-func (esStdAnalyzer) Analyze(input []byte) analysis.TokenStream {
-	buf, bounds := esTokens(input, make([]byte, 0, len(input)+8), make([]int32, 0, len(input)/3+2))
-	n := len(bounds) / 2
-	ts := make(analysis.TokenStream, n)
-	slab := make([]analysis.Token, n)
-	for i := range slab {
-		slab[i] = analysis.Token{Term: buf[bounds[2*i]:bounds[2*i+1]:bounds[2*i+1]], Position: i + 1, Type: analysis.AlphaNumeric}
-		ts[i] = &slab[i]
-	}
+// esStdTokenizer is analyze's tokenizer (esTokens) as a bleve
+// tokenizer. A token never spans ASCII whitespace, so input may be
+// split there (WhitespaceSplittable). It records no offsets: ES fields
+// are indexed without locations.
+type esStdTokenizer struct{}
+
+func (esStdTokenizer) WhitespaceSplittable() {}
+
+func (t esStdTokenizer) Tokenize(input []byte) analysis.TokenStream {
+	_, ts := t.TokenizeInto(input, nil, nil)
 	return ts
+}
+
+// esTokScratch: esTokens' buffers, kept for the next call.
+type esTokScratch struct {
+	buf    []byte
+	bounds []int32
+}
+
+var esTokScratchPool = sync.Pool{New: func() any { return new(esTokScratch) }}
+
+func (esStdTokenizer) TokenizeInto(input []byte, slab []analysis.Token, ts analysis.TokenStream) ([]analysis.Token, analysis.TokenStream) {
+	sc := esTokScratchPool.Get().(*esTokScratch)
+	sc.buf, sc.bounds = esTokens(input, sc.buf[:0], sc.bounds[:0])
+	n := len(sc.bounds) / 2
+	if cap(slab) < n {
+		slab = append(slab[:cap(slab)], make([]analysis.Token, n-cap(slab))...)
+	}
+	slab = slab[:n]
+	ts = ts[:0]
+	for i := range slab {
+		term := sc.buf[sc.bounds[2*i]:sc.bounds[2*i+1]]
+		slab[i] = analysis.Token{Term: append(slab[i].Term[:0], term...), Position: i + 1, Type: analysis.AlphaNumeric}
+		ts = append(ts, &slab[i])
+	}
+	if cap(sc.buf) <= 1<<20 {
+		esTokScratchPool.Put(sc)
+	}
+	return slab, ts
 }
 
 // esBleveDoc is the bleve document of an ES document under fields (the
@@ -71,7 +102,9 @@ func esBleveDoc(id string, src map[string]any, fields map[string]*esField) *docu
 		}
 		if isText(f) {
 			for _, v := range vals {
-				doc.AddField(document.NewTextFieldCustom(p, nil, []byte(scalarString(v)), index.IndexField, esStdAnalyzer{}))
+				tf := document.NewTextFieldCustom(p, nil, []byte(scalarString(v)), index.IndexField, esStdAnalyzer)
+				tf.PackLocations()
+				doc.AddField(tf)
 			}
 			continue
 		}

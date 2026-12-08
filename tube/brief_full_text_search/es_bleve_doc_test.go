@@ -36,6 +36,8 @@ func TestESBleveDocMatchesEngineIndex(t *testing.T) {
 		`{"title":["fox one","fox two two"],"tag":["a","b","a"],"n":"7","ok":"false"}`,
 		`{"title":"a title longer than twenty characters","tag":"` + strings.Repeat("z", 300) + `","when":1700000000000}`,
 		`{"other":"unmapped","obj":{"inner":["x","y y"]}}`,
+		// a text value analyzed in many chunks
+		`{"title":"` + strings.Repeat("Don't stop, 1,000.5 Word\u4e2d\u6587 caf\u00e9's \\t\\nnext\u0301 ", 20000) + `"}`,
 		`{}`,
 	}
 	fields := esFieldTable(mappings)
