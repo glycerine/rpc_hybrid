@@ -128,6 +128,12 @@ func TestFileRef_ReindexChangedFile(t *testing.T) {
 	if d == nil || !strings.Contains(string(d.Source), "yak") || d.FileErr() != nil {
 		t.Fatalf("current version: %v", d.FileErr())
 	}
+	waitIndexed(t, s, 2)
+	if searchCount(t, s, "zebra") != 0 || searchCount(t, s, "yak") != 1 {
+		t.Fatal("index does not hold the new version only")
+	}
+	// indexed, the versions' bodies are no longer held (pendingBodies):
+	// the old one is read from its file, which has moved on
 	ops, err := s.OpsFrom(1, 10, 1<<30)
 	if err != nil || len(ops) != 2 {
 		t.Fatalf("ops %d: %v", len(ops), err)
@@ -137,10 +143,6 @@ func TestFileRef_ReindexChangedFile(t *testing.T) {
 	}
 	if ops[1].Prev.FileErr() == nil {
 		t.Fatal("before-image of a changed file reports no error")
-	}
-	waitIndexed(t, s, 2)
-	if searchCount(t, s, "zebra") != 0 || searchCount(t, s, "yak") != 1 {
-		t.Fatal("index does not hold the new version only")
 	}
 }
 

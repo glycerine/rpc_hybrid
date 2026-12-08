@@ -150,6 +150,9 @@ type Shard struct {
 	pins map[string]uint64 // PIT id -> seq whose later ops must stay (under mu)
 	gen  atomic.Uint64     // bumped when the doc store is replaced wholesale
 
+	// pending: sources of versions kept by path, until indexed
+	pending pendingBodies
+
 	imu     sync.Mutex // indexer critical section; guards idx swaps
 	idx     bleve.Index
 	indexed atomic.Uint64
@@ -379,6 +382,22 @@ type getter interface {
 // Get, and a storeTx returns the bytes a Put gave it, which nothing
 // changes.
 func getDoc(g getter, id string) (*DocRec, error) {
+	d, err := getDocHead(g, id)
+	if err != nil || d == nil || d.Source != nil {
+		return d, err
+	}
+	if err := loadSource(g, d); err != nil {
+		return nil, err
+	}
+	d.stored = true // in this store's v/ or f/: a rewrite need not store it again
+	return d, nil
+}
+
+// getDocHead is getDoc without reading an out-of-line source (nil
+// Source then): what a write needs of the doc it replaces, its version.
+// A doc kept by path is not read from its file, which may already hold
+// the version being written.
+func getDocHead(g getter, id string) (*DocRec, error) {
 	b, found, _, _, err := g.Get(docKey(id))
 	if err != nil || !found {
 		return nil, err
@@ -387,17 +406,11 @@ func getDoc(g getter, id string) (*DocRec, error) {
 	if err := unmarshalAliasing(b, d); err != nil {
 		return nil, err
 	}
-	if d.Source != nil {
-		return d, nil
-	}
-	if err := loadSource(g, d); err != nil {
-		return nil, err
-	}
-	d.stored = true // in this store's v/: a rewrite need not store it again
 	return d, nil
 }
 
-// loadSource fills an out-of-line Source from its version record.
+// loadSource fills an out-of-line Source from its version record: the
+// bytes in v/<Seq>, or the file a FileRef in f/<Seq> names (fileref.go).
 func loadSource(g getter, d *DocRec) error {
 	if d == nil || d.Source != nil {
 		return nil
@@ -406,30 +419,56 @@ func loadSource(g getter, d *DocRec) error {
 	if err != nil {
 		return err
 	}
-	if !found {
-		return fmt.Errorf("brief: source of doc %q version %d (seq %d) is missing", d.ID, d.Version, d.Seq)
+	if found {
+		d.Source = v
+		return nil
 	}
-	d.Source = v
-	return nil
+	v, found, _, _, err = g.Get(refKey(d.Seq))
+	if err != nil {
+		return err
+	}
+	if found {
+		return loadRef(g, d, v)
+	}
+	return fmt.Errorf("brief: source of doc %q version %d (seq %d) is missing", d.ID, d.Version, d.Seq)
 }
 
 // putSource stores the source d carries in its version record, unless
-// getDoc read it from there.
+// getDoc read it from there: its FileRef, for a version kept by path,
+// else its bytes.
 func putSource(tx *storeTx, d *DocRec) error {
 	if d == nil || d.Source == nil || d.stored {
 		return nil
+	}
+	if d.Ref != nil {
+		return putMsg(tx, refKey(d.Seq), d.Ref)
 	}
 	_, err := tx.Put(verKey(d.Seq), d.Source, 0)
 	return err
 }
 
-// outOfLine is d's record without its source (stored in v/<Seq>).
+// dropVersion deletes the version record of seq, v/ or f/.
+func dropVersion(tx *storeTx, seq uint64) error {
+	for _, k := range []string{verKey(seq), refKey(seq)} {
+		_, found, _, _, err := tx.Get(k)
+		if err != nil {
+			return err
+		}
+		if found {
+			return tx.Delete(k)
+		}
+	}
+	return nil
+}
+
+// outOfLine is d's record without its source (stored in v/<Seq> or,
+// with its Ref, f/<Seq>).
 func outOfLine(d *DocRec) *DocRec {
 	if d == nil {
 		return nil
 	}
 	m := *d
-	m.Source, m.stored = nil, false
+	m.Source, m.Ref, m.stored, m.fileErr = nil, nil, false, nil
 	return &m
 }
 
@@ -457,7 +496,7 @@ func putOp(tx *storeTx, op *OpRec) error {
 		return putMsg(tx, opKey(op.Seq), op)
 	}
 	if op.Kind == KindIndex && op.Source != nil {
-		if err := putSource(tx, &DocRec{Seq: op.Seq, Source: op.Source}); err != nil {
+		if err := putSource(tx, &DocRec{Seq: op.Seq, Source: op.Source, Ref: op.Ref}); err != nil {
 			return err
 		}
 	}
@@ -468,7 +507,7 @@ func putOp(tx *storeTx, op *OpRec) error {
 	if op.Source != nil {
 		m.Size = int64(len(op.Source))
 	}
-	m.Source, m.Prev = nil, outOfLine(op.Prev)
+	m.Source, m.Ref, m.Prev = nil, nil, outOfLine(op.Prev)
 	return putMsg(tx, opKey(op.Seq), &m)
 }
 
@@ -480,7 +519,7 @@ func loadOp(g getter, op *OpRec, withPrev bool) error {
 		if err := loadSource(g, &d); err != nil {
 			return err
 		}
-		op.Source = d.Source
+		op.Source, op.Ref = d.Source, d.Ref
 	}
 	if withPrev {
 		return loadSource(g, op.Prev)
@@ -521,6 +560,16 @@ func (s *Shard) getLive(id string) (*DocRec, error) {
 	}
 	defer s.dbmu.RUnlock()
 	return getDoc(s.db, id)
+}
+
+// getToIndex is getLive for the indexer: a version kept by path may come
+// from pendingBodies, the body it was written with, rather than its file.
+func (s *Shard) getToIndex(id string) (*DocRec, error) {
+	if !s.rlockDB() {
+		return nil, ErrClosed
+	}
+	defer s.dbmu.RUnlock()
+	return getDoc(withPending{s.db, &s.pending}, id)
 }
 
 func (s *Shard) isClosed() bool {
@@ -670,6 +719,7 @@ func (s *Shard) ApplyPrimary(term int64, reqs []WriteReq) ([]OpRec, []WriteResul
 	if err != nil {
 		return nil, nil, err
 	}
+	s.keepPending(ops)
 	s.kick()
 	return ops, results, nil
 }
@@ -691,9 +741,20 @@ func (s *Shard) applyOne(tx *storeTx, term int64, seq uint64, r WriteReq) (Write
 	if r.ID == "" || len(r.ID) > MaxDocIDBytes {
 		return badReq(r.ID, "document id must be 1..512 bytes"), nil, nil
 	}
-	cur, err := getDoc(tx, r.ID)
+	// the doc replaced, without its source unless the write merges into
+	// it (or the store keeps sources inline)
+	cur, err := getDocHead(tx, r.ID)
 	if err != nil {
 		return WriteResult{}, nil, err
+	}
+	if cur != nil && cur.Source == nil && (r.Op == OpUpdate || tx.inline) {
+		if err := loadSource(tx, cur); err != nil {
+			return WriteResult{}, nil, err
+		}
+		cur.stored = true
+		if r.Op == OpUpdate && cur.fileErr != nil {
+			return WriteResult{ID: r.ID, Result: ResultError, Status: 409, Error: cur.fileErr.Error()}, nil, nil
+		}
 	}
 	if r.IfSeq != nil || r.IfTerm != nil {
 		if cur == nil || r.IfSeq != nil && cur.Seq != *r.IfSeq || r.IfTerm != nil && cur.Term != *r.IfTerm {
@@ -720,7 +781,7 @@ func (s *Shard) applyOne(tx *storeTx, term int64, seq uint64, r WriteReq) (Write
 		if r.Op == OpCreate && cur != nil {
 			return WriteResult{ID: r.ID, Result: ResultError, Status: 409, Error: "document_already_exists"}, nil, nil
 		}
-		op.Kind, op.Source = KindIndex, compactJSON(r.Source)
+		op.Kind, op.Source, op.Ref = KindIndex, compactJSON(r.Source), r.Ref
 		res.Result = ResultUpdated
 		if cur == nil {
 			res.Result, res.Status = ResultCreated, 201
@@ -766,7 +827,7 @@ func (s *Shard) applyOne(tx *storeTx, term int64, seq uint64, r WriteReq) (Write
 func writeOp(tx *storeTx, op *OpRec) error {
 	var d *DocRec
 	if op.Kind == KindIndex {
-		d = &DocRec{ID: op.DocID, Term: op.Term, Seq: op.Seq, Version: op.Version, Source: op.Source}
+		d = &DocRec{ID: op.DocID, Term: op.Term, Seq: op.Seq, Version: op.Version, Source: op.Source, Ref: op.Ref}
 	}
 	if err := setDoc(tx, op.DocID, d); err != nil {
 		return err
@@ -778,7 +839,7 @@ func writeOp(tx *storeTx, op *OpRec) error {
 		return putOp(tx, op) // with its source, as setDoc's record has
 	}
 	m := *op
-	m.Source, m.Size = nil, int64(len(op.Source)) // in v/<seq> (setDoc) or, a delete, none
+	m.Source, m.Ref, m.Size = nil, nil, int64(len(op.Source)) // in v/ or f/<seq> (setDoc) or, a delete, none
 	if err := putOp(tx, &m); err != nil {
 		return err
 	}
@@ -890,18 +951,35 @@ func (s *Shard) ApplyReplica(term int64, ops []OpRec, gcp uint64) error {
 		return applyOps(tx, ops)
 	})
 	if err == nil && len(ops) > 0 {
+		s.keepPending(ops)
 		s.kick()
 	}
 	return err
+}
+
+// keepPending keeps the sources of the committed ops' versions kept by
+// path for the indexer (pendingBodies).
+func (s *Shard) keepPending(ops []OpRec) {
+	for i := range ops {
+		if op := &ops[i]; op.Ref != nil && op.Source != nil {
+			s.pending.add(op.Seq, op.Ref, op.Source)
+		}
+	}
 }
 
 // applyOps writes ops, recomputing each before-image from local state.
 func applyOps(tx *storeTx, ops []OpRec) error {
 	for k := range ops {
 		op := ops[k]
-		cur, err := getDoc(tx, op.DocID)
+		cur, err := getDocHead(tx, op.DocID)
 		if err != nil {
 			return err
+		}
+		if cur != nil && cur.Source == nil && tx.inline {
+			if err := loadSource(tx, cur); err != nil {
+				return err
+			}
+			cur.stored = true
 		}
 		op.Prev = cur
 		if err := writeOp(tx, &op); err != nil {
@@ -1006,7 +1084,7 @@ func rollbackAbove(tx *storeTx, r, lcp uint64, affected map[string]bool) error {
 		}
 		if op.Kind == KindIndex && op.Source == nil {
 			// the version this op wrote is gone with it
-			if err := tx.Delete(verKey(seq)); err != nil {
+			if err := dropVersion(tx, seq); err != nil {
 				return err
 			}
 		}
@@ -1047,7 +1125,9 @@ func (s *Shard) opsFrom(from uint64, maxOps, maxBytes int, withPrev bool) ([]OpR
 			if len(out) > 0 && len(out) >= maxOps {
 				return false
 			}
-			if err = loadOp(tx, &op, withPrev); err != nil {
+			// a version kept by path ships the body it was written with,
+			// while the indexer still holds it
+			if err = loadOp(withPending{tx, &s.pending}, &op, withPrev); err != nil {
 				return false
 			}
 			if len(out) > 0 && size+op.size() > maxBytes {
@@ -1172,7 +1252,7 @@ func (s *Shard) Truncate(target uint64) error {
 			return err
 		}
 		for _, seq := range drop {
-			if err := tx.Delete(verKey(seq)); err != nil {
+			if err := dropVersion(tx, seq); err != nil {
 				return err
 			}
 		}
@@ -1262,6 +1342,7 @@ func (s *Shard) ResetForCopy() error {
 		os.RemoveAll(p)
 	}
 	s.indexed.Store(0)
+	s.pending.dropThrough(^uint64(0))
 	return s.openIndex()
 }
 
@@ -1350,11 +1431,15 @@ func (s *Shard) RebuildIndex() error {
 		after = docs[len(docs)-1].ID
 	}
 	s.indexed.Store(lcp)
+	s.pending.dropThrough(lcp)
 	s.notifyProgress()
 	return nil
 }
 
 func (s *Shard) indexDoc(b *bleve.Batch, d *DocRec) error {
+	if d.fileErr != nil {
+		warnFileErr(d.ID, d.fileErr) // indexed by title, url and path only
+	}
 	if em := s.esMap.Load(); em != nil {
 		src, err := decodeSource(d.Source)
 		if err != nil {
@@ -1384,7 +1469,7 @@ func (s *Shard) reindexAfterRewrite(affected map[string]bool, r uint64) {
 	}
 	b := s.idx.NewBatch()
 	for id := range affected {
-		d, err := s.getLive(id)
+		d, err := s.getToIndex(id)
 		if err != nil {
 			continue
 		}
@@ -1463,7 +1548,7 @@ func (s *Shard) indexOnce() (bool, error) {
 			continue
 		}
 		seen[id] = true
-		d, err := s.getLive(id)
+		d, err := s.getToIndex(id)
 		if err != nil {
 			return false, err
 		}
@@ -1479,6 +1564,7 @@ func (s *Shard) indexOnce() (bool, error) {
 		return false, err
 	}
 	s.indexed.Store(last)
+	s.pending.dropThrough(last)
 	s.notifyProgress()
 	return true, nil
 }

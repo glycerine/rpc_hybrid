@@ -3,7 +3,6 @@ package brief
 import (
 	"bytes"
 	_ "embed"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -12,8 +11,6 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
-
-	"github.com/glycerine/blake3"
 )
 
 //go:embed ARCHITECTURE.md
@@ -249,12 +246,7 @@ func fileDoc(p, rel string) (WriteReq, bool) {
 	if err != nil || bytes.IndexByte(b, 0) >= 0 {
 		return WriteReq{}, false
 	}
-	src, err := json.Marshal(map[string]string{"title": filepath.Base(p), "url": "file://" + p, "path": rel, "body": string(b)})
-	if err != nil {
-		return WriteReq{}, false
-	}
-	sum := blake3.Sum256([]byte(p))
-	return WriteReq{Op: OpIndex, ID: hex.EncodeToString(sum[:10]), Source: src}, true
+	return WriteReq{Op: OpIndex, ID: fileDocID(p), Source: fileSource(p, rel, b)}, true
 }
 
 // DocsFromPaths makes the documents for paths: for a directory, those of
