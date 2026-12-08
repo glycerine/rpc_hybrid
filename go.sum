@@ -54,8 +54,8 @@ github.com/glycerine/blake2b v0.0.0-20151022103502-3c8c640cd7be h1:XBJdPGgA3qqhW
 github.com/glycerine/blake2b v0.0.0-20151022103502-3c8c640cd7be/go.mod h1:OSCrScrFAjcBObrulk6BEQlytA462OkG1UGB5NYj9kE=
 github.com/glycerine/blake3 v1.5.4 h1:gSxIwcmCb7fKpCh/ERHuNBV8ZOlxVrXs8vi+r9+lgkI=
 github.com/glycerine/blake3 v1.5.4/go.mod h1:c/clAKPeDtoJM2aRKbbXWCOtgra+AlmsTD9z6EH7iYo=
-github.com/glycerine/bleve/v2 v2.6.4-jea-02 h1:ytjGoUIPQR2XyOYspuLrCXoRnNtmM8W04DfXkovUZnA=
-github.com/glycerine/bleve/v2 v2.6.4-jea-02/go.mod h1:QPezY1NtRn3MAu92b7ui+zKU6U+RlF70OBIvymtUy0c=
+github.com/glycerine/bleve/v2 v2.6.4-jea-03 h1:D719E6gT9XXS1GJR5xmDB+PrGVNwZaPGM/y1x0GKzCw=
+github.com/glycerine/bleve/v2 v2.6.4-jea-03/go.mod h1:orpLm+GSObVA6q+V90yWSWkxIPZMO1BaSexLj6LXQSI=
 github.com/glycerine/cryrand v0.9.0 h1:hRm0JAZu85wMK9nBYOIYOfVwSVC2wyi1iNBD/mopdeU=
 github.com/glycerine/cryrand v0.9.0/go.mod h1:GkqmLhwl9yG9cM23Dgieg1XXUxEpANDLuJmmgtqwYY8=
 github.com/glycerine/fisherexact v0.3.6 h1:HAm57EZGcbMcgw8zaBnuvq+pFZTHB3RkVHSztpurU6U=
@@ -88,12 +88,14 @@ github.com/glycerine/restic-chunker-mod v0.5.0 h1:6OA/O0rEHvENyTlzYJ2/E7UNQBu3+8
 github.com/glycerine/restic-chunker-mod v0.5.0/go.mod h1:ME0iI4hyOXTHSzS1AunwmanKVWnAt8+JwBl7Zs0YdwU=
 github.com/glycerine/uart v0.12.16 h1:yyWJ8muzYdRROHE3wmU0oqM/AFMeWs03fgpVw0204Dk=
 github.com/glycerine/uart v0.12.16/go.mod h1:aqhQKW/Ne4lZ8Zoy5q/fL4dd46F0Um18KXgk4zTooa0=
+github.com/glycerine/vellum v1.2.1-jea-01 h1:buUXpUVuJ1MfdikcKgUT2KEJaBqYJLOb5ndw6b3szMA=
+github.com/glycerine/vellum v1.2.1-jea-01/go.mod h1:puMovDG+qurHH9N4q57csuIMxLnQd65HI/UMK03ZzCQ=
 github.com/glycerine/vfs v0.4.2 h1:gJFPZ5dFP0Q3Hf59QzundFm3cN3f7lARwxQeyRY0Eh8=
 github.com/glycerine/vfs v0.4.2/go.mod h1:OAlo4xEAhI107MHenPWeNkdyb2+esPcNUjNPeNmr86U=
 github.com/glycerine/yogadb v0.22.0 h1:kQVbsaNq0yvH2ZDAs9q7BeIAjmfvdQjvLOqZ7m0XZuc=
 github.com/glycerine/yogadb v0.22.0/go.mod h1:yPfRU7VndqcpEsSZbpi0w9gKaSbeSBX2OshLQdqSBJE=
-github.com/glycerine/zapx/v17 v17.2.6-jea-01 h1:0bfjqVXjqWww7K98xqIKQg8fElIVLxWYopSb0SCTBGE=
-github.com/glycerine/zapx/v17 v17.2.6-jea-01/go.mod h1:JBWHRbGsaf6xsfjiAh+u1rZUUoEVNEUnJIIYdJxb/1o=
+github.com/glycerine/zapx/v17 v17.2.6-jea-04 h1:/BgFH1mVBQyXmG9ZipV8aMdYF1rW4cAuKMMToaGSFJo=
+github.com/glycerine/zapx/v17 v17.2.6-jea-04/go.mod h1:2stRWKuVblufN0wyBVz8nqecxKEHXicRpg4oAkWvR5w=
 github.com/glycerine/zygomys/v9 v9.6.4 h1:lhSoxXAuiW6vXvrFQh/PbwWEO81hv3cVrMUUZ7o5G1w=
 github.com/glycerine/zygomys/v9 v9.6.4/go.mod h1:+5AzbzmLb9nv3wrE44I7ilaV1dxkm3u2BmkA7+xKCbI=
 github.com/golang/snappy v1.0.0 h1:Oy607GVXHs7RtbggtPBnr2RmDArIsAefDwvrdWvRhGs=

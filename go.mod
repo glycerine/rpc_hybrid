@@ -10,7 +10,7 @@ require (
 	github.com/cristalhq/base64 v0.1.2
 	github.com/glycerine/base58 v0.24.2
 	github.com/glycerine/blake3 v1.5.4
-	github.com/glycerine/bleve/v2 v2.6.4-jea-02
+	github.com/glycerine/bleve/v2 v2.6.4-jea-03
 	github.com/glycerine/cryrand v0.9.0
 	github.com/glycerine/fisherexact v0.3.6
 	github.com/glycerine/goconvey v0.0.0-20190410193231-58a59202ab31
@@ -63,7 +63,8 @@ require (
 	github.com/glycerine/fwd v1.1.4-beta.jea // indirect
 	github.com/glycerine/liner v0.0.0-20160121172638-72909af234e0 // indirect
 	github.com/glycerine/one_tree_rwmut v1.0.0 // indirect
-	github.com/glycerine/zapx/v17 v17.2.6-jea-01 // indirect
+	github.com/glycerine/vellum v1.2.1-jea-01 // indirect
+	github.com/glycerine/zapx/v17 v17.2.6-jea-04 // indirect
 	github.com/golang/snappy v1.0.0 // indirect
 	github.com/gopherjs/gopherjs v1.17.2 // indirect
 	github.com/json-iterator/go v0.0.0-20171115153421-f7279a603ede // indirect
@@ -80,10 +81,3 @@ require (
 	gonum.org/v1/gonum v0.16.0 // indirect
 	google.golang.org/protobuf v1.36.6 // indirect
 )
-
-//replace github.com/glycerine/idem => /Users/jaten/go/src/github.com/glycerine/idem
-//replace github.com/glycerine/porcupine => /Users/jaten/go/src/github.com/glycerine/porcupine
-//replace github.com/blevesearch/bleve/v2 => /home/jaten/go/src/github.com/glycerine/bleve
-//replace github.com/blevesearch/zapx/v17 => /home/jaten/go/src/github.com/glycerine/zapx
-//replace github.com/glycerine/greenpack => /home/jaten/go/src/github.com/glycerine/greenpack
-//replace github.com/glycerine/yogadb => /home/jaten/go/src/github.com/glycerine/yogadb
