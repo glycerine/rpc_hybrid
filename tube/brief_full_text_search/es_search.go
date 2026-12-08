@@ -647,6 +647,9 @@ func (a *esAPI) runSearch(ctx context.Context, expr string, o resolveOpts, r *es
 		if src := r.source.apply(h.hit.Doc.Source); src != nil {
 			ho["_source"] = src
 		}
+		if len(h.hit.Matched) > 0 {
+			ho["matched_queries"] = h.hit.Matched
+		}
 		if len(r.sortKeys) > 0 {
 			ho["sort"] = sortOut(r.sortKeys, h.sv, compiledFor(h.index).env)
 		}

@@ -11,6 +11,7 @@ import (
 	"math"
 	"net/netip"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -30,6 +31,8 @@ type esDoc struct {
 	ord   int // position in id order within the shard scan
 	len   map[string]int
 	toks  map[string][]string
+	// matched: the named queries (_name) the doc matched
+	matched []string
 }
 
 // esEnv is what evaluation needs besides the doc.
@@ -636,9 +639,51 @@ func compileQuery(q any) (esQuery, error) {
 		return nil, qErr("[%s] malformed query, expected [END_OBJECT] but found [FIELD_NAME]", keys[0])
 	}
 	for name, body := range m {
-		return compileNamed(name, body)
+		q, err := compileNamed(name, body)
+		if err != nil {
+			return nil, err
+		}
+		if n := queryName(body); n != "" {
+			return namedQuery(n, q), nil
+		}
+		return q, nil
 	}
 	return qAll, nil
+}
+
+// queryName is a query's _name: in its body, or in its body's one field
+// (term, match, knn, ... {"f": {..., "_name": n}}).
+func queryName(body any) string {
+	bm, _ := body.(map[string]any)
+	if n, ok := bm["_name"].(string); ok {
+		return n
+	}
+	if len(bm) == 1 {
+		for _, v := range bm {
+			if fm, ok := v.(map[string]any); ok {
+				if n, ok := fm["_name"].(string); ok {
+					return n
+				}
+			}
+		}
+	}
+	return ""
+}
+
+// namedQuery is q, which records name on each doc it matches (the hit's
+// matched_queries), keeping q's candidates.
+func namedQuery(name string, q esQuery) esQuery {
+	f := qFunc(func(e *esEnv, d *esDoc) (bool, float64) {
+		ok, s := q.match(e, d)
+		if ok && !slices.Contains(d.matched, name) {
+			d.matched = append(d.matched, name)
+		}
+		return ok, s
+	})
+	if p, ok := q.(qPruned); ok {
+		return qPruned{f, p.cands}
+	}
+	return f
 }
 
 func compileNamed(name string, body any) (esQuery, error) {

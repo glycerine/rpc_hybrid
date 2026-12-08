@@ -191,6 +191,8 @@ type ESHit struct {
 	Doc   DocRec  `json:"doc" zid:"0"`
 	Score float64 `json:"score" zid:"1"`
 	Sort  []byte  `json:"sort,omitempty" zid:"2"` // JSON array
+	// Matched are the named queries the doc matched (matched_queries)
+	Matched []string `json:"matched,omitempty" zid:"3"`
 }
 
 // ESPitRPC opens (Open) or closes a point in time on one shard replica.
