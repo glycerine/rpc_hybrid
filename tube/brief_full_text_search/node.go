@@ -441,6 +441,12 @@ func (n *Node) Close() {
 		n.mu.Unlock()
 		n.wg.Wait()
 		n.cfg.Transport.Close()
+		n.pits.mu.Lock()
+		for id, p := range n.pits.m {
+			p.release()
+			delete(n.pits.m, id)
+		}
+		n.pits.mu.Unlock()
 		for _, lr := range reps {
 			lr.rep.Close()
 			lr.sh.Close()
@@ -519,7 +525,7 @@ func (n *Node) handle(ctx context.Context, from NodeID, method string, req []byt
 		if lr == nil {
 			return nil, ErrNoReplica{Shard: q.Shard.String()}
 		}
-		resp, err := esPitShard(n, lr, &q)
+		resp, err := esPitShard(ctx, n, lr, &q)
 		if err != nil {
 			return nil, err
 		}

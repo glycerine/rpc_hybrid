@@ -14,6 +14,8 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
+
+	index "github.com/blevesearch/bleve_index_api"
 )
 
 // The shard phase of the ES search executor (DETAILED_DESIGN §20.5): scan
@@ -32,6 +34,18 @@ type esLocalPit struct {
 	gen    uint64
 	ttl    time.Duration
 	expiry time.Time
+	// r: the shard's bleve index pinned at seq (nil: the shard has no
+	// ES definition, or it could not be pinned): searches under the PIT
+	// read it (pitViewOf)
+	r index.IndexReader
+}
+
+// release lets go of the pinned snapshot.
+func (p *esLocalPit) release() {
+	if p.r != nil {
+		p.r.Close()
+		p.r = nil
+	}
 }
 
 type esLocalPits struct {
@@ -54,13 +68,14 @@ func (n *Node) sweepPits() {
 	}
 	n.pits.mu.Unlock()
 	for i, p := range dead {
+		p.release()
 		if lr := n.local(p.key); lr != nil {
 			lr.sh.UnpinOps(ids[i])
 		}
 	}
 }
 
-func esPitShard(n *Node, lr *localReplica, q *ESPitRPC) (*ESPitResp, error) {
+func esPitShard(ctx context.Context, n *Node, lr *localReplica, q *ESPitRPC) (*ESPitResp, error) {
 	n.sweepPits()
 	if q.Open {
 		// The PIT is the primary's LCP, not its GCP: every acknowledged
@@ -77,6 +92,14 @@ func esPitShard(n *Node, lr *localReplica, q *ESPitRPC) (*ESPitResp, error) {
 		id := randomHex(12)
 		ttl := time.Duration(q.TTLms) * time.Millisecond
 		p := &esLocalPit{key: q.Shard, uuid: lr.uuid, seq: m.LCP, gen: lr.sh.Gen(), ttl: ttl, expiry: time.Now().Add(ttl)}
+		if lr.sh.esMap.Load() != nil {
+			// the index pinned once it covers the LCP: the PIT is
+			// what it covers then (every op up to it is committed
+			// here, and it holds every write acked before the open)
+			if r, seq, err := lr.sh.pinIndex(ctx, m.LCP); err == nil {
+				p.r, p.seq = r, seq
+			}
+		}
 		lr.sh.PinOps(id, m.GCP)
 		n.pits.mu.Lock()
 		if n.pits.m == nil {
@@ -87,9 +110,12 @@ func esPitShard(n *Node, lr *localReplica, q *ESPitRPC) (*ESPitResp, error) {
 		return &ESPitResp{ID: id, Found: true}, nil
 	}
 	n.pits.mu.Lock()
-	_, found := n.pits.m[q.ID]
+	p, found := n.pits.m[q.ID]
 	delete(n.pits.m, q.ID)
 	n.pits.mu.Unlock()
+	if found {
+		p.release()
+	}
 	if found {
 		lr.sh.UnpinOps(q.ID)
 	}
@@ -121,6 +147,15 @@ func shardDocs(sh *Shard) ([]DocRec, error) {
 // every op above the PIT's seq undone by the before-image of the earliest
 // such op of each doc.
 func pitDocs(n *Node, lr *localReplica, id string) ([]DocRec, error) {
+	p, err := n.livePit(lr, id)
+	if err != nil {
+		return nil, err
+	}
+	return p.docs(lr.sh)
+}
+
+// livePit is the live PIT id on lr, its keep-alive extended.
+func (n *Node) livePit(lr *localReplica, id string) (*esLocalPit, error) {
 	n.pits.mu.Lock()
 	p := n.pits.m[id]
 	if p != nil {
@@ -130,17 +165,18 @@ func pitDocs(n *Node, lr *localReplica, id string) ([]DocRec, error) {
 	if p == nil || p.uuid != lr.uuid || p.gen != lr.sh.Gen() {
 		return nil, errPitMissing
 	}
-	cur, err := shardDocs(lr.sh)
-	if err != nil {
-		return nil, err
-	}
-	before := map[string]*DocRec{} // doc id -> state at seq (nil: absent)
-	touched := map[string]bool{}
+	return p, nil
+}
+
+// changedSince is the documents the ops above the PIT changed, each with
+// its state at the PIT (nil: absent then).
+func (p *esLocalPit) changedSince(sh *Shard) (map[string]*DocRec, error) {
+	before := map[string]*DocRec{}
 	from := p.seq + 1
 	for {
-		ops, err := lr.sh.OpsFrom(from, 4096, 8<<20)
+		ops, err := sh.OpsFrom(from, 4096, 8<<20)
 		if errors.Is(err, ErrOpsTruncated) {
-			if lr.sh.Meta().LCP < from {
+			if sh.Meta().LCP < from {
 				break // nothing above the PIT
 			}
 			return nil, errPitMissing
@@ -153,19 +189,32 @@ func pitDocs(n *Node, lr *localReplica, id string) ([]DocRec, error) {
 		}
 		for i := range ops {
 			op := &ops[i]
-			if !touched[op.DocID] {
-				touched[op.DocID] = true
+			if _, seen := before[op.DocID]; !seen {
 				before[op.DocID] = op.Prev
 			}
 		}
 		from = ops[len(ops)-1].Seq + 1
 	}
+	return before, nil
+}
+
+// docs is every document of the shard as of the PIT.
+func (p *esLocalPit) docs(sh *Shard) ([]DocRec, error) {
+	cur, err := shardDocs(sh)
+	if err != nil {
+		return nil, err
+	}
+	before, err := p.changedSince(sh)
+	if err != nil {
+		return nil, err
+	}
+	touched := before
 	if len(touched) == 0 {
 		return cur, nil
 	}
 	var out []DocRec
 	for _, d := range cur {
-		if !touched[d.ID] {
+		if _, changed := touched[d.ID]; !changed {
 			out = append(out, d)
 		}
 	}
@@ -348,14 +397,14 @@ func esScanShard(ctx context.Context, n *Node, lr *localReplica, q *ESScanRPC) (
 	var recs []DocRec
 	var view *esIxView
 	var err error
+	var release func()
 	if q.PIT != "" {
-		recs, err = pitDocs(n, lr, q.PIT)
+		view, release, err = pitViewOf(n, lr, q.PIT)
 	} else {
-		var release func()
 		view, release, err = ixViewOf(ctx, lr.sh, q.Mapping)
-		if err == nil {
-			defer release()
-		}
+	}
+	if err == nil {
+		defer release()
 	}
 	if err != nil {
 		return nil, err
@@ -369,7 +418,7 @@ func esScanShard(ctx context.Context, n *Node, lr *localReplica, q *ESScanRPC) (
 			return nil, err
 		}
 		if view != nil {
-			if recs, err = shardDocs(lr.sh); err != nil {
+			if recs, err = view.allRecs(); err != nil {
 				return nil, err
 			}
 			view = nil
@@ -380,7 +429,7 @@ func esScanShard(ctx context.Context, n *Node, lr *localReplica, q *ESScanRPC) (
 	mapping := q.Mapping
 	if noMappings(mapping) {
 		if view != nil {
-			if recs, err = shardDocs(lr.sh); err != nil {
+			if recs, err = view.allRecs(); err != nil {
 				return nil, err
 			}
 			view = nil
@@ -422,6 +471,9 @@ func esScanShard(ctx context.Context, n *Node, lr *localReplica, q *ESScanRPC) (
 		return &ESScanResp{Stats: b}, nil
 	}
 	hits := eval()
+	if view != nil && view.err != nil {
+		return nil, view.err
+	}
 	resp := &ESScanResp{Total: int64(len(hits))}
 	for _, h := range hits {
 		if resp.MaxScore == nil || h.score > *resp.MaxScore {

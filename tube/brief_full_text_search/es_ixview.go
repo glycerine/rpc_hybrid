@@ -45,7 +45,13 @@ type esIxView struct {
 	// seq: the index covered every op up to seq before the view was
 	// taken: a document at or below it is in the view as stored
 	seq uint64
-	local map[esLocalKey]*esFieldIx
+	// pit: the view is a point in time's pinned snapshot: documents are
+	// read as of it (before: the state at the PIT of those changed since,
+	// read once a search needs them)
+	pit    *esLocalPit
+	before map[string]*DocRec
+	err    error // reading as of the PIT failed
+	local  map[esLocalKey]*esFieldIx
 }
 
 // esFieldLengther is bleve's (glycerine fork) field length statistics.
@@ -89,33 +95,130 @@ func ixViewOf(ctx context.Context, sh *Shard, mapping []byte) (*esIxView, func()
 	if em == nil {
 		return v, func() {}, nil
 	}
-	if err := sh.WaitIndexed(ctx, sh.Meta().LCP); err != nil {
-		return nil, nil, err
-	}
-	v.seq = sh.indexed.Load()
-	sh.imu.Lock()
-	idx := sh.idx
-	sh.imu.Unlock()
-	ix, err := idx.Advanced()
+	r, seq, err := sh.pinIndex(ctx, sh.Meta().LCP)
 	if err != nil {
 		return nil, nil, err
 	}
-	r, err := ix.Reader()
-	if err != nil {
-		return nil, nil, err
-	}
-	fl, ok := r.(esFieldLengther)
-	if !ok {
+	if !v.use(r, em) {
 		r.Close()
 		return v, func() {}, nil
 	}
+	v.seq = seq
+	return v, func() { r.Close() }, nil
+}
+
+// use makes r the view's index, if it has field length statistics.
+func (v *esIxView) use(r index.IndexReader, em *esShardMap) bool {
+	fl, ok := r.(esFieldLengther)
+	if !ok {
+		return false
+	}
 	n, err := r.DocCount()
 	if err != nil {
-		r.Close()
-		return nil, nil, err
+		return false
 	}
 	v.r, v.fl, v.em, v.n = r, fl, em, int(n)
-	return v, func() { r.Close() }, nil
+	return true
+}
+
+// pinIndex waits until the shard's index covers seq, then returns a
+// reader of it and the seq it covers (at least seq: every op up to it,
+// none above). The reader must be closed.
+func (s *Shard) pinIndex(ctx context.Context, seq uint64) (index.IndexReader, uint64, error) {
+	if err := s.WaitIndexed(ctx, seq); err != nil {
+		return nil, 0, err
+	}
+	// indexing holds imu from its batch to recording what it covers
+	s.imu.Lock()
+	defer s.imu.Unlock()
+	covered := s.indexed.Load()
+	ix, err := s.idx.Advanced()
+	if err != nil {
+		return nil, 0, err
+	}
+	r, err := ix.Reader()
+	if err != nil {
+		return nil, 0, err
+	}
+	return r, covered, nil
+}
+
+// pitViewOf is the view of the point in time id on lr: its pinned
+// snapshot (release does not close it), or a view that serves nothing
+// when it has none.
+func pitViewOf(n *Node, lr *localReplica, id string) (*esIxView, func(), error) {
+	p, err := n.livePit(lr, id)
+	if err != nil {
+		return nil, nil, err
+	}
+	v := &esIxView{sh: lr.sh, pit: p, seq: p.seq}
+	if em := lr.sh.esMap.Load(); em != nil && p.r != nil {
+		v.use(p.r, em)
+	}
+	return v, func() {}, nil
+}
+
+// asOfPit is the document id as of the view's PIT, decoded (nil if it
+// was absent then).
+func (v *esIxView) asOfPit(id string) (*DocRec, map[string]any) {
+	if v.before == nil && v.err == nil {
+		v.before, v.err = v.pit.changedSince(v.sh)
+	}
+	if v.err != nil {
+		return nil, nil
+	}
+	if d, changed := v.before[id]; changed {
+		if d == nil {
+			return nil, nil
+		}
+		return d, v.sh.decodedOf(d)
+	}
+	rec, src, err := v.sh.cachedDoc(id)
+	if err != nil {
+		v.err = err
+		return nil, nil
+	}
+	return rec, src
+}
+
+// allRecs is every document of the view, in id order: as of its PIT, if
+// it has one.
+func (v *esIxView) allRecs() ([]DocRec, error) {
+	if v.pit != nil {
+		return v.pit.docs(v.sh)
+	}
+	return shardDocs(v.sh)
+}
+
+// rank sets each doc's ord (docs in id order) to its position among the
+// snapshot's ids, from its _id dictionary (sorted; it may still list
+// documents deleted since a merge: positions are unique and in id order,
+// as _shard_doc needs, not dense). False if it cannot.
+func (v *esIxView) rank(docs []*esDoc) bool {
+	if v.r == nil {
+		return false
+	}
+	fd, err := v.r.FieldDict("_id")
+	if err != nil {
+		return false
+	}
+	defer fd.Close()
+	pos, i := 0, 0
+	for i < len(docs) {
+		de, err := fd.Next()
+		if err != nil || de == nil {
+			return false
+		}
+		for i < len(docs) && docs[i].rec.ID < de.Term {
+			i++ // not in the dictionary: cannot be
+		}
+		if i < len(docs) && docs[i].rec.ID == de.Term {
+			docs[i].ord = pos
+			i++
+		}
+		pos++
+	}
+	return true
 }
 
 // field returns path's index in the view (text: its tokens; otherwise
@@ -273,8 +376,17 @@ func (v *esIxView) candDocs(index string, cand []int32) []*esDoc {
 	slab := make([]esDoc, 0, len(ids))
 	out := make([]*esDoc, 0, len(ids))
 	for _, x := range ids {
-		rec, src, err := v.sh.cachedDoc(x.id)
-		if err != nil || rec == nil {
+		var rec *DocRec
+		var src map[string]any
+		if v.pit != nil {
+			rec, src = v.asOfPit(x.id)
+		} else {
+			var err error
+			if rec, src, err = v.sh.cachedDoc(x.id); err != nil {
+				rec = nil
+			}
+		}
+		if rec == nil {
 			continue
 		}
 		d := esDoc{index: index, rec: rec, src: src, ord: len(slab)}
@@ -293,8 +405,9 @@ func index_id(n uint64) index.IndexInternalID { return index.NewIndexInternalID(
 // (candidates already read) are used in place of their own, their ord
 // becoming their position among all.
 func (v *esIxView) allDocs(index string, have []*esDoc) []*esDoc {
-	recs, err := shardDocs(v.sh)
+	recs, err := v.allRecs()
 	if err != nil {
+		v.err = err
 		return nil
 	}
 	byID := make(map[string]*esDoc, len(have))
@@ -315,15 +428,26 @@ func (v *esIxView) allDocs(index string, have []*esDoc) []*esDoc {
 	return out
 }
 
-// needsAll: the request's sort reads each document's position among
-// all of the shard's (_doc, _shard_doc).
-func (c *esCompiled) needsAll() bool {
-	for _, k := range c.sort {
-		if k.field == "_doc" || k.field == "_shard_doc" {
-			return true
+// needsPos: the request's sort reads each document's position among
+// the shard's (_doc, _shard_doc). all: one that only reading every
+// document gives (_doc where nested objects take positions of their own).
+func (c *esCompiled) needsPos() (pos, all bool) {
+	nested := false
+	for _, f := range c.env.fields {
+		if f.Nested != "" {
+			nested = true
 		}
 	}
-	return false
+	for _, k := range c.sort {
+		switch k.field {
+		case "_shard_doc":
+			pos = true
+		case "_doc":
+			pos = true
+			all = all || nested
+		}
+	}
+	return pos, all
 }
 
 // evalView runs a compiled request over a view: only the candidates its
@@ -331,9 +455,13 @@ func (c *esCompiled) needsAll() bool {
 // must see every term the query names).
 func (c *esCompiled) evalView(index string, v *esIxView, shardIx int) []scoredDoc {
 	c.env.ix = v
-	if !c.env.gather && !c.needsAll() && v.r != nil {
+	pos, all := c.needsPos()
+	if !c.env.gather && !all && v.r != nil {
 		if cand, ok := candsOf(c.query, c.env); ok {
 			sub := v.candDocs(index, cand)
+			if pos && !v.rank(sub) {
+				return c.evalOn(v.allDocs(index, nil), shardIx)
+			}
 			c.env.useDocsLazy(v.n, func() []*esDoc { return v.allDocs(index, sub) })
 			return c.evalOn1(sub, shardIx)
 		}

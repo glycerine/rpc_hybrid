@@ -45,7 +45,7 @@ func TestES_IxViewEqualsFullScan(t *testing.T) {
 		}
 		for _, os := range []bool{false, true} {
 			for _, qs := range corpusQueries {
-				for _, sortJSON := range []string{"", `[{"n":"desc"}]`, `[{"tag":"asc"},"_score"]`} {
+				for _, sortJSON := range []string{"", `[{"n":"desc"}]`, `[{"tag":"asc"},"_score"]`, `["_shard_doc"]`, `["_score","_shard_doc"]`} {
 					var sb []byte
 					if sortJSON != "" {
 						sb = []byte(sortJSON)

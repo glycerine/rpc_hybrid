@@ -6,6 +6,7 @@ package brief
 // See the header of es_http.go.
 
 import (
+	"context"
 	"fmt"
 	"slices"
 	"testing"
@@ -43,7 +44,7 @@ func TestES_PitAfterFailoverSeesAckedWrite(t *testing.T) {
 	eventually(t, "b is primary", func() bool { _, p := h.reps["b"].currentTerm(); return p })
 	n := &Node{}
 	lr := &localReplica{rep: h.reps["b"], sh: h.shards["b"], uuid: "u1"}
-	r, err := esPitShard(n, lr, &ESPitRPC{Shard: h.key, Open: true, TTLms: 60000})
+	r, err := esPitShard(context.Background(), n, lr, &ESPitRPC{Shard: h.key, Open: true, TTLms: 60000})
 	if err != nil {
 		t.Fatal(err)
 	}
