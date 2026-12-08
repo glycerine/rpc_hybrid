@@ -278,3 +278,9 @@ func watchPlacement(ctx context.Context, n *brief.Node, stderr io.Writer, grace,
 		}
 	}
 }
+
+// nodeName is the node's Tube member name, which is its Brief node id:
+// fresh (a name Tube made up for this start) for now.
+func nodeName(dataDir, fresh string) (string, error) {
+	return fresh, nil
+}
