@@ -10,6 +10,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -522,5 +523,46 @@ func TestWebdemo_DefaultIsBackendLocalhost(t *testing.T) {
 	var e2 bytes.Buffer
 	if code := webdemo(context.Background(), []string{"-local", "3", "-backend", "http://127.0.0.1:9300"}, &e2, nil); code != 2 {
 		t.Fatalf("-local with -backend: exit %d, want 2: %s", code, e2.String())
+	}
+}
+
+// "brief webdemo -local" with no N starts a one-node cluster; "-local N"
+// and "-local=N" still take N.
+func TestWebdemo_BareLocalIsOneNode(t *testing.T) {
+	for _, tc := range []struct {
+		args  []string
+		nodes string
+	}{
+		{[]string{"-local"}, "1-node"},
+		{[]string{"-local", "-listen", "127.0.0.1:0"}, "1-node"},
+		{[]string{"-local", "2"}, "2-node"},
+		{[]string{"-local=2"}, "2-node"},
+	} {
+		args := tc.args
+		if !slices.Contains(args, "-listen") {
+			args = append(slices.Clone(args), "-listen", "127.0.0.1:0")
+		}
+		ctx, cancel := context.WithCancel(context.Background())
+		ready := make(chan string, 1)
+		done := make(chan int, 1)
+		var errb bytes.Buffer
+		go func() {
+			done <- webdemo(ctx, args, &errb, func(u string) { ready <- u })
+		}()
+		select {
+		case <-ready:
+		case code := <-done:
+			cancel()
+			t.Fatalf("%v: exit %d: %s", tc.args, code, errb.String())
+		case <-time.After(30 * time.Second):
+			cancel()
+			t.Fatalf("%v: not ready", tc.args)
+		}
+		got := errb.String()
+		cancel()
+		<-done
+		if !strings.Contains(got, "started a "+tc.nodes+" cluster") {
+			t.Fatalf("%v: want a %s cluster: %q", tc.args, tc.nodes, got)
+		}
 	}
 }
