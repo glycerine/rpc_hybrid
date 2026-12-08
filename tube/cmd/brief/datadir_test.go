@@ -60,22 +60,21 @@ func docCount(t *testing.T, url, index string) int {
 }
 
 // brief serve keeps its Brief data (each shard's documents and bleve
-// index) on disk: in -data, else in the brief directory of its Tube
-// config's DataDir, else in the brief directory of rpc_hybrid's
-// GetServerDataDir. -memonly, for tests and demos, runs one node
+// index) on disk: in -data, else in the DataDir of its own config
+// (brief.default.config, which only lives in Tube's config directory),
+// else in the brief directory of rpc_hybrid's GetServerDataDir. -memonly, for tests and demos, runs one node
 // in memory and writes nothing to disk.
 func TestServeDataDirs(t *testing.T) {
 	root := t.TempDir()
 	t.Setenv("RPC25519_SERVER_DATA_DIR", root)
-	// -data, else the Tube config's DataDir, else the server data
-	// directory; Brief data in a brief directory of its own, never among
-	// Tube's own files (its Raft log) in DataDir
-	cfgDir := filepath.Join(t.TempDir(), "tubedata")
+	// -data, else brief.default.config's DataDir, else the server data
+	// directory's brief directory
+	cfgDir := filepath.Join(t.TempDir(), "briefdata")
 	for _, tc := range []struct {
 		flag, cfgData, want string
 	}{
 		{"", "", filepath.Join(root, "brief")},
-		{"", cfgDir, filepath.Join(cfgDir, "brief")},
+		{"", cfgDir, cfgDir},
 		{"/flag/dir", cfgDir, "/flag/dir"},
 	} {
 		if d, err := briefDataDirPath(tc.flag, &tube.TubeConfig{DataDir: tc.cfgData}); err != nil || d != tc.want {
