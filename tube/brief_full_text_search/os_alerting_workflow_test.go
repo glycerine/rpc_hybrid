@@ -91,3 +91,49 @@ func TestOS_AlertingWorkflowCond(t *testing.T) {
 		}
 	}
 }
+
+// TestOS_AlertingWorkflowChainedFindings: a doc-level delegate with
+// chained_monitor_findings considers only the documents the delegate it
+// names matched in the same execution, and that delegate must run
+// before it (OpenSearch 3.10.1, probed: errors 1,3,4 then h1 among them
+// 1,4, not 1,2,4).
+func TestOS_AlertingWorkflowChainedFindings(t *testing.T) {
+	env := newAlertEnv(t)
+	env.must(200, "PUT", "/alert-cf", `{"mappings":{"properties":{"level":{"type":"keyword"},"host":{"type":"keyword"}}}}`)
+	mk := func(name, q string) string {
+		return env.must(201, "POST", "/_plugins/_alerting/monitors?refresh=true", `{"type":"monitor","monitor_type":"doc_level_monitor","name":"`+name+`","enabled":false,
+			"schedule":{"period":{"interval":1,"unit":"MINUTES"}},"inputs":[{"doc_level_input":{"description":"","indices":["alert-cf"],
+			"queries":[{"id":"q","name":"q","query":"`+q+`","tags":["t"]}]}}],
+			"triggers":[{"document_level_trigger":{"name":"tr","severity":"1","condition":{"script":{"source":"query[tag=t]","lang":"painless"}},"actions":[]}}]}`)["_id"].(string)
+	}
+	a := mk("alert-cfa", `level:\"error\"`)
+	c := mk("alert-cfc", `host:\"h1\"`)
+	wf := func(d1, d2, chainedOn string, chainedTo string) string {
+		cmf := func(id string) string {
+			if id != chainedOn {
+				return ""
+			}
+			return `,"chained_monitor_findings":{"monitor_id":"` + chainedTo + `"}`
+		}
+		return `{"name":"alert-cf","schedule":{"period":{"interval":1,"unit":"MINUTES"}},"enabled":false,
+			"inputs":[{"composite_input":{"sequence":{"delegates":[{"order":1,"monitor_id":"` + d1 + `"` + cmf(d1) + `},{"order":2,"monitor_id":"` + d2 + `"` + cmf(d2) + `}]}}}]}`
+	}
+	bad := env.must(400, "POST", "/_plugins/_alerting/workflows", wf(a, c, a, c))
+	if get(bad, "error.reason") != "Validation Failed: 1: Chained Findings Monitor "+c+" should be executed before monitor "+a+";" {
+		t.Fatalf("bad %v", bad)
+	}
+	r := env.must(201, "POST", "/_plugins/_alerting/workflows", wf(a, c, c, a))
+	d2 := get(r, "workflow.inputs.0.composite_input.sequence.delegates.1")
+	if get(d2, "monitor_id") != c || get(d2, "chained_monitor_findings.monitor_id") != a || jsonStr(get(d2, "chained_monitor_findings.monitor_ids")) != `[]` {
+		t.Fatalf("stored %v", get(r, "workflow.inputs"))
+	}
+	wid := r["_id"].(string)
+	for _, d := range [][3]string{{"1", "error", "h1"}, {"2", "info", "h1"}, {"3", "error", "h2"}, {"4", "error", "h1"}} {
+		env.must(201, "PUT", "/alert-cf/_doc/"+d[0]+"?refresh=true", `{"level":"`+d[1]+`","host":"`+d[2]+`"}`)
+	}
+	r = env.must(200, "POST", "/_plugins/_alerting/workflows/"+wid+"/_execute", "")
+	if jsonStr(get(r, "monitor_run_results.0.input_results.results")) != `[{"q":["1|alert-cf","3|alert-cf","4|alert-cf"]}]` ||
+		jsonStr(get(r, "monitor_run_results.1.input_results.results")) != `[{"q":["1|alert-cf","4|alert-cf"]}]` {
+		t.Fatalf("run %v", get(r, "monitor_run_results"))
+	}
+}
