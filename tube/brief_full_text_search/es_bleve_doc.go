@@ -216,7 +216,6 @@ var sourceOpts = jsonv2.JoinOptions(json.DefaultOptionsV1(), jsonv2.WithUnmarsha
 // the bytes as they are (json.Decoder reads them into a buffer of its
 // own first).
 func decodeSource(b []byte) (map[string]any, error) {
-	sourceDecodes.Add(1)
 	var m map[string]any
 	if err := jsonv2.Unmarshal(b, &m, sourceOpts); err != nil {
 		// what v1 tolerates and v2 does not (data after the value)

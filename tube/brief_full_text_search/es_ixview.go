@@ -196,8 +196,8 @@ func (fx *esFieldIx) prefixed(p string) ([]string, bool) {
 }
 
 // candDocs reads the candidates' documents (bleve document numbers,
-// ascending) from the store, in id order: a document deleted since the
-// view is left out.
+// ascending), decoded (sourceCache), in id order: a document deleted
+// since the view is left out.
 func (v *esIxView) candDocs(index string, cand []int32) []*esDoc {
 	ids := make([]string, 0, len(cand))
 	for _, c := range cand {
@@ -208,22 +208,14 @@ func (v *esIxView) candDocs(index string, cand []int32) []*esDoc {
 	}
 	sort.Strings(ids)
 	slab := make([]esDoc, 0, len(ids))
-	recs := make([]DocRec, 0, len(ids))
+	out := make([]*esDoc, 0, len(ids))
 	for _, id := range ids {
-		d, err := v.sh.Get(id)
-		if err != nil || d == nil {
+		rec, src, err := v.sh.cachedDoc(id)
+		if err != nil || rec == nil {
 			continue
 		}
-		recs = append(recs, *d)
-	}
-	out := make([]*esDoc, len(recs))
-	for i := range recs {
-		src, err := decodeSource(recs[i].Source)
-		if err != nil {
-			src = map[string]any{}
-		}
-		slab = append(slab, esDoc{index: index, rec: &recs[i], src: src, ord: i})
-		out[i] = &slab[i]
+		slab = append(slab, esDoc{index: index, rec: rec, src: src, ord: len(slab)})
+		out = append(out, &slab[len(slab)-1])
 	}
 	return out
 }
@@ -250,11 +242,7 @@ func (v *esIxView) allDocs(index string, have []*esDoc) []*esDoc {
 			out[i] = d
 			continue
 		}
-		src, err := decodeSource(recs[i].Source)
-		if err != nil {
-			src = map[string]any{}
-		}
-		slab[i] = esDoc{index: index, rec: &recs[i], src: src, ord: i}
+		slab[i] = esDoc{index: index, rec: &recs[i], src: v.sh.decodedOf(&recs[i]), ord: i}
 		out[i] = &slab[i]
 	}
 	return out

@@ -49,6 +49,10 @@ type NodeConfig struct {
 	// source in its doc and op records), while a rolling upgrade may yet
 	// be rolled back. See ShardConfig.StoreFormat.
 	StoreFormat int
+	// SourceCacheBytes bounds the decoded sources searches keep for the
+	// next (es_source_cache.go; 0: 64 MB). The cache is the process's:
+	// the last node started sets it.
+	SourceCacheBytes int64
 }
 
 func (c *NodeConfig) fill() {
@@ -198,6 +202,9 @@ type Node struct {
 // StartNode registers the node in the control plane and starts its loops.
 func StartNode(ctx context.Context, cfg NodeConfig) (*Node, error) {
 	cfg.fill()
+	if cfg.SourceCacheBytes > 0 {
+		setSourceCacheBytes(cfg.SourceCacheBytes)
+	}
 	if cfg.CP == nil || cfg.Transport == nil || cfg.Membership == nil || cfg.Info.ID == "" {
 		return nil, errors.New("brief: NodeConfig needs Info.ID, CP, Transport and Membership")
 	}

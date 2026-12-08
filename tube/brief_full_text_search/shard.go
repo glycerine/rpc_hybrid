@@ -1538,6 +1538,7 @@ func (s *Shard) DocCount() (uint64, error) {
 func (s *Shard) Close() error {
 	var err error
 	s.once.Do(func() {
+		theSourceCache.dropShard(s)
 		s.mu.Lock()
 		nm := s.meta
 		err = s.commitMeta(&nm, nil)
