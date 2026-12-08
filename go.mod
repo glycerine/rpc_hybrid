@@ -88,4 +88,4 @@ replace github.com/blevesearch/bleve/v2 => /home/jaten/go/src/github.com/glyceri
 
 replace github.com/blevesearch/zapx/v17 => /home/jaten/go/src/github.com/glycerine/zapx
 
-replace github.com/glycerine/greenpack => /home/jaten/go/src/github.com/glycerine/greenpack-zcb
+replace github.com/glycerine/greenpack => /home/jaten/go/src/github.com/glycerine/greenpack
