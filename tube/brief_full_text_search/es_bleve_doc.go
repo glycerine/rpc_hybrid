@@ -304,3 +304,10 @@ func esValueNeedsDynamic(v any, fields map[string]*esField, p string) bool {
 	}
 	return false
 }
+
+// decodeSource decodes a stored _source: for now decodeJSONNumber.
+func decodeSource(b []byte) (map[string]any, error) {
+	var m map[string]any
+	err := decodeJSONNumber(b, &m)
+	return m, err
+}
