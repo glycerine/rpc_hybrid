@@ -2404,9 +2404,9 @@ func (s *Server) SendOneWayMessage(ctx context.Context, msg *Message, errWriteDu
 			lenAutoCli := len(s.autoClients) + 1
 			s.mut.Unlock()
 			_ = lenAutoCli
-			alwaysPrintf("%v server(%p) did not find destAddr (msg.HDR.To='%v') in "+
-				"remote2pair, but cfg.ServerAutoCreateClientsToDialOtherServers"+
-				" is true so spinning up new client... for a total of %v autoClients", s.name, s, msg.HDR.To, lenAutoCli)
+			//alwaysPrintf("%v server(%p) did not find destAddr (msg.HDR.To='%v') in "+
+			//	"remote2pair, but cfg.ServerAutoCreateClientsToDialOtherServers"+
+			//	" is true so spinning up new client... for a total of %v autoClients", s.name, s, msg.HDR.To, lenAutoCli)
 		}
 		dest, err1 := ipaddr.StripNanomsgAddressPrefix(msg.HDR.To)
 		panicOn(err1)
