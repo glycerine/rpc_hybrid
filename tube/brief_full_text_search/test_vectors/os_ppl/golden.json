@@ -1733,5 +1733,120 @@
   "status": 200,
   "content_type": "application/json; charset=UTF-8",
   "body": "{\n  \"schema\": [\n    {\n      \"name\": \"count()\",\n      \"type\": \"bigint\"\n    },\n    {\n      \"name\": \"host\",\n      \"type\": \"string\"\n    },\n    {\n      \"name\": \"dc\",\n      \"type\": \"string\"\n    }\n  ],\n  \"datarows\": [\n    [\n      3,\n      \"a\",\n      null\n    ],\n    [\n      2,\n      \"b\",\n      null\n    ],\n    [\n      1,\n      \"c\",\n      null\n    ],\n    [\n      1,\n      \"d\",\n      null\n    ],\n    [\n      1,\n      \"e\",\n      null\n    ],\n    [\n      2,\n      null,\n      \"east\"\n    ],\n    [\n      1,\n      null,\n      \"north\"\n    ],\n    [\n      1,\n      null,\n      \"west\"\n    ]\n  ],\n  \"total\": 8,\n  \"size\": 8\n}"
+ },
+ "source=ppl-t | anti join left=l right=r ON l.host = r.host ppl-h | fields host, status": {
+  "status": 200,
+  "content_type": "application/json; charset=UTF-8",
+  "body": "{\n  \"schema\": [\n    {\n      \"name\": \"host\",\n      \"type\": \"string\"\n    },\n    {\n      \"name\": \"status\",\n      \"type\": \"int\"\n    }\n  ],\n  \"datarows\": [\n    [\n      \"d\",\n      301\n    ],\n    [\n      \"e\",\n      503\n    ]\n  ],\n  \"total\": 2,\n  \"size\": 2\n}"
+ },
+ "source=ppl-t | bin bytes span=100 | fields bytes": {
+  "status": 200,
+  "content_type": "application/json; charset=UTF-8",
+  "body": "{\n  \"schema\": [\n    {\n      \"name\": \"bytes\",\n      \"type\": \"string\"\n    }\n  ],\n  \"datarows\": [\n    [\n      \"100-200\"\n    ],\n    [\n      \"200-300\"\n    ],\n    [\n      \"300-400\"\n    ],\n    [\n      \"400-500\"\n    ],\n    [\n      \"500-600\"\n    ],\n    [\n      \"0-100\"\n    ],\n    [\n      \"200-300\"\n    ],\n    [\n      \"0-100\"\n    ]\n  ],\n  \"total\": 8,\n  \"size\": 8\n}"
+ },
+ "source=ppl-t | bin rt bins=3 | fields rt": {
+  "status": 200,
+  "content_type": "application/json; charset=UTF-8",
+  "body": "{\n  \"schema\": [\n    {\n      \"name\": \"rt\",\n      \"type\": \"string\"\n    }\n  ],\n  \"datarows\": [\n    [\n      \"0-1\"\n    ],\n    [\n      \"1-2\"\n    ],\n    [\n      \"2-3\"\n    ],\n    [\n      \"0-1\"\n    ],\n    [\n      null\n    ],\n    [\n      \"3-4\"\n    ],\n    [\n      \"0-1\"\n    ],\n    [\n      null\n    ]\n  ],\n  \"total\": 8,\n  \"size\": 8\n}"
+ },
+ "source=ppl-t | chart avg(bytes) over host by ok": {
+  "status": 200,
+  "content_type": "application/json; charset=UTF-8",
+  "body": "{\n  \"schema\": [\n    {\n      \"name\": \"host\",\n      \"type\": \"string\"\n    },\n    {\n      \"name\": \"ok\",\n      \"type\": \"string\"\n    },\n    {\n      \"name\": \"avg(bytes)\",\n      \"type\": \"double\"\n    }\n  ],\n  \"datarows\": [\n    [\n      \"a\",\n      \"FALSE\",\n      275.0\n    ],\n    [\n      \"a\",\n      \"TRUE\",\n      100.0\n    ],\n    [\n      \"b\",\n      \"FALSE\",\n      200.0\n    ],\n    [\n      \"b\",\n      \"TRUE\",\n      500.0\n    ],\n    [\n      \"c\",\n      \"TRUE\",\n      400.0\n    ],\n    [\n      \"d\",\n      \"TRUE\",\n      0.0\n    ],\n    [\n      \"e\",\n      \"FALSE\",\n      50.0\n    ]\n  ],\n  \"total\": 7,\n  \"size\": 7\n}"
+ },
+ "source=ppl-t | chart count() by host": {
+  "status": 200,
+  "content_type": "application/json; charset=UTF-8",
+  "body": "{\n  \"schema\": [\n    {\n      \"name\": \"host\",\n      \"type\": \"string\"\n    },\n    {\n      \"name\": \"count()\",\n      \"type\": \"bigint\"\n    }\n  ],\n  \"datarows\": [\n    [\n      \"a\",\n      3\n    ],\n    [\n      \"b\",\n      2\n    ],\n    [\n      \"c\",\n      1\n    ],\n    [\n      \"d\",\n      1\n    ],\n    [\n      \"e\",\n      1\n    ]\n  ],\n  \"total\": 5,\n  \"size\": 5\n}"
+ },
+ "source=ppl-t | cross join left=l right=r ppl-h | stats count()": {
+  "status": 400,
+  "content_type": "text/plain; charset=UTF-8",
+  "body": "{\n  \"error\": {\n    \"reason\": \"Invalid Query\",\n    \"details\": \"[ppl-h] is not a valid term at this part of the query: '...join left=l right=r ppl-h' <-- HERE. Expecting tokens: 'WHERE', 'ON', 'HINT.LEFT', 'HINT.RIGHT'\",\n    \"type\": \"SyntaxCheckException\"\n  },\n  \"status\": 400\n}"
+ },
+ "source=ppl-t | eval a = array(1, 2) | expand a | fields host, a | head 4": {
+  "status": 200,
+  "content_type": "application/json; charset=UTF-8",
+  "body": "{\n  \"schema\": [\n    {\n      \"name\": \"host\",\n      \"type\": \"string\"\n    },\n    {\n      \"name\": \"a\",\n      \"type\": \"int\"\n    }\n  ],\n  \"datarows\": [\n    [\n      \"a\",\n      1\n    ],\n    [\n      \"a\",\n      2\n    ],\n    [\n      \"b\",\n      1\n    ],\n    [\n      \"b\",\n      2\n    ]\n  ],\n  \"total\": 4,\n  \"size\": 4\n}"
+ },
+ "source=ppl-t | fields host, bytes | appendcol [ stats sum(bytes) as total ]": {
+  "status": 200,
+  "content_type": "application/json; charset=UTF-8",
+  "body": "{\n  \"schema\": [\n    {\n      \"name\": \"host\",\n      \"type\": \"string\"\n    },\n    {\n      \"name\": \"bytes\",\n      \"type\": \"bigint\"\n    },\n    {\n      \"name\": \"total\",\n      \"type\": \"bigint\"\n    }\n  ],\n  \"datarows\": [\n    [\n      \"a\",\n      100,\n      1800\n    ],\n    [\n      \"b\",\n      200,\n      null\n    ],\n    [\n      \"a\",\n      300,\n      null\n    ],\n    [\n      \"c\",\n      400,\n      null\n    ],\n    [\n      \"b\",\n      500,\n      null\n    ],\n    [\n      \"d\",\n      0,\n      null\n    ],\n    [\n      \"a\",\n      250,\n      null\n    ],\n    [\n      \"e\",\n      50,\n      null\n    ]\n  ],\n  \"total\": 8,\n  \"size\": 8\n}"
+ },
+ "source=ppl-t | fields host, bytes, small | addtotals": {
+  "status": 200,
+  "content_type": "application/json; charset=UTF-8",
+  "body": "{\n  \"schema\": [\n    {\n      \"name\": \"host\",\n      \"type\": \"string\"\n    },\n    {\n      \"name\": \"bytes\",\n      \"type\": \"bigint\"\n    },\n    {\n      \"name\": \"small\",\n      \"type\": \"smallint\"\n    },\n    {\n      \"name\": \"Total\",\n      \"type\": \"bigint\"\n    }\n  ],\n  \"datarows\": [\n    [\n      \"a\",\n      100,\n      1,\n      101\n    ],\n    [\n      \"b\",\n      200,\n      2,\n      202\n    ],\n    [\n      \"a\",\n      300,\n      3,\n      303\n    ],\n    [\n      \"c\",\n      400,\n      4,\n      404\n    ],\n    [\n      \"b\",\n      500,\n      5,\n      505\n    ],\n    [\n      \"d\",\n      0,\n      null,\n      null\n    ],\n    [\n      \"a\",\n      250,\n      7,\n      257\n    ],\n    [\n      \"e\",\n      50,\n      null,\n      null\n    ]\n  ],\n  \"total\": 8,\n  \"size\": 8\n}"
+ },
+ "source=ppl-t | fields host, bytes, small | addtotals col=true labelfield=host label=ALL": {
+  "status": 400,
+  "content_type": "text/plain; charset=UTF-8",
+  "body": "{\n  \"error\": {\n    \"reason\": \"Invalid Query\",\n    \"details\": \"[host] is not a valid term at this part of the query: '...col=true labelfield=host' <-- HERE. Expecting tokens: 'ADDTOTALS'\",\n    \"type\": \"SyntaxCheckException\"\n  },\n  \"status\": 400\n}"
+ },
+ "source=ppl-t | fields host, city | mvcombine city": {
+  "status": 200,
+  "content_type": "application/json; charset=UTF-8",
+  "body": "{\n  \"schema\": [\n    {\n      \"name\": \"host\",\n      \"type\": \"string\"\n    },\n    {\n      \"name\": \"city\",\n      \"type\": \"array\"\n    }\n  ],\n  \"datarows\": [\n    [\n      \"a\",\n      [\n        \"Paris\",\n        \"Paris\",\n        \"Paris\"\n      ]\n    ],\n    [\n      \"b\",\n      [\n        \"London\",\n        \"Berlin\"\n      ]\n    ],\n    [\n      \"c\",\n      null\n    ],\n    [\n      \"d\",\n      [\n        \"Rome\"\n      ]\n    ],\n    [\n      \"e\",\n      [\n        \"Oslo\"\n      ]\n    ]\n  ],\n  \"total\": 5,\n  \"size\": 5\n}"
+ },
+ "source=ppl-t | fields host, msg | spath input=msg": {
+  "status": 200,
+  "content_type": "application/json; charset=UTF-8",
+  "body": "{\n  \"schema\": [\n    {\n      \"name\": \"host\",\n      \"type\": \"string\"\n    },\n    {\n      \"name\": \"msg\",\n      \"type\": \"struct\"\n    }\n  ],\n  \"datarows\": [\n    [\n      \"a\",\n      {}\n    ],\n    [\n      \"b\",\n      {}\n    ],\n    [\n      \"a\",\n      {}\n    ],\n    [\n      \"c\",\n      {}\n    ],\n    [\n      \"b\",\n      {}\n    ],\n    [\n      \"d\",\n      {}\n    ],\n    [\n      \"a\",\n      {}\n    ],\n    [\n      \"e\",\n      {}\n    ]\n  ],\n  \"total\": 8,\n  \"size\": 8\n}"
+ },
+ "source=ppl-t | fields host, status | head 2 | transpose": {
+  "status": 200,
+  "content_type": "application/json; charset=UTF-8",
+  "body": "{\n  \"schema\": [\n    {\n      \"name\": \"column\",\n      \"type\": \"string\"\n    },\n    {\n      \"name\": \"row 1\",\n      \"type\": \"string\"\n    },\n    {\n      \"name\": \"row 2\",\n      \"type\": \"string\"\n    },\n    {\n      \"name\": \"row 3\",\n      \"type\": \"string\"\n    },\n    {\n      \"name\": \"row 4\",\n      \"type\": \"string\"\n    },\n    {\n      \"name\": \"row 5\",\n      \"type\": \"string\"\n    }\n  ],\n  \"datarows\": [\n    [\n      \"host\",\n      \"a\",\n      \"b\",\n      null,\n      null,\n      null\n    ],\n    [\n      \"status\",\n      \"200\",\n      \"404\",\n      null,\n      null,\n      null\n    ]\n  ],\n  \"total\": 2,\n  \"size\": 2\n}"
+ },
+ "source=ppl-t | fields host, status | rare host": {
+  "status": 200,
+  "content_type": "application/json; charset=UTF-8",
+  "body": "{\n  \"schema\": [\n    {\n      \"name\": \"host\",\n      \"type\": \"string\"\n    },\n    {\n      \"name\": \"count\",\n      \"type\": \"bigint\"\n    }\n  ],\n  \"datarows\": [\n    [\n      \"c\",\n      1\n    ],\n    [\n      \"d\",\n      1\n    ],\n    [\n      \"e\",\n      1\n    ],\n    [\n      \"b\",\n      2\n    ],\n    [\n      \"a\",\n      3\n    ]\n  ],\n  \"total\": 5,\n  \"size\": 5\n}"
+ },
+ "source=ppl-t | fields host, user | flatten user": {
+  "status": 200,
+  "content_type": "application/json; charset=UTF-8",
+  "body": "{\n  \"schema\": [\n    {\n      \"name\": \"host\",\n      \"type\": \"string\"\n    },\n    {\n      \"name\": \"user\",\n      \"type\": \"struct\"\n    }\n  ],\n  \"datarows\": [\n    [\n      \"a\",\n      {\n        \"first\": \"alice\",\n        \"age\": 30\n      }\n    ],\n    [\n      \"b\",\n      {\n        \"first\": \"bob\",\n        \"age\": 25\n      }\n    ],\n    [\n      \"a\",\n      {\n        \"first\": \"carol\",\n        \"age\": 41\n      }\n    ],\n    [\n      \"c\",\n      {\n        \"first\": \"dan\",\n        \"age\": 35\n      }\n    ],\n    [\n      \"b\",\n      {\n        \"first\": \"eve\"\n      }\n    ],\n    [\n      \"d\",\n      {\n        \"first\": \"frank\",\n        \"age\": 52\n      }\n    ],\n    [\n      \"a\",\n      {\n        \"first\": \"gina\",\n        \"age\": 30\n      }\n    ],\n    [\n      \"e\",\n      null\n    ]\n  ],\n  \"total\": 8,\n  \"size\": 8\n}"
+ },
+ "source=ppl-t | fillnull with 'x' in city | fields city": {
+  "status": 200,
+  "content_type": "application/json; charset=UTF-8",
+  "body": "{\n  \"schema\": [\n    {\n      \"name\": \"city\",\n      \"type\": \"string\"\n    }\n  ],\n  \"datarows\": [\n    [\n      \"Paris\"\n    ],\n    [\n      \"London\"\n    ],\n    [\n      \"Paris\"\n    ],\n    [\n      \"x\"\n    ],\n    [\n      \"Berlin\"\n    ],\n    [\n      \"Rome\"\n    ],\n    [\n      \"Paris\"\n    ],\n    [\n      \"Oslo\"\n    ]\n  ],\n  \"total\": 8,\n  \"size\": 8\n}"
+ },
+ "source=ppl-t | full join left=l right=r ON l.host = r.host ppl-h | fields l.host, r.host, status": {
+  "status": 400,
+  "content_type": "text/plain; charset=UTF-8",
+  "body": "{\n  \"error\": {\n    \"reason\": \"Invalid Query\",\n    \"details\": \"Join type FULL is performance sensitive. Set plugins.calcite.all_join_types.allowed to true to enable it.\",\n    \"type\": \"SemanticCheckException\"\n  },\n  \"status\": 400\n}"
+ },
+ "source=ppl-t | right join left=l right=r ON l.host = r.host ppl-h | fields r.host, status, dc": {
+  "status": 400,
+  "content_type": "text/plain; charset=UTF-8",
+  "body": "{\n  \"error\": {\n    \"reason\": \"Invalid Query\",\n    \"details\": \"Join type RIGHT is performance sensitive. Set plugins.calcite.all_join_types.allowed to true to enable it.\",\n    \"type\": \"SemanticCheckException\"\n  },\n  \"status\": 400\n}"
+ },
+ "source=ppl-t | semi join left=l right=r ON l.host = r.host ppl-h | fields host, status": {
+  "status": 200,
+  "content_type": "application/json; charset=UTF-8",
+  "body": "{\n  \"schema\": [\n    {\n      \"name\": \"host\",\n      \"type\": \"string\"\n    },\n    {\n      \"name\": \"status\",\n      \"type\": \"int\"\n    }\n  ],\n  \"datarows\": [\n    [\n      \"a\",\n      200\n    ],\n    [\n      \"b\",\n      404\n    ],\n    [\n      \"a\",\n      500\n    ],\n    [\n      \"c\",\n      200\n    ],\n    [\n      \"b\",\n      200\n    ],\n    [\n      \"a\",\n      200\n    ]\n  ],\n  \"total\": 6,\n  \"size\": 6\n}"
+ },
+ "source=ppl-t | sort ts | streamstats avg(bytes) by host | fields host, bytes": {
+  "status": 200,
+  "content_type": "application/json; charset=UTF-8",
+  "body": "{\n  \"schema\": [\n    {\n      \"name\": \"host\",\n      \"type\": \"string\"\n    },\n    {\n      \"name\": \"bytes\",\n      \"type\": \"bigint\"\n    }\n  ],\n  \"datarows\": [\n    [\n      \"e\",\n      50\n    ],\n    [\n      \"a\",\n      100\n    ],\n    [\n      \"b\",\n      200\n    ],\n    [\n      \"a\",\n      300\n    ],\n    [\n      \"c\",\n      400\n    ],\n    [\n      \"b\",\n      500\n    ],\n    [\n      \"d\",\n      0\n    ],\n    [\n      \"a\",\n      250\n    ]\n  ],\n  \"total\": 8,\n  \"size\": 8\n}"
+ },
+ "source=ppl-t | sort ts | streamstats count() as n, sum(bytes) as running | fields bytes, n, running": {
+  "status": 200,
+  "content_type": "application/json; charset=UTF-8",
+  "body": "{\n  \"schema\": [\n    {\n      \"name\": \"bytes\",\n      \"type\": \"bigint\"\n    },\n    {\n      \"name\": \"n\",\n      \"type\": \"bigint\"\n    },\n    {\n      \"name\": \"running\",\n      \"type\": \"bigint\"\n    }\n  ],\n  \"datarows\": [\n    [\n      50,\n      1,\n      50\n    ],\n    [\n      100,\n      2,\n      150\n    ],\n    [\n      200,\n      3,\n      350\n    ],\n    [\n      300,\n      4,\n      650\n    ],\n    [\n      400,\n      5,\n      1050\n    ],\n    [\n      500,\n      6,\n      1550\n    ],\n    [\n      0,\n      7,\n      1550\n    ],\n    [\n      250,\n      8,\n      1800\n    ]\n  ],\n  \"total\": 8,\n  \"size\": 8\n}"
+ },
+ "source=ppl-t | sort ts | streamstats window=2 sum(bytes) as s2 | fields bytes, s2": {
+  "status": 200,
+  "content_type": "application/json; charset=UTF-8",
+  "body": "{\n  \"schema\": [\n    {\n      \"name\": \"bytes\",\n      \"type\": \"bigint\"\n    },\n    {\n      \"name\": \"s2\",\n      \"type\": \"bigint\"\n    }\n  ],\n  \"datarows\": [\n    [\n      50,\n      50\n    ],\n    [\n      100,\n      150\n    ],\n    [\n      200,\n      300\n    ],\n    [\n      300,\n      500\n    ],\n    [\n      400,\n      700\n    ],\n    [\n      500,\n      900\n    ],\n    [\n      0,\n      500\n    ],\n    [\n      250,\n      250\n    ]\n  ],\n  \"total\": 8,\n  \"size\": 8\n}"
+ },
+ "source=ppl-t | stats count() by host | appendpipe [ stats sum(count()) as total ]": {
+  "status": 400,
+  "content_type": "text/plain; charset=UTF-8",
+  "body": "{\n  \"error\": {\n    \"reason\": \"Invalid Query\",\n    \"details\": \"[(] is not a valid term at this part of the query: '...pe [ stats sum(count(' <-- HERE. extraneous input '(' expecting ')'\",\n    \"type\": \"SyntaxCheckException\"\n  },\n  \"status\": 400\n}"
  }
 }

@@ -1078,5 +1078,74 @@
  },
  {
   "q": "source=ppl-t | rex field=nope '(?<x>a)'"
+ },
+ {
+  "q": "source=ppl-t | right join left=l right=r ON l.host = r.host ppl-h | fields r.host, status, dc"
+ },
+ {
+  "q": "source=ppl-t | full join left=l right=r ON l.host = r.host ppl-h | fields l.host, r.host, status"
+ },
+ {
+  "q": "source=ppl-t | semi join left=l right=r ON l.host = r.host ppl-h | fields host, status"
+ },
+ {
+  "q": "source=ppl-t | anti join left=l right=r ON l.host = r.host ppl-h | fields host, status"
+ },
+ {
+  "q": "source=ppl-t | cross join left=l right=r ppl-h | stats count()"
+ },
+ {
+  "q": "source=ppl-t | sort ts | streamstats count() as n, sum(bytes) as running | fields bytes, n, running"
+ },
+ {
+  "q": "source=ppl-t | sort ts | streamstats avg(bytes) by host | fields host, bytes"
+ },
+ {
+  "q": "source=ppl-t | sort ts | streamstats window=2 sum(bytes) as s2 | fields bytes, s2"
+ },
+ {
+  "q": "source=ppl-t | chart count() by host"
+ },
+ {
+  "q": "source=ppl-t | chart avg(bytes) over host by ok"
+ },
+ {
+  "q": "source=ppl-t | bin bytes span=100 | fields bytes"
+ },
+ {
+  "q": "source=ppl-t | bin rt bins=3 | fields rt"
+ },
+ {
+  "q": "source=ppl-t | fields host, bytes | appendcol [ stats sum(bytes) as total ]"
+ },
+ {
+  "q": "source=ppl-t | stats count() by host | appendpipe [ stats sum(count()) as total ]"
+ },
+ {
+  "q": "source=ppl-t | fields host, bytes, small | addtotals"
+ },
+ {
+  "q": "source=ppl-t | fields host, bytes, small | addtotals col=true labelfield=host label=ALL"
+ },
+ {
+  "q": "source=ppl-t | fields host, city | mvcombine city"
+ },
+ {
+  "q": "source=ppl-t | fields host, status | head 2 | transpose"
+ },
+ {
+  "q": "source=ppl-t | fields host, user | flatten user"
+ },
+ {
+  "q": "source=ppl-t | eval a = array(1, 2) | expand a | fields host, a | head 4"
+ },
+ {
+  "q": "source=ppl-t | fields host, msg | spath input=msg"
+ },
+ {
+  "q": "source=ppl-t | fillnull with 'x' in city | fields city"
+ },
+ {
+  "q": "source=ppl-t | fields host, status | rare host"
  }
 ]
