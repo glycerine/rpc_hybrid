@@ -112,10 +112,16 @@ func (n *Node) withRetry(ctx context.Context, f func(v *view) error) error {
 func (n *Node) retryFor(ctx context.Context, wait time.Duration, f func(v *view) error) error {
 	backoff := n.cfg.Timing.Retry
 	start := time.Now()
+	warned := false
 	for {
 		err := f(n.curView())
 		if err == nil || !retryable(err) {
 			return err
+		}
+		var gone *goneNodeErr
+		if !warned && errors.As(err, &gone) {
+			n.warnGone(gone, wait)
+			warned = true
 		}
 		if ctx.Err() != nil {
 			return fmt.Errorf("%w (last error: %v)", ctx.Err(), err)
@@ -139,11 +145,45 @@ func (n *Node) onNode(k ShardKey, to NodeID, err error) error {
 	if err == nil || !retryable(err) {
 		return err
 	}
-	gone := ""
 	if !n.cfg.Membership.Live()[to] {
-		gone = ", which is not a live member"
+		return &goneNodeErr{k: k, to: to, err: err}
 	}
-	return fmt.Errorf("shard %s on node %s%s: %w", k, to, gone, err)
+	return fmt.Errorf("shard %s on node %s: %w", k, to, err)
+}
+
+// goneNodeErr: a shard's call failed on a node that is not a live member.
+type goneNodeErr struct {
+	k   ShardKey
+	to  NodeID
+	err error
+}
+
+func (e *goneNodeErr) Error() string {
+	return fmt.Sprintf("shard %s on node %s, which is not a live member: %v", e.k, e.to, e.err)
+}
+
+func (e *goneNodeErr) Unwrap() error { return e.err }
+
+// warnGone warns, at once, that a request waits on a node that is not
+// running: it waits up to wait for the node to restart, then fails with
+// 503. Once per request (not per retry), and once per shard and node in
+// a wait however many requests wait on it.
+func (n *Node) warnGone(e *goneNodeErr, wait time.Duration) {
+	key := e.k.String() + "@" + e.to
+	n.goneMu.Lock()
+	if n.goneWarned == nil {
+		n.goneWarned = map[string]time.Time{}
+	}
+	last, ok := n.goneWarned[key]
+	now := time.Now()
+	if ok && now.Sub(last) < wait {
+		n.goneMu.Unlock()
+		return
+	}
+	n.goneWarned[key] = now
+	n.goneMu.Unlock()
+	logWarnf("brief %s: warning: shard %s is on node %s, which is not running: waiting up to %v for it to restart, then failing with 503 (unavailable)",
+		n.ID(), e.k, e.to, wait)
 }
 
 // indexMeta returns a ready index, reloading placement once if unknown.

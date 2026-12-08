@@ -280,9 +280,12 @@ func loadTubeConfig(name string) (cfg *tube.TubeConfig, err error) {
 // watchPlacement warns on stderr while the cluster cannot place any
 // index (see Node.PlacementShortfall), or while a shard has no copy on a
 // running node (Node.StrandedShards), and says when that has passed. It
-// checks every every after grace, which gives joining nodes time.
+// checks for stranded shards after strandedGrace, as soon as membership
+// has had a moment to settle, and for a shortfall after grace, which
+// gives joining nodes time; then both every every.
 func watchPlacement(ctx context.Context, n *brief.Node, stderr io.Writer, grace, every time.Duration) {
-	wait := grace
+	start := time.Now()
+	wait := min(grace, strandedGrace)
 	warned := false
 	stranded := ""
 	for {
@@ -292,20 +295,22 @@ func watchPlacement(ctx context.Context, n *brief.Node, stderr io.Writer, grace,
 		case <-time.After(wait):
 		}
 		wait = every
-		why := n.PlacementShortfall(ctx)
-		switch {
-		case why != "" && !warned:
-			fmt.Fprintf(stderr, "brief: warning: no index can be placed yet: %s\n", why)
-			warned = true
-		case why == "" && warned:
-			fmt.Fprintln(stderr, "brief: enough nodes have joined: indexes can be placed")
-			warned = false
+		if time.Since(start) >= grace {
+			why := n.PlacementShortfall(ctx)
+			switch {
+			case why != "" && !warned:
+				fmt.Fprintf(stderr, "brief: warning: no index can be placed yet: %s\n", why)
+				warned = true
+			case why == "" && warned:
+				fmt.Fprintln(stderr, "brief: enough nodes have joined: indexes can be placed")
+				warned = false
+			}
 		}
 		// shards whose every copy is on a node that is gone, as after a
 		// restart under a new name: say so now, not when a client gives up
 		switch s := n.StrandedShards(ctx); {
 		case s != "" && s != stranded:
-			fmt.Fprintf(stderr, "brief: warning: %s: writes and searches of them wait, then fail (503). "+
+			fmt.Fprintf(stderr, "brief: warning: %s. "+
 				"Start that node again (brief serve with the data directory whose brief-node-name holds its name); "+
 				"if its data is gone, run \"brief wipe\" and index again.\n", s)
 			stranded = s
@@ -315,6 +320,10 @@ func watchPlacement(ctx context.Context, n *brief.Node, stderr io.Writer, grace,
 		}
 	}
 }
+
+// strandedGrace is how soon after start brief serve looks for shards
+// with no copy on a running node.
+const strandedGrace = 2 * time.Second
 
 // nodeName is the node's Tube member name, which is its Brief node id.
 // With a data directory it is kept there (nodeNameFile): the name Tube

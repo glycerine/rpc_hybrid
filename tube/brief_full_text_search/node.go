@@ -186,6 +186,11 @@ type Node struct {
 	view *view
 	reps map[ShardKey]*localReplica
 
+	// goneWarned: when warnGone last warned of a shard waiting on a node
+	// that is not running, by shard@node.
+	goneMu     sync.Mutex
+	goneWarned map[string]time.Time
+
 	// recMu serializes reload+reconcile: two concurrent reconciles could
 	// each open a replica of the same shard, leaving an orphan that keeps
 	// acting (even as primary) outside n.reps.

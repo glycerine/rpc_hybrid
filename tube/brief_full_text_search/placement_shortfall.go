@@ -93,5 +93,6 @@ func (n *Node) StrandedShards(ctx context.Context) string {
 	if len(parts) == 0 {
 		return ""
 	}
-	return strings.Join(parts, "; ") + ", which are not running"
+	return fmt.Sprintf("%s, which are not running: writes to them wait up to %v (searches %v) for a restart, then fail with 503",
+		strings.Join(parts, "; "), n.cfg.Timing.WriteWait, n.cfg.Timing.ReadWait)
 }
