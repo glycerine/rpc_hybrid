@@ -272,25 +272,35 @@ func (c *esCompiled) evalDocs(index string, recs []DocRec, shardIx int) []scored
 // the candidates its postings allow are evaluated (not in a DFS gather
 // pass, which must see every term the query names).
 func (c *esCompiled) evalView(index string, v *esCorpusView, shardIx int) []scoredDoc {
-	// one slab for the docs rather than an allocation each
-	slab := make([]esDoc, len(v.docs))
-	docs := make([]*esDoc, len(v.docs))
-	for i, cd := range v.docs {
-		slab[i] = esDoc{index: index, rec: &cd.rec, src: cd.src, ord: i}
-		docs[i] = &slab[i]
+	// docs come from one slab rather than an allocation each
+	all := func(have []*esDoc) []*esDoc {
+		slab := make([]esDoc, len(v.docs))
+		docs := make([]*esDoc, len(v.docs))
+		for i, cd := range v.docs {
+			slab[i] = esDoc{index: index, rec: &cd.rec, src: cd.src, ord: i}
+			docs[i] = &slab[i]
+		}
+		for _, d := range have {
+			docs[d.ord] = d // the candidates' own, with what they cached
+		}
+		return docs
 	}
 	c.env.ix = v
 	if !c.env.gather {
 		if cand, ok := candsOf(c.query, c.env); ok {
-			c.env.useDocs(docs)
+			// only the candidates' docs, unless statistics need the rest
+			slab := make([]esDoc, len(cand))
 			sub := make([]*esDoc, len(cand))
 			for i, o := range cand {
-				sub[i] = docs[o]
+				cd := v.docs[o]
+				slab[i] = esDoc{index: index, rec: &cd.rec, src: cd.src, ord: int(o)}
+				sub[i] = &slab[i]
 			}
+			c.env.useDocsLazy(len(v.docs), func() []*esDoc { return all(sub) })
 			return c.evalOn1(sub, shardIx)
 		}
 	}
-	return c.evalOn(docs, shardIx)
+	return c.evalOn(all(nil), shardIx)
 }
 
 func (c *esCompiled) evalOn(docs []*esDoc, shardIx int) []scoredDoc {
@@ -304,8 +314,19 @@ func (c *esCompiled) evalOn(docs []*esDoc, shardIx int) []scoredDoc {
 func (e *esEnv) useDocs(docs []*esDoc) {
 	if e.stats == nil {
 		e.stats = newESStats(docs)
-	} else if e.stats.docs == nil {
+	} else if e.stats.docs == nil && e.stats.lazy == nil {
 		e.stats.docs, e.stats.n = docs, len(docs)
+	}
+}
+
+// useDocsLazy is useDocs for n documents that make (if needed at all)
+// makes.
+func (e *esEnv) useDocsLazy(n int, make func() []*esDoc) {
+	if e.stats == nil {
+		e.stats = newESStats(nil)
+		e.stats.n, e.stats.lazy = n, make
+	} else if e.stats.docs == nil && e.stats.lazy == nil {
+		e.stats.n, e.stats.lazy = n, make
 	}
 }
 

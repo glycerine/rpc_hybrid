@@ -311,7 +311,7 @@ func (q *knnQuery) prepare(e *esEnv) {
 	if e.stats == nil {
 		return
 	}
-	for _, d := range e.stats.docs {
+	for _, d := range e.stats.allDocs() {
 		q.tops[d] = true
 	}
 	if f == nil || f.Model != "" || knnCheckQueryVector(f, q.vec) != "" {
@@ -328,7 +328,7 @@ func (q *knnQuery) prepare(e *esEnv) {
 		child uintptr
 	}
 	var cands []cand
-	for _, d := range e.stats.docs {
+	for _, d := range e.stats.allDocs() {
 		if q.filter != nil {
 			if ok, _ := q.filter.match(e, knnParentView(e, d)); !ok {
 				continue

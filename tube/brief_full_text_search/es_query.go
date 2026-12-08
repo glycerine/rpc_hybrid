@@ -78,6 +78,8 @@ func (e *esEnv) touch(field string, text bool, terms ...string) {
 type esStats struct {
 	docs   []*esDoc
 	n      int
+	// lazy: when set (and docs nil), makes docs on first need (allDocs)
+	lazy   func() []*esDoc
 	df     map[string]int // field\x00term -> doc freq
 	fs     map[string]fieldStat
 	avgLen map[string]float64
@@ -88,6 +90,14 @@ type esGlobalStats struct {
 	DocCount map[string]int     `json:"doc_count"` // field -> docs with the field
 	DF       map[string]int     `json:"df"`
 	AvgLen   map[string]float64 `json:"avg_len"`
+}
+
+// allDocs: the shard's documents, made now if they were left to be.
+func (st *esStats) allDocs() []*esDoc {
+	if st.docs == nil && st.lazy != nil {
+		st.docs, st.lazy = st.lazy(), nil
+	}
+	return st.docs
 }
 
 func newESStats(docs []*esDoc) *esStats {
@@ -402,7 +412,7 @@ func (st *esStats) fieldStats(e *esEnv, field string, text bool) fieldStat {
 		}
 	}
 	total, n := 0, 0
-	for _, d := range st.docs {
+	for _, d := range st.allDocs() {
 		var l int
 		if text {
 			l = realLen(e.tokens(d, field))
@@ -447,7 +457,7 @@ func (e *esEnv) docFreq(field, term string, text bool) (int, int) {
 		}
 	}
 	df := 0
-	for _, d := range st.docs {
+	for _, d := range st.allDocs() {
 		if text {
 			for _, t := range e.tokens(d, field) {
 				if t == term {
@@ -549,7 +559,7 @@ func (e *esEnv) prefixTerms(field, p string) []string {
 	}
 	set := map[string]bool{}
 	if e.stats != nil {
-		for _, d := range e.stats.docs {
+		for _, d := range e.stats.allDocs() {
 			for _, t := range e.tokens(d, field) {
 				if t != "\x00" && strings.HasPrefix(t, p) {
 					set[t] = true
@@ -2586,7 +2596,7 @@ func (e *esEnv) luceneDocID(d *esDoc) int {
 			paths[f.Nested] = true
 		}
 	}
-	if len(paths) == 0 || e.stats == nil || d.ord >= len(e.stats.docs) {
+	if len(paths) == 0 || e.stats == nil || d.ord >= len(e.stats.allDocs()) {
 		return d.ord
 	}
 	if e.docIDs == nil {
