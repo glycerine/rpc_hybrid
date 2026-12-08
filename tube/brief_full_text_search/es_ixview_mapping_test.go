@@ -5,12 +5,12 @@ import (
 	"time"
 )
 
-// A mapping change that reaches documents already indexed (a multi-field
-// added to a field they have; a field mapped under dynamic: false that
-// they carry) is seen by searches as before: the shard re-indexes its
-// documents under the new mappings rather than answer from postings
-// that lack them.
-func TestES_MappingChangeReindexes(t *testing.T) {
+// A mapping change applies to documents indexed after it, as in
+// OpenSearch: a multi-field added to a field, or a field mapped under
+// dynamic: false, finds none of the documents indexed before (nothing is
+// re-indexed behind the user's back), finds those indexed after, and
+// finds the old ones once _update_by_query has re-indexed them.
+func TestES_MappingChangeAppliesToNewDocs(t *testing.T) {
 	e := newOS(t, "a", "b", "c")
 	e.must(200, "PUT", "/m", `{"settings":{"number_of_shards":1},"mappings":{"dynamic":false,"properties":{"title":{"type":"text"}}}}`)
 	e.must(201, "PUT", "/m/_doc/1?refresh=true", `{"title":"Quick Fox","tag":"red"}`)
@@ -23,33 +23,23 @@ func TestES_MappingChangeReindexes(t *testing.T) {
 		t.Fatalf("term title fox: %d hits, want 1", n)
 	}
 	e.must(200, "PUT", "/m/_mapping", `{"properties":{"title":{"type":"text","fields":{"raw":{"type":"keyword"}}},"tag":{"type":"keyword"}}}`)
+	// every replica has the new mappings before the new doc is written
+	time.Sleep(100 * time.Millisecond)
+	e.must(201, "PUT", "/m/_doc/3?refresh=true", `{"title":"Quick Fox","tag":"blue"}`)
 	if n := count(`{"term":{"title.raw":"Quick Fox"}}`); n != 1 {
-		t.Fatalf("term title.raw after adding it: %d hits, want 1", n)
+		t.Fatalf("term title.raw: %d hits, want 1 (the doc indexed after the change)", n)
 	}
 	if n := count(`{"term":{"tag":"blue"}}`); n != 1 {
-		t.Fatalf("term tag after mapping it: %d hits, want 1", n)
+		t.Fatalf("term tag: %d hits, want 1 (the doc indexed after the change)", n)
 	}
-	if n := count(`{"match":{"title":"dog"}}`); n != 1 {
-		t.Fatalf("match title dog: %d hits, want 1", n)
+	if n := count(`{"match":{"title":"fox"}}`); n != 2 {
+		t.Fatalf("match title fox: %d hits, want 2", n)
 	}
-	// the replicas re-index, and then answer from the index again
-	deadline := time.Now().Add(10 * time.Second)
-	for _, id := range []string{"a", "b", "c"} {
-		lr := e.c.node(id).local(ShardKey{"m", 0})
-		if lr == nil {
-			continue
-		}
-		for lr.sh.esStale.Load() {
-			if time.Now().After(deadline) {
-				t.Fatalf("node %s: still re-indexing", id)
-			}
-			time.Sleep(10 * time.Millisecond)
-		}
+	e.must(200, "POST", "/m/_update_by_query?refresh=true", ``)
+	if n := count(`{"term":{"title.raw":"Quick Fox"}}`); n != 2 {
+		t.Fatalf("term title.raw after _update_by_query: %d hits, want 2", n)
 	}
-	if n := count(`{"term":{"title.raw":"Quick Fox"}}`); n != 1 {
-		t.Fatalf("term title.raw after re-indexing: %d hits, want 1", n)
-	}
-	if n := count(`{"term":{"tag":"blue"}}`); n != 1 {
-		t.Fatalf("term tag after re-indexing: %d hits, want 1", n)
+	if n := count(`{"term":{"tag":"blue"}}`); n != 2 {
+		t.Fatalf("term tag after _update_by_query: %d hits, want 2", n)
 	}
 }
