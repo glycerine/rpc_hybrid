@@ -132,6 +132,9 @@ type esWriteItem struct {
 	// one JSON object (rawJSONObject). It is stored as it is, and checked
 	// by applyDynamicRaw, never decoded into a map here.
 	raw []byte
+	// ref: index/create of a file kept by path (_bulk?brief_files=true);
+	// raw is the document read from it.
+	ref *FileRef
 }
 
 // esBlockReason is ES's message for the write block.
@@ -374,7 +377,9 @@ func (a *esAPI) writeBatch(ctx context.Context, st *esState, batch []*esWriteIte
 			}
 			for i, it := range its {
 				if knn && it.source == nil && it.raw != nil {
-					// k-NN may rewrite the doc's vectors: it needs the map
+					// k-NN may rewrite the doc's vectors: it needs the map,
+					// and the doc is stored as rewritten, not by path
+					it.ref = nil
 					if err := decodeJSONNumber(it.raw, &it.source); err != nil {
 						it.err = esErr(400, "document_parsing_exception", "[1:1] failed to parse: %v", err)
 					}
@@ -401,7 +406,7 @@ func (a *esAPI) writeBatch(ctx context.Context, st *esState, batch []*esWriteIte
 				}
 				r := WriteReq{Op: it.op, ID: it.id, IfSeq: it.ifSeq, IfTerm: it.ifTerm}
 				if it.source == nil && it.raw != nil {
-					r.Source = it.raw // as the client sent it
+					r.Source, r.Ref = it.raw, it.ref // as the client sent it, or by path
 				} else if it.source != nil {
 					b, err := json.Marshal(it.source)
 					if err != nil {
@@ -960,6 +965,9 @@ func (a *esAPI) getDoc(q *esReq) error {
 	if d == nil {
 		return q.json(404, map[string]any{"_index": index, "_id": q.vars["id"], "found": false})
 	}
+	if err := fileReadErr(d); err != nil {
+		return err
+	}
 	sf := sourceFilterOf(q, nil)
 	b := docBody(index, d, sf)
 	if sf.off {
@@ -983,6 +991,9 @@ func (a *esAPI) getSource(q *esReq) error {
 	}
 	if d == nil {
 		return esErr(404, "resource_not_found_exception", "Document not found [%s]/[%s]", index, q.vars["id"])
+	}
+	if err := fileReadErr(d); err != nil {
+		return err
 	}
 	return q.ok(sourceFilterOf(q, nil).apply(d.Source))
 }
@@ -1065,6 +1076,7 @@ func (a *esAPI) bulk(q *esReq) error {
 	}
 	defIndex := q.vars["index"]
 	requireAlias := q.boolParam("require_alias", false)
+	byPath := q.boolParam("brief_files", false) // es_fileref.go
 	var items []*esWriteItem
 	var ops []string
 	// lines are slices of the body, not copies: a document's line is
@@ -1132,7 +1144,16 @@ func (a *esAPI) bulk(q *esReq) error {
 			if !ok {
 				return esErr(400, "illegal_argument_exception", "The bulk request must be terminated by a newline [\\n]")
 			}
-			if op != "update" && rawJSONObject(sb) {
+			if byPath {
+				if op == "update" {
+					it.err = esErr(400, "illegal_argument_exception", "brief_files takes index and create, not update")
+				} else {
+					it.raw, it.ref, it.err = readFileItem(sb)
+					if it.err == nil && it.id == "" {
+						it.id = fileDocID(it.ref.Path)
+					}
+				}
+			} else if op != "update" && rawJSONObject(sb) {
 				it.raw = sb // checked and stored as sent (applyDynamicRaw)
 			} else {
 				var src map[string]any

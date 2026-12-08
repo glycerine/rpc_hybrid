@@ -338,6 +338,10 @@ func (h *httpAPI) getDoc(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, 404, map[string]any{"_index": index, "_id": id, "found": false})
 		return
 	}
+	if d.FileError != "" { // kept by path, and its file moved on
+		writeErr(w, 500, "brief_source_file_exception", d.FileError)
+		return
+	}
 	writeJSON(w, 200, map[string]any{"_index": index, "_id": id, "found": true, "_version": d.Version,
 		"_seq_no": d.Seq, "_primary_term": d.Term, "_source": json.RawMessage(d.Source)})
 }
@@ -432,12 +436,28 @@ func (h *httpAPI) bulk(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx, cancel := reqCtx(r)
 	defer cancel()
+	byPath := r.URL.Query().Get("brief_files") == "true" // es_fileref.go
 	byIndex := map[string][]*bulkItem{}
 	var order []string
 	for _, it := range items {
 		if it.index == "" {
 			it.res = WriteResult{ID: it.req.ID, Result: ResultError, Status: 400, Error: "action_request_validation_exception: index is missing"}
 			continue
+		}
+		if byPath && it.req.Op != OpDelete {
+			if it.req.Op == OpUpdate {
+				it.res = WriteResult{ID: it.req.ID, Result: ResultError, Status: 400, Error: "brief_files takes index and create, not update"}
+				continue
+			}
+			src, ref, e := readFileItem(it.req.Source)
+			if e != nil {
+				it.res = WriteResult{ID: it.req.ID, Result: ResultError, Status: e.Status, Error: e.Type + ": " + e.Reason}
+				continue
+			}
+			it.req.Source, it.req.Ref = src, ref
+			if it.req.ID == "" {
+				it.req.ID = fileDocID(ref.Path)
+			}
 		}
 		if byIndex[it.index] == nil {
 			order = append(order, it.index)

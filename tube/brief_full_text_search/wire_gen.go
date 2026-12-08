@@ -1638,7 +1638,7 @@ func (z *DocRec) DecodeMsg(dc *msgp.Reader) (err error) {
 
 	var field []byte
 	_ = field
-	const maxFields33zgensym_b622c988693923f0_34 = 6
+	const maxFields33zgensym_b622c988693923f0_34 = 7
 
 	// -- templateDecodeMsg starts here--
 	var totalEncodedFields33zgensym_b622c988693923f0_34 uint32
@@ -1745,6 +1745,12 @@ doneWithStruct33zgensym_b622c988693923f0_34:
 					return
 				}
 			}
+		case "FileError_zid06_str":
+			found33zgensym_b622c988693923f0_34[6] = true
+			z.FileError, err = dc.ReadString()
+			if err != nil {
+				return
+			}
 		default:
 			err = dc.Skip()
 			if err != nil {
@@ -1768,16 +1774,16 @@ doneWithStruct33zgensym_b622c988693923f0_34:
 }
 
 // fields of DocRec
-var decodeMsgFieldOrder33zgensym_b622c988693923f0_34 = []string{"ID_zid00_str", "Term_zid01_i64", "Seq_zid02_u64", "Version_zid03_i64", "Source_zid04_bin", "Ref_zid05_ptr"}
+var decodeMsgFieldOrder33zgensym_b622c988693923f0_34 = []string{"ID_zid00_str", "Term_zid01_i64", "Seq_zid02_u64", "Version_zid03_i64", "Source_zid04_bin", "Ref_zid05_ptr", "FileError_zid06_str"}
 
-var decodeMsgFieldSkip33zgensym_b622c988693923f0_34 = []bool{false, false, false, false, false, false}
+var decodeMsgFieldSkip33zgensym_b622c988693923f0_34 = []bool{false, false, false, false, false, false, false}
 
 // fieldsNotEmpty supports omitempty tags
 func (z *DocRec) fieldsNotEmpty(isempty []bool) uint32 {
 	if len(isempty) == 0 {
-		return 6
+		return 7
 	}
-	var fieldsInUse uint32 = 6
+	var fieldsInUse uint32 = 7
 	isempty[0] = (len(z.ID) == 0) // string, omitempty
 	if isempty[0] {
 		fieldsInUse--
@@ -1802,6 +1808,10 @@ func (z *DocRec) fieldsNotEmpty(isempty []bool) uint32 {
 	if isempty[5] {
 		fieldsInUse--
 	}
+	isempty[6] = (len(z.FileError) == 0) // string, omitempty
+	if isempty[6] {
+		fieldsInUse--
+	}
 
 	return fieldsInUse
 }
@@ -1813,7 +1823,7 @@ func (z *DocRec) EncodeMsg(en *msgp.Writer) (err error) {
 	}
 
 	// honor the omitempty tags
-	var empty_zgensym_b622c988693923f0_35 [6]bool
+	var empty_zgensym_b622c988693923f0_35 [7]bool
 	fieldsInUse_zgensym_b622c988693923f0_36 := z.fieldsNotEmpty(empty_zgensym_b622c988693923f0_35[:])
 
 	// map header
@@ -1913,6 +1923,18 @@ func (z *DocRec) EncodeMsg(en *msgp.Writer) (err error) {
 		}
 	}
 
+	if !empty_zgensym_b622c988693923f0_35[6] {
+		// write "FileError_zid06_str"
+		err = en.Append(0xb3, 0x46, 0x69, 0x6c, 0x65, 0x45, 0x72, 0x72, 0x6f, 0x72, 0x5f, 0x7a, 0x69, 0x64, 0x30, 0x36, 0x5f, 0x73, 0x74, 0x72)
+		if err != nil {
+			return err
+		}
+		err = en.WriteString(z.FileError)
+		if err != nil {
+			return
+		}
+	}
+
 	return
 }
 
@@ -1925,7 +1947,7 @@ func (z *DocRec) MarshalMsg(b []byte) (o []byte, err error) {
 	o = msgp.Require(b, z.Msgsize())
 
 	// honor the omitempty tags
-	var empty [6]bool
+	var empty [7]bool
 	fieldsInUse := z.fieldsNotEmpty(empty[:])
 	o = msgp.AppendMapHeader(o, fieldsInUse)
 
@@ -1976,6 +1998,12 @@ func (z *DocRec) MarshalMsg(b []byte) (o []byte, err error) {
 		}
 	}
 
+	if !empty[6] {
+		// string "FileError_zid06_str"
+		o = append(o, 0xb3, 0x46, 0x69, 0x6c, 0x65, 0x45, 0x72, 0x72, 0x6f, 0x72, 0x5f, 0x7a, 0x69, 0x64, 0x30, 0x36, 0x5f, 0x73, 0x74, 0x72)
+		o = msgp.AppendString(o, z.FileError)
+	}
+
 	return
 }
 
@@ -1994,7 +2022,7 @@ func (z *DocRec) UnmarshalMsgWithCfg(bts []byte, cfg *msgp.RuntimeConfig) (o []b
 
 	var field []byte
 	_ = field
-	const maxFields37zgensym_b622c988693923f0_38 = 6
+	const maxFields37zgensym_b622c988693923f0_38 = 7
 
 	// -- templateUnmarshalMsg starts here--
 	var totalEncodedFields37zgensym_b622c988693923f0_38 uint32
@@ -2119,6 +2147,13 @@ doneWithStruct37zgensym_b622c988693923f0_38:
 					}
 				}
 			}
+		case "FileError_zid06_str":
+			found37zgensym_b622c988693923f0_38[6] = true
+			z.FileError, bts, err = nbs.ReadStringBytes(bts)
+
+			if err != nil {
+				return
+			}
 		default:
 			bts, err = msgp.Skip(bts)
 			if err != nil {
@@ -2142,9 +2177,9 @@ doneWithStruct37zgensym_b622c988693923f0_38:
 }
 
 // fields of DocRec
-var unmarshalMsgFieldOrder37zgensym_b622c988693923f0_38 = []string{"ID_zid00_str", "Term_zid01_i64", "Seq_zid02_u64", "Version_zid03_i64", "Source_zid04_bin", "Ref_zid05_ptr"}
+var unmarshalMsgFieldOrder37zgensym_b622c988693923f0_38 = []string{"ID_zid00_str", "Term_zid01_i64", "Seq_zid02_u64", "Version_zid03_i64", "Source_zid04_bin", "Ref_zid05_ptr", "FileError_zid06_str"}
 
-var unmarshalMsgFieldSkip37zgensym_b622c988693923f0_38 = []bool{false, false, false, false, false, false}
+var unmarshalMsgFieldSkip37zgensym_b622c988693923f0_38 = []bool{false, false, false, false, false, false, false}
 
 // Msgsize returns an upper bound estimate of the number of bytes occupied by the serialized message
 func (z *DocRec) Msgsize() (s int) {
@@ -2154,16 +2189,18 @@ func (z *DocRec) Msgsize() (s int) {
 	} else {
 		s += z.Ref.Msgsize()
 	}
+	s += 20 + msgp.StringPrefixSize + len(z.FileError)
 	return
 }
 func (z *DocRec) Gstring() (r string) {
 	r = "&DocRec{\n"
-	r += fmt.Sprintf("     ID: \"%v\",\n", z.ID)
-	r += fmt.Sprintf("   Term: %v,\n", z.Term)
-	r += fmt.Sprintf("    Seq: %v,\n", z.Seq)
-	r += fmt.Sprintf("Version: %v,\n", z.Version)
-	r += fmt.Sprintf(" Source: %v,\n", z.Source)
-	r += fmt.Sprintf("    Ref: %v,\n", z.Ref)
+	r += fmt.Sprintf("       ID: \"%v\",\n", z.ID)
+	r += fmt.Sprintf("     Term: %v,\n", z.Term)
+	r += fmt.Sprintf("      Seq: %v,\n", z.Seq)
+	r += fmt.Sprintf("  Version: %v,\n", z.Version)
+	r += fmt.Sprintf("   Source: %v,\n", z.Source)
+	r += fmt.Sprintf("      Ref: %v,\n", z.Ref)
+	r += fmt.Sprintf("FileError: \"%v\",\n", z.FileError)
 	r += "}\n"
 	return
 }

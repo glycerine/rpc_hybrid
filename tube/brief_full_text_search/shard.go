@@ -468,7 +468,7 @@ func outOfLine(d *DocRec) *DocRec {
 		return nil
 	}
 	m := *d
-	m.Source, m.Ref, m.stored, m.fileErr = nil, nil, false, nil
+	m.Source, m.Ref, m.stored, m.FileError = nil, nil, false, ""
 	return &m
 }
 
@@ -752,8 +752,8 @@ func (s *Shard) applyOne(tx *storeTx, term int64, seq uint64, r WriteReq) (Write
 			return WriteResult{}, nil, err
 		}
 		cur.stored = true
-		if r.Op == OpUpdate && cur.fileErr != nil {
-			return WriteResult{ID: r.ID, Result: ResultError, Status: 409, Error: cur.fileErr.Error()}, nil, nil
+		if r.Op == OpUpdate && cur.FileError != "" {
+			return WriteResult{ID: r.ID, Result: ResultError, Status: 409, Error: cur.FileError}, nil, nil
 		}
 	}
 	if r.IfSeq != nil || r.IfTerm != nil {
@@ -1437,8 +1437,8 @@ func (s *Shard) RebuildIndex() error {
 }
 
 func (s *Shard) indexDoc(b *bleve.Batch, d *DocRec) error {
-	if d.fileErr != nil {
-		warnFileErr(d.ID, d.fileErr) // indexed by title, url and path only
+	if d.FileError != "" {
+		warnFileErr(d.ID, d.FileError) // indexed by title, url and path only
 	}
 	if em := s.esMap.Load(); em != nil {
 		src, err := decodeSource(d.Source)

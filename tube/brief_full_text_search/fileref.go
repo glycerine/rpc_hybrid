@@ -212,16 +212,61 @@ func loadRef(g getter, d *DocRec, b []byte) error {
 			return nil
 		}
 	}
-	d.Source, d.fileErr = readRef(ref)
+	var err error
+	if d.Source, err = readRef(ref); err != nil {
+		d.FileError = err.Error()
+	}
 	return nil
 }
 
 // warnFileErr says, once per file and reason, that a document kept by
 // path was indexed without its body.
-func warnFileErr(id string, err error) {
-	if _, dup := warnedFileErrs.LoadOrStore(err.Error(), true); !dup {
-		log.Printf("brief: warning: doc %s indexed without its body: %v", id, err)
+func warnFileErr(id, err string) {
+	if _, dup := warnedFileErrs.LoadOrStore(err, true); !dup {
+		log.Printf("brief: warning: doc %s indexed without its body: %s", id, err)
 	}
 }
 
 var warnedFileErrs sync.Map
+
+// FileRefSpec is the write brief index sends for the file at absolute
+// path p, shown as rel: its ID and FileRef (path, size, mtime, and the
+// blake3 hash of its content), no Source; the node reads the file. The
+// file is read here, in pieces, to hash it and check it as fileDoc does:
+// not regular, over MaxFileDocBytes or binary makes no document.
+func FileRefSpec(p, rel string) (WriteReq, bool) {
+	f, err := os.Open(p)
+	if err != nil {
+		return WriteReq{}, false
+	}
+	defer f.Close()
+	info, err := f.Stat()
+	if err != nil || !info.Mode().IsRegular() || info.Size() > MaxFileDocBytes {
+		return WriteReq{}, false
+	}
+	h := blake3.New(32, nil)
+	buf := make([]byte, 256<<10)
+	var n int64
+	for {
+		k, err := f.Read(buf)
+		if bytes.IndexByte(buf[:k], 0) >= 0 {
+			return WriteReq{}, false
+		}
+		h.Write(buf[:k])
+		n += int64(k)
+		if err == io.EOF {
+			break
+		}
+		if err != nil {
+			return WriteReq{}, false
+		}
+	}
+	ref := &FileRef{Path: p, Rel: rel, Size: n, MtimeNs: info.ModTime().UnixNano(), Blake3: h.Sum(nil)}
+	return WriteReq{Op: OpIndex, ID: fileDocID(p), Ref: ref}, true
+}
+
+// FileRefLine is the _bulk?brief_files=true document line for ref.
+func FileRefLine(ref *FileRef) []byte {
+	b, _ := json.Marshal(map[string]string{"path": ref.Path, "rel": ref.Rel, "blake3": hex.EncodeToString(ref.Blake3)})
+	return b
+}

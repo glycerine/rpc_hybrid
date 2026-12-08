@@ -117,7 +117,7 @@ func (a *esAPI) register() {
 	a.route("POST", "/{index}/_update/{id}", "refresh routing timeout wait_for_active_shards if_seq_no if_primary_term retry_on_conflict require_alias _source _source_includes _source_excludes lang include_source_on_error", a.updateDoc)
 	a.route("GET,POST", "/_mget", getParams, a.mget)
 	a.route("GET,POST", "/{index}/_mget", getParams, a.mget)
-	bulkParams := "refresh routing wait_for_active_shards pipeline require_alias require_data_stream _source _source_includes _source_excludes list_executed_pipelines include_source_on_error"
+	bulkParams := "refresh routing wait_for_active_shards pipeline require_alias require_data_stream _source _source_includes _source_excludes list_executed_pipelines include_source_on_error brief_files"
 	a.route("POST,PUT", "/_bulk", bulkParams, a.bulk)
 	a.route("POST,PUT", "/{index}/_bulk", bulkParams, a.bulk)
 	byq := "conflicts refresh wait_for_completion scroll_size max_docs requests_per_second slices scroll search_timeout search_type q df default_operator analyzer analyze_wildcard lenient from routing preference stats terminate_after sort version wait_for_active_shards pipeline _source _source_includes _source_excludes " + resolveParams

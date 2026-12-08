@@ -1,5 +1,7 @@
 package brief
 
+import "errors"
+
 // Data-plane messages and the records Brief keeps in yogadb, serialized
 // with greenpack. Document bodies (Source) stay the client's JSON bytes.
 
@@ -66,14 +68,19 @@ type DocRec struct {
 	// stored: Source was loaded from its version record (v/<Seq> or
 	// f/<Seq>), so that record exists. Not serialized.
 	stored bool
-	// fileErr: kept by path, and the file is missing or no longer this
-	// version. Source then has no body. Not serialized.
-	fileErr error
+	// FileError: kept by path, and the file is missing or no longer this
+	// version; Source then has no body. Set when read, never stored.
+	FileError string `json:"file_error,omitempty" zid:"6"`
 }
 
 // FileErr is why a doc kept by path was read without its body: its file
 // is missing or changed. nil when Source is whole.
-func (d *DocRec) FileErr() error { return d.fileErr }
+func (d *DocRec) FileErr() error {
+	if d == nil || d.FileError == "" {
+		return nil
+	}
+	return errors.New(d.FileError)
+}
 
 // OpRec is one entry of the shard operation log (o/<seq>). Ops are
 // whole-document writes, so replay in seq order is idempotent. Prev is the
