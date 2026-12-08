@@ -8,6 +8,7 @@ package brief
 import (
 	"encoding/json"
 	"errors"
+	"slices"
 	"sort"
 	"sync/atomic"
 )
@@ -142,36 +143,82 @@ func (s *dvSrc) column(field string) (*dvCol, error) {
 	if col := s.cols[field]; col != nil {
 		return col, nil
 	}
-	col := &dvCol{off: make([]int32, 1, len(s.nums)+1)}
-	f := s.env.field(field)
+	if err := s.columns([]string{field}); err != nil {
+		return nil, err
+	}
+	return s.cols[field], nil
+}
+
+// columns reads the fields' values of every document, in one pass over
+// their doc values.
+func (s *dvSrc) columns(fields []string) error {
+	var dv []string // the fields read from doc values
+	cols := make([]*dvCol, len(fields))
+	for k, field := range fields {
+		cols[k] = &dvCol{off: make([]int32, 1, len(s.nums)+1)}
+		if field != "" && esHasDocValues(s.env.field(field)) && s.env.rt[field] == nil && s.env.runtime[field] == nil {
+			dv = append(dv, field)
+		}
+	}
 	var r *esDVReader
-	if field != "" && esHasDocValues(f) && s.env.rt[field] == nil && s.env.runtime[field] == nil {
+	if len(dv) > 0 {
 		var err error
-		if r, err = s.v.dvReader([]string{field}); err != nil {
-			return nil, err
+		if r, err = s.v.dvReader(dv); err != nil {
+			return err
 		}
 	}
 	for i, n := range s.nums {
-		ok := false
-		if r != nil && r.load(n) {
-			col.vals, ok = r.values(0, col.vals)
-		}
+		loaded := r != nil && r.load(n)
 		if r != nil && r.err != nil {
-			return nil, r.err
+			return r.err
 		}
-		if !ok {
-			col.vals = col.vals[:col.off[i]]
-			if d := s.doc(i); d != nil {
-				col.vals = append(col.vals, s.env.docValues(d, field)...)
+		j := 0 // the next field of dv
+		for k, field := range fields {
+			col := cols[k]
+			ok := false
+			if j < len(dv) && dv[j] == field {
+				if loaded {
+					col.vals, ok = r.values(j, col.vals)
+				}
+				j++
 			}
+			if !ok {
+				col.vals = col.vals[:col.off[i]]
+				if d := s.doc(i); d != nil {
+					col.vals = append(col.vals, s.env.docValues(d, field)...)
+				}
+			}
+			col.off = append(col.off, int32(len(col.vals)))
 		}
-		col.off = append(col.off, int32(len(col.vals)))
 	}
 	if s.err != nil {
-		return nil, s.err
+		return s.err
 	}
-	s.cols[field] = col
-	return col, nil
+	for k, field := range fields {
+		s.cols[field] = cols[k]
+	}
+	return nil
+}
+
+// specFields lists the fields spec's aggregations read, each once.
+func specFields(spec map[string]any, out []string) []string {
+	for _, v := range spec {
+		m, _ := v.(map[string]any)
+		if m == nil || isPipelineAgg(m) {
+			continue
+		}
+		for k, x := range m {
+			body, _ := x.(map[string]any)
+			if k == "aggs" || k == "aggregations" {
+				out = specFields(body, out)
+				continue
+			}
+			if f, ok := body["field"].(string); ok && f != "" && !slices.Contains(out, f) {
+				out = append(out, f)
+			}
+		}
+	}
+	return out
 }
 
 // doc reads document i from its source (as of the view's PIT, if any);
@@ -214,8 +261,12 @@ func exactScan(c *esCompiled, q *ESScanRPC, view *esIxView) (*ESScanResp, bool) 
 		if decodeJSONNumber(q.Aggs, &spec) != nil {
 			return nil, false
 		}
+		rows := newDVRows(view, c.env, q.Shard.Index, set)
+		if err := rows.s.columns(specFields(spec, nil)); err != nil {
+			return nil, false
+		}
 		ac := &aggCtx{now: q.Now}
-		parts, err := ac.collect(spec, newDVRows(view, c.env, q.Shard.Index, set), nil)
+		parts, err := ac.collect(spec, rows, nil)
 		if err != nil {
 			return nil, false // the documents' collection says why, or does it
 		}
