@@ -349,7 +349,7 @@ const nodeNameFile = "brief-node-name"
 // brief directory of rpc_hybrid's server data directory; tube for a Tube
 // node, local for a -local cluster (whose control plane is a file there).
 func defaultDataDir(local bool) (string, error) {
-	dir, err := defaultDataDirPath(local)
+	dir, err := defaultDataDirPathOf(local)
 	if err != nil {
 		return "", err
 	}
@@ -359,8 +359,12 @@ func defaultDataDir(local bool) (string, error) {
 	return dir, nil
 }
 
-// defaultDataDirPath is defaultDataDir's path, not made.
-func defaultDataDirPath(local bool) (string, error) {
+// defaultDataDirPath is a node's default data directory, not made.
+func defaultDataDirPath() (string, error) {
+	return defaultDataDirPathOf(false)
+}
+
+func defaultDataDirPathOf(local bool) (string, error) {
 	base, err := rpc.GetServerDataDir()
 	if err != nil {
 		return "", err

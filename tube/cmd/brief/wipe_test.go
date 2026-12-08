@@ -10,10 +10,10 @@ import (
 )
 
 // brief wipe deletes this host's brief data: the documents and bleve
-// indexes kept by default (and any -data directory), never a directory
-// that does not hold brief data, and never one a running brief serve
-// holds. (-disk-only leaves Tube alone; its records are Wipe's, tested
-// in the brief package.)
+// indexes a node keeps by default in the brief directory (and any -data
+// directory), never a directory that does not hold brief data, and never
+// one a running brief serve holds. (-disk-only leaves Tube alone; its
+// records are Wipe's, tested in the brief package.)
 func TestWipeRemovesDataOnDisk(t *testing.T) {
 	root := t.TempDir()
 	t.Setenv("RPC25519_SERVER_DATA_DIR", root)
@@ -22,20 +22,29 @@ func TestWipeRemovesDataOnDisk(t *testing.T) {
 		code := run(context.Background(), append([]string{"wipe", "-disk-only", "-y"}, args...), strings.NewReader(""), &out, &errb)
 		return code, out.String() + errb.String()
 	}
-	local := filepath.Join(root, "brief", "local")
+	// a node's data as brief serve leaves it: its name, a shard
+	node := filepath.Join(root, "brief")
+	shard := filepath.Join(node, "docs-0123456789ab", "0", "bleve")
+	if err := os.MkdirAll(shard, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	os.WriteFile(filepath.Join(shard, "store"), []byte("segment"), 0o600)
+	if _, err := nodeName(node, "brief_x"); err != nil {
+		t.Fatal(err)
+	}
 
 	// a running server's directory is left alone
-	urls, stop := startServe(t, "-local", "1", "-sample")
-	if docCount(t, urls[0], "docs") == 0 {
-		t.Fatal("nothing indexed")
+	unlock, err := lockDataDir(node)
+	if err != nil {
+		t.Fatal(err)
 	}
 	if code, out := wipe(); code == 0 {
 		t.Fatalf("wipe under a running server succeeded: %s", out)
 	}
-	if _, err := os.Stat(local); err != nil {
+	if _, err := os.Stat(shard); err != nil {
 		t.Fatalf("wipe removed a running server's data: %v", err)
 	}
-	stop()
+	unlock()
 
 	// a directory without brief data is not touched
 	other := filepath.Join(root, "not-brief")
@@ -47,14 +56,7 @@ func TestWipeRemovesDataOnDisk(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(other, "keep")); err != nil {
 		t.Fatalf("wipe removed a directory without brief data: %v", err)
 	}
-	if _, err := os.Stat(local); !os.IsNotExist(err) {
-		t.Fatalf("the stopped server's data is still in %s (%v)", local, err)
-	}
-
-	// a server started afresh has nothing
-	urls, stop = startServe(t, "-local", "1")
-	defer stop()
-	if n := docCount(t, urls[0], "docs"); n != 0 {
-		t.Fatalf("after a wipe docs has %d documents", n)
+	if _, err := os.Stat(node); !os.IsNotExist(err) {
+		t.Fatalf("the stopped node's data is still in %s (%v)", node, err)
 	}
 }

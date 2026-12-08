@@ -54,7 +54,7 @@ func TestServe_TLS(t *testing.T) {
 	ready := make(chan []string, 1)
 	done := make(chan int, 1)
 	go func() {
-		done <- serve(ctx, []string{"-memory", "-local", "1", "-http", "127.0.0.1:0", "-tls-cert", certFile, "-tls-key", keyFile}, io.Discard, func(urls []string) { ready <- urls })
+		done <- serve(ctx, []string{"-memonly", "-http", "127.0.0.1:0", "-tls-cert", certFile, "-tls-key", keyFile}, io.Discard, func(urls []string) { ready <- urls })
 	}()
 	var urls []string
 	select {
@@ -95,9 +95,9 @@ func TestServe_TLS(t *testing.T) {
 func TestServe_TLSBadFlags(t *testing.T) {
 	certFile, keyFile, _ := testCert(t)
 	for _, args := range [][]string{
-		{"serve", "-local", "1", "-tls-cert", certFile},
-		{"serve", "-local", "1", "-tls-key", keyFile},
-		{"serve", "-local", "1", "-tls-cert", keyFile, "-tls-key", certFile},
+		{"serve", "-memonly", "-tls-cert", certFile},
+		{"serve", "-memonly", "-tls-key", keyFile},
+		{"serve", "-memonly", "-tls-cert", keyFile, "-tls-key", certFile},
 	} {
 		var errb bytes.Buffer
 		if code := run(context.Background(), args, nil, io.Discard, &errb); code != 2 || !strings.Contains(errb.String(), "tls") {

@@ -146,13 +146,14 @@ func TestAdmin_BulkAndLoad(t *testing.T) {
 	}
 }
 
-// "brief serve -local 3" serves the HTTP API until cancelled.
+// "brief serve -memonly" serves the HTTP API of one in-memory node until
+// cancelled.
 func TestServeLocal(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	ready := make(chan []string, 1)
 	done := make(chan int, 1)
 	go func() {
-		done <- serve(ctx, []string{"-memory", "-local", "3", "-http", "127.0.0.1:0", "-sample"}, io.Discard, func(urls []string) { ready <- urls })
+		done <- serve(ctx, []string{"-memonly", "-http", "127.0.0.1:0", "-sample"}, io.Discard, func(urls []string) { ready <- urls })
 	}()
 	var urls []string
 	select {
@@ -160,10 +161,10 @@ func TestServeLocal(t *testing.T) {
 	case <-time.After(30 * time.Second):
 		t.Fatal("serve did not become ready")
 	}
-	if len(urls) != 3 {
+	if len(urls) != 1 {
 		t.Fatalf("urls %v", urls)
 	}
-	resp, err := http.Get(urls[1] + "/docs/_search?q=" + url.QueryEscape("replication"))
+	resp, err := http.Get(urls[0] + "/docs/_search?q=" + url.QueryEscape("replication"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -198,12 +199,13 @@ func TestServeLocal(t *testing.T) {
 
 func TestServe_BadFlags(t *testing.T) {
 	var errb bytes.Buffer
-	if code := run(context.Background(), []string{"serve", "-local", "-1"}, nil, io.Discard, &errb); code != 2 {
+	// -memonly keeps nothing on disk: a data directory makes no sense
+	if code := run(context.Background(), []string{"serve", "-memonly", "-data", t.TempDir()}, nil, io.Discard, &errb); code != 2 {
 		t.Fatalf("exit %d: %s", code, errb.String())
 	}
 }
 
-// "brief webdemo -local 3" runs a local cluster with the sample corpus
+// "brief webdemo -memonly" runs an in-memory node with the sample corpus
 // and serves the search page.
 func TestWebdemoLocal(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
@@ -212,7 +214,7 @@ func TestWebdemoLocal(t *testing.T) {
 	done := make(chan int, 1)
 	var errb bytes.Buffer // written before ready is called, read after
 	go func() {
-		done <- webdemo(ctx, []string{"-local", "3", "-listen", "127.0.0.1:0"}, &errb, func(u string) { ready <- u })
+		done <- webdemo(ctx, []string{"-memonly", "-listen", "127.0.0.1:0"}, &errb, func(u string) { ready <- u })
 	}()
 	var base string
 	select {
@@ -232,8 +234,8 @@ func TestWebdemoLocal(t *testing.T) {
 			nodes = append(nodes, f)
 		}
 	}
-	if len(nodes) != 3 {
-		t.Fatalf("startup line lists %d node URLs, want 3: %q", len(nodes), first)
+	if len(nodes) != 1 {
+		t.Fatalf("startup line lists %d node URLs, want 1: %q", len(nodes), first)
 	}
 	for _, u := range nodes {
 		r, err := http.Get(u + "/")
@@ -497,7 +499,7 @@ func TestServe_DefaultIsOneReplica(t *testing.T) {
 }
 
 // "brief webdemo" alone serves the page for the node at
-// http://localhost:9200 and starts no cluster; -local N starts one.
+// http://localhost:9200 and starts no cluster; -memonly N starts one.
 // Asking for both is a usage error.
 func TestWebdemo_DefaultIsBackendLocalhost(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
@@ -521,22 +523,21 @@ func TestWebdemo_DefaultIsBackendLocalhost(t *testing.T) {
 		t.Fatalf("brief webdemo alone did not serve for http://localhost:9200 without a cluster: %q", got)
 	}
 	var e2 bytes.Buffer
-	if code := webdemo(context.Background(), []string{"-local", "3", "-backend", "http://127.0.0.1:9300"}, &e2, nil); code != 2 {
-		t.Fatalf("-local with -backend: exit %d, want 2: %s", code, e2.String())
+	if code := webdemo(context.Background(), []string{"-memonly", "-backend", "http://127.0.0.1:9300"}, &e2, nil); code != 2 {
+		t.Fatalf("-memonly with -backend: exit %d, want 2: %s", code, e2.String())
 	}
 }
 
-// "brief webdemo -local" with no N starts a one-node cluster; "-local N"
-// and "-local=N" still take N.
-func TestWebdemo_BareLocalIsOneNode(t *testing.T) {
+// "brief webdemo -memonly" starts one node, in memory, wherever the flag
+// is among the others.
+func TestWebdemo_MemOnlyIsOneNode(t *testing.T) {
 	for _, tc := range []struct {
 		args  []string
 		nodes string
 	}{
-		{[]string{"-local"}, "1-node"},
-		{[]string{"-local", "-listen", "127.0.0.1:0"}, "1-node"},
-		{[]string{"-local", "2"}, "2-node"},
-		{[]string{"-local=2"}, "2-node"},
+		{[]string{"-memonly"}, "1-node"},
+		{[]string{"-memonly", "-listen", "127.0.0.1:0"}, "1-node"},
+		{[]string{"-listen", "127.0.0.1:0", "-memonly"}, "1-node"},
 	} {
 		args := tc.args
 		if !slices.Contains(args, "-listen") {

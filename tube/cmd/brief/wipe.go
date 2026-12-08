@@ -47,7 +47,7 @@ func wipeCmd(ctx context.Context, args []string, stdin io.Reader, stdout, stderr
 		dirs = append(dirs, r.LocalDirs...)
 	}
 	for _, local := range []bool{false, true} {
-		if d, err := defaultDataDirPath(local); err == nil {
+		if d, err := defaultDataDirPathOf(local); err == nil {
 			dirs = append(dirs, d)
 		}
 	}
