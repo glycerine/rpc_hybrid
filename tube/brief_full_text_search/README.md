@@ -28,6 +28,9 @@ tube -demo &> log.tube.demo & # omit if tube cluster already available.
 
 # set up one backend indexer. One replica per shard is the default;
 # with N nodes, brief serve -replicas N keeps each shard on N of them.
+# Documents and bleve indexes are kept on disk, by default under
+# ~/.local/share/rpc_hybrid/brief/ ($RPC25519_SERVER_DATA_DIR/brief/ if set;
+# -data DIR elsewhere), and a restarted brief serve has them all again.
 brief serve &> log.brief.serve &
 
 # add documents
@@ -38,6 +41,10 @@ brief webdemo  # searches the brief serve node at http://localhost:9200 by defau
 # says: brief webdemo: open http://127.0.0.1:8080/ (searching index "docs" via http://localhost:9200)
 
 # open browser, point it at http://127.0.0.1:8080/, and search!
+
+# to start over: stop brief serve, then delete every brief record in Tube
+# and this host's brief data (it lists what it will delete and asks first)
+brief wipe
 ~~~
 
 an even simpler demo (does all three steps for you, in one process):
