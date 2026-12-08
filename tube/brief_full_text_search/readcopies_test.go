@@ -1,0 +1,90 @@
+package brief
+
+import (
+	"context"
+	"runtime"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/glycerine/yogadb"
+)
+
+// allocOf is the bytes allocated while fn runs.
+func allocOf(fn func()) uint64 {
+	runtime.GC()
+	var a, b runtime.MemStats
+	runtime.ReadMemStats(&a)
+	fn()
+	runtime.ReadMemStats(&b)
+	return b.TotalAlloc - a.TotalAlloc
+}
+
+// bigDocShard is a shard holding one indexed doc whose source is about
+// n bytes, with the indexer idle.
+func bigDocShard(t *testing.T, n int) *Shard {
+	t.Helper()
+	s := memShard(t)
+	ops := mustApplyOps(t, s, WriteReq{Op: OpIndex, ID: "big", Source: []byte(`{"t":"` + strings.Repeat("w ", n/2) + `"}`)})
+	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+	defer cancel()
+	if err := s.WaitIndexed(ctx, ops[len(ops)-1].Seq); err != nil {
+		t.Fatal(err)
+	}
+	return s
+}
+
+func mustApplyOps(t *testing.T, s *Shard, reqs ...WriteReq) []OpRec {
+	ops, _ := mustApply(t, s, 1, reqs...)
+	return ops
+}
+
+// Reading a live doc costs the store's own copy of it and no more:
+// decoding the record does not copy the source out again.
+func TestGetLive_DoesNotCopyTheSource(t *testing.T) {
+	const n = 8 << 20
+	s := bigDocShard(t, n)
+	store := allocOf(func() { s.db.Get(docKey("big")) })
+	var d *DocRec
+	got := allocOf(func() {
+		var err error
+		if d, err = s.getLive("big"); err != nil || d == nil {
+			t.Fatal(err)
+		}
+	})
+	t.Logf("store Get %d MB, getLive %d MB", store>>20, got>>20)
+	if got > store+n/2 {
+		t.Fatalf("getLive allocated %d bytes over the store's %d: the source was copied", got-store, store)
+	}
+	if len(d.Source) < n {
+		t.Fatalf("source is %d bytes, want over %d", len(d.Source), n)
+	}
+}
+
+// The indexer reads only which docs the next ops touched: scanning the
+// op log for them does not decode (copy) each op's source.
+func TestOpHeads_DoNotCopySources(t *testing.T) {
+	const n = 8 << 20
+	s := bigDocShard(t, n)
+	var heads []opHead
+	got := allocOf(func() {
+		var err error
+		if heads, err = s.opHeadsFrom(1, 100, 16<<20); err != nil {
+			t.Fatal(err)
+		}
+	})
+	var raw uint64
+	raw = allocOf(func() {
+		s.db.View(func(tx *yogadb.ReadOnlyTx) error {
+			tx.AscendRange(opKey(1), "o0", func(string, []byte, uint64, yogadb.HLC) bool { return true })
+			return nil
+		})
+	})
+	t.Logf("op scan: store %d MB, opHeadsFrom %d MB", raw>>20, got>>20)
+	if len(heads) != 1 || heads[0].DocID != "big" || heads[0].Seq != 1 {
+		t.Fatalf("heads = %+v", heads)
+	}
+	if got > raw+n/2 {
+		t.Fatalf("opHeadsFrom allocated %d bytes over the store's %d: sources were copied", got-raw, raw)
+	}
+}

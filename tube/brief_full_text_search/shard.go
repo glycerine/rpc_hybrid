@@ -855,6 +855,26 @@ func (s *Shard) OpsFrom(from uint64, maxOps, maxBytes int) ([]OpRec, error) {
 	return out, nil
 }
 
+// opHead is what the indexer needs of an op: its seq and the doc it
+// wrote.
+type opHead struct {
+	Seq   uint64
+	DocID string
+}
+
+// opHeadsFrom is OpsFrom for the indexer: the heads of the same ops.
+func (s *Shard) opHeadsFrom(from uint64, maxOps, maxBytes int) ([]opHead, error) {
+	ops, err := s.OpsFrom(from, maxOps, maxBytes)
+	if err != nil {
+		return nil, err
+	}
+	heads := make([]opHead, len(ops))
+	for i, op := range ops {
+		heads[i] = opHead{op.Seq, op.DocID}
+	}
+	return heads, nil
+}
+
 // SetGCP raises the global checkpoint (never above LCP). It is persisted
 // with the next transaction; a lower GCP after a crash is always safe.
 func (s *Shard) SetGCP(g uint64) {
