@@ -42,6 +42,9 @@ type esIxView struct {
 	fl    esFieldLengther
 	em    *esShardMap
 	n     int // documents in the view
+	// seq: the index covered every op up to seq before the view was
+	// taken: a document at or below it is in the view as stored
+	seq uint64
 	local map[esLocalKey]*esFieldIx
 }
 
@@ -64,7 +67,15 @@ type esFieldIx struct {
 	text     bool
 	docCount int
 	total    int
-	post     map[string][]int32
+	post     map[string]*esPostings
+}
+
+// esPostings is a term's postings: bleve document numbers, ascending,
+// with the term's frequency and the field's length in each.
+type esPostings struct {
+	docs []int32
+	freq []int32
+	dl   []int32 // -1: too long to recover from the norm
 }
 
 // ixViewOf waits until the shard's index covers every write committed
@@ -81,6 +92,7 @@ func ixViewOf(ctx context.Context, sh *Shard, mapping []byte) (*esIxView, func()
 	if err := sh.WaitIndexed(ctx, sh.Meta().LCP); err != nil {
 		return nil, nil, err
 	}
+	v.seq = sh.indexed.Load()
 	sh.imu.Lock()
 	idx := sh.idx
 	sh.imu.Unlock()
@@ -125,7 +137,7 @@ func (v *esIxView) field(e *esEnv, path string, text bool) *esFieldIx {
 	if f != nil && g != nil && isText(f) == text && reflect.DeepEqual(*f, *g) {
 		docs, total, err := v.fl.FieldLengthStats(path)
 		if err == nil {
-			fx = &esFieldIx{v: v, path: path, text: text, docCount: int(docs), total: int(total), post: map[string][]int32{}}
+			fx = &esFieldIx{v: v, path: path, text: text, docCount: int(docs), total: int(total), post: map[string]*esPostings{}}
 		}
 	}
 	v.local[lk] = fx
@@ -141,36 +153,83 @@ func (fx *esFieldIx) postings(term string) (docs []int32, exact, ok bool) {
 	if !fx.text && len(term) > esKeywordMax {
 		term, exact = esLongValue, false
 	}
-	if p, have := fx.post[term]; have {
-		return p, exact, true
-	}
-	tfr, err := fx.v.r.TermFieldReader(context.Background(), []byte(term), fx.path, false, false, false)
-	if err != nil {
+	p := fx.read(term)
+	if p == nil {
 		return nil, false, false
+	}
+	return p.docs, exact, true
+}
+
+// maxNormLen: the longest field whose length the norm (float32 of
+// 1/sqrt(length)) gives exactly.
+const maxNormLen = 6_000_000
+
+// read reads (once) term's postings, with frequencies and lengths.
+func (fx *esFieldIx) read(term string) *esPostings {
+	if p, have := fx.post[term]; have {
+		return p
+	}
+	tfr, err := fx.v.r.TermFieldReader(context.Background(), []byte(term), fx.path, true, true, false)
+	if err != nil {
+		return nil
 	}
 	defer tfr.Close()
 	n := tfr.Count()
 	if n > math.MaxInt32 {
-		return nil, false, false
+		return nil
 	}
-	out := make([]int32, 0, n)
+	p := &esPostings{docs: make([]int32, 0, n), freq: make([]int32, 0, n), dl: make([]int32, 0, n)}
 	var tf *index.TermFieldDoc
 	for {
 		tf, err = tfr.Next(tf)
 		if err != nil {
-			return nil, false, false
+			return nil
 		}
 		if tf == nil {
 			break
 		}
 		num := tf.ID.Value()
 		if num > math.MaxInt32 {
-			return nil, false, false
+			return nil
 		}
-		out = append(out, int32(num))
+		dl := int32(-1)
+		if tf.Norm > 0 {
+			if l := math.Round(1 / (tf.Norm * tf.Norm)); l <= maxNormLen {
+				dl = int32(l)
+			}
+		}
+		p.docs = append(p.docs, int32(num))
+		p.freq = append(p.freq, int32(min(tf.Freq, math.MaxInt32)))
+		p.dl = append(p.dl, dl)
 	}
-	fx.post[term] = out
-	return out, exact, true
+	fx.post[term] = p
+	return p
+}
+
+// termStats gives d's frequency of term in a text field and the field's
+// length in d, from the view's postings, if the view indexes d as it is
+// (ok false: tokenize d). A term d lacks has tf 0 (and dl -1).
+func (e *esEnv) termStats(d *esDoc, field, term string) (tf, dl int, ok bool) {
+	if d.num == 0 || e.ix == nil {
+		return 0, 0, false
+	}
+	fx := e.ix.field(e, field, true)
+	if fx == nil {
+		return 0, 0, false
+	}
+	p := fx.read(term)
+	if p == nil {
+		return 0, 0, false
+	}
+	num := d.num - 1
+	i := sort.Search(len(p.docs), func(i int) bool { return p.docs[i] >= num })
+	if i == len(p.docs) || p.docs[i] != num {
+		return 0, -1, true
+	}
+	if p.dl[i] < 0 {
+		return 0, 0, false
+	}
+	return int(p.freq[i]), int(p.dl[i]), true
 }
 
 // prefixed lists the field's terms starting with p, in order (at most
@@ -199,22 +258,30 @@ func (fx *esFieldIx) prefixed(p string) ([]string, bool) {
 // ascending), decoded (sourceCache), in id order: a document deleted
 // since the view is left out.
 func (v *esIxView) candDocs(index string, cand []int32) []*esDoc {
-	ids := make([]string, 0, len(cand))
+	type idNum struct {
+		id  string
+		num int32
+	}
+	ids := make([]idNum, 0, len(cand))
 	for _, c := range cand {
 		id, err := v.r.ExternalID(index_id(uint64(c)))
 		if err == nil && id != "" {
-			ids = append(ids, id)
+			ids = append(ids, idNum{id, c})
 		}
 	}
-	sort.Strings(ids)
+	sort.Slice(ids, func(i, j int) bool { return ids[i].id < ids[j].id })
 	slab := make([]esDoc, 0, len(ids))
 	out := make([]*esDoc, 0, len(ids))
-	for _, id := range ids {
-		rec, src, err := v.sh.cachedDoc(id)
+	for _, x := range ids {
+		rec, src, err := v.sh.cachedDoc(x.id)
 		if err != nil || rec == nil {
 			continue
 		}
-		slab = append(slab, esDoc{index: index, rec: rec, src: src, ord: len(slab)})
+		d := esDoc{index: index, rec: rec, src: src, ord: len(slab)}
+		if rec.Seq <= v.seq {
+			d.num = x.num + 1 // bleve has this version of it
+		}
+		slab = append(slab, d)
 		out = append(out, &slab[len(slab)-1])
 	}
 	return out

@@ -58,6 +58,11 @@ var corpusQueries = []string{
 	`{"constant_score":{"filter":{"term":{"tag":"c"}},"boost":3}}`,
 	`{"query_string":{"query":"fox AND title:quick"}}`,
 	`{"prefix":{"body":"st"}}`,
+	`{"multi_match":{"query":"star night","fields":["title","body"]}}`,
+	`{"multi_match":{"query":"star night","fields":["title^2","body"],"type":"most_fields"}}`,
+	`{"multi_match":{"query":"lazy dog","fields":["title","body"],"type":"phrase"}}`,
+	`{"multi_match":{"query":"fox moon","fields":["title","body"],"type":"cross_fields","operator":"and"}}`,
+	`{"multi_match":{"query":"sun mo","fields":["title","body"],"type":"bool_prefix"}}`,
 	`{"bool":{"must":[{"bool":{"should":[{"term":{"tag":"a"}},{"term":{"tag":"b"}}]}},{"match":{"body":"stone"}}]}}`,
 }
 

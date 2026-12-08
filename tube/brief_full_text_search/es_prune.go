@@ -120,7 +120,8 @@ func matchCands(kind, field string, p map[string]any) func(e *esEnv) ([]int32, b
 	for k := range p {
 		switch k {
 		case "query", "operator", "minimum_should_match", "boost", "_name", "lenient", "zero_terms_query",
-			"auto_generate_synonyms_phrase_query", "slop", "tie_breaker":
+			"auto_generate_synonyms_phrase_query", "slop", "tie_breaker",
+			"fields", "type": // multi_match's: each field is pruned alone
 		default:
 			return nil // fuzziness, analyzer, ...: no pruning
 		}

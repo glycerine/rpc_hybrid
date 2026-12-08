@@ -31,6 +31,9 @@ type esDoc struct {
 	rec   *DocRec
 	src   map[string]any
 	ord   int // position in id order within the shard scan
+	// num: 1 + the doc's bleve document number in the search's view,
+	// when the view indexes this version of it (0: unknown)
+	num int32
 	len   map[string]int
 	toks  map[string][]string
 	// matched: the named queries (_name) the doc matched
@@ -1069,25 +1072,27 @@ func termQuery1(field string, vals []any, boost float64, ci, constant bool) esQu
 			}
 		}
 		if isText(f) {
-			toks := e.tokens(d, field)
 			if e.gather && !constant {
 				for _, v := range vals {
 					e.touch(field, true, scalarString(v))
 				}
 			}
+			var toks []string
+			tokenized := false
 			for _, v := range vals {
 				want := scalarString(v)
-				tf := 0
-				for _, t := range toks {
-					if t == want {
-						tf++
+				tf, dl, ok := e.termStats(d, field, want)
+				if !ok {
+					if !tokenized {
+						toks, tokenized = e.tokens(d, field), true
 					}
+					tf, dl = countTok(toks, want), realLen(toks)
 				}
 				if tf > 0 {
 					if constant {
 						return true, boost
 					}
-					return true, boost * e.bm25(field, want, tf, realLen(toks), true)
+					return true, boost * e.bm25(field, want, tf, dl, true)
 				}
 			}
 			return false, 0
@@ -1608,8 +1613,17 @@ func matchQuery(kind string, fields []string, p map[string]any) (esQuery, error)
 				return zeroAll, 0
 			}
 			e.hlText(field, kind, qt, slop)
-			toks := e.tokens(d, field)
-			dl := realLen(toks)
+			// the doc's tokens, made only if bleve cannot say (phrases,
+			// prefixes, a doc the view does not hold as stored)
+			var toks []string
+			dl := -1
+			tokens := func() []string {
+				if dl < 0 {
+					toks = e.tokens(d, field)
+					dl = realLen(toks)
+				}
+				return toks
+			}
 			if e.gather {
 				e.touch(field, true, qt...)
 				if kind == "match_phrase_prefix" {
@@ -1619,7 +1633,7 @@ func matchQuery(kind string, fields []string, p map[string]any) (esQuery, error)
 			switch kind {
 			case "match_phrase", "match_phrase_prefix":
 				prefix := kind == "match_phrase_prefix"
-				freq := phraseFreq(toks, qt, slop, prefix)
+				freq := phraseFreq(tokens(), qt, slop, prefix)
 				if freq == 0 {
 					return false, 0
 				}
@@ -1643,15 +1657,23 @@ func matchQuery(kind string, fields []string, p map[string]any) (esQuery, error)
 			n, s := 0, 0.0
 			for i, t := range qt {
 				prefix := kind == "match_bool_prefix" && i == len(qt)-1
-				tf := 0
-				for _, x := range toks {
-					if x == t || prefix && strings.HasPrefix(x, t) {
-						tf++
+				tf, tdl, ok := 0, 0, false
+				if !prefix {
+					tf, tdl, ok = e.termStats(d, field, t)
+				}
+				if !ok {
+					tokens()
+					tdl = dl
+					tf = 0
+					for _, x := range toks {
+						if x == t || prefix && strings.HasPrefix(x, t) {
+							tf++
+						}
 					}
 				}
 				if tf > 0 {
 					n++
-					s += e.bm25(field, t, tf, dl, true)
+					s += e.bm25(field, t, tf, tdl, true)
 				}
 			}
 			need := 1
@@ -1677,7 +1699,7 @@ func matchQuery(kind string, fields []string, p map[string]any) (esQuery, error)
 	for i, f := range fields {
 		qs[i] = one(f)
 	}
-	return qFunc(func(e *esEnv, d *esDoc) (bool, float64) {
+	multi := qFunc(func(e *esEnv, d *esDoc) (bool, float64) {
 		hit, best, sum := false, 0.0, 0.0
 		for _, q := range qs {
 			if ok, s := q(e, d); ok {
@@ -1687,7 +1709,28 @@ func matchQuery(kind string, fields []string, p map[string]any) (esQuery, error)
 			}
 		}
 		return hit, best + tie*(sum-best)
-	}), nil
+	})
+	// a doc matches if one of the fields does: the union of the fields'
+	// candidates, when every field has some
+	var cands []func(e *esEnv) ([]int32, bool)
+	for _, f := range fields {
+		c := matchCands(kind, f, p)
+		if c == nil {
+			return multi, nil
+		}
+		cands = append(cands, c)
+	}
+	return qPruned{multi, func(e *esEnv) ([]int32, bool) {
+		var ls [][]int32
+		for _, c := range cands {
+			l, ok := c(e)
+			if !ok {
+				return nil, false
+			}
+			ls = append(ls, l)
+		}
+		return union32(ls...), true
+	}}, nil
 }
 
 // globbable reports whether a field pattern ("*", "dashboard.*") in a
