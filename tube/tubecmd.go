@@ -36,6 +36,8 @@ type ConfigTubeCmd struct {
 
 	Help bool // -h for help, false, show this help
 
+	Demo bool // -demo for single-node stand-alone tube cluster
+
 	// profiling
 	Cpuprofile string `json:"cpuProfile" zid:"37"` // -cpuprofile, write cpu profile to file
 	Memprofile string `json:"memProfile" zid:"38"` // -memprofile, write memory profile to this file
@@ -51,6 +53,7 @@ func (c *ConfigTubeCmd) SetFlags(fs *flag.FlagSet) {
 	fs.StringVar(&c.ShowStateArchive, "a", "", "display this state archive path")
 	fs.BoolVar(&c.FullConfig, "full", false, "show full config -- all fields even defaults")
 	fs.BoolVar(&c.Help, "h", false, "show this help")
+	fs.BoolVar(&c.Demo, "demo", false, "start tube as a single-node standalone tube cluster")
 	fs.BoolVar(&c.Zap, "zap", false, "zap the MC and ShadowReplicas on startup, clearing and zero-ing out the current membership configuration set.")
 
 	fs.BoolVar(&c.WebProfile, "webprofile", false, "start web pprof profiling on localhost:7070")

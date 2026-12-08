@@ -19,9 +19,9 @@ import (
 	"flag"
 	"fmt"
 	"os"
-	"strings"
-	//"path/filepath"
+	"path/filepath"
 	"runtime/debug"
+	"strings"
 	//"sort"
 	cryrand "crypto/rand"
 	"time"
@@ -31,8 +31,8 @@ import (
 	"runtime/pprof"
 
 	cristalbase64 "github.com/cristalhq/base64"
-	//rpc "github.com/glycerine/rpc_hybrid"
 	"github.com/glycerine/ipaddr"
+	rpc "github.com/glycerine/rpc_hybrid"
 	"github.com/glycerine/rpc_hybrid/tube"
 )
 
@@ -56,7 +56,7 @@ func main() {
 	cmdCfg.WebProfile = true
 
 	if cmdCfg.Help {
-		fmt.Fprintf(os.Stderr, "tube {options} <a tube.cfg path>\n")
+		fmt.Fprintf(os.Stderr, "tube {options} <path to tube.cfg>\n")
 		fs.PrintDefaults()
 		return
 	}
@@ -87,20 +87,53 @@ func main() {
 		os.Exit(showArchive(cmdCfg.ShowStateArchive))
 	}
 
-	args := fs.Args()
-	if len(args) != 1 {
-		fmt.Fprintf(os.Stderr, "tube error: must supply config file as a non-flag argument\n")
-		os.Exit(1)
+	var cfg *tube.TubeConfig
+	if cmdCfg.Demo {
+		cfg = &tube.TubeConfig{
+			HeartbeatDur:      200 * time.Millisecond,
+			MinElectionDur:    1200 * time.Millisecond,
+			ClusterSize:       1,
+			ClockDriftBound:   500 * time.Millisecond,
+			InitialLeaderName: "node_0",
+			MyName:            "node_0",
+			PeerServiceName:   "tube-replica",
+			Node2Addr:         map[string]string{"node_0": ":7000"},
 
+			RpcCfg: &rpc.Config{
+				LimitedServiceNames: []string{"tube-replica"},
+				LimitedServiceMax:   []int{1},
+
+				// Private key in ~/.config/rpc_hybrid/certs/tube.key
+				// certificate in ~/.config/rpc_hybrid/certs/tube.crt
+				ClientKeyPairName: "tube",
+				ServerKeyPairName: "tube",
+			},
+		}
+
+		//dirData := rpc.GetServerDataDir()
+		dirCerts := rpc.GetCertsDir()
+		if !fileExists(filepath.Join(dirCerts, "tube.crt")) {
+			dirCA := rpc.GetPrivateCertificateAuthDir()
+			ca1path := filepath.Dir(dirCA)
+			panicOn(rpc.SelfyNewKey("tube", ca1path))
+		}
+	} else {
+
+		args := fs.Args()
+		if len(args) != 1 {
+			fmt.Fprintf(os.Stderr, "tube error: must supply config file as a non-flag argument\n")
+			os.Exit(1)
+
+		}
+		pathCfg := args[0]
+		by, err := os.ReadFile(pathCfg)
+		panicOn(err)
+
+		vv("pathCfg='%v' has:\n%v", pathCfg, string(by))
+
+		cfg, err = tube.NewTubeConfigFromSexpString(string(by), nil)
+		panicOn(err)
 	}
-	pathCfg := args[0]
-	by, err := os.ReadFile(pathCfg)
-	panicOn(err)
-
-	vv("pathCfg='%v' has:\n%v", pathCfg, string(by))
-
-	cfg, err := tube.NewTubeConfigFromSexpString(string(by), nil)
-	panicOn(err)
 	if cfg.PeerServiceName == "" {
 		// default to being client. Don't over-write
 		cfg.PeerServiceName = tube.TUBE_CLIENT

@@ -23,6 +23,9 @@ a simple web search demo:
 git clone https://github.com/glycerine/rpc_hybrid
 cd rpc_hybrid/tube && make # build the 'brief' full-text-search tool. installs into $GOPATH/bin
 
+# start a tube (Raft) node, if you don't already have a tube cluster running, with:
+tube -demo # omit if tube cluster already available.
+
 # set up one backend indexer. One replica per shard is the default;
 # with N nodes, brief serve -replicas N keeps each shard on N of them.
 brief serve
@@ -39,5 +42,5 @@ brief webdemo  # searches the brief serve node at http://localhost:9200 by defau
 
 an even simpler demo (does all three steps for you, in one process):
 ~~~
-brief webdemo -local 3  # starts an in-process 3-node cluster loaded with Brief's design documents
+brief webdemo -local # starts an in-process 1-node cluster loaded with Brief's design documents
 ~~~

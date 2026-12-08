@@ -2804,7 +2804,9 @@ func SelfyNewKey(createKeyPairNamed, odir string) error {
 	}
 
 	privKey, err := selfcert.Step2_MakeHybridPrivateKey(createKeyPairNamed, odirCerts, verbose, encryptWithPassphhrase)
-	panicOn(err)
+	if err != nil {
+		return err
+	}
 	selfcert.Step3_MakeCertSigningRequest(privKey, createKeyPairNamed, email, odirCerts)
 	certGoodForDur := 36600 * 24 * time.Hour // 100 years validity
 	selfcert.Step4_MakeCertificate(nil, odirPrivateKey, createKeyPairNamed, odirCerts, certGoodForDur, verbose)
