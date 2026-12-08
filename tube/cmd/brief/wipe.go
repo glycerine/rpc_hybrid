@@ -105,17 +105,26 @@ func wipeCmd(ctx context.Context, args []string, stdin io.Reader, stdout, stderr
 // briefDataDirs keeps the directories, each once, that exist and hold
 // brief data (a file brief serve leaves in every data directory); the
 // others it names and skips, so that a mistaken -data deletes nothing.
+// A symlink and the directory it points to are one directory, kept as
+// the symlink, so that removeDataDir empties it rather than removing it.
 func briefDataDirs(dirs []string, stderr io.Writer) []string {
-	seen := map[string]bool{}
+	seen := map[string]int{} // resolved path: index in out
 	var out []string
 	for _, d := range dirs {
 		if abs, err := filepath.Abs(d); err == nil {
 			d = abs
 		}
-		if seen[d] {
+		real := d
+		if r, err := filepath.EvalSymlinks(d); err == nil {
+			real = r
+		}
+		if i, ok := seen[real]; ok {
+			if fi, err := os.Lstat(d); i >= 0 && err == nil && fi.Mode()&os.ModeSymlink != 0 {
+				out[i] = d // the symlink
+			}
 			continue
 		}
-		seen[d] = true
+		seen[real] = -1
 		if _, err := os.Stat(d); err != nil {
 			continue
 		}
@@ -129,19 +138,40 @@ func briefDataDirs(dirs []string, stderr io.Writer) []string {
 			fmt.Fprintf(stderr, "brief wipe: %s holds no brief data; left alone\n", d)
 			continue
 		}
+		seen[real] = len(out)
 		out = append(out, d)
 	}
 	return out
 }
 
 // removeDataDir deletes a data directory no brief serve is using.
+//
+// A dir that is a symlink to a directory (say on a bigger disk) is kept,
+// and so is the directory it points to: the Brief data in it is deleted,
+// and the next brief serve uses them again.
 func removeDataDir(dir string) error {
 	unlock, err := lockDataDir(dir)
 	if err != nil {
 		return err
 	}
 	defer unlock()
-	return os.RemoveAll(dir)
+	fi, err := os.Lstat(dir)
+	if err != nil {
+		return err
+	}
+	if fi.Mode()&os.ModeSymlink == 0 {
+		return os.RemoveAll(dir)
+	}
+	ents, err := os.ReadDir(dir) // follows the symlink
+	if err != nil {
+		return err
+	}
+	for _, e := range ents {
+		if err := os.RemoveAll(filepath.Join(dir, e.Name())); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // wipeTube runs brief.Wipe on the cluster's Tube tables, under a Tube

@@ -97,8 +97,9 @@ func TestWipeFollowsSymlink(t *testing.T) {
 		t.Fatalf("the data is not in the directory the symlink points to: %v", err)
 	}
 
+	// -data naming the directory the symlink points to is the same one
 	var out, errb bytes.Buffer
-	if code := run(context.Background(), []string{"wipe", "-disk-only", "-y"}, strings.NewReader(""), &out, &errb); code != 0 {
+	if code := run(context.Background(), []string{"wipe", "-disk-only", "-y", "-data", target}, strings.NewReader(""), &out, &errb); code != 0 {
 		t.Fatalf("wipe: exit %d: %s%s", code, out.String(), errb.String())
 	}
 	if fi, err := os.Lstat(link); err != nil || fi.Mode()&os.ModeSymlink == 0 {
@@ -106,7 +107,7 @@ func TestWipeFollowsSymlink(t *testing.T) {
 	}
 	ents, err := os.ReadDir(target)
 	if err != nil {
-		t.Fatalf("wipe removed the directory the symlink points to: %v", err)
+		t.Fatalf("wipe removed the directory the symlink points to: %v\n%s%s", err, out.String(), errb.String())
 	}
 	if len(ents) != 0 {
 		var names []string
