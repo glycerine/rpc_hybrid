@@ -1,0 +1,1769 @@
+{
+ "bothu_aggs": {
+  "status": 200,
+  "body": {
+   "_shards": {
+    "failed": 0,
+    "skipped": 0,
+    "successful": 1,
+    "total": 1
+   },
+   "aggregations": {
+    "d": {
+     "buckets": [],
+     "doc_count_error_upper_bound": 0,
+     "sum_other_doc_count": 0
+    },
+    "s": {
+     "value": 220.0
+    }
+   },
+   "hits": {
+    "hits": [],
+    "max_score": null,
+    "total": {
+     "relation": "eq",
+     "value": 2
+    }
+   },
+   "timed_out": false,
+   "took": 4
+  }
+ },
+ "bothu_count": {
+  "status": 200,
+  "body": {
+   "_shards": {
+    "failed": 0,
+    "skipped": 0,
+    "successful": 1,
+    "total": 1
+   },
+   "count": 2
+  }
+ },
+ "bothu_get1": {
+  "status": 200,
+  "body": {
+   "_id": "1",
+   "_index": "dls-1",
+   "_primary_term": 1,
+   "_seq_no": 0,
+   "_source": {
+    "name": "ann",
+    "salary": 100
+   },
+   "_version": 1,
+   "found": true
+  }
+ },
+ "bothu_get3": {
+  "status": 404,
+  "body": {
+   "_id": "3",
+   "_index": "dls-1",
+   "found": false
+  }
+ },
+ "bothu_mget": {
+  "status": 403,
+  "body": {
+   "error": {
+    "reason": "no permissions for [indices:data/read/mget] and User [name=bothu, backend_roles=[], requestedTenant=null]",
+    "root_cause": [
+     {
+      "reason": "no permissions for [indices:data/read/mget] and User [name=bothu, backend_roles=[], requestedTenant=null]",
+      "type": "security_exception"
+     }
+    ],
+    "type": "security_exception"
+   },
+   "status": 403
+  }
+ },
+ "bothu_query_hidden": {
+  "status": 200,
+  "body": {
+   "_shards": {
+    "failed": 0,
+    "skipped": 0,
+    "successful": 1,
+    "total": 1
+   },
+   "hits": {
+    "hits": [],
+    "max_score": null,
+    "total": {
+     "relation": "eq",
+     "value": 0
+    }
+   },
+   "timed_out": false,
+   "took": 3
+  }
+ },
+ "bothu_query_salary": {
+  "status": 200,
+  "body": {
+   "_shards": {
+    "failed": 0,
+    "skipped": 0,
+    "successful": 1,
+    "total": 1
+   },
+   "hits": {
+    "hits": [
+     {
+      "_id": "1",
+      "_index": "dls-1",
+      "_score": null,
+      "_source": {
+       "name": "ann",
+       "salary": 100
+      },
+      "sort": [
+       "ann"
+      ]
+     },
+     {
+      "_id": "2",
+      "_index": "dls-1",
+      "_score": null,
+      "_source": {
+       "name": "bob",
+       "salary": 120
+      },
+      "sort": [
+       "bob"
+      ]
+     }
+    ],
+    "max_score": null,
+    "total": {
+     "relation": "eq",
+     "value": 2
+    }
+   },
+   "timed_out": false,
+   "took": 3
+  }
+ },
+ "bothu_search": {
+  "status": 200,
+  "body": {
+   "_shards": {
+    "failed": 0,
+    "skipped": 0,
+    "successful": 1,
+    "total": 1
+   },
+   "hits": {
+    "hits": [
+     {
+      "_id": "1",
+      "_index": "dls-1",
+      "_score": null,
+      "_source": {
+       "name": "ann",
+       "salary": 100
+      },
+      "sort": [
+       "ann"
+      ]
+     },
+     {
+      "_id": "2",
+      "_index": "dls-1",
+      "_score": null,
+      "_source": {
+       "name": "bob",
+       "salary": 120
+      },
+      "sort": [
+       "bob"
+      ]
+     }
+    ],
+    "max_score": null,
+    "total": {
+     "relation": "eq",
+     "value": 2
+    }
+   },
+   "timed_out": false,
+   "took": 4
+  }
+ },
+ "bothu_source_filter": {
+  "status": 200,
+  "body": {
+   "_shards": {
+    "failed": 0,
+    "skipped": 0,
+    "successful": 1,
+    "total": 1
+   },
+   "hits": {
+    "hits": [
+     {
+      "_id": "1",
+      "_index": "dls-1",
+      "_score": null,
+      "_source": {
+       "name": "ann"
+      },
+      "sort": [
+       "ann"
+      ]
+     },
+     {
+      "_id": "2",
+      "_index": "dls-1",
+      "_score": null,
+      "_source": {
+       "name": "bob"
+      },
+      "sort": [
+       "bob"
+      ]
+     }
+    ],
+    "max_score": null,
+    "total": {
+     "relation": "eq",
+     "value": 2
+    }
+   },
+   "timed_out": false,
+   "took": 3
+  }
+ },
+ "bothu_write": {
+  "status": 403,
+  "body": {
+   "error": {
+    "reason": "no permissions for [indices:data/write/index] and User [name=bothu, backend_roles=[], requestedTenant=null]",
+    "root_cause": [
+     {
+      "reason": "no permissions for [indices:data/write/index] and User [name=bothu, backend_roles=[], requestedTenant=null]",
+      "type": "security_exception"
+     }
+    ],
+    "type": "security_exception"
+   },
+   "status": 403
+  }
+ },
+ "dlsu_aggs": {
+  "status": 200,
+  "body": {
+   "_shards": {
+    "failed": 0,
+    "skipped": 0,
+    "successful": 1,
+    "total": 1
+   },
+   "aggregations": {
+    "d": {
+     "buckets": [
+      {
+       "doc_count": 2,
+       "key": "eng"
+      }
+     ],
+     "doc_count_error_upper_bound": 0,
+     "sum_other_doc_count": 0
+    },
+    "s": {
+     "value": 220.0
+    }
+   },
+   "hits": {
+    "hits": [],
+    "max_score": null,
+    "total": {
+     "relation": "eq",
+     "value": 2
+    }
+   },
+   "timed_out": false,
+   "took": 11
+  }
+ },
+ "dlsu_count": {
+  "status": 200,
+  "body": {
+   "_shards": {
+    "failed": 0,
+    "skipped": 0,
+    "successful": 1,
+    "total": 1
+   },
+   "count": 2
+  }
+ },
+ "dlsu_get1": {
+  "status": 200,
+  "body": {
+   "_id": "1",
+   "_index": "dls-1",
+   "_primary_term": 1,
+   "_seq_no": 0,
+   "_source": {
+    "addr": {
+     "city": "sf",
+     "zip": "94110"
+    },
+    "dept": "eng",
+    "name": "ann",
+    "note": "likes go",
+    "salary": 100,
+    "ssn": "111-11"
+   },
+   "_version": 1,
+   "found": true
+  }
+ },
+ "dlsu_get3": {
+  "status": 404,
+  "body": {
+   "_id": "3",
+   "_index": "dls-1",
+   "found": false
+  }
+ },
+ "dlsu_mget": {
+  "status": 403,
+  "body": {
+   "error": {
+    "reason": "no permissions for [indices:data/read/mget] and User [name=dlsu, backend_roles=[], requestedTenant=null]",
+    "root_cause": [
+     {
+      "reason": "no permissions for [indices:data/read/mget] and User [name=dlsu, backend_roles=[], requestedTenant=null]",
+      "type": "security_exception"
+     }
+    ],
+    "type": "security_exception"
+   },
+   "status": 403
+  }
+ },
+ "dlsu_query_hidden": {
+  "status": 200,
+  "body": {
+   "_shards": {
+    "failed": 0,
+    "skipped": 0,
+    "successful": 1,
+    "total": 1
+   },
+   "hits": {
+    "hits": [
+     {
+      "_id": "1",
+      "_index": "dls-1",
+      "_score": 2.0,
+      "_source": {
+       "addr": {
+        "city": "sf",
+        "zip": "94110"
+       },
+       "dept": "eng",
+       "name": "ann",
+       "note": "likes go",
+       "salary": 100,
+       "ssn": "111-11"
+      }
+     }
+    ],
+    "max_score": 2.0,
+    "total": {
+     "relation": "eq",
+     "value": 1
+    }
+   },
+   "timed_out": false,
+   "took": 10
+  }
+ },
+ "dlsu_query_salary": {
+  "status": 200,
+  "body": {
+   "_shards": {
+    "failed": 0,
+    "skipped": 0,
+    "successful": 1,
+    "total": 1
+   },
+   "hits": {
+    "hits": [
+     {
+      "_id": "1",
+      "_index": "dls-1",
+      "_score": null,
+      "_source": {
+       "addr": {
+        "city": "sf",
+        "zip": "94110"
+       },
+       "dept": "eng",
+       "name": "ann",
+       "note": "likes go",
+       "salary": 100,
+       "ssn": "111-11"
+      },
+      "sort": [
+       "ann"
+      ]
+     },
+     {
+      "_id": "2",
+      "_index": "dls-1",
+      "_score": null,
+      "_source": {
+       "addr": {
+        "city": "nyc",
+        "zip": "10001"
+       },
+       "dept": "eng",
+       "name": "bob",
+       "note": "likes rust",
+       "salary": 120,
+       "ssn": "222-22"
+      },
+      "sort": [
+       "bob"
+      ]
+     }
+    ],
+    "max_score": null,
+    "total": {
+     "relation": "eq",
+     "value": 2
+    }
+   },
+   "timed_out": false,
+   "took": 13
+  }
+ },
+ "dlsu_search": {
+  "status": 200,
+  "body": {
+   "_shards": {
+    "failed": 0,
+    "skipped": 0,
+    "successful": 1,
+    "total": 1
+   },
+   "hits": {
+    "hits": [
+     {
+      "_id": "1",
+      "_index": "dls-1",
+      "_score": null,
+      "_source": {
+       "addr": {
+        "city": "sf",
+        "zip": "94110"
+       },
+       "dept": "eng",
+       "name": "ann",
+       "note": "likes go",
+       "salary": 100,
+       "ssn": "111-11"
+      },
+      "sort": [
+       "ann"
+      ]
+     },
+     {
+      "_id": "2",
+      "_index": "dls-1",
+      "_score": null,
+      "_source": {
+       "addr": {
+        "city": "nyc",
+        "zip": "10001"
+       },
+       "dept": "eng",
+       "name": "bob",
+       "note": "likes rust",
+       "salary": 120,
+       "ssn": "222-22"
+      },
+      "sort": [
+       "bob"
+      ]
+     }
+    ],
+    "max_score": null,
+    "total": {
+     "relation": "eq",
+     "value": 2
+    }
+   },
+   "timed_out": false,
+   "took": 19
+  }
+ },
+ "dlsu_source_filter": {
+  "status": 200,
+  "body": {
+   "_shards": {
+    "failed": 0,
+    "skipped": 0,
+    "successful": 1,
+    "total": 1
+   },
+   "hits": {
+    "hits": [
+     {
+      "_id": "1",
+      "_index": "dls-1",
+      "_score": null,
+      "_source": {
+       "name": "ann",
+       "ssn": "111-11"
+      },
+      "sort": [
+       "ann"
+      ]
+     },
+     {
+      "_id": "2",
+      "_index": "dls-1",
+      "_score": null,
+      "_source": {
+       "name": "bob",
+       "ssn": "222-22"
+      },
+      "sort": [
+       "bob"
+      ]
+     }
+    ],
+    "max_score": null,
+    "total": {
+     "relation": "eq",
+     "value": 2
+    }
+   },
+   "timed_out": false,
+   "took": 3
+  }
+ },
+ "dlsu_write": {
+  "status": 403,
+  "body": {
+   "error": {
+    "reason": "no permissions for [indices:data/write/index] and User [name=dlsu, backend_roles=[], requestedTenant=null]",
+    "root_cause": [
+     {
+      "reason": "no permissions for [indices:data/write/index] and User [name=dlsu, backend_roles=[], requestedTenant=null]",
+      "type": "security_exception"
+     }
+    ],
+    "type": "security_exception"
+   },
+   "status": 403
+  }
+ },
+ "flsu_aggs": {
+  "status": 200,
+  "body": {
+   "_shards": {
+    "failed": 0,
+    "skipped": 0,
+    "successful": 1,
+    "total": 1
+   },
+   "aggregations": {
+    "d": {
+     "buckets": [
+      {
+       "doc_count": 2,
+       "key": "eng"
+      },
+      {
+       "doc_count": 1,
+       "key": "hr"
+      },
+      {
+       "doc_count": 1,
+       "key": "ops"
+      }
+     ],
+     "doc_count_error_upper_bound": 0,
+     "sum_other_doc_count": 0
+    },
+    "s": {
+     "value": 0.0
+    }
+   },
+   "hits": {
+    "hits": [],
+    "max_score": null,
+    "total": {
+     "relation": "eq",
+     "value": 4
+    }
+   },
+   "terminated_early": true,
+   "timed_out": false,
+   "took": 5
+  }
+ },
+ "flsu_count": {
+  "status": 200,
+  "body": {
+   "_shards": {
+    "failed": 0,
+    "skipped": 0,
+    "successful": 1,
+    "total": 1
+   },
+   "count": 4
+  }
+ },
+ "flsu_get1": {
+  "status": 200,
+  "body": {
+   "_id": "1",
+   "_index": "dls-1",
+   "_primary_term": 1,
+   "_seq_no": 0,
+   "_source": {
+    "addr": {
+     "city": "sf"
+    },
+    "dept": "eng",
+    "name": "ann"
+   },
+   "_version": 1,
+   "found": true
+  }
+ },
+ "flsu_get3": {
+  "status": 200,
+  "body": {
+   "_id": "3",
+   "_index": "dls-1",
+   "_primary_term": 1,
+   "_seq_no": 2,
+   "_source": {
+    "addr": {
+     "city": "sf"
+    },
+    "dept": "ops",
+    "name": "cat"
+   },
+   "_version": 1,
+   "found": true
+  }
+ },
+ "flsu_mget": {
+  "status": 403,
+  "body": {
+   "error": {
+    "reason": "no permissions for [indices:data/read/mget] and User [name=flsu, backend_roles=[], requestedTenant=null]",
+    "root_cause": [
+     {
+      "reason": "no permissions for [indices:data/read/mget] and User [name=flsu, backend_roles=[], requestedTenant=null]",
+      "type": "security_exception"
+     }
+    ],
+    "type": "security_exception"
+   },
+   "status": 403
+  }
+ },
+ "flsu_query_hidden": {
+  "status": 200,
+  "body": {
+   "_shards": {
+    "failed": 0,
+    "skipped": 0,
+    "successful": 1,
+    "total": 1
+   },
+   "hits": {
+    "hits": [],
+    "max_score": null,
+    "total": {
+     "relation": "eq",
+     "value": 0
+    }
+   },
+   "timed_out": false,
+   "took": 2
+  }
+ },
+ "flsu_query_salary": {
+  "status": 200,
+  "body": {
+   "_shards": {
+    "failed": 0,
+    "skipped": 0,
+    "successful": 1,
+    "total": 1
+   },
+   "hits": {
+    "hits": [],
+    "max_score": null,
+    "total": {
+     "relation": "eq",
+     "value": 0
+    }
+   },
+   "timed_out": false,
+   "took": 2
+  }
+ },
+ "flsu_search": {
+  "status": 200,
+  "body": {
+   "_shards": {
+    "failed": 0,
+    "skipped": 0,
+    "successful": 1,
+    "total": 1
+   },
+   "hits": {
+    "hits": [
+     {
+      "_id": "1",
+      "_index": "dls-1",
+      "_score": null,
+      "_source": {
+       "addr": {
+        "city": "sf"
+       },
+       "dept": "eng",
+       "name": "ann"
+      },
+      "sort": [
+       "ann"
+      ]
+     },
+     {
+      "_id": "2",
+      "_index": "dls-1",
+      "_score": null,
+      "_source": {
+       "addr": {
+        "city": "nyc"
+       },
+       "dept": "eng",
+       "name": "bob"
+      },
+      "sort": [
+       "bob"
+      ]
+     },
+     {
+      "_id": "3",
+      "_index": "dls-1",
+      "_score": null,
+      "_source": {
+       "addr": {
+        "city": "sf"
+       },
+       "dept": "ops",
+       "name": "cat"
+      },
+      "sort": [
+       "cat"
+      ]
+     },
+     {
+      "_id": "4",
+      "_index": "dls-1",
+      "_score": null,
+      "_source": {
+       "dept": "hr",
+       "name": "dan"
+      },
+      "sort": [
+       "dan"
+      ]
+     }
+    ],
+    "max_score": null,
+    "total": {
+     "relation": "eq",
+     "value": 4
+    }
+   },
+   "timed_out": false,
+   "took": 5
+  }
+ },
+ "flsu_source_filter": {
+  "status": 200,
+  "body": {
+   "_shards": {
+    "failed": 0,
+    "skipped": 0,
+    "successful": 1,
+    "total": 1
+   },
+   "hits": {
+    "hits": [
+     {
+      "_id": "1",
+      "_index": "dls-1",
+      "_score": null,
+      "_source": {
+       "name": "ann"
+      },
+      "sort": [
+       "ann"
+      ]
+     },
+     {
+      "_id": "2",
+      "_index": "dls-1",
+      "_score": null,
+      "_source": {
+       "name": "bob"
+      },
+      "sort": [
+       "bob"
+      ]
+     },
+     {
+      "_id": "3",
+      "_index": "dls-1",
+      "_score": null,
+      "_source": {
+       "name": "cat"
+      },
+      "sort": [
+       "cat"
+      ]
+     },
+     {
+      "_id": "4",
+      "_index": "dls-1",
+      "_score": null,
+      "_source": {
+       "name": "dan"
+      },
+      "sort": [
+       "dan"
+      ]
+     }
+    ],
+    "max_score": null,
+    "total": {
+     "relation": "eq",
+     "value": 4
+    }
+   },
+   "timed_out": false,
+   "took": 2
+  }
+ },
+ "flsu_write": {
+  "status": 403,
+  "body": {
+   "error": {
+    "reason": "no permissions for [indices:data/write/index] and User [name=flsu, backend_roles=[], requestedTenant=null]",
+    "root_cause": [
+     {
+      "reason": "no permissions for [indices:data/write/index] and User [name=flsu, backend_roles=[], requestedTenant=null]",
+      "type": "security_exception"
+     }
+    ],
+    "type": "security_exception"
+   },
+   "status": 403
+  }
+ },
+ "flsxu_aggs": {
+  "status": 200,
+  "body": {
+   "_shards": {
+    "failed": 0,
+    "skipped": 0,
+    "successful": 1,
+    "total": 1
+   },
+   "aggregations": {
+    "d": {
+     "buckets": [
+      {
+       "doc_count": 2,
+       "key": "eng"
+      },
+      {
+       "doc_count": 1,
+       "key": "hr"
+      },
+      {
+       "doc_count": 1,
+       "key": "ops"
+      }
+     ],
+     "doc_count_error_upper_bound": 0,
+     "sum_other_doc_count": 0
+    },
+    "s": {
+     "value": 0.0
+    }
+   },
+   "hits": {
+    "hits": [],
+    "max_score": null,
+    "total": {
+     "relation": "eq",
+     "value": 4
+    }
+   },
+   "terminated_early": true,
+   "timed_out": false,
+   "took": 3
+  }
+ },
+ "flsxu_count": {
+  "status": 200,
+  "body": {
+   "_shards": {
+    "failed": 0,
+    "skipped": 0,
+    "successful": 1,
+    "total": 1
+   },
+   "count": 4
+  }
+ },
+ "flsxu_get1": {
+  "status": 200,
+  "body": {
+   "_id": "1",
+   "_index": "dls-1",
+   "_primary_term": 1,
+   "_seq_no": 0,
+   "_source": {
+    "addr": {
+     "city": "sf"
+    },
+    "dept": "eng",
+    "name": "ann",
+    "note": "likes go"
+   },
+   "_version": 1,
+   "found": true
+  }
+ },
+ "flsxu_get3": {
+  "status": 200,
+  "body": {
+   "_id": "3",
+   "_index": "dls-1",
+   "_primary_term": 1,
+   "_seq_no": 2,
+   "_source": {
+    "addr": {
+     "city": "sf"
+    },
+    "dept": "ops",
+    "name": "cat",
+    "note": "likes go too"
+   },
+   "_version": 1,
+   "found": true
+  }
+ },
+ "flsxu_mget": {
+  "status": 403,
+  "body": {
+   "error": {
+    "reason": "no permissions for [indices:data/read/mget] and User [name=flsxu, backend_roles=[], requestedTenant=null]",
+    "root_cause": [
+     {
+      "reason": "no permissions for [indices:data/read/mget] and User [name=flsxu, backend_roles=[], requestedTenant=null]",
+      "type": "security_exception"
+     }
+    ],
+    "type": "security_exception"
+   },
+   "status": 403
+  }
+ },
+ "flsxu_query_hidden": {
+  "status": 200,
+  "body": {
+   "_shards": {
+    "failed": 0,
+    "skipped": 0,
+    "successful": 1,
+    "total": 1
+   },
+   "hits": {
+    "hits": [],
+    "max_score": null,
+    "total": {
+     "relation": "eq",
+     "value": 0
+    }
+   },
+   "timed_out": false,
+   "took": 2
+  }
+ },
+ "flsxu_query_salary": {
+  "status": 200,
+  "body": {
+   "_shards": {
+    "failed": 0,
+    "skipped": 0,
+    "successful": 1,
+    "total": 1
+   },
+   "hits": {
+    "hits": [],
+    "max_score": null,
+    "total": {
+     "relation": "eq",
+     "value": 0
+    }
+   },
+   "timed_out": false,
+   "took": 2
+  }
+ },
+ "flsxu_search": {
+  "status": 200,
+  "body": {
+   "_shards": {
+    "failed": 0,
+    "skipped": 0,
+    "successful": 1,
+    "total": 1
+   },
+   "hits": {
+    "hits": [
+     {
+      "_id": "1",
+      "_index": "dls-1",
+      "_score": null,
+      "_source": {
+       "addr": {
+        "city": "sf"
+       },
+       "dept": "eng",
+       "name": "ann",
+       "note": "likes go"
+      },
+      "sort": [
+       "ann"
+      ]
+     },
+     {
+      "_id": "2",
+      "_index": "dls-1",
+      "_score": null,
+      "_source": {
+       "addr": {
+        "city": "nyc"
+       },
+       "dept": "eng",
+       "name": "bob",
+       "note": "likes rust"
+      },
+      "sort": [
+       "bob"
+      ]
+     },
+     {
+      "_id": "3",
+      "_index": "dls-1",
+      "_score": null,
+      "_source": {
+       "addr": {
+        "city": "sf"
+       },
+       "dept": "ops",
+       "name": "cat",
+       "note": "likes go too"
+      },
+      "sort": [
+       "cat"
+      ]
+     },
+     {
+      "_id": "4",
+      "_index": "dls-1",
+      "_score": null,
+      "_source": {
+       "dept": "hr",
+       "name": "dan",
+       "note": "likes people"
+      },
+      "sort": [
+       "dan"
+      ]
+     }
+    ],
+    "max_score": null,
+    "total": {
+     "relation": "eq",
+     "value": 4
+    }
+   },
+   "timed_out": false,
+   "took": 3
+  }
+ },
+ "flsxu_source_filter": {
+  "status": 200,
+  "body": {
+   "_shards": {
+    "failed": 0,
+    "skipped": 0,
+    "successful": 1,
+    "total": 1
+   },
+   "hits": {
+    "hits": [
+     {
+      "_id": "1",
+      "_index": "dls-1",
+      "_score": null,
+      "_source": {
+       "name": "ann"
+      },
+      "sort": [
+       "ann"
+      ]
+     },
+     {
+      "_id": "2",
+      "_index": "dls-1",
+      "_score": null,
+      "_source": {
+       "name": "bob"
+      },
+      "sort": [
+       "bob"
+      ]
+     },
+     {
+      "_id": "3",
+      "_index": "dls-1",
+      "_score": null,
+      "_source": {
+       "name": "cat"
+      },
+      "sort": [
+       "cat"
+      ]
+     },
+     {
+      "_id": "4",
+      "_index": "dls-1",
+      "_score": null,
+      "_source": {
+       "name": "dan"
+      },
+      "sort": [
+       "dan"
+      ]
+     }
+    ],
+    "max_score": null,
+    "total": {
+     "relation": "eq",
+     "value": 4
+    }
+   },
+   "timed_out": false,
+   "took": 3
+  }
+ },
+ "flsxu_write": {
+  "status": 403,
+  "body": {
+   "error": {
+    "reason": "no permissions for [indices:data/write/index] and User [name=flsxu, backend_roles=[], requestedTenant=null]",
+    "root_cause": [
+     {
+      "reason": "no permissions for [indices:data/write/index] and User [name=flsxu, backend_roles=[], requestedTenant=null]",
+      "type": "security_exception"
+     }
+    ],
+    "type": "security_exception"
+   },
+   "status": 403
+  }
+ },
+ "map_r_both": {
+  "status": 201,
+  "body": {
+   "message": "'r_both' created.",
+   "status": "CREATED"
+  }
+ },
+ "map_r_dls": {
+  "status": 201,
+  "body": {
+   "message": "'r_dls' created.",
+   "status": "CREATED"
+  }
+ },
+ "map_r_fls": {
+  "status": 201,
+  "body": {
+   "message": "'r_fls' created.",
+   "status": "CREATED"
+  }
+ },
+ "map_r_flsx": {
+  "status": 201,
+  "body": {
+   "message": "'r_flsx' created.",
+   "status": "CREATED"
+  }
+ },
+ "map_r_mask": {
+  "status": 201,
+  "body": {
+   "message": "'r_mask' created.",
+   "status": "CREATED"
+  }
+ },
+ "masku_aggs": {
+  "status": 200,
+  "body": {
+   "_shards": {
+    "failed": 0,
+    "skipped": 0,
+    "successful": 1,
+    "total": 1
+   },
+   "aggregations": {
+    "d": {
+     "buckets": [
+      {
+       "doc_count": 2,
+       "key": "eng"
+      },
+      {
+       "doc_count": 1,
+       "key": "hr"
+      },
+      {
+       "doc_count": 1,
+       "key": "ops"
+      }
+     ],
+     "doc_count_error_upper_bound": 0,
+     "sum_other_doc_count": 0
+    },
+    "s": {
+     "value": 390.0
+    }
+   },
+   "hits": {
+    "hits": [],
+    "max_score": null,
+    "total": {
+     "relation": "eq",
+     "value": 4
+    }
+   },
+   "terminated_early": true,
+   "timed_out": false,
+   "took": 8
+  }
+ },
+ "masku_count": {
+  "status": 200,
+  "body": {
+   "_shards": {
+    "failed": 0,
+    "skipped": 0,
+    "successful": 1,
+    "total": 1
+   },
+   "count": 4
+  }
+ },
+ "masku_get1": {
+  "status": 200,
+  "body": {
+   "_id": "1",
+   "_index": "dls-1",
+   "_primary_term": 1,
+   "_seq_no": 0,
+   "_source": {
+    "addr": {
+     "city": "sf",
+     "zip": "94110"
+    },
+    "dept": "eng",
+    "name": "ann",
+    "note": "likes go",
+    "salary": 100,
+    "ssn": "d0e970f9e5289e614b4a7f1b1c28dacc1e1c1f8659d075088c45a572b0c5888d"
+   },
+   "_version": 1,
+   "found": true
+  }
+ },
+ "masku_get3": {
+  "status": 200,
+  "body": {
+   "_id": "3",
+   "_index": "dls-1",
+   "_primary_term": 1,
+   "_seq_no": 2,
+   "_source": {
+    "addr": {
+     "city": "sf",
+     "zip": "94107"
+    },
+    "dept": "ops",
+    "name": "cat",
+    "note": "likes go too",
+    "salary": 90,
+    "ssn": "07ba29c21c3c3e6634984673399c5bbeb285faefa56ae2af91e66fbe222f4968"
+   },
+   "_version": 1,
+   "found": true
+  }
+ },
+ "masku_mget": {
+  "status": 403,
+  "body": {
+   "error": {
+    "reason": "no permissions for [indices:data/read/mget] and User [name=masku, backend_roles=[], requestedTenant=null]",
+    "root_cause": [
+     {
+      "reason": "no permissions for [indices:data/read/mget] and User [name=masku, backend_roles=[], requestedTenant=null]",
+      "type": "security_exception"
+     }
+    ],
+    "type": "security_exception"
+   },
+   "status": 403
+  }
+ },
+ "masku_query_hidden": {
+  "status": 200,
+  "body": {
+   "_shards": {
+    "failed": 0,
+    "skipped": 0,
+    "successful": 1,
+    "total": 1
+   },
+   "hits": {
+    "hits": [],
+    "max_score": null,
+    "total": {
+     "relation": "eq",
+     "value": 0
+    }
+   },
+   "timed_out": false,
+   "took": 2
+  }
+ },
+ "masku_query_salary": {
+  "status": 200,
+  "body": {
+   "_shards": {
+    "failed": 0,
+    "skipped": 0,
+    "successful": 1,
+    "total": 1
+   },
+   "hits": {
+    "hits": [
+     {
+      "_id": "1",
+      "_index": "dls-1",
+      "_score": null,
+      "_source": {
+       "addr": {
+        "city": "sf",
+        "zip": "94110"
+       },
+       "dept": "eng",
+       "name": "ann",
+       "note": "likes go",
+       "salary": 100,
+       "ssn": "d0e970f9e5289e614b4a7f1b1c28dacc1e1c1f8659d075088c45a572b0c5888d"
+      },
+      "sort": [
+       "ann"
+      ]
+     },
+     {
+      "_id": "2",
+      "_index": "dls-1",
+      "_score": null,
+      "_source": {
+       "addr": {
+        "city": "nyc",
+        "zip": "10001"
+       },
+       "dept": "eng",
+       "name": "bob",
+       "note": "likes rust",
+       "salary": 120,
+       "ssn": "7a6c1ffbcb258f3a1b423a3b70d240c50dfecc38c9b1950df11e83b3f4c17599"
+      },
+      "sort": [
+       "bob"
+      ]
+     }
+    ],
+    "max_score": null,
+    "total": {
+     "relation": "eq",
+     "value": 2
+    }
+   },
+   "timed_out": false,
+   "took": 4
+  }
+ },
+ "masku_search": {
+  "status": 200,
+  "body": {
+   "_shards": {
+    "failed": 0,
+    "skipped": 0,
+    "successful": 1,
+    "total": 1
+   },
+   "hits": {
+    "hits": [
+     {
+      "_id": "1",
+      "_index": "dls-1",
+      "_score": null,
+      "_source": {
+       "addr": {
+        "city": "sf",
+        "zip": "94110"
+       },
+       "dept": "eng",
+       "name": "ann",
+       "note": "likes go",
+       "salary": 100,
+       "ssn": "d0e970f9e5289e614b4a7f1b1c28dacc1e1c1f8659d075088c45a572b0c5888d"
+      },
+      "sort": [
+       "ann"
+      ]
+     },
+     {
+      "_id": "2",
+      "_index": "dls-1",
+      "_score": null,
+      "_source": {
+       "addr": {
+        "city": "nyc",
+        "zip": "10001"
+       },
+       "dept": "eng",
+       "name": "bob",
+       "note": "likes rust",
+       "salary": 120,
+       "ssn": "7a6c1ffbcb258f3a1b423a3b70d240c50dfecc38c9b1950df11e83b3f4c17599"
+      },
+      "sort": [
+       "bob"
+      ]
+     },
+     {
+      "_id": "3",
+      "_index": "dls-1",
+      "_score": null,
+      "_source": {
+       "addr": {
+        "city": "sf",
+        "zip": "94107"
+       },
+       "dept": "ops",
+       "name": "cat",
+       "note": "likes go too",
+       "salary": 90,
+       "ssn": "07ba29c21c3c3e6634984673399c5bbeb285faefa56ae2af91e66fbe222f4968"
+      },
+      "sort": [
+       "cat"
+      ]
+     },
+     {
+      "_id": "4",
+      "_index": "dls-1",
+      "_score": null,
+      "_source": {
+       "dept": "hr",
+       "name": "dan",
+       "note": "likes people",
+       "salary": 80,
+       "ssn": "1331c996925854c68e7ed8b82962f2a7d36aee3480d49dfe1ba78fc5082f2dd4"
+      },
+      "sort": [
+       "dan"
+      ]
+     }
+    ],
+    "max_score": null,
+    "total": {
+     "relation": "eq",
+     "value": 4
+    }
+   },
+   "timed_out": false,
+   "took": 7
+  }
+ },
+ "masku_source_filter": {
+  "status": 200,
+  "body": {
+   "_shards": {
+    "failed": 0,
+    "skipped": 0,
+    "successful": 1,
+    "total": 1
+   },
+   "hits": {
+    "hits": [
+     {
+      "_id": "1",
+      "_index": "dls-1",
+      "_score": null,
+      "_source": {
+       "name": "ann",
+       "ssn": "d0e970f9e5289e614b4a7f1b1c28dacc1e1c1f8659d075088c45a572b0c5888d"
+      },
+      "sort": [
+       "ann"
+      ]
+     },
+     {
+      "_id": "2",
+      "_index": "dls-1",
+      "_score": null,
+      "_source": {
+       "name": "bob",
+       "ssn": "7a6c1ffbcb258f3a1b423a3b70d240c50dfecc38c9b1950df11e83b3f4c17599"
+      },
+      "sort": [
+       "bob"
+      ]
+     },
+     {
+      "_id": "3",
+      "_index": "dls-1",
+      "_score": null,
+      "_source": {
+       "name": "cat",
+       "ssn": "07ba29c21c3c3e6634984673399c5bbeb285faefa56ae2af91e66fbe222f4968"
+      },
+      "sort": [
+       "cat"
+      ]
+     },
+     {
+      "_id": "4",
+      "_index": "dls-1",
+      "_score": null,
+      "_source": {
+       "name": "dan",
+       "ssn": "1331c996925854c68e7ed8b82962f2a7d36aee3480d49dfe1ba78fc5082f2dd4"
+      },
+      "sort": [
+       "dan"
+      ]
+     }
+    ],
+    "max_score": null,
+    "total": {
+     "relation": "eq",
+     "value": 4
+    }
+   },
+   "timed_out": false,
+   "took": 3
+  }
+ },
+ "masku_write": {
+  "status": 403,
+  "body": {
+   "error": {
+    "reason": "no permissions for [indices:data/write/index] and User [name=masku, backend_roles=[], requestedTenant=null]",
+    "root_cause": [
+     {
+      "reason": "no permissions for [indices:data/write/index] and User [name=masku, backend_roles=[], requestedTenant=null]",
+      "type": "security_exception"
+     }
+    ],
+    "type": "security_exception"
+   },
+   "status": 403
+  }
+ },
+ "role_r_both": {
+  "status": 201,
+  "body": {
+   "message": "'r_both' created.",
+   "status": "CREATED"
+  }
+ },
+ "role_r_dls": {
+  "status": 201,
+  "body": {
+   "message": "'r_dls' created.",
+   "status": "CREATED"
+  }
+ },
+ "role_r_fls": {
+  "status": 201,
+  "body": {
+   "message": "'r_fls' created.",
+   "status": "CREATED"
+  }
+ },
+ "role_r_flsx": {
+  "status": 201,
+  "body": {
+   "message": "'r_flsx' created.",
+   "status": "CREATED"
+  }
+ },
+ "role_r_mask": {
+  "status": 201,
+  "body": {
+   "message": "'r_mask' created.",
+   "status": "CREATED"
+  }
+ },
+ "setup_bulk": {
+  "status": 200,
+  "body": {
+   "errors": false,
+   "items": [
+    {
+     "index": {
+      "_id": "1",
+      "_index": "dls-1",
+      "_primary_term": 1,
+      "_seq_no": 0,
+      "_shards": {
+       "failed": 0,
+       "successful": 1,
+       "total": 1
+      },
+      "_version": 1,
+      "forced_refresh": true,
+      "result": "created",
+      "status": 201
+     }
+    },
+    {
+     "index": {
+      "_id": "2",
+      "_index": "dls-1",
+      "_primary_term": 1,
+      "_seq_no": 1,
+      "_shards": {
+       "failed": 0,
+       "successful": 1,
+       "total": 1
+      },
+      "_version": 1,
+      "forced_refresh": true,
+      "result": "created",
+      "status": 201
+     }
+    },
+    {
+     "index": {
+      "_id": "3",
+      "_index": "dls-1",
+      "_primary_term": 1,
+      "_seq_no": 2,
+      "_shards": {
+       "failed": 0,
+       "successful": 1,
+       "total": 1
+      },
+      "_version": 1,
+      "forced_refresh": true,
+      "result": "created",
+      "status": 201
+     }
+    },
+    {
+     "index": {
+      "_id": "4",
+      "_index": "dls-1",
+      "_primary_term": 1,
+      "_seq_no": 3,
+      "_shards": {
+       "failed": 0,
+       "successful": 1,
+       "total": 1
+      },
+      "_version": 1,
+      "forced_refresh": true,
+      "result": "created",
+      "status": 201
+     }
+    }
+   ],
+   "took": 20
+  }
+ },
+ "setup_index": {
+  "status": 200,
+  "body": {
+   "acknowledged": true,
+   "index": "dls-1",
+   "shards_acknowledged": true
+  }
+ },
+ "user_bothu": {
+  "status": 201,
+  "body": {
+   "message": "'bothu' created.",
+   "status": "CREATED"
+  }
+ },
+ "user_dlsu": {
+  "status": 201,
+  "body": {
+   "message": "'dlsu' created.",
+   "status": "CREATED"
+  }
+ },
+ "user_flsu": {
+  "status": 201,
+  "body": {
+   "message": "'flsu' created.",
+   "status": "CREATED"
+  }
+ },
+ "user_flsxu": {
+  "status": 201,
+  "body": {
+   "message": "'flsxu' created.",
+   "status": "CREATED"
+  }
+ },
+ "user_masku": {
+  "status": 201,
+  "body": {
+   "message": "'masku' created.",
+   "status": "CREATED"
+  }
+ }
+}

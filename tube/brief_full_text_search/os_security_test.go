@@ -126,12 +126,13 @@ func newOSSec(t *testing.T) (*testCluster, string) {
 }
 
 func osSecRecord(t *testing.T, base string, cases []osSecCase) {
+	osSecRecordTo(t, base, cases, "test_vectors/os_security/golden.json", osSecClean)
+}
+
+// osSecClean removes what an earlier recording of os_security left.
+func osSecClean(do func(method, path, body string)) {
 	// a connection per request: after a no-handler 400, OpenSearch 3.10.1
 	// answers the next request on the same connection with 401
-	cl := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{InsecureSkipVerify: true}, DisableKeepAlives: true}}
-	do := func(method, path, body string) {
-		osSecDo(t, cl, base, osSecCase{User: "admin", Method: method, Path: path, Body: body})
-	}
 	api := "/_plugins/_security/api/"
 	for _, u := range []string{"alice", "nobody", "carol", "bob", "eve", "dave"} {
 		do("DELETE", api+"internalusers/"+u, "")
@@ -150,6 +151,17 @@ func osSecRecord(t *testing.T, base string, cases []osSecCase) {
 	for _, ix := range []string{"logs-1", "other", "logs-new", "newidx", "logs-2", ".kibana_*"} {
 		do("DELETE", "/"+ix+"?expand_wildcards=all", "")
 	}
+}
+
+// osSecRecordTo replays cases against OpenSearch at base, after clean,
+// and writes what it answered to golden.
+func osSecRecordTo(t *testing.T, base string, cases []osSecCase, goldenPath string, clean func(do func(method, path, body string))) {
+	// a connection per request: after a no-handler 400, OpenSearch 3.10.1
+	// answers the next request on the same connection with 401
+	cl := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{InsecureSkipVerify: true}, DisableKeepAlives: true}}
+	clean(func(method, path, body string) {
+		osSecDo(t, cl, base, osSecCase{User: "admin", Method: method, Path: path, Body: body})
+	})
 	golden := map[string]osSecGolden{}
 	for _, c := range cases {
 		r := osSecDo(t, cl, base, c)
@@ -163,7 +175,7 @@ func osSecRecord(t *testing.T, base string, cases []osSecCase) {
 		golden[c.Name] = g
 	}
 	b, _ := json.MarshalIndent(golden, "", " ")
-	if err := os.WriteFile("test_vectors/os_security/golden.json", append(b, '\n'), 0o644); err != nil {
+	if err := os.WriteFile(goldenPath, append(b, '\n'), 0o644); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -206,8 +218,14 @@ func TestOS_SecurityGolden(t *testing.T) {
 	if rec := os.Getenv("OS_SEC_RECORD"); rec != "" {
 		osSecRecord(t, rec, cases)
 	}
+	osSecReplay(t, cases, "test_vectors/os_security/golden.json")
+}
+
+// osSecReplay runs cases against Brief with security on and compares
+// each answer with golden's.
+func osSecReplay(t *testing.T, cases []osSecCase, goldenPath string) {
 	var golden map[string]osSecGolden
-	readJSON(t, "test_vectors/os_security/golden.json", &golden)
+	readJSON(t, goldenPath, &golden)
 	_, base := newOSSec(t)
 	cl := &http.Client{}
 	for _, c := range cases {

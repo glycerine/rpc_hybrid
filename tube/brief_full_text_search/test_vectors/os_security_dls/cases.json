@@ -1,0 +1,640 @@
+[
+ {
+  "name": "setup_index",
+  "user": "admin",
+  "method": "PUT",
+  "path": "/dls-1",
+  "body": "{\"settings\": {\"number_of_shards\": 1, \"number_of_replicas\": 0}, \"mappings\": {\"properties\": {\"dept\": {\"type\": \"keyword\"}, \"name\": {\"type\": \"keyword\"}, \"salary\": {\"type\": \"integer\"}, \"ssn\": {\"type\": \"keyword\"}, \"note\": {\"type\": \"text\"}, \"addr\": {\"properties\": {\"city\": {\"type\": \"keyword\"}, \"zip\": {\"type\": \"keyword\"}}}}}}"
+ },
+ {
+  "name": "setup_bulk",
+  "user": "admin",
+  "method": "POST",
+  "path": "/dls-1/_bulk?refresh=true",
+  "body": "{\"index\": {\"_id\": \"1\"}}\n{\"dept\": \"eng\", \"name\": \"ann\", \"salary\": 100, \"ssn\": \"111-11\", \"note\": \"likes go\", \"addr\": {\"city\": \"sf\", \"zip\": \"94110\"}}\n{\"index\": {\"_id\": \"2\"}}\n{\"dept\": \"eng\", \"name\": \"bob\", \"salary\": 120, \"ssn\": \"222-22\", \"note\": \"likes rust\", \"addr\": {\"city\": \"nyc\", \"zip\": \"10001\"}}\n{\"index\": {\"_id\": \"3\"}}\n{\"dept\": \"ops\", \"name\": \"cat\", \"salary\": 90, \"ssn\": \"333-33\", \"note\": \"likes go too\", \"addr\": {\"city\": \"sf\", \"zip\": \"94107\"}}\n{\"index\": {\"_id\": \"4\"}}\n{\"dept\": \"hr\", \"name\": \"dan\", \"salary\": 80, \"ssn\": \"444-44\", \"note\": \"likes people\"}\n",
+  "ignore": [
+   "took",
+   "items"
+  ]
+ },
+ {
+  "name": "role_r_dls",
+  "user": "admin",
+  "method": "PUT",
+  "path": "/_plugins/_security/api/roles/r_dls",
+  "body": "{\"index_permissions\": [{\"index_patterns\": [\"dls-1\"], \"allowed_actions\": [\"read\"], \"dls\": \"{\\\"term\\\": {\\\"dept\\\": \\\"eng\\\"}}\"}]}"
+ },
+ {
+  "name": "role_r_fls",
+  "user": "admin",
+  "method": "PUT",
+  "path": "/_plugins/_security/api/roles/r_fls",
+  "body": "{\"index_permissions\": [{\"index_patterns\": [\"dls-1\"], \"allowed_actions\": [\"read\"], \"fls\": [\"name\", \"dept\", \"addr.city\"]}]}"
+ },
+ {
+  "name": "role_r_flsx",
+  "user": "admin",
+  "method": "PUT",
+  "path": "/_plugins/_security/api/roles/r_flsx",
+  "body": "{\"index_permissions\": [{\"index_patterns\": [\"dls-1\"], \"allowed_actions\": [\"read\"], \"fls\": [\"~salary\", \"~ssn\", \"~addr.zip\"]}]}"
+ },
+ {
+  "name": "role_r_mask",
+  "user": "admin",
+  "method": "PUT",
+  "path": "/_plugins/_security/api/roles/r_mask",
+  "body": "{\"index_permissions\": [{\"index_patterns\": [\"dls-1\"], \"allowed_actions\": [\"read\"], \"masked_fields\": [\"ssn\"]}]}"
+ },
+ {
+  "name": "role_r_both",
+  "user": "admin",
+  "method": "PUT",
+  "path": "/_plugins/_security/api/roles/r_both",
+  "body": "{\"index_permissions\": [{\"index_patterns\": [\"dls-1\"], \"allowed_actions\": [\"read\"], \"dls\": \"{\\\"range\\\": {\\\"salary\\\": {\\\"gte\\\": 95}}}\", \"fls\": [\"name\", \"salary\"]}]}"
+ },
+ {
+  "name": "user_dlsu",
+  "user": "admin",
+  "method": "PUT",
+  "path": "/_plugins/_security/api/internalusers/dlsu",
+  "body": "{\"password\": \"Dls-User-Pass-1!\"}"
+ },
+ {
+  "name": "map_r_dls",
+  "user": "admin",
+  "method": "PUT",
+  "path": "/_plugins/_security/api/rolesmapping/r_dls",
+  "body": "{\"users\": [\"dlsu\"]}"
+ },
+ {
+  "name": "user_flsu",
+  "user": "admin",
+  "method": "PUT",
+  "path": "/_plugins/_security/api/internalusers/flsu",
+  "body": "{\"password\": \"Dls-User-Pass-1!\"}"
+ },
+ {
+  "name": "map_r_fls",
+  "user": "admin",
+  "method": "PUT",
+  "path": "/_plugins/_security/api/rolesmapping/r_fls",
+  "body": "{\"users\": [\"flsu\"]}"
+ },
+ {
+  "name": "user_flsxu",
+  "user": "admin",
+  "method": "PUT",
+  "path": "/_plugins/_security/api/internalusers/flsxu",
+  "body": "{\"password\": \"Dls-User-Pass-1!\"}"
+ },
+ {
+  "name": "map_r_flsx",
+  "user": "admin",
+  "method": "PUT",
+  "path": "/_plugins/_security/api/rolesmapping/r_flsx",
+  "body": "{\"users\": [\"flsxu\"]}"
+ },
+ {
+  "name": "user_masku",
+  "user": "admin",
+  "method": "PUT",
+  "path": "/_plugins/_security/api/internalusers/masku",
+  "body": "{\"password\": \"Dls-User-Pass-1!\"}"
+ },
+ {
+  "name": "map_r_mask",
+  "user": "admin",
+  "method": "PUT",
+  "path": "/_plugins/_security/api/rolesmapping/r_mask",
+  "body": "{\"users\": [\"masku\"]}"
+ },
+ {
+  "name": "user_bothu",
+  "user": "admin",
+  "method": "PUT",
+  "path": "/_plugins/_security/api/internalusers/bothu",
+  "body": "{\"password\": \"Dls-User-Pass-1!\"}"
+ },
+ {
+  "name": "map_r_both",
+  "user": "admin",
+  "method": "PUT",
+  "path": "/_plugins/_security/api/rolesmapping/r_both",
+  "body": "{\"users\": [\"bothu\"]}"
+ },
+ {
+  "name": "dlsu_search",
+  "user": "dlsu:Dls-User-Pass-1!",
+  "method": "POST",
+  "path": "/dls-1/_search",
+  "body": "{\"sort\": [{\"name\": \"asc\"}]}",
+  "ignore": [
+   "took",
+   "_shards"
+  ]
+ },
+ {
+  "name": "dlsu_get1",
+  "user": "dlsu:Dls-User-Pass-1!",
+  "method": "GET",
+  "path": "/dls-1/_doc/1",
+  "ignore": [
+   "_seq_no",
+   "_primary_term"
+  ]
+ },
+ {
+  "name": "dlsu_get3",
+  "user": "dlsu:Dls-User-Pass-1!",
+  "method": "GET",
+  "path": "/dls-1/_doc/3",
+  "ignore": [
+   "_seq_no",
+   "_primary_term"
+  ]
+ },
+ {
+  "name": "dlsu_count",
+  "user": "dlsu:Dls-User-Pass-1!",
+  "method": "GET",
+  "path": "/dls-1/_count",
+  "ignore": [
+   "_shards"
+  ]
+ },
+ {
+  "name": "dlsu_aggs",
+  "user": "dlsu:Dls-User-Pass-1!",
+  "method": "POST",
+  "path": "/dls-1/_search",
+  "body": "{\"size\": 0, \"aggs\": {\"d\": {\"terms\": {\"field\": \"dept\"}}, \"s\": {\"sum\": {\"field\": \"salary\"}}}}",
+  "ignore": [
+   "took",
+   "_shards"
+  ]
+ },
+ {
+  "name": "dlsu_query_hidden",
+  "user": "dlsu:Dls-User-Pass-1!",
+  "method": "POST",
+  "path": "/dls-1/_search",
+  "body": "{\"query\": {\"term\": {\"ssn\": \"111-11\"}}}",
+  "ignore": [
+   "took",
+   "_shards"
+  ]
+ },
+ {
+  "name": "dlsu_query_salary",
+  "user": "dlsu:Dls-User-Pass-1!",
+  "method": "POST",
+  "path": "/dls-1/_search",
+  "body": "{\"query\": {\"range\": {\"salary\": {\"gte\": 100}}}, \"sort\": [{\"name\": \"asc\"}]}",
+  "ignore": [
+   "took",
+   "_shards"
+  ]
+ },
+ {
+  "name": "dlsu_mget",
+  "user": "dlsu:Dls-User-Pass-1!",
+  "method": "POST",
+  "path": "/dls-1/_mget",
+  "body": "{\"ids\": [\"1\", \"3\", \"4\"]}",
+  "ignore": [
+   "docs.*._seq_no",
+   "docs.*._primary_term"
+  ]
+ },
+ {
+  "name": "dlsu_source_filter",
+  "user": "dlsu:Dls-User-Pass-1!",
+  "method": "POST",
+  "path": "/dls-1/_search",
+  "body": "{\"_source\": [\"name\", \"ssn\"], \"sort\": [{\"name\": \"asc\"}]}",
+  "ignore": [
+   "took",
+   "_shards"
+  ]
+ },
+ {
+  "name": "dlsu_write",
+  "user": "dlsu:Dls-User-Pass-1!",
+  "method": "PUT",
+  "path": "/dls-1/_doc/9",
+  "body": "{\"dept\": \"eng\"}",
+  "compare": "status"
+ },
+ {
+  "name": "flsu_search",
+  "user": "flsu:Dls-User-Pass-1!",
+  "method": "POST",
+  "path": "/dls-1/_search",
+  "body": "{\"sort\": [{\"name\": \"asc\"}]}",
+  "ignore": [
+   "took",
+   "_shards"
+  ]
+ },
+ {
+  "name": "flsu_get1",
+  "user": "flsu:Dls-User-Pass-1!",
+  "method": "GET",
+  "path": "/dls-1/_doc/1",
+  "ignore": [
+   "_seq_no",
+   "_primary_term"
+  ]
+ },
+ {
+  "name": "flsu_get3",
+  "user": "flsu:Dls-User-Pass-1!",
+  "method": "GET",
+  "path": "/dls-1/_doc/3",
+  "ignore": [
+   "_seq_no",
+   "_primary_term"
+  ]
+ },
+ {
+  "name": "flsu_count",
+  "user": "flsu:Dls-User-Pass-1!",
+  "method": "GET",
+  "path": "/dls-1/_count",
+  "ignore": [
+   "_shards"
+  ]
+ },
+ {
+  "name": "flsu_aggs",
+  "user": "flsu:Dls-User-Pass-1!",
+  "method": "POST",
+  "path": "/dls-1/_search",
+  "body": "{\"size\": 0, \"aggs\": {\"d\": {\"terms\": {\"field\": \"dept\"}}, \"s\": {\"sum\": {\"field\": \"salary\"}}}}",
+  "ignore": [
+   "took",
+   "_shards"
+  ]
+ },
+ {
+  "name": "flsu_query_hidden",
+  "user": "flsu:Dls-User-Pass-1!",
+  "method": "POST",
+  "path": "/dls-1/_search",
+  "body": "{\"query\": {\"term\": {\"ssn\": \"111-11\"}}}",
+  "ignore": [
+   "took",
+   "_shards"
+  ]
+ },
+ {
+  "name": "flsu_query_salary",
+  "user": "flsu:Dls-User-Pass-1!",
+  "method": "POST",
+  "path": "/dls-1/_search",
+  "body": "{\"query\": {\"range\": {\"salary\": {\"gte\": 100}}}, \"sort\": [{\"name\": \"asc\"}]}",
+  "ignore": [
+   "took",
+   "_shards"
+  ]
+ },
+ {
+  "name": "flsu_mget",
+  "user": "flsu:Dls-User-Pass-1!",
+  "method": "POST",
+  "path": "/dls-1/_mget",
+  "body": "{\"ids\": [\"1\", \"3\", \"4\"]}",
+  "ignore": [
+   "docs.*._seq_no",
+   "docs.*._primary_term"
+  ]
+ },
+ {
+  "name": "flsu_source_filter",
+  "user": "flsu:Dls-User-Pass-1!",
+  "method": "POST",
+  "path": "/dls-1/_search",
+  "body": "{\"_source\": [\"name\", \"ssn\"], \"sort\": [{\"name\": \"asc\"}]}",
+  "ignore": [
+   "took",
+   "_shards"
+  ]
+ },
+ {
+  "name": "flsu_write",
+  "user": "flsu:Dls-User-Pass-1!",
+  "method": "PUT",
+  "path": "/dls-1/_doc/9",
+  "body": "{\"dept\": \"eng\"}",
+  "compare": "status"
+ },
+ {
+  "name": "flsxu_search",
+  "user": "flsxu:Dls-User-Pass-1!",
+  "method": "POST",
+  "path": "/dls-1/_search",
+  "body": "{\"sort\": [{\"name\": \"asc\"}]}",
+  "ignore": [
+   "took",
+   "_shards"
+  ]
+ },
+ {
+  "name": "flsxu_get1",
+  "user": "flsxu:Dls-User-Pass-1!",
+  "method": "GET",
+  "path": "/dls-1/_doc/1",
+  "ignore": [
+   "_seq_no",
+   "_primary_term"
+  ]
+ },
+ {
+  "name": "flsxu_get3",
+  "user": "flsxu:Dls-User-Pass-1!",
+  "method": "GET",
+  "path": "/dls-1/_doc/3",
+  "ignore": [
+   "_seq_no",
+   "_primary_term"
+  ]
+ },
+ {
+  "name": "flsxu_count",
+  "user": "flsxu:Dls-User-Pass-1!",
+  "method": "GET",
+  "path": "/dls-1/_count",
+  "ignore": [
+   "_shards"
+  ]
+ },
+ {
+  "name": "flsxu_aggs",
+  "user": "flsxu:Dls-User-Pass-1!",
+  "method": "POST",
+  "path": "/dls-1/_search",
+  "body": "{\"size\": 0, \"aggs\": {\"d\": {\"terms\": {\"field\": \"dept\"}}, \"s\": {\"sum\": {\"field\": \"salary\"}}}}",
+  "ignore": [
+   "took",
+   "_shards"
+  ]
+ },
+ {
+  "name": "flsxu_query_hidden",
+  "user": "flsxu:Dls-User-Pass-1!",
+  "method": "POST",
+  "path": "/dls-1/_search",
+  "body": "{\"query\": {\"term\": {\"ssn\": \"111-11\"}}}",
+  "ignore": [
+   "took",
+   "_shards"
+  ]
+ },
+ {
+  "name": "flsxu_query_salary",
+  "user": "flsxu:Dls-User-Pass-1!",
+  "method": "POST",
+  "path": "/dls-1/_search",
+  "body": "{\"query\": {\"range\": {\"salary\": {\"gte\": 100}}}, \"sort\": [{\"name\": \"asc\"}]}",
+  "ignore": [
+   "took",
+   "_shards"
+  ]
+ },
+ {
+  "name": "flsxu_mget",
+  "user": "flsxu:Dls-User-Pass-1!",
+  "method": "POST",
+  "path": "/dls-1/_mget",
+  "body": "{\"ids\": [\"1\", \"3\", \"4\"]}",
+  "ignore": [
+   "docs.*._seq_no",
+   "docs.*._primary_term"
+  ]
+ },
+ {
+  "name": "flsxu_source_filter",
+  "user": "flsxu:Dls-User-Pass-1!",
+  "method": "POST",
+  "path": "/dls-1/_search",
+  "body": "{\"_source\": [\"name\", \"ssn\"], \"sort\": [{\"name\": \"asc\"}]}",
+  "ignore": [
+   "took",
+   "_shards"
+  ]
+ },
+ {
+  "name": "flsxu_write",
+  "user": "flsxu:Dls-User-Pass-1!",
+  "method": "PUT",
+  "path": "/dls-1/_doc/9",
+  "body": "{\"dept\": \"eng\"}",
+  "compare": "status"
+ },
+ {
+  "name": "masku_search",
+  "user": "masku:Dls-User-Pass-1!",
+  "method": "POST",
+  "path": "/dls-1/_search",
+  "body": "{\"sort\": [{\"name\": \"asc\"}]}",
+  "ignore": [
+   "took",
+   "_shards"
+  ]
+ },
+ {
+  "name": "masku_get1",
+  "user": "masku:Dls-User-Pass-1!",
+  "method": "GET",
+  "path": "/dls-1/_doc/1",
+  "ignore": [
+   "_seq_no",
+   "_primary_term"
+  ]
+ },
+ {
+  "name": "masku_get3",
+  "user": "masku:Dls-User-Pass-1!",
+  "method": "GET",
+  "path": "/dls-1/_doc/3",
+  "ignore": [
+   "_seq_no",
+   "_primary_term"
+  ]
+ },
+ {
+  "name": "masku_count",
+  "user": "masku:Dls-User-Pass-1!",
+  "method": "GET",
+  "path": "/dls-1/_count",
+  "ignore": [
+   "_shards"
+  ]
+ },
+ {
+  "name": "masku_aggs",
+  "user": "masku:Dls-User-Pass-1!",
+  "method": "POST",
+  "path": "/dls-1/_search",
+  "body": "{\"size\": 0, \"aggs\": {\"d\": {\"terms\": {\"field\": \"dept\"}}, \"s\": {\"sum\": {\"field\": \"salary\"}}}}",
+  "ignore": [
+   "took",
+   "_shards"
+  ]
+ },
+ {
+  "name": "masku_query_hidden",
+  "user": "masku:Dls-User-Pass-1!",
+  "method": "POST",
+  "path": "/dls-1/_search",
+  "body": "{\"query\": {\"term\": {\"ssn\": \"111-11\"}}}",
+  "ignore": [
+   "took",
+   "_shards"
+  ]
+ },
+ {
+  "name": "masku_query_salary",
+  "user": "masku:Dls-User-Pass-1!",
+  "method": "POST",
+  "path": "/dls-1/_search",
+  "body": "{\"query\": {\"range\": {\"salary\": {\"gte\": 100}}}, \"sort\": [{\"name\": \"asc\"}]}",
+  "ignore": [
+   "took",
+   "_shards"
+  ]
+ },
+ {
+  "name": "masku_mget",
+  "user": "masku:Dls-User-Pass-1!",
+  "method": "POST",
+  "path": "/dls-1/_mget",
+  "body": "{\"ids\": [\"1\", \"3\", \"4\"]}",
+  "ignore": [
+   "docs.*._seq_no",
+   "docs.*._primary_term"
+  ]
+ },
+ {
+  "name": "masku_source_filter",
+  "user": "masku:Dls-User-Pass-1!",
+  "method": "POST",
+  "path": "/dls-1/_search",
+  "body": "{\"_source\": [\"name\", \"ssn\"], \"sort\": [{\"name\": \"asc\"}]}",
+  "ignore": [
+   "took",
+   "_shards"
+  ]
+ },
+ {
+  "name": "masku_write",
+  "user": "masku:Dls-User-Pass-1!",
+  "method": "PUT",
+  "path": "/dls-1/_doc/9",
+  "body": "{\"dept\": \"eng\"}",
+  "compare": "status"
+ },
+ {
+  "name": "bothu_search",
+  "user": "bothu:Dls-User-Pass-1!",
+  "method": "POST",
+  "path": "/dls-1/_search",
+  "body": "{\"sort\": [{\"name\": \"asc\"}]}",
+  "ignore": [
+   "took",
+   "_shards"
+  ]
+ },
+ {
+  "name": "bothu_get1",
+  "user": "bothu:Dls-User-Pass-1!",
+  "method": "GET",
+  "path": "/dls-1/_doc/1",
+  "ignore": [
+   "_seq_no",
+   "_primary_term"
+  ]
+ },
+ {
+  "name": "bothu_get3",
+  "user": "bothu:Dls-User-Pass-1!",
+  "method": "GET",
+  "path": "/dls-1/_doc/3",
+  "ignore": [
+   "_seq_no",
+   "_primary_term"
+  ]
+ },
+ {
+  "name": "bothu_count",
+  "user": "bothu:Dls-User-Pass-1!",
+  "method": "GET",
+  "path": "/dls-1/_count",
+  "ignore": [
+   "_shards"
+  ]
+ },
+ {
+  "name": "bothu_aggs",
+  "user": "bothu:Dls-User-Pass-1!",
+  "method": "POST",
+  "path": "/dls-1/_search",
+  "body": "{\"size\": 0, \"aggs\": {\"d\": {\"terms\": {\"field\": \"dept\"}}, \"s\": {\"sum\": {\"field\": \"salary\"}}}}",
+  "ignore": [
+   "took",
+   "_shards"
+  ]
+ },
+ {
+  "name": "bothu_query_hidden",
+  "user": "bothu:Dls-User-Pass-1!",
+  "method": "POST",
+  "path": "/dls-1/_search",
+  "body": "{\"query\": {\"term\": {\"ssn\": \"111-11\"}}}",
+  "ignore": [
+   "took",
+   "_shards"
+  ]
+ },
+ {
+  "name": "bothu_query_salary",
+  "user": "bothu:Dls-User-Pass-1!",
+  "method": "POST",
+  "path": "/dls-1/_search",
+  "body": "{\"query\": {\"range\": {\"salary\": {\"gte\": 100}}}, \"sort\": [{\"name\": \"asc\"}]}",
+  "ignore": [
+   "took",
+   "_shards"
+  ]
+ },
+ {
+  "name": "bothu_mget",
+  "user": "bothu:Dls-User-Pass-1!",
+  "method": "POST",
+  "path": "/dls-1/_mget",
+  "body": "{\"ids\": [\"1\", \"3\", \"4\"]}",
+  "ignore": [
+   "docs.*._seq_no",
+   "docs.*._primary_term"
+  ]
+ },
+ {
+  "name": "bothu_source_filter",
+  "user": "bothu:Dls-User-Pass-1!",
+  "method": "POST",
+  "path": "/dls-1/_search",
+  "body": "{\"_source\": [\"name\", \"ssn\"], \"sort\": [{\"name\": \"asc\"}]}",
+  "ignore": [
+   "took",
+   "_shards"
+  ]
+ },
+ {
+  "name": "bothu_write",
+  "user": "bothu:Dls-User-Pass-1!",
+  "method": "PUT",
+  "path": "/dls-1/_doc/9",
+  "body": "{\"dept\": \"eng\"}",
+  "compare": "status"
+ }
+]
