@@ -15,6 +15,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"time"
 	"unicode"
 	"unicode/utf8"
@@ -392,11 +393,15 @@ func wbMidNum(r rune) bool {
 	return false
 }
 
+// docTokenizations counts the document fields tokens analyzes.
+var docTokenizations atomic.Int64
+
 // tokens returns (cached) the analyzed tokens of a text field of d.
 func (e *esEnv) tokens(d *esDoc, path string) []string {
 	if t, ok := d.toks[path]; ok {
 		return t
 	}
+	docTokenizations.Add(1)
 	if d.toks == nil {
 		d.toks = map[string][]string{}
 	}
