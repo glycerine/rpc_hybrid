@@ -529,9 +529,11 @@ func badReq(id, msg string) WriteResult {
 	return WriteResult{ID: id, Result: ResultError, Status: 400, Error: msg}
 }
 
+// isJSONObject reports whether b is valid JSON whose value is an
+// object; it validates b in place rather than decoding it.
 func isJSONObject(b []byte) bool {
-	var m map[string]any
-	return json.Unmarshal(b, &m) == nil && m != nil
+	t := bytes.TrimLeft(b, " \t\r\n")
+	return len(t) > 0 && t[0] == '{' && json.Valid(b)
 }
 
 // applyOne evaluates one request against the current (in-transaction) doc
