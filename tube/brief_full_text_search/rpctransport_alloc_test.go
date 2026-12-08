@@ -46,14 +46,14 @@ func bigCallAlloc(t *testing.T, n int) uint64 {
 // A large call costs a few copies of its payload, not dozens: the
 // request and reply are each gathered once, at their full size, and
 // are not wrapped and unwrapped again in frames and envelopes. The floor
-// is 10 copies: in each direction, encoding and decoding the payload
-// (2), rpc_hybrid's receive buffer and its decode of each message (2),
-// and brief's one gathering of the parts (1).
+// is 8 copies: in each direction, encoding and decoding the payload
+// (2), rpc_hybrid's receive buffer for each message (1), and brief's
+// one gathering of the parts (1).
 func TestRPCTransport_LargeCallCopies(t *testing.T) {
 	n := 20 << 20
 	got := bigCallAlloc(t, n)
 	t.Logf("echo of %d MB allocated %d MB (%.1f copies)", n>>20, got>>20, float64(got)/float64(n))
-	if got > 11*uint64(n) {
-		t.Fatalf("echo of %d MB allocated %d MB: over 11 copies", n>>20, got>>20)
+	if got > 9*uint64(n) {
+		t.Fatalf("echo of %d MB allocated %d MB: over 9 copies", n>>20, got>>20)
 	}
 }
