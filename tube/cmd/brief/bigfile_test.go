@@ -30,6 +30,9 @@ func writeWords(t *testing.T, path string, size int, needle string) {
 // Text files up to 100 MB are indexed, as Elasticsearch's request
 // limit allows; a larger one is skipped, saying so.
 func TestIndex_FilesUpTo100MB(t *testing.T) {
+	if testing.Short() {
+		t.Skip("uses several GB of memory")
+	}
 	if brief.MaxFileDocBytes != 100<<20 {
 		t.Fatalf("MaxFileDocBytes is %d, want 100 MB", brief.MaxFileDocBytes)
 	}

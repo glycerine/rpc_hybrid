@@ -58,6 +58,11 @@ func bigDocOverTCP(t *testing.T, size int) {
 	}
 	sr, err := nodes[2].Search(ctx, "big", bleve.NewSearchRequest(bleve.NewMatchQuery("needlexyz")), SearchOptions{WaitIndexed: true})
 	if err != nil || sr.Total != 1 {
+		for _, n := range nodes {
+			for _, st := range n.LocalStatus() {
+				t.Logf("%s: role %s term %d primary %s insync %v lcp %d gcp %d indexed %d docs %d", st.Node, st.Role, st.Term, st.Primary, st.InSync, st.LCP, st.GCP, st.Indexed, st.Docs)
+			}
+		}
 		t.Fatalf("search: %v %+v", err, sr)
 	}
 	eventually(t, "every replica holds the big document", func() bool {
@@ -77,4 +82,9 @@ func TestBigDoc_OverOneMessage(t *testing.T) { bigDocOverTCP(t, 5<<20) }
 
 // A document at the 100 MB file limit (MaxFileDocBytes) is written,
 // replicated and found over TCP.
-func TestBigDoc_AtTheFileLimit(t *testing.T) { bigDocOverTCP(t, MaxFileDocBytes-4096) }
+func TestBigDoc_AtTheFileLimit(t *testing.T) {
+	if testing.Short() {
+		t.Skip("uses several GB of memory")
+	}
+	bigDocOverTCP(t, MaxFileDocBytes-4096)
+}

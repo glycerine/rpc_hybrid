@@ -24,7 +24,7 @@ whatever its type, and every text file under each directory named
 directory whose name begins with _, and anything under such a directory,
 is never indexed, even when named, as with the Go tools. Each file becomes one document (title, url, path, body); its
 ID is a hash of its absolute path, so indexing a file again replaces its
-document. Binary files and files over 4 MB are skipped. The node's own
+document. Binary files and files over 100 MB are skipped. The node's own
 document storage (its brief serve -data directory) is never read: a walk
 passes over it, and a path named inside it is refused.
 

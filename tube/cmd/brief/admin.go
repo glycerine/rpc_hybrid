@@ -417,9 +417,18 @@ const (
 	batchBytes = 16 << 20
 )
 
-// add appends d and reports whether the current batch is now full.
+// add appends d and reports whether a batch is now full. A document that
+// would take a non-empty batch past batchBytes starts a batch of its
+// own, so a large file travels alone.
 func (b *docBatcher) add(d brief.WriteReq) bool {
 	meta, _ := json.Marshal(map[string]any{"index": map[string]string{"_id": d.ID}})
+	full := false
+	if b.n > 0 && b.cur.Len()+len(meta)+len(d.Source)+2 > batchBytes {
+		b.done = append(b.done, bytes.Clone(b.cur.Bytes()))
+		b.cur.Reset()
+		b.n = 0
+		full = true
+	}
 	b.cur.Write(meta)
 	b.cur.WriteByte('\n')
 	b.cur.Write(d.Source)
@@ -431,7 +440,7 @@ func (b *docBatcher) add(d brief.WriteReq) bool {
 		b.n = 0
 		return true
 	}
-	return false
+	return full
 }
 
 // batches returns the full batches and the partial one, and empties b.

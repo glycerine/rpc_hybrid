@@ -514,7 +514,11 @@ func (r *Replica) processBatch(stop chan struct{}, jobs []*writeJob) {
 	if len(ops) > 0 {
 		end := ops[len(ops)-1].Seq
 		r.wakePumps()
-		if err := r.waitInSync(stop, end); err != nil {
+		bytes := 0
+		for i := range ops {
+			bytes += ops[i].size()
+		}
+		if err := r.waitInSync(stop, end, transferAllowance(bytes)); err != nil {
 			// the ops are applied here and may be on a backup that
 			// becomes primary: a retry could apply them twice
 			finish(jobs, fmt.Errorf("%w (%v)", ErrOutcomeUnknown, err))
@@ -541,7 +545,7 @@ func (r *Replica) serveReads(stop chan struct{}, reads []*writeJob) {
 	var err error
 	if !r.rc.Env.LeaseValid() {
 		err = ErrNotPrimary{}
-	} else if werr := r.waitInSync(stop, r.rc.Shard.Meta().LCP); werr != nil {
+	} else if werr := r.waitInSync(stop, r.rc.Shard.Meta().LCP, 0); werr != nil {
 		err = ErrNotPrimary{} // nothing was applied: retry on the next primary
 	}
 	for _, j := range reads {
@@ -596,11 +600,13 @@ func (r *Replica) wakePumps() {
 }
 
 // waitInSync blocks until every in-sync backup has acked through end in the
-// current term. A backup that stays silent for ReplicaTimeout is removed
+// current term. A backup that stays silent for ReplicaTimeout (plus extra,
+// the time allowed to move a large batch: transferAllowance) is removed
 // from the in-sync set by CAS; only after that CAS succeeds does the wait
 // stop requiring it (PacificA rule; TLA+ PrimaryShrink).
-func (r *Replica) waitInSync(stop chan struct{}, end uint64) error {
+func (r *Replica) waitInSync(stop chan struct{}, end uint64, extra time.Duration) error {
 	start := time.Now()
+	timeout := r.t.ReplicaTimeout + extra
 	for {
 		r.mu.Lock()
 		if !r.primary || r.cfg.Primary != r.rc.Self {
@@ -625,7 +631,7 @@ func (r *Replica) waitInSync(stop chan struct{}, end uint64) error {
 		if !r.rc.Env.LeaseValid() {
 			return ErrNotPrimary{}
 		}
-		if time.Since(start) >= r.t.ReplicaTimeout {
+		if time.Since(start) >= timeout {
 			for _, b := range lagging {
 				if err := r.shrink(b); err != nil {
 					var np ErrNotPrimary
@@ -635,10 +641,10 @@ func (r *Replica) waitInSync(stop chan struct{}, end uint64) error {
 					// control plane unavailable: keep trying; nothing is acked meanwhile.
 				}
 			}
-			start = time.Now()
+			start, timeout = time.Now(), r.t.ReplicaTimeout
 			continue
 		}
-		timer := time.NewTimer(r.t.ReplicaTimeout - time.Since(start))
+		timer := time.NewTimer(timeout - time.Since(start))
 		select {
 		case <-ch:
 		case <-timer.C:
@@ -871,12 +877,28 @@ func (r *Replica) call(peer NodeID, req *ReplicateReq) (*ReplicateResp, error) {
 	return r.callT(peer, req, r.t.ReplicaTimeout)
 }
 
+// minTransferBytesPerSec is the slowest data-plane throughput a call
+// carrying a large payload is allowed for (transferAllowance).
+const minTransferBytesPerSec = 8 << 20
+
+// transferAllowance is the time added to a call's deadline for moving n
+// bytes: none for a call of one rpc message, otherwise n at
+// minTransferBytesPerSec, so a call carrying a large document (up to
+// MaxFileDocBytes) is not cut off by a deadline sized for small ones.
+func transferAllowance(n int) time.Duration {
+	if n <= rpcPartBytes {
+		return 0
+	}
+	return time.Duration(int64(n) * int64(time.Second) / minTransferBytesPerSec)
+}
+
 func (r *Replica) callT(peer NodeID, req *ReplicateReq, d time.Duration) (*ReplicateResp, error) {
 	info, ok := r.rc.Env.Node(peer)
 	if !ok {
 		return nil, ErrUnreachable
 	}
 	req.Shard, req.Primary, req.UUID = r.rc.Key, r.rc.Self, r.rc.Shard.Meta().UUID
+	d += transferAllowance(req.Msgsize())
 	ctx, cancel := context.WithTimeout(context.Background(), d)
 	defer cancel()
 	var resp ReplicateResp

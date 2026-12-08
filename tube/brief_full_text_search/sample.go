@@ -68,8 +68,9 @@ func SampleDocs() []WriteReq {
 // DefaultTextExts are the file types DocsFromDir indexes by default.
 var DefaultTextExts = []string{".md", ".txt", ".go", ".html", ".rst", ".org", ".tex", ".py", ".rs", ".c", ".h", ".java", ".js", ".ts"}
 
-// MaxFileDocBytes bounds a file indexed by DocsFromDir.
-const MaxFileDocBytes = 4 << 20
+// MaxFileDocBytes bounds a file indexed as a document: 100 MB, as
+// Elasticsearch's request limit (http.max_content_length) allows.
+const MaxFileDocBytes = 100 << 20
 
 // DocsFromDir makes one document per text file under dir: title is the
 // file name, url its file:// URL, body its content. Hidden files and
@@ -332,7 +333,7 @@ func WalkPathsExcluding(paths, exts, exclude []string, fn func(doc WriteReq, pat
 		d, ok := fileDoc(abs, filepath.Base(abs))
 		if !ok {
 			if skipped != nil {
-				skipped(abs, "binary, over 4 MB, or not a regular file")
+				skipped(abs, fmt.Sprintf("binary, over %d MB, or not a regular file", MaxFileDocBytes>>20))
 			}
 			continue
 		}

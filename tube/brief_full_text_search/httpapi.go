@@ -16,8 +16,9 @@ import (
 	"github.com/blevesearch/bleve/v2"
 )
 
-// MaxHTTPBody bounds request bodies (bulk included).
-const MaxHTTPBody = 64 << 20
+// MaxHTTPBody bounds request bodies (bulk included): room for a
+// MaxFileDocBytes file once JSON-encoded, with the rest of its batch.
+const MaxHTTPBody = 256 << 20
 
 // NativePrefix is where Brief's own HTTP API lives on the shared listener.
 const NativePrefix = "/_brief"
@@ -135,7 +136,11 @@ func writeFailure(w http.ResponseWriter, err error) {
 }
 
 func readBody(r *http.Request) ([]byte, error) {
-	return io.ReadAll(io.LimitReader(r.Body, MaxHTTPBody))
+	b, err := io.ReadAll(io.LimitReader(r.Body, MaxHTTPBody+1))
+	if err == nil && len(b) > MaxHTTPBody {
+		return nil, fmt.Errorf("request body over %d MB", MaxHTTPBody>>20)
+	}
+	return b, err
 }
 
 func (h *httpAPI) root(w http.ResponseWriter, r *http.Request) {
