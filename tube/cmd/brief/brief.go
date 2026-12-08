@@ -4,6 +4,7 @@
 //	brief serve    run a node (Tube-backed), or a local cluster (-local N)
 //	brief admin    administer a cluster over its HTTP API
 //	brief webdemo  serve a search-engine style demo page
+//	brief wipe     delete a cluster's records in Tube and this host's data
 package main
 
 import (
@@ -24,6 +25,7 @@ usage:
   brief index   [flags] <index> <path>...   index files and directories of text
   brief deindex [flags] <index> <path>...   remove what brief index made for them
   brief webdemo [flags]          serve a web search page for the node at localhost:9200 (-local N: a demo cluster)
+  brief wipe    [flags]          delete every brief record in Tube and this host's brief data (stop brief serve first)
   brief help
 
 Run "brief <command> -h" for the flags of a command.
@@ -58,6 +60,8 @@ func run(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.
 		return deindexCmd(ctx, args[1:], stdout, stderr)
 	case "webdemo":
 		return webdemo(ctx, args[1:], stderr, nil)
+	case "wipe":
+		return wipeCmd(ctx, args[1:], stdin, stdout, stderr)
 	case "help", "-h", "--help":
 		fmt.Fprint(stdout, usage)
 		return 0
