@@ -62,6 +62,8 @@ github.com/glycerine/fwd v1.1.4-beta.jea h1:penEwsXMBPCMCH+iUj/HKRIuRzfESzLIk99O
 github.com/glycerine/fwd v1.1.4-beta.jea/go.mod h1:N5KPZnp8z9AaPcR/9r5u2BcdqnlfcTcEGbX1In/yyIE=
 github.com/glycerine/goconvey v0.0.0-20190410193231-58a59202ab31 h1:gclg6gY70GLy3PbkQ1AERPfmLMMagS60DKF78eWwLn8=
 github.com/glycerine/goconvey v0.0.0-20190410193231-58a59202ab31/go.mod h1:Ogl1Tioa0aV7gstGFO7KhffUsb9M4ydbEbbxpcEDc24=
+github.com/glycerine/greenpack v0.543.0 h1:bSnEPwc+WY52OAJsyXmk4or7RYsTn13AWkj5kVjUO84=
+github.com/glycerine/greenpack v0.543.0/go.mod h1:OVnamyvEem8s+400++oE+KT4EDDSZMSeNnkNjky1piE=
 github.com/glycerine/idem v0.21.0 h1:w/2Yrb2RIjjRvFSwbs3T/0IFG/V2v46DKgt0VD4L/60=
 github.com/glycerine/idem v0.21.0/go.mod h1:gA9QRaEvbRow2nBLZRrTPV36h9VsZ31Kdz6e0iRVkSo=
 github.com/glycerine/ipaddr v0.2.7 h1:WRbvTnHOzATK2w2F/NAwYnKulBBsvX7MSp37Mb8BjI0=
