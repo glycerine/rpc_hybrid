@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/blevesearch/bleve/v2/analysis/datetime/optional"
 	"log"
 	"os"
 	"path/filepath"
@@ -183,6 +184,12 @@ func buildMapping(raw []byte) (*mapping.IndexMappingImpl, error) {
 	}
 	if err := im.Validate(); err != nil {
 		return nil, fmt.Errorf("brief: invalid index mapping: %w", err)
+	}
+	// bleve's default date detection, bounded in length (dateparse.go).
+	// Only the parser in use changes, not the stored mapping: dates parse
+	// as before.
+	if im.DefaultDateTimeParser == optional.Name {
+		im.DefaultDateTimeParser = boundedDateParserName
 	}
 	return im, nil
 }
