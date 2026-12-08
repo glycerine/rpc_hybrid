@@ -125,7 +125,8 @@ func main() {
 			panicOn(rpc.SelfyNewKey("tube", ca1path))
 			vv("created %v/tube.crt", ca1path)
 		}
-		vv("tube node '%v' will listen on '%v'", cfg.MyName, cfg.Node2Addr[cfg.MyName])
+		vv("tube -demo using config:\n%v\n", cfg.String())
+		vv("tube -demo node '%v' will listen on '%v'", cfg.MyName, cfg.Node2Addr[cfg.MyName])
 	} else {
 
 		args := fs.Args()
