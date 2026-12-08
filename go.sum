@@ -96,6 +96,8 @@ github.com/glycerine/yogadb v0.22.0 h1:kQVbsaNq0yvH2ZDAs9q7BeIAjmfvdQjvLOqZ7m0XZ
 github.com/glycerine/yogadb v0.22.0/go.mod h1:yPfRU7VndqcpEsSZbpi0w9gKaSbeSBX2OshLQdqSBJE=
 github.com/glycerine/zapx/v17 v17.2.6-jea-05 h1:rzsdnR/2bJ0V/JroCeVNy9cta5HmV7cGaQtkh4GDiIo=
 github.com/glycerine/zapx/v17 v17.2.6-jea-05/go.mod h1:2stRWKuVblufN0wyBVz8nqecxKEHXicRpg4oAkWvR5w=
+github.com/glycerine/zapx/v17 v17.2.6-jea-06 h1:8TXBaPL4NLO784xCFzAcYRQ5TEd+Wu7FE8shvK9uQno=
+github.com/glycerine/zapx/v17 v17.2.6-jea-06/go.mod h1:2stRWKuVblufN0wyBVz8nqecxKEHXicRpg4oAkWvR5w=
 github.com/glycerine/zygomys/v9 v9.6.4 h1:lhSoxXAuiW6vXvrFQh/PbwWEO81hv3cVrMUUZ7o5G1w=
 github.com/glycerine/zygomys/v9 v9.6.4/go.mod h1:+5AzbzmLb9nv3wrE44I7ilaV1dxkm3u2BmkA7+xKCbI=
 github.com/golang/snappy v1.0.0 h1:Oy607GVXHs7RtbggtPBnr2RmDArIsAefDwvrdWvRhGs=
