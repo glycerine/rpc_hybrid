@@ -382,11 +382,74 @@ doc_run = logs_setup() + [
     S('DELETE', '/alert-logs', ignore=['']),
 ]
 
+# ---------------- alerting: workflows (composite monitors) ----------------
+
+WF = '/_plugins/_alerting/workflows'
+
+def wflow(name, delegates, triggers=None, enabled=False):
+    return {"name": name, "workflow_type": "composite", "enabled": enabled,
+            "schedule": {"period": {"interval": 1, "unit": "DAYS"}},
+            "inputs": [{"composite_input": {"sequence": {"delegates": [{"order": i + 1, "monitor_id": m} for i, m in enumerate(delegates)]}}}],
+            "triggers": triggers or []}
+
+def ctrig(id, name, src, actions=None, sev="1"):
+    return {"chained_alert_trigger": {"id": id, "name": name, "severity": sev, "condition": {"script": {"source": src, "lang": "painless"}}, "actions": actions or []}}
+
+TOOK = ['monitor_run_results.0.input_results.results.0.took', 'monitor_run_results.1.input_results.results.0.took']
+
+workflow_run = logs_setup() + [
+    S('POST', NC, wh('alert-wh', 'alert wh'), ignore=['']),
+    S('POST', MON + '?refresh=true', qmon("alert-wq1", {"size": 0, "query": {"term": {"level": "error"}}},
+        [qtrig("t1", "ctx.results[0].hits.total.value > 0")], enabled=False), save={'Q1': '_id', 'T1': 'monitor.triggers.0.query_level_trigger.id'}),
+    S('POST', MON + '?refresh=true', qmon("alert-wq2", {"size": 0, "query": {"term": {"level": "fatal"}}},
+        [qtrig("t2", "ctx.results[0].hits.total.value > 0")], enabled=False), save={'Q2': '_id', 'T2': 'monitor.triggers.0.query_level_trigger.id'}),
+    # invalid workflows
+    S('POST', WF, wflow("alert-wbad", [])),
+    S('POST', WF, wflow("alert-wbad", ["alert-nope"])),
+    S('POST', WF, wflow("alert-wbad", ["$Q1", "$Q1"])),
+    S('POST', WF, {"name": "alert-wbad", "workflow_type": "composite", "schedule": {"period": {"interval": 1, "unit": "DAYS"}},
+                   "inputs": [{"composite_input": {"sequence": {"delegates": [{"order": 2, "monitor_id": "$Q1"}, {"order": 2, "monitor_id": "$Q2"}]}}}]}),
+    # accepted: a trigger may name a monitor outside the delegates
+    S('POST', WF, wflow("alert-wodd", ["$Q1"], [ctrig("c1", "c1", "monitor[id=$Q2]")]), save={'WODD': '_id'}),
+    S('DELETE', WF + '/$WODD'),
+    S('GET', WF + '/alert-nope'),
+    S('DELETE', WF + '/alert-nope'),
+    S('POST', WF + '/alert-nope/_execute'),
+    # a workflow of two query monitors with chained triggers
+    S('POST', WF + '?refresh=true', wflow("alert-wf", ["$Q1", "$Q2"],
+        [ctrig("c1", "both-ish", "monitor[id=$Q1] && !monitor[id=$Q2]", [act("a1", "alert-wh", "wf {{ctx.workflow.name}} {{ctx.trigger.name}}")]),
+         ctrig("c2", "second", "monitor[id=$Q2]", sev="2"),
+         ctrig("c3", "either", "monitor[id=$Q1] || monitor[id=$Q2]", sev="3")]),
+      save={'W': '_id', 'A1': 'workflow.triggers.0.chained_alert_trigger.actions.0.id'}),
+    S('GET', WF + '/$W'),
+    S('GET', MON + '/$Q1'),
+    S('POST', WF + '/$W/_execute?dryrun=true', ignore=TOOK),
+    H,
+    S('GET', WF + '/alerts?workflowIds=$W&getAssociatedAlerts=true'),
+    S('POST', WF + '/$W/_execute', ignore=TOOK),
+    H,
+    S('GET', WF + '/alerts?workflowIds=$W&getAssociatedAlerts=true', ignore=['associatedAlerts.0.id', 'alerts.0.associated_alert_ids', 'alerts.1.associated_alert_ids']),
+    S('GET', WF + '/alerts?workflowIds=$W'),
+    S('GET', MON + '/alerts?monitorId=$Q1'),
+    S('GET', MON + '/alerts?workflowIds=$W'),
+    # update: drop the second delegate and its trigger
+    S('PUT', WF + '/$W?refresh=true', wflow("alert-wf2", ["$Q1"], [ctrig("c1", "first", "monitor[id=$Q1]")])),
+    S('GET', WF + '/$W'),
+    S('DELETE', MON + '/$Q1'),
+    S('DELETE', WF + '/$W'),
+    S('GET', WF + '/$W'),
+    S('DELETE', MON + '/$Q1?refresh=true'),
+    S('DELETE', MON + '/$Q2?refresh=true'),
+    S('DELETE', NC + '/alert-wh', ignore=['']),
+    S('DELETE', '/alert-logs', ignore=['']),
+]
+
 SCENARIOS = {
     'os_notifications/configs': notify_configs,
     'os_alerting/monitor_crud': monitor_crud,
     'os_alerting/query_run': query_run,
     'os_alerting/bucket_run': bucket_run,
+    'os_alerting/workflow_run': workflow_run,
     # doc_run hangs OpenSearch 3.10.1's doc-level runner on a shared
     # server; os_alerting_test.go pins the doc-level shapes by hand.
 }

@@ -35,7 +35,7 @@ var alertGoldenIgnore = map[string]map[int][]string{
 }
 
 func TestOS_AlertingGoldens(t *testing.T) {
-	for _, name := range []string{"monitor_crud", "query_run", "bucket_run"} {
+	for _, name := range []string{"monitor_crud", "query_run", "bucket_run", "workflow_run"} {
 		t.Run(name, func(t *testing.T) {
 			env := newAlertEnv(t)
 			replayGolden(t, env, "test_vectors/os_alerting/"+name+".json", alertGoldenIgnore[name])
