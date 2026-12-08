@@ -24,3 +24,21 @@ func TestReplication_ShrunkBackupStopsServingReads(t *testing.T) {
 		}
 	}
 }
+
+// The same when the controller, not the primary, takes a backup out of
+// the in-sync set: the primary learns it at once, the backup (stale)
+// never does, and a write the primary then acknowledges without it must
+// not be missing from a replica that serves reads.
+func TestReplication_RemovedBackupStopsServingReads(t *testing.T) {
+	h := newReplHarness(t, fastTiming())
+	h.mustWrite("a", idx("before"))
+	h.setStale("c", true)
+	h.net.Partition("a", "c")
+	h.setCfg(func(c *ShardCfg) *ShardCfg { n, _ := c.WithInSyncRemoved("c"); return n })
+	h.mustWrite("a", idx("after-removal"))
+	for _, n := range h.nodes {
+		if h.reps[n].ServesReads() && !h.has(n, "after-removal") {
+			t.Fatalf("%s serves reads without the acknowledged write", n)
+		}
+	}
+}
