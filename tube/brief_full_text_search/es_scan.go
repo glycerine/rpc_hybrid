@@ -6,6 +6,7 @@ package brief
 // See the header of es_http.go.
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -360,6 +361,20 @@ func sortScored(keys []esSortKey, hs []scoredDoc) {
 
 func esScanShard(ctx context.Context, n *Node, lr *localReplica, q *ESScanRPC) (*ESScanResp, error) {
 	n.sweepPits()
+	if countsEverything(q) {
+		// every document, and none wanted: the store's count, without
+		// the corpus (a decoded copy of every source, kept)
+		total, err := lr.sh.CountDocs()
+		if err != nil {
+			return nil, err
+		}
+		resp := &ESScanResp{Total: total}
+		if total > 0 {
+			one := 1.0 // match_all's score
+			resp.MaxScore = &one
+		}
+		return resp, nil
+	}
 	var recs []DocRec
 	var view *esCorpusView
 	var err error
@@ -468,4 +483,28 @@ func esScanShard(ctx context.Context, n *Node, lr *localReplica, q *ESScanRPC) (
 		resp.Hits = append(resp.Hits, eh)
 	}
 	return resp, nil
+}
+
+// countsEverything: q matches every document of the shard as it is (no
+// query, or a bare match_all; no PIT, security restriction, runtime
+// fields or search_after) and wants none of them, only their number.
+func countsEverything(q *ESScanRPC) bool {
+	if q.Size != 0 || q.PIT != "" || len(q.Restrict) > 0 || q.DFS || q.Scroll ||
+		len(q.After) > 0 || len(q.Runtime) > 0 {
+		return false
+	}
+	qs := bytes.TrimSpace(q.Query)
+	if len(qs) == 0 || string(qs) == "null" {
+		return true
+	}
+	var m map[string]json.RawMessage
+	if json.Unmarshal(qs, &m) != nil || len(m) != 1 {
+		return false
+	}
+	ma, ok := m["match_all"]
+	if !ok {
+		return false
+	}
+	var opts map[string]json.RawMessage
+	return json.Unmarshal(ma, &opts) == nil && len(opts) == 0
 }

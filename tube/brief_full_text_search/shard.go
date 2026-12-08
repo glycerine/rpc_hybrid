@@ -1181,6 +1181,25 @@ func (s *Shard) Get(id string) (*DocRec, error) {
 	return s.getLive(id)
 }
 
+// CountDocs is the number of documents in the store: its doc keys,
+// walked without reading a value.
+func (s *Shard) CountDocs() (int64, error) {
+	if !s.rlockDB() {
+		return 0, ErrClosed
+	}
+	defer s.dbmu.RUnlock()
+	var n int64
+	err := s.db.View(func(tx *yogadb.ReadOnlyTx) error {
+		it := tx.NewIter()
+		defer it.Close()
+		for it.Seek(docKey("")); it.Valid() && it.Key() < "d0"; it.Next() {
+			n++
+		}
+		return nil
+	})
+	return n, err
+}
+
 // DocPage returns docs with id > after, up to about maxBytes (at least one).
 func (s *Shard) DocPage(after string, maxBytes int) (docs []DocRec, more bool, err error) {
 	start := docKey("")
