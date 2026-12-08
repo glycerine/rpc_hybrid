@@ -56,6 +56,7 @@ github.com/glycerine/blake3 v1.5.4 h1:gSxIwcmCb7fKpCh/ERHuNBV8ZOlxVrXs8vi+r9+lgk
 github.com/glycerine/blake3 v1.5.4/go.mod h1:c/clAKPeDtoJM2aRKbbXWCOtgra+AlmsTD9z6EH7iYo=
 github.com/glycerine/bleve/v2 v2.6.4-jea-04 h1:z6z8xr9J+jY6CbRJzniFEiXRy7RCc0yXsTARrGoZqSw=
 github.com/glycerine/bleve/v2 v2.6.4-jea-04/go.mod h1:N3GiobHAKHCKgF3H7uEO4VoBnFENjkbwVHM9+zCmNZQ=
+github.com/glycerine/bleve/v2 v2.6.4-jea-05 h1:x3ujeaKqH09N0TnWRZckuIqQHr9zyhwYICK65zIRO6Q=
 github.com/glycerine/bleve/v2 v2.6.4-jea-05/go.mod h1:BATS+dQmMFJMDw/kdcSpD9l9RqvIi+3MEEoQLOBT/FI=
 github.com/glycerine/cryrand v0.9.0 h1:hRm0JAZu85wMK9nBYOIYOfVwSVC2wyi1iNBD/mopdeU=
 github.com/glycerine/cryrand v0.9.0/go.mod h1:GkqmLhwl9yG9cM23Dgieg1XXUxEpANDLuJmmgtqwYY8=
