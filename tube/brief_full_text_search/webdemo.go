@@ -88,8 +88,21 @@ func (d *webDemo) search(w http.ResponseWriter, r *http.Request) {
 	}
 	defer resp.Body.Close()
 	body, _ := io.ReadAll(io.LimitReader(resp.Body, 32<<20))
+	if resp.StatusCode == 404 && strings.Contains(string(body), "index_not_found") {
+		out.Error = fmt.Sprintf("index %q does not exist at %s: add documents with: brief index %s <path>...", index, d.backend, index)
+		writeJSON(w, 404, out)
+		return
+	}
 	if resp.StatusCode != 200 {
 		out.Error = fmt.Sprintf("backend: %d %s", resp.StatusCode, body)
+		var e struct {
+			Error struct {
+				Reason string `json:"reason"`
+			} `json:"error"`
+		}
+		if json.Unmarshal(body, &e) == nil && e.Error.Reason != "" {
+			out.Error = fmt.Sprintf("backend (%d): %s", resp.StatusCode, e.Error.Reason)
+		}
 		code := 502
 		if resp.StatusCode == 404 || resp.StatusCode == 400 {
 			code = resp.StatusCode
@@ -112,6 +125,11 @@ func (d *webDemo) search(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, 502, out)
 		return
 	}
+	if sr.Hits.Total == 0 && d.indexIsEmpty(index) {
+		out.Error = fmt.Sprintf("no documents in index %q at %s: add some with: brief index %s <path>...", index, d.backend, index)
+		writeJSON(w, 200, out)
+		return
+	}
 	terms := queryTerms(q)
 	out.Total, out.TookMS = sr.Hits.Total, sr.Took
 	out.Pages = int((sr.Hits.Total + DemoPageSize - 1) / DemoPageSize)
@@ -121,6 +139,26 @@ func (d *webDemo) search(w http.ResponseWriter, r *http.Request) {
 		out.Results = append(out.Results, res)
 	}
 	writeJSON(w, 200, out)
+}
+
+// indexIsEmpty reports whether index holds no documents at all (a
+// match-all search counts none), so that a search finding nothing can
+// say why. Any error answers false: the search's own empty result stands.
+func (d *webDemo) indexIsEmpty(index string) bool {
+	resp, err := d.client.Get(fmt.Sprintf("%s%s/%s/_search?size=0", d.backend, NativePrefix, index))
+	if err != nil {
+		return false
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != 200 {
+		return false
+	}
+	var sr struct {
+		Hits struct {
+			Total uint64 `json:"total"`
+		} `json:"hits"`
+	}
+	return json.NewDecoder(io.LimitReader(resp.Body, 1<<20)).Decode(&sr) == nil && sr.Hits.Total == 0
 }
 
 // queryTerms extracts the words of a bleve query string worth
