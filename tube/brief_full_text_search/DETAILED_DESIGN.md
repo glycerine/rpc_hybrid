@@ -1371,7 +1371,7 @@ Files:
 | `es_script.go`, `es_painless.go` | Painless (§20.7) |
 | `os_ism.go`, `os_ism_run.go`, `os_obs.go` | the ISM and observability plugin APIs |
 | `highlight.go`, `os_highlight.go` | highlighting (the unified highlighter's passages and scoring; native `<mark>`) |
-| `es_corpus.go` | the per-replica corpus cache: decoded docs, postings, candidate pruning |
+| `es_bleve_doc.go`, `es_ixview.go`, `es_prune.go` | ES documents indexed into bleve as the evaluator sees them; the shard phase's view of bleve; candidate pruning |
 | `os_list.go`, `os_cat_more.go`, `os_cat_more_cols.go` | `_list/*` and the further `_cat` APIs |
 | `os_search_pipeline.go` | search pipelines |
 | `os_reports.go`, `os_reports_run.go` | the reports-scheduler plugin |
@@ -1483,17 +1483,17 @@ mostly keyword-typed corpus) as well as over user data. Each kind of field must 
 - dates go through date math;
 - an unmapped field matches nothing.
 
-Brief's bleve index was built for Brief's own API with bleve mappings,
-not OpenSearch ones. So the API layer has its **own exact evaluator**: a pure Go
+Brief's native API searches bleve with bleve mappings, not OpenSearch
+ones. So the API layer has its **own exact evaluator**: a pure Go
 function of (document `_source`, ES mapping, query). The same code runs
 on the shard (filtering) and the coordinator (sorting, aggregating).
 Steps:
 
 1. **Shard phase:** an RPC per shard, sent to the primary, or to the
    node pinned by a PIT.
-   1. Take the shard's documents: the replica's corpus cache
-      (`es_corpus.go`, below), or under a PIT the `DocPage` scan with
-      the PIT's ops undone.
+   1. Take the shard's documents: the candidates bleve's postings
+      allow, read from the store (`es_ixview.go`, below), or under a
+      PIT the `DocPage` scan with the PIT's ops undone.
    2. Evaluate the query. BM25 for `match`-family clauses uses
       shard-local statistics (the default `query_then_fetch`).
    3. Return the count. With no aggregations, also return the shard's
@@ -1504,28 +1504,40 @@ Steps:
    response (`hits.total` modes, `_source` filtering, `fields`,
    `seq_no_primary_term`, `version`, `sort` values, `pit_id`).
 
-Visibility: the scan reads the document store, which is updated at
-commit. Every acknowledged write is therefore searchable at once.
-`refresh` (including `wait_for`) and `_refresh` are trivially
-satisfied.
+Visibility: the shard phase first waits until the shard's bleve index
+covers every write committed so far (`WaitIndexed` to the LCP), then
+reads the store. Every acknowledged write is therefore searchable once
+the shard has indexed it; `refresh` (including `wait_for`) and
+`_refresh` need not wait. A write racing a search may or may not be
+seen.
 
-Cost. Each replica keeps a **corpus cache** (`es_corpus.go`): its
-documents decoded, in id order, brought up to date before each search
-from the op log (the ops above the cached seq name the docs to re-read).
-A history rewrite (resync, a copy: the shard's `Gen` or doc epoch moves)
-or a truncated op log reloads it. Per (mapping, field), built on first
-use and dropped when any document changes, it keeps each document's
-tokens (or keyword values) and the field's postings. From these come
-`docFreq`, the field statistics and phrase-prefix expansion, without a
-pass over the documents, and a candidate superset for `term`, `terms`,
-`match`, `match_phrase`, `match_phrase_prefix` and `bool`/`constant_score`
-over them: only candidates are evaluated. The evaluator stays the
-semantics; `TestES_CorpusPruningEqualsFullScan` checks hits and scores
-equal a full scan. A DFS gather pass evaluates every document (it must
-see every term the query names). `BenchmarkES_ShardSearch`: 3.2 ms vs
-43 ms for the full scan, 5000 docs. Brief's own postings were chosen
-over bleve's so that tokens and statistics come from the evaluator's own
-analyzer: bleve's index stays the native API's.
+Cost. Nothing is kept per replica beyond the store and bleve. A shard
+of an index with an ES definition indexes each document into bleve as
+the evaluator sees it (`esBleveDoc`): each mapped field's values as the
+mapping converts them, a text field's by the evaluator's own analyzer
+(`analyze`, as a chunkable bleve tokenizer), any other field's distinct
+values a term each (a value over 256 bytes as one shared term), numbers
+and dates also as numbers. Postings only: no locations, stored fields or
+doc values. A search's view (`esIxView`) is a bleve snapshot, from which
+come the field statistics (documents with the field and their total
+length: the field lengths section of the zapx fork), `docFreq` (a term's
+postings) and phrase-prefix expansion (the field dictionary), without a
+pass over the documents, and a candidate superset (bleve document
+numbers) for `term`, `terms`, `match`, `match_phrase`,
+`match_phrase_prefix` and `bool`/`constant_score` over them. Only the
+candidates' sources are read and decoded, for that search. The
+evaluator stays the semantics; `TestES_IxViewEqualsFullScan` checks
+hits and scores equal a full scan. A query that cannot be narrowed, a
+DFS gather pass and a `_doc`/`_shard_doc` sort read every source, for
+that search only. A field is read from bleve only if the shard's
+mappings have it as the request's do. A mapping change that would
+index documents already indexed differently (a leaf field changed or
+removed, a field mapped where new ones were not mapped dynamically)
+re-indexes the shard in the background; until then the shard phase
+reads every source. Indexing 100 MB of text: 38.9x allocated, 4.7x peak
+heap; four searches: 0.02x peak, nothing left live (`TestMemCorpus`).
+The corpus cache this replaced kept every source decoded, several
+times the shard's size, for as long as the replica was open.
 
 Point in time (shared with status-board row 17):
 
