@@ -278,11 +278,13 @@ func loadTubeConfig(name string) (cfg *tube.TubeConfig, err error) {
 }
 
 // watchPlacement warns on stderr while the cluster cannot place any
-// index (see Node.PlacementShortfall), and says when that has passed. It
+// index (see Node.PlacementShortfall), or while a shard has no copy on a
+// running node (Node.StrandedShards), and says when that has passed. It
 // checks every every after grace, which gives joining nodes time.
 func watchPlacement(ctx context.Context, n *brief.Node, stderr io.Writer, grace, every time.Duration) {
 	wait := grace
 	warned := false
+	stranded := ""
 	for {
 		select {
 		case <-ctx.Done():
@@ -298,6 +300,18 @@ func watchPlacement(ctx context.Context, n *brief.Node, stderr io.Writer, grace,
 		case why == "" && warned:
 			fmt.Fprintln(stderr, "brief: enough nodes have joined: indexes can be placed")
 			warned = false
+		}
+		// shards whose every copy is on a node that is gone, as after a
+		// restart under a new name: say so now, not when a client gives up
+		switch s := n.StrandedShards(ctx); {
+		case s != "" && s != stranded:
+			fmt.Fprintf(stderr, "brief: warning: %s: writes and searches of them wait, then fail (503). "+
+				"Start that node again (brief serve with the data directory whose brief-node-name holds its name); "+
+				"if its data is gone, run \"brief wipe\" and index again.\n", s)
+			stranded = s
+		case s == "" && stranded != "":
+			fmt.Fprintln(stderr, "brief: every shard has a copy on a running node again")
+			stranded = ""
 		}
 	}
 }

@@ -3,6 +3,10 @@ package brief
 import (
 	"context"
 	"fmt"
+	"maps"
+	"slices"
+	"strconv"
+	"strings"
 	"time"
 )
 
@@ -48,5 +52,46 @@ func (n *Node) PlacementShortfall(ctx context.Context) string {
 // index can be placed at all: nodes that are still joining get time to.
 var shortfallGrace = 3 * time.Second
 
-// StrandedShards is not written yet.
-func (n *Node) StrandedShards(ctx context.Context) string { return "" }
+// StrandedShards says which shards have no copy on a live member, or ""
+// if none does (or it cannot tell). Such a shard takes no write or search
+// until one of its nodes comes back: a write waits Timing.WriteWait, then
+// fails. It happens when brief serve restarts under a new node name, its
+// old data directory gone or moved, so brief serve warns of it at once.
+func (n *Node) StrandedShards(ctx context.Context) string {
+	v, err := loadView(ctx, n.cfg.CP)
+	if err != nil {
+		return ""
+	}
+	live := n.cfg.Membership.Live()
+	var parts []string
+	for _, index := range slices.Sorted(maps.Keys(v.maps)) {
+		sm := v.maps[index]
+		var shards []string
+		gone := map[string]bool{}
+		for i := range sm.Copysets {
+			_, cfg := v.shardCfg(ShardKey{index, i})
+			if cfg == nil {
+				continue
+			}
+			copies := cfg.InSync
+			if len(copies) == 0 && cfg.Primary != "" {
+				copies = []string{cfg.Primary}
+			}
+			if len(copies) == 0 || slices.ContainsFunc(copies, func(id string) bool { return live[id] }) {
+				continue
+			}
+			shards = append(shards, strconv.Itoa(i))
+			for _, id := range copies {
+				gone[id] = true
+			}
+		}
+		if len(shards) > 0 {
+			parts = append(parts, fmt.Sprintf("index %q shard(s) %s only on node(s) %s",
+				index, strings.Join(shards, ","), strings.Join(slices.Sorted(maps.Keys(gone)), ", ")))
+		}
+	}
+	if len(parts) == 0 {
+		return ""
+	}
+	return strings.Join(parts, "; ") + ", which are not running"
+}
