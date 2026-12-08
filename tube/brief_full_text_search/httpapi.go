@@ -139,7 +139,12 @@ func readBody(r *http.Request) ([]byte, error) {
 }
 
 func (h *httpAPI) root(w http.ResponseWriter, r *http.Request) {
-	writeJSON(w, 200, map[string]any{"name": h.n.ID(), "tagline": "brief: distributed full-text search"})
+	out := map[string]any{"name": h.n.ID(), "tagline": "brief: distributed full-text search"}
+	// where this node stores documents, so ingest tools keep out of it
+	if root := h.n.StorageRoot(); root != "" {
+		out["data_dir"] = root
+	}
+	writeJSON(w, 200, out)
 }
 
 func (h *httpAPI) createIndex(w http.ResponseWriter, r *http.Request) {

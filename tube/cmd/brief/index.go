@@ -20,10 +20,13 @@ const indexUsage = `usage: brief index [-url http://host:9200] [-shards N] [-ext
 
 Indexes into <index> (created if it does not exist) every file named,
 whatever its type, and every text file under each directory named
-(hidden files and directories excepted; -ext picks the types). Each file
-becomes one document (title, url, path, body); its ID is a hash of its
-absolute path, so indexing a file again replaces its document. Binary
-files and files over 4 MB are skipped.
+(names beginning with . or _ excepted, as with the Go tools, and a
+directory named _... is passed over even when named; -ext picks the
+types). Each file becomes one document (title, url, path, body); its
+ID is a hash of its absolute path, so indexing a file again replaces its
+document. Binary files and files over 4 MB are skipped. The node's own
+document storage (its brief serve -data directory) is never read: a walk
+passes over it, and a path named inside it is refused.
 
 flags:
 `
@@ -88,7 +91,12 @@ func indexCmd(ctx context.Context, args []string, stdout, stderr io.Writer, verb
 		}
 		return nil
 	}
-	err = brief.WalkPaths(paths, el, func(d brief.WriteReq, path string) error {
+	exclude, err := a.storageDirs(ctx)
+	if err != nil {
+		fmt.Fprintln(stderr, "brief index:", err)
+		return 1
+	}
+	err = brief.WalkPathsExcluding(paths, el, exclude, func(d brief.WriteReq, path string) error {
 		walked++
 		if verbose {
 			fmt.Fprintf(stderr, "brief index: %s\n", path)
@@ -97,8 +105,8 @@ func indexCmd(ctx context.Context, args []string, stdout, stderr io.Writer, verb
 			return send(b.batches())
 		}
 		return nil
-	}, func(p string) {
-		fmt.Fprintf(stderr, "brief index: skipped %s (binary, over 4 MB, or not a regular file)\n", p)
+	}, func(p, why string) {
+		fmt.Fprintf(stderr, "brief index: skipped %s (%s)\n", p, why)
 	})
 	if err == nil {
 		err = send(b.batches())

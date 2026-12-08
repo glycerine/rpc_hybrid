@@ -30,6 +30,10 @@ type NodeConfig struct {
 	Planner PlannerConfig
 	// DataDir holds shard directories; "" keeps every shard in memory.
 	DataDir string
+	// StorageRoot is the whole storage directory the node was configured
+	// with (brief serve -data), which ingest tools keep out of; it
+	// defaults to DataDir. A -local cluster's nodes share one.
+	StorageRoot string
 	// Poll is how often the node checks the placement version.
 	Poll time.Duration
 	// CtlEvery is the controller tick; LeaseDur the controller lease.
@@ -217,6 +221,23 @@ func StartNode(ctx context.Context, cfg NodeConfig) (*Node, error) {
 }
 
 func (n *Node) ID() NodeID { return n.cfg.Info.ID }
+
+// StorageRoot returns the absolute path of the node's configured storage
+// directory (NodeConfig.StorageRoot), "" when it keeps everything in
+// memory.
+func (n *Node) StorageRoot() string {
+	root := n.cfg.StorageRoot
+	if root == "" {
+		root = n.cfg.DataDir
+	}
+	if root == "" {
+		return ""
+	}
+	if abs, err := filepath.Abs(root); err == nil {
+		return abs
+	}
+	return root
+}
 
 // RequestRefresh asks the poll loop to reload placement now.
 func (n *Node) RequestRefresh() { poke(n.refresh) }

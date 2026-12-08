@@ -48,8 +48,9 @@ func TestWalkPaths_FollowsASymlinkedRoot(t *testing.T) {
 }
 
 // Like the Go tools, a walk skips files and directories whose names
-// begin with _ (as it does those beginning with .). A path named
-// explicitly is still indexed.
+// begin with _ (as it does those beginning with .). A _ directory is
+// skipped even when named explicitly; a _ file named explicitly is
+// indexed.
 func TestWalkPaths_SkipsUnderscoreNames(t *testing.T) {
 	top := t.TempDir()
 	os.MkdirAll(filepath.Join(top, "_skipdir", "sub"), 0o755)
@@ -75,7 +76,18 @@ func TestWalkPaths_SkipsUnderscoreNames(t *testing.T) {
 	if got := strings.Join(walk(top), " "); got != "a.txt keep/e.md" {
 		t.Fatalf("walk found %q, want only a.txt and keep/e.md", got)
 	}
-	if got := strings.Join(walk(filepath.Join(top, "_skipdir"), filepath.Join(top, "_b.txt")), " "); got != "_b.txt _skipdir/c.txt" {
-		t.Fatalf("named _ paths: found %q", got)
+	// A directory named _..., even named explicitly, is not walked (and
+	// is reported as skipped); a file named explicitly is indexed.
+	var skipped []string
+	var got []string
+	err := WalkPathsExcluding([]string{filepath.Join(top, "_skipdir"), filepath.Join(top, "_b.txt")}, nil, nil, func(d WriteReq, p string) error {
+		got = append(got, filepath.Base(p))
+		return nil
+	}, func(p, why string) { skipped = append(skipped, filepath.Base(p)+": "+why) })
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Join(got, " ") != "_b.txt" || len(skipped) != 1 || !strings.HasPrefix(skipped[0], "_skipdir: ") {
+		t.Fatalf("named _ paths: found %v, skipped %v; want only _b.txt found and _skipdir skipped", got, skipped)
 	}
 }

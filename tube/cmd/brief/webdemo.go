@@ -70,7 +70,7 @@ func runWebdemo(ctx context.Context, listen, backend, index string, local int, l
 		defer cancel()
 		docs, what := brief.SampleDocs(), "the sample corpus (Brief's design documents)"
 		if load != "" {
-			if docs, err = brief.DocsFromDir(load, nil); err != nil {
+			if docs, err = brief.DocsFromDirExcluding(load, nil, []string{data}); err != nil {
 				return err
 			}
 			what = "files under " + load

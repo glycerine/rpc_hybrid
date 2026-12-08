@@ -75,6 +75,7 @@ func StartLocalCluster(ctx context.Context, cfg LocalClusterConfig) (*LocalClust
 			// loopback rpc_hybrid server; the nodes' other traffic stays
 			// on the in-memory network
 			ncfg.DataDir = filepath.Join(cfg.DataDir, id)
+			ncfg.StorageRoot = cfg.DataDir
 			rcfg := rpc.NewConfig()
 			rcfg.TCPonly_no_TLS = true
 			rcfg.QuietTestMode = true

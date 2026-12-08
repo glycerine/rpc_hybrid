@@ -5,6 +5,7 @@ import (
 	_ "embed"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io/fs"
 	"os"
@@ -74,21 +75,75 @@ const MaxFileDocBytes = 4 << 20
 // file name, url its file:// URL, body its content. Hidden files and
 // directories, binary files and files over MaxFileDocBytes are skipped.
 func DocsFromDir(dir string, exts []string) ([]WriteReq, error) {
+	return DocsFromDirExcluding(dir, exts, nil)
+}
+
+// DocsFromDirExcluding is DocsFromDir keeping out of the exclude
+// directories (brief's own document storage): they are not walked, and a
+// dir at or under one of them is an error (ErrInStorage).
+func DocsFromDirExcluding(dir string, exts, exclude []string) ([]WriteReq, error) {
 	var out []WriteReq
-	err := walkDirDocs(dir, exts, func(d WriteReq, _ string) error {
+	err := walkDirDocs(dir, exts, exclude, func(d WriteReq, _ string) error {
 		out = append(out, d)
 		return nil
-	})
+	}, nil)
 	if err != nil {
 		return nil, err
 	}
 	return out, nil
 }
 
+// ErrInStorage is returned for a path inside brief's own document
+// storage, which ingest never reads.
+var ErrInStorage = errors.New("inside brief's own document storage")
+
+// realPath is p made absolute with its symlinks resolved, or just
+// absolute and clean when it cannot be resolved (e.g. it does not exist).
+func realPath(p string) string {
+	abs, err := filepath.Abs(p)
+	if err != nil {
+		return filepath.Clean(p)
+	}
+	if r, err := filepath.EvalSymlinks(abs); err == nil {
+		return r
+	}
+	return abs
+}
+
+// isUnder reports whether p is dir or lies under it (both clean).
+func isUnder(p, dir string) bool {
+	rel, err := filepath.Rel(dir, p)
+	return err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)) && !filepath.IsAbs(rel)
+}
+
+// CheckOutside returns an error wrapping ErrInStorage if path is one of
+// the exclude directories or lies under one, comparing real paths (a
+// symlink to storage is storage). Only paths are compared, never what
+// the directories hold.
+func CheckOutside(path string, exclude []string) error {
+	rp := realPath(path)
+	for _, ex := range exclude {
+		if ex != "" && isUnder(rp, realPath(ex)) {
+			return fmt.Errorf("%w: %s is in %s", ErrInStorage, path, ex)
+		}
+	}
+	return nil
+}
+
+// skipName reports whether a walk passes over a file or directory of
+// this name: hidden ones (.) and, as the Go tools do, those beginning
+// with _.
+func skipName(name string) bool {
+	return strings.HasPrefix(name, ".") || strings.HasPrefix(name, "_")
+}
+
 // walkDirDocs calls fn, in walk order, with the document DocsFromDir
-// makes for each text file under dir and the file's absolute path. An
-// error from fn stops the walk and is returned.
-func walkDirDocs(dir string, exts []string, fn func(doc WriteReq, path string) error) error {
+// makes for each text file under dir and the file's absolute path. It
+// does not enter the exclude directories, telling skipped (if set) about
+// each it passes over; dir itself inside one is an error. A dir whose
+// name begins with _ is passed over too, even named explicitly. An error from
+// fn stops the walk and is returned.
+func walkDirDocs(dir string, exts, exclude []string, fn func(doc WriteReq, path string) error, skipped func(path, why string)) error {
 	if len(exts) == 0 {
 		exts = DefaultTextExts
 	}
@@ -103,35 +158,58 @@ func walkDirDocs(dir string, exts []string, fn func(doc WriteReq, path string) e
 	if err != nil {
 		return err
 	}
-	// WalkDir does not follow a symlink at its root (it would see just
-	// the link): walk the target, and name the files under abs as given,
-	// so their urls, and a later deindex of the same path, agree.
-	root := abs
-	if fi, err := os.Lstat(abs); err == nil && fi.Mode()&os.ModeSymlink != 0 {
-		if r, err := filepath.EvalSymlinks(abs); err == nil {
-			root = r
+	if err := CheckOutside(abs, exclude); err != nil {
+		return err
+	}
+	if strings.HasPrefix(filepath.Base(abs), "_") {
+		// as within a walk, a _ directory is passed over, even named
+		if skipped != nil {
+			skipped(abs, "directory name begins with _")
+		}
+		return nil
+	}
+	var ex []string
+	for _, e := range exclude {
+		if e != "" {
+			ex = append(ex, realPath(e))
 		}
 	}
+	// Walk the real directory: WalkDir does not follow a symlink at its
+	// root (it would see just the link), and real paths are what the
+	// exclusions are compared with. Files are named under abs as given,
+	// so their urls, and a later deindex of the same path, agree.
+	root := realPath(abs)
 	return filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err
 		}
-		p = abs + p[len(root):]
-		if p != abs && strings.HasPrefix(d.Name(), ".") {
+		shown := abs + p[len(root):]
+		if p != root && skipName(d.Name()) {
 			if d.IsDir() {
 				return filepath.SkipDir
 			}
 			return nil
 		}
-		if d.IsDir() || !want[strings.ToLower(filepath.Ext(p))] {
+		if d.IsDir() {
+			for _, e := range ex {
+				if p == e {
+					if skipped != nil {
+						skipped(shown, "brief's own document storage")
+					}
+					return filepath.SkipDir
+				}
+			}
+			return nil
+		}
+		if !want[strings.ToLower(filepath.Ext(p))] {
 			return nil
 		}
 		if !d.Type().IsRegular() { // as before: symlinks under a directory are not followed
 			return nil
 		}
-		rel, _ := filepath.Rel(abs, p)
-		if doc, ok := fileDoc(p, rel); ok {
-			return fn(doc, p)
+		rel, _ := filepath.Rel(abs, shown)
+		if doc, ok := fileDoc(shown, rel); ok {
+			return fn(doc, shown)
 		}
 		return nil
 	})
@@ -180,6 +258,18 @@ func DocsFromPaths(paths []string, exts []string) (docs []WriteReq, skipped []st
 // goes on. Every path is checked to exist before any document is made.
 // An error from fn stops the walk and is returned.
 func WalkPaths(paths []string, exts []string, fn func(doc WriteReq, path string) error, skipped func(path string)) error {
+	var sk func(string, string)
+	if skipped != nil {
+		sk = func(p, _ string) { skipped(p) }
+	}
+	return WalkPathsExcluding(paths, exts, nil, fn, sk)
+}
+
+// WalkPathsExcluding is WalkPaths keeping out of the exclude directories
+// (brief's own document storage): a walk passes over them, telling
+// skipped why, and a path named at or under one is an error wrapping
+// ErrInStorage, found before any document is made.
+func WalkPathsExcluding(paths, exts, exclude []string, fn func(doc WriteReq, path string) error, skipped func(path, why string)) error {
 	abss := make([]string, len(paths))
 	for i, path := range paths {
 		abs, err := filepath.Abs(path)
@@ -187,6 +277,9 @@ func WalkPaths(paths []string, exts []string, fn func(doc WriteReq, path string)
 			return err
 		}
 		if _, err := os.Stat(abs); err != nil {
+			return err
+		}
+		if err := CheckOutside(abs, exclude); err != nil {
 			return err
 		}
 		abss[i] = abs
@@ -199,13 +292,13 @@ func WalkPaths(paths []string, exts []string, fn func(doc WriteReq, path string)
 		seen[d.ID] = true
 		return fn(d, p)
 	}
-	for i, abs := range abss {
+	for _, abs := range abss {
 		info, err := os.Stat(abs)
 		if err != nil {
 			return err
 		}
 		if info.IsDir() {
-			if err := walkDirDocs(abs, exts, once); err != nil {
+			if err := walkDirDocs(abs, exts, exclude, once, skipped); err != nil {
 				return err
 			}
 			continue
@@ -213,7 +306,7 @@ func WalkPaths(paths []string, exts []string, fn func(doc WriteReq, path string)
 		d, ok := fileDoc(abs, filepath.Base(abs))
 		if !ok {
 			if skipped != nil {
-				skipped(paths[i])
+				skipped(abs, "binary, over 4 MB, or not a regular file")
 			}
 			continue
 		}

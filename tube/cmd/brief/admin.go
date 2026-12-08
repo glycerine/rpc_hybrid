@@ -122,6 +122,9 @@ func adminCmd(ctx context.Context, args []string, stdin io.Reader, stdout, stder
 		}
 		doc := []byte(pos[3])
 		if strings.HasPrefix(pos[3], "@") {
+			if err = a.outsideStorage(ctx, pos[3][1:]); err != nil {
+				break
+			}
 			if doc, err = os.ReadFile(pos[3][1:]); err != nil {
 				break
 			}
@@ -149,6 +152,9 @@ func adminCmd(ctx context.Context, args []string, stdin io.Reader, stdout, stder
 		}
 		var r io.Reader = stdin
 		if pos[2] != "-" {
+			if err = a.outsideStorage(ctx, pos[2]); err != nil {
+				break
+			}
 			f, oerr := os.Open(pos[2])
 			if oerr != nil {
 				err = oerr
@@ -196,6 +202,35 @@ func (a *adminClient) do(ctx context.Context, method, path string, body []byte, 
 		path = brief.NativePrefix + path // the admin commands use Brief's own API
 	}
 	return a.doRoot(ctx, method, path, body, ctype)
+}
+
+// storageDirs asks the node where it stores documents (its configured
+// data directory, data_dir at /_brief/), so ingest can keep out of it.
+// A node keeping everything in memory reports none.
+func (a *adminClient) storageDirs(ctx context.Context) ([]string, error) {
+	out, err := a.do(ctx, "GET", "/", nil, "")
+	if err != nil {
+		return nil, fmt.Errorf("asking the node for its data directory: %w", err)
+	}
+	var root struct {
+		DataDir string `json:"data_dir"`
+	}
+	if err := json.Unmarshal(out, &root); err != nil {
+		return nil, fmt.Errorf("asking the node for its data directory: %w", err)
+	}
+	if root.DataDir == "" {
+		return nil, nil
+	}
+	return []string{root.DataDir}, nil
+}
+
+// outsideStorage refuses a file inside the node's own document storage.
+func (a *adminClient) outsideStorage(ctx context.Context, path string) error {
+	ex, err := a.storageDirs(ctx)
+	if err != nil {
+		return err
+	}
+	return brief.CheckOutside(path, ex)
 }
 
 // doRoot is do without the /_brief prefix: path is taken as given, so a
@@ -312,7 +347,11 @@ func (a *adminClient) load(ctx context.Context, index, dir string, shards int, e
 	if exts != "" {
 		el = strings.Split(exts, ",")
 	}
-	docs, err := brief.DocsFromDir(dir, el)
+	ex, err := a.storageDirs(ctx)
+	if err != nil {
+		return err
+	}
+	docs, err := brief.DocsFromDirExcluding(dir, el, ex)
 	if err != nil {
 		return err
 	}
