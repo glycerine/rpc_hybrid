@@ -89,7 +89,12 @@ func main() {
 
 	var cfg *tube.TubeConfig
 	if cmdCfg.Demo {
+		tubeCfgDir := tube.GetConfigDir()
+		_ = tubeCfgDir
+
 		cfg = &tube.TubeConfig{
+			ConfigName:        "tube-demo-config",
+			ClusterID:         "123",
 			HeartbeatDur:      200 * time.Millisecond,
 			MinElectionDur:    1200 * time.Millisecond,
 			ClusterSize:       1,
@@ -97,7 +102,7 @@ func main() {
 			InitialLeaderName: "node_0",
 			MyName:            "node_0",
 			PeerServiceName:   "tube-replica",
-			Node2Addr:         map[string]string{"node_0": ":7000"},
+			Node2Addr:         map[string]string{"node_0": "0.0.0.0:7000"},
 
 			RpcCfg: &rpc.Config{
 				LimitedServiceNames: []string{"tube-replica"},
@@ -112,11 +117,16 @@ func main() {
 
 		//dirData := rpc.GetServerDataDir()
 		dirCerts := rpc.GetCertsDir()
-		if !fileExists(filepath.Join(dirCerts, "tube.crt")) {
+		certPath := filepath.Join(dirCerts, "tube.crt")
+		if fileExists(certPath) {
+			vv("using existing cert path '%v'", certPath)
+		} else {
 			dirCA := rpc.GetPrivateCertificateAuthDir()
 			ca1path := filepath.Dir(dirCA)
 			panicOn(rpc.SelfyNewKey("tube", ca1path))
+			vv("created %v/tube.crt", ca1path)
 		}
+		vv("tube node '%v' will listen on '%v'", cfg.MyName, cfg.Node2Addr[cfg.MyName])
 	} else {
 
 		args := fs.Args()
