@@ -1009,5 +1009,74 @@
  },
  {
   "q": "source=ppl-logs | timechart count()"
+ },
+ {
+  "q": "source=ppl-t | fields host, status | reverse"
+ },
+ {
+  "q": "source=ppl-t | sort status | reverse | head 3 | fields host, status"
+ },
+ {
+  "q": "source=ppl-t | regex host='[ab]' | fields host"
+ },
+ {
+  "q": "source=ppl-t | regex msg!='GET.*' | fields msg"
+ },
+ {
+  "q": "source=ppl-t | rex field=msg '(?<verb>[A-Z]+) (?<path>\\\\S+)' | fields verb, path"
+ },
+ {
+  "q": "source=ppl-t | rex field=msg '(?<word>[a-z]+)$' | fields msg, word"
+ },
+ {
+  "q": "source=ppl-t | rex field=msg mode=sed 's/GET/G/g' | fields msg"
+ },
+ {
+  "q": "source=ppl-t | replace 'a' WITH 'A' IN host | fields host"
+ },
+ {
+  "q": "source=ppl-t | replace 'a' WITH 'A', 'b' WITH 'B' IN host, city | fields host, city"
+ },
+ {
+  "q": "source=ppl-t | sort ts | trendline sma(2, bytes) | fields ts, bytes, bytes_trendline"
+ },
+ {
+  "q": "source=ppl-t | sort ts | trendline sma(3, rt) as avg_rt wma(2, bytes) | fields rt, avg_rt, bytes, bytes_trendline"
+ },
+ {
+  "q": "source=ppl-t | lookup ppl-h host | fields host, dc, owner, cores"
+ },
+ {
+  "q": "source=ppl-t | lookup ppl-h host append dc | fields host, dc"
+ },
+ {
+  "q": "source=ppl-t | lookup ppl-h host replace owner as who | fields host, who"
+ },
+ {
+  "q": "source=ppl-t | lookup ppl-h host as host | fields host, status, dc"
+ },
+ {
+  "q": "source=ppl-t | join left=l right=r ON l.host = r.host ppl-h | fields l.host, status, r.dc"
+ },
+ {
+  "q": "source=ppl-t | left join left=l right=r ON l.host = r.host ppl-h | fields l.host, status, r.owner"
+ },
+ {
+  "q": "source=ppl-t | join host ppl-h | fields host, status, dc"
+ },
+ {
+  "q": "source=ppl-t | join left=l right=r ON l.host = r.host [ source=ppl-h | where cores > 3 ] | fields l.host, r.cores"
+ },
+ {
+  "q": "source=ppl-t | stats count() by host | append [ source=ppl-h | stats count() by dc ]"
+ },
+ {
+  "q": "source=ppl-t | fields host | head 2 | append [ source=ppl-h | fields host, dc ]"
+ },
+ {
+  "q": "source=ppl-t | lookup ppl-nope host"
+ },
+ {
+  "q": "source=ppl-t | rex field=nope '(?<x>a)'"
  }
 ]

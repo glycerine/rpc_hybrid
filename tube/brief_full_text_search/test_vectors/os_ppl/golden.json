@@ -1618,5 +1618,120 @@
   "status": 200,
   "content_type": "application/json; charset=UTF-8",
   "body": "{\n  \"schema\": [\n    {\n      \"name\": \"host\",\n      \"type\": \"string\"\n    },\n    {\n      \"name\": \"bytes\",\n      \"type\": \"bigint\"\n    },\n    {\n      \"name\": \"machine.os\",\n      \"type\": \"string\"\n    },\n    {\n      \"name\": \"ab\",\n      \"type\": \"double\"\n    }\n  ],\n  \"datarows\": [\n    [\n      \"artifacts.opensearch.org\",\n      17507,\n      \"osx\",\n      17507.0\n    ],\n    [\n      \"artifacts.opensearch.org\",\n      17563,\n      \"win xp\",\n      17616.333333333332\n    ],\n    [\n      \"www.opensearch.org\",\n      18851,\n      \"win xp\",\n      17616.333333333332\n    ],\n    [\n      \"artifacts.opensearch.org\",\n      16435,\n      \"win xp\",\n      17616.333333333332\n    ],\n    [\n      \"www.opensearch.org\",\n      18163,\n      \"win 8\",\n      17453.0\n    ],\n    [\n      \"artifacts.opensearch.org\",\n      16537,\n      \"win 8\",\n      17453.0\n    ]\n  ],\n  \"total\": 6,\n  \"size\": 6\n}"
+ },
+ "source=ppl-t | fields host | head 2 | append [ source=ppl-h | fields host, dc ]": {
+  "status": 200,
+  "content_type": "application/json; charset=UTF-8",
+  "body": "{\n  \"schema\": [\n    {\n      \"name\": \"host\",\n      \"type\": \"string\"\n    },\n    {\n      \"name\": \"dc\",\n      \"type\": \"string\"\n    }\n  ],\n  \"datarows\": [\n    [\n      \"a\",\n      null\n    ],\n    [\n      \"b\",\n      null\n    ],\n    [\n      \"a\",\n      \"east\"\n    ],\n    [\n      \"b\",\n      \"west\"\n    ],\n    [\n      \"c\",\n      \"east\"\n    ],\n    [\n      \"z\",\n      \"north\"\n    ]\n  ],\n  \"total\": 6,\n  \"size\": 6\n}"
+ },
+ "source=ppl-t | fields host, status | reverse": {
+  "status": 200,
+  "content_type": "application/json; charset=UTF-8",
+  "body": "{\n  \"schema\": [\n    {\n      \"name\": \"host\",\n      \"type\": \"string\"\n    },\n    {\n      \"name\": \"status\",\n      \"type\": \"int\"\n    }\n  ],\n  \"datarows\": [\n    [\n      \"a\",\n      200\n    ],\n    [\n      \"b\",\n      404\n    ],\n    [\n      \"a\",\n      500\n    ],\n    [\n      \"c\",\n      200\n    ],\n    [\n      \"b\",\n      200\n    ],\n    [\n      \"d\",\n      301\n    ],\n    [\n      \"a\",\n      200\n    ],\n    [\n      \"e\",\n      503\n    ]\n  ],\n  \"total\": 8,\n  \"size\": 8\n}"
+ },
+ "source=ppl-t | join host ppl-h | fields host, status, dc": {
+  "status": 200,
+  "content_type": "application/json; charset=UTF-8",
+  "body": "{\n  \"schema\": [\n    {\n      \"name\": \"host\",\n      \"type\": \"string\"\n    },\n    {\n      \"name\": \"status\",\n      \"type\": \"int\"\n    },\n    {\n      \"name\": \"dc\",\n      \"type\": \"string\"\n    }\n  ],\n  \"datarows\": [\n    [\n      \"a\",\n      200,\n      \"east\"\n    ],\n    [\n      \"a\",\n      500,\n      \"east\"\n    ],\n    [\n      \"a\",\n      200,\n      \"east\"\n    ],\n    [\n      \"b\",\n      404,\n      \"west\"\n    ],\n    [\n      \"b\",\n      200,\n      \"west\"\n    ],\n    [\n      \"c\",\n      200,\n      \"east\"\n    ]\n  ],\n  \"total\": 6,\n  \"size\": 6\n}"
+ },
+ "source=ppl-t | join left=l right=r ON l.host = r.host [ source=ppl-h | where cores > 3 ] | fields l.host, r.cores": {
+  "status": 200,
+  "content_type": "application/json; charset=UTF-8",
+  "body": "{\n  \"schema\": [\n    {\n      \"name\": \"host\",\n      \"type\": \"string\"\n    },\n    {\n      \"name\": \"cores\",\n      \"type\": \"int\"\n    }\n  ],\n  \"datarows\": [\n    [\n      \"a\",\n      8\n    ],\n    [\n      \"a\",\n      8\n    ],\n    [\n      \"a\",\n      8\n    ],\n    [\n      \"b\",\n      4\n    ],\n    [\n      \"b\",\n      4\n    ]\n  ],\n  \"total\": 5,\n  \"size\": 5\n}"
+ },
+ "source=ppl-t | join left=l right=r ON l.host = r.host ppl-h | fields l.host, status, r.dc": {
+  "status": 200,
+  "content_type": "application/json; charset=UTF-8",
+  "body": "{\n  \"schema\": [\n    {\n      \"name\": \"host\",\n      \"type\": \"string\"\n    },\n    {\n      \"name\": \"status\",\n      \"type\": \"int\"\n    },\n    {\n      \"name\": \"dc\",\n      \"type\": \"string\"\n    }\n  ],\n  \"datarows\": [\n    [\n      \"a\",\n      200,\n      \"east\"\n    ],\n    [\n      \"a\",\n      500,\n      \"east\"\n    ],\n    [\n      \"a\",\n      200,\n      \"east\"\n    ],\n    [\n      \"b\",\n      404,\n      \"west\"\n    ],\n    [\n      \"b\",\n      200,\n      \"west\"\n    ],\n    [\n      \"c\",\n      200,\n      \"east\"\n    ]\n  ],\n  \"total\": 6,\n  \"size\": 6\n}"
+ },
+ "source=ppl-t | left join left=l right=r ON l.host = r.host ppl-h | fields l.host, status, r.owner": {
+  "status": 200,
+  "content_type": "application/json; charset=UTF-8",
+  "body": "{\n  \"schema\": [\n    {\n      \"name\": \"host\",\n      \"type\": \"string\"\n    },\n    {\n      \"name\": \"status\",\n      \"type\": \"int\"\n    },\n    {\n      \"name\": \"owner\",\n      \"type\": \"string\"\n    }\n  ],\n  \"datarows\": [\n    [\n      \"a\",\n      200,\n      \"ann\"\n    ],\n    [\n      \"a\",\n      500,\n      \"ann\"\n    ],\n    [\n      \"a\",\n      200,\n      \"ann\"\n    ],\n    [\n      \"b\",\n      404,\n      \"bo\"\n    ],\n    [\n      \"b\",\n      200,\n      \"bo\"\n    ],\n    [\n      \"c\",\n      200,\n      null\n    ],\n    [\n      \"d\",\n      301,\n      null\n    ],\n    [\n      \"e\",\n      503,\n      null\n    ]\n  ],\n  \"total\": 8,\n  \"size\": 8\n}"
+ },
+ "source=ppl-t | lookup ppl-h host append dc | fields host, dc": {
+  "status": 200,
+  "content_type": "application/json; charset=UTF-8",
+  "body": "{\n  \"schema\": [\n    {\n      \"name\": \"host\",\n      \"type\": \"string\"\n    },\n    {\n      \"name\": \"dc\",\n      \"type\": \"string\"\n    }\n  ],\n  \"datarows\": [\n    [\n      \"a\",\n      \"east\"\n    ],\n    [\n      \"a\",\n      \"east\"\n    ],\n    [\n      \"a\",\n      \"east\"\n    ],\n    [\n      \"b\",\n      \"west\"\n    ],\n    [\n      \"b\",\n      \"west\"\n    ],\n    [\n      \"c\",\n      \"east\"\n    ],\n    [\n      \"d\",\n      null\n    ],\n    [\n      \"e\",\n      null\n    ]\n  ],\n  \"total\": 8,\n  \"size\": 8\n}"
+ },
+ "source=ppl-t | lookup ppl-h host as host | fields host, status, dc": {
+  "status": 200,
+  "content_type": "application/json; charset=UTF-8",
+  "body": "{\n  \"schema\": [\n    {\n      \"name\": \"host\",\n      \"type\": \"string\"\n    },\n    {\n      \"name\": \"status\",\n      \"type\": \"int\"\n    },\n    {\n      \"name\": \"dc\",\n      \"type\": \"string\"\n    }\n  ],\n  \"datarows\": [\n    [\n      \"a\",\n      200,\n      \"east\"\n    ],\n    [\n      \"a\",\n      500,\n      \"east\"\n    ],\n    [\n      \"a\",\n      200,\n      \"east\"\n    ],\n    [\n      \"b\",\n      404,\n      \"west\"\n    ],\n    [\n      \"b\",\n      200,\n      \"west\"\n    ],\n    [\n      \"c\",\n      200,\n      \"east\"\n    ],\n    [\n      \"d\",\n      301,\n      null\n    ],\n    [\n      \"e\",\n      503,\n      null\n    ]\n  ],\n  \"total\": 8,\n  \"size\": 8\n}"
+ },
+ "source=ppl-t | lookup ppl-h host replace owner as who | fields host, who": {
+  "status": 200,
+  "content_type": "application/json; charset=UTF-8",
+  "body": "{\n  \"schema\": [\n    {\n      \"name\": \"host\",\n      \"type\": \"string\"\n    },\n    {\n      \"name\": \"who\",\n      \"type\": \"string\"\n    }\n  ],\n  \"datarows\": [\n    [\n      \"a\",\n      \"ann\"\n    ],\n    [\n      \"a\",\n      \"ann\"\n    ],\n    [\n      \"a\",\n      \"ann\"\n    ],\n    [\n      \"b\",\n      \"bo\"\n    ],\n    [\n      \"b\",\n      \"bo\"\n    ],\n    [\n      \"c\",\n      null\n    ],\n    [\n      \"d\",\n      null\n    ],\n    [\n      \"e\",\n      null\n    ]\n  ],\n  \"total\": 8,\n  \"size\": 8\n}"
+ },
+ "source=ppl-t | lookup ppl-h host | fields host, dc, owner, cores": {
+  "status": 200,
+  "content_type": "application/json; charset=UTF-8",
+  "body": "{\n  \"schema\": [\n    {\n      \"name\": \"host\",\n      \"type\": \"string\"\n    },\n    {\n      \"name\": \"dc\",\n      \"type\": \"string\"\n    },\n    {\n      \"name\": \"owner\",\n      \"type\": \"string\"\n    },\n    {\n      \"name\": \"cores\",\n      \"type\": \"int\"\n    }\n  ],\n  \"datarows\": [\n    [\n      \"a\",\n      \"east\",\n      \"ann\",\n      8\n    ],\n    [\n      \"a\",\n      \"east\",\n      \"ann\",\n      8\n    ],\n    [\n      \"a\",\n      \"east\",\n      \"ann\",\n      8\n    ],\n    [\n      \"b\",\n      \"west\",\n      \"bo\",\n      4\n    ],\n    [\n      \"b\",\n      \"west\",\n      \"bo\",\n      4\n    ],\n    [\n      \"c\",\n      \"east\",\n      null,\n      2\n    ],\n    [\n      \"d\",\n      null,\n      null,\n      null\n    ],\n    [\n      \"e\",\n      null,\n      null,\n      null\n    ]\n  ],\n  \"total\": 8,\n  \"size\": 8\n}"
+ },
+ "source=ppl-t | lookup ppl-nope host": {
+  "status": 404,
+  "content_type": "text/plain; charset=UTF-8",
+  "body": "{\n  \"error\": {\n    \"context\": {\n      \"stage\": \"analyzing\",\n      \"index_name\": \"ppl-nope\",\n      \"stage_description\": \"Parsing and validating the query\"\n    },\n    \"reason\": \"no such index [ppl-nope]\",\n    \"details\": \"no such index [ppl-nope]\",\n    \"location\": [\n      \"while preparing and validating the query plan\",\n      \"while fetching index mappings\"\n    ],\n    \"code\": \"INDEX_NOT_FOUND\",\n    \"type\": \"IndexNotFoundException\"\n  },\n  \"status\": 404\n}"
+ },
+ "source=ppl-t | regex host='[ab]' | fields host": {
+  "status": 200,
+  "content_type": "application/json; charset=UTF-8",
+  "body": "{\n  \"schema\": [\n    {\n      \"name\": \"host\",\n      \"type\": \"string\"\n    }\n  ],\n  \"datarows\": [\n    [\n      \"a\"\n    ],\n    [\n      \"b\"\n    ],\n    [\n      \"a\"\n    ],\n    [\n      \"b\"\n    ],\n    [\n      \"a\"\n    ]\n  ],\n  \"total\": 5,\n  \"size\": 5\n}"
+ },
+ "source=ppl-t | regex msg!='GET.*' | fields msg": {
+  "status": 200,
+  "content_type": "application/json; charset=UTF-8",
+  "body": "{\n  \"schema\": [\n    {\n      \"name\": \"msg\",\n      \"type\": \"string\"\n    }\n  ],\n  \"datarows\": [\n    [\n      \"POST /api error\"\n    ],\n    [\n      \"unavailable\"\n    ]\n  ],\n  \"total\": 2,\n  \"size\": 2\n}"
+ },
+ "source=ppl-t | replace 'a' WITH 'A' IN host | fields host": {
+  "status": 200,
+  "content_type": "application/json; charset=UTF-8",
+  "body": "{\n  \"schema\": [\n    {\n      \"name\": \"host\",\n      \"type\": \"string\"\n    }\n  ],\n  \"datarows\": [\n    [\n      \"A\"\n    ],\n    [\n      \"b\"\n    ],\n    [\n      \"A\"\n    ],\n    [\n      \"c\"\n    ],\n    [\n      \"b\"\n    ],\n    [\n      \"d\"\n    ],\n    [\n      \"A\"\n    ],\n    [\n      \"e\"\n    ]\n  ],\n  \"total\": 8,\n  \"size\": 8\n}"
+ },
+ "source=ppl-t | replace 'a' WITH 'A', 'b' WITH 'B' IN host, city | fields host, city": {
+  "status": 200,
+  "content_type": "application/json; charset=UTF-8",
+  "body": "{\n  \"schema\": [\n    {\n      \"name\": \"host\",\n      \"type\": \"string\"\n    },\n    {\n      \"name\": \"city\",\n      \"type\": \"string\"\n    }\n  ],\n  \"datarows\": [\n    [\n      \"A\",\n      \"PAris\"\n    ],\n    [\n      \"B\",\n      \"London\"\n    ],\n    [\n      \"A\",\n      \"PAris\"\n    ],\n    [\n      \"c\",\n      null\n    ],\n    [\n      \"B\",\n      \"Berlin\"\n    ],\n    [\n      \"d\",\n      \"Rome\"\n    ],\n    [\n      \"A\",\n      \"PAris\"\n    ],\n    [\n      \"e\",\n      \"Oslo\"\n    ]\n  ],\n  \"total\": 8,\n  \"size\": 8\n}"
+ },
+ "source=ppl-t | rex field=msg '(?<verb>[A-Z]+) (?<path>\\\\S+)' | fields verb, path": {
+  "status": 200,
+  "content_type": "application/json; charset=UTF-8",
+  "body": "{\n  \"schema\": [\n    {\n      \"name\": \"verb\",\n      \"type\": \"string\"\n    },\n    {\n      \"name\": \"path\",\n      \"type\": \"string\"\n    }\n  ],\n  \"datarows\": [\n    [\n      \"GET\",\n      \"/index.html\"\n    ],\n    [\n      \"GET\",\n      \"/missing\"\n    ],\n    [\n      \"POST\",\n      \"/api\"\n    ],\n    [\n      \"GET\",\n      \"/a\"\n    ],\n    [\n      \"GET\",\n      \"/b\"\n    ],\n    [\n      \"GET\",\n      \"/old\"\n    ],\n    [\n      \"GET\",\n      \"/index.html\"\n    ],\n    [\n      null,\n      null\n    ]\n  ],\n  \"total\": 8,\n  \"size\": 8\n}"
+ },
+ "source=ppl-t | rex field=msg '(?<word>[a-z]+)$' | fields msg, word": {
+  "status": 200,
+  "content_type": "application/json; charset=UTF-8",
+  "body": "{\n  \"schema\": [\n    {\n      \"name\": \"msg\",\n      \"type\": \"string\"\n    },\n    {\n      \"name\": \"word\",\n      \"type\": \"string\"\n    }\n  ],\n  \"datarows\": [\n    [\n      \"GET /index.html ok\",\n      \"ok\"\n    ],\n    [\n      \"GET /missing not found\",\n      \"found\"\n    ],\n    [\n      \"POST /api error\",\n      \"error\"\n    ],\n    [\n      \"GET /a ok\",\n      \"ok\"\n    ],\n    [\n      \"GET /b ok\",\n      \"ok\"\n    ],\n    [\n      \"GET /old moved\",\n      \"moved\"\n    ],\n    [\n      \"GET /index.html ok\",\n      \"ok\"\n    ],\n    [\n      \"unavailable\",\n      \"unavailable\"\n    ]\n  ],\n  \"total\": 8,\n  \"size\": 8\n}"
+ },
+ "source=ppl-t | rex field=msg mode=sed 's/GET/G/g' | fields msg": {
+  "status": 200,
+  "content_type": "application/json; charset=UTF-8",
+  "body": "{\n  \"schema\": [\n    {\n      \"name\": \"msg\",\n      \"type\": \"string\"\n    }\n  ],\n  \"datarows\": [\n    [\n      \"G /index.html ok\"\n    ],\n    [\n      \"G /missing not found\"\n    ],\n    [\n      \"POST /api error\"\n    ],\n    [\n      \"G /a ok\"\n    ],\n    [\n      \"G /b ok\"\n    ],\n    [\n      \"G /old moved\"\n    ],\n    [\n      \"G /index.html ok\"\n    ],\n    [\n      \"unavailable\"\n    ]\n  ],\n  \"total\": 8,\n  \"size\": 8\n}"
+ },
+ "source=ppl-t | rex field=nope '(?<x>a)'": {
+  "status": 400,
+  "content_type": "text/plain; charset=UTF-8",
+  "body": "{\n  \"error\": {\n    \"reason\": \"Field [nope] not found.\",\n    \"code\": \"FIELD_NOT_FOUND\",\n    \"suggestion\": \"Did you mean: name\",\n    \"context\": {\n      \"stage_description\": \"Parsing and validating the query\",\n      \"stage\": \"analyzing\",\n      \"requested_field\": \"nope\",\n      \"command\": \"rex\",\n      \"available_fields\": [\n        \"msg\",\n        \"small\",\n        \"rt\",\n        \"city\",\n        \"ip\",\n        \"score\",\n        \"bytes\",\n        \"tiny\",\n        \"host\",\n        \"name\",\n        \"ok\",\n        \"day\",\n        \"user\",\n        \"user.age\",\n        \"user.first\",\n        \"hf\",\n        \"status\",\n        \"ts\",\n        \"_id\",\n        \"_index\",\n        \"_score\",\n        \"_maxscore\",\n        \"_sort\",\n        \"_routing\"\n      ],\n      \"query_pos\": {\n        \"column\": 25,\n        \"line\": 1\n      }\n    },\n    \"details\": \"Field [nope] not found.\",\n    \"location\": [\n      \"while preparing and validating the query plan\",\n      \"while processing the rex command\"\n    ],\n    \"type\": \"IllegalArgumentException\"\n  },\n  \"status\": 400\n}"
+ },
+ "source=ppl-t | sort status | reverse | head 3 | fields host, status": {
+  "status": 200,
+  "content_type": "application/json; charset=UTF-8",
+  "body": "{\n  \"schema\": [\n    {\n      \"name\": \"host\",\n      \"type\": \"string\"\n    },\n    {\n      \"name\": \"status\",\n      \"type\": \"int\"\n    }\n  ],\n  \"datarows\": [\n    [\n      \"e\",\n      503\n    ],\n    [\n      \"a\",\n      500\n    ],\n    [\n      \"b\",\n      404\n    ]\n  ],\n  \"total\": 3,\n  \"size\": 3\n}"
+ },
+ "source=ppl-t | sort ts | trendline sma(2, bytes) | fields ts, bytes, bytes_trendline": {
+  "status": 200,
+  "content_type": "application/json; charset=UTF-8",
+  "body": "{\n  \"schema\": [\n    {\n      \"name\": \"ts\",\n      \"type\": \"timestamp\"\n    },\n    {\n      \"name\": \"bytes\",\n      \"type\": \"bigint\"\n    },\n    {\n      \"name\": \"bytes_trendline\",\n      \"type\": \"double\"\n    }\n  ],\n  \"datarows\": [\n    [\n      null,\n      50,\n      null\n    ],\n    [\n      \"2024-01-01 00:00:00\",\n      100,\n      75.0\n    ],\n    [\n      \"2024-01-01 00:30:00\",\n      200,\n      150.0\n    ],\n    [\n      \"2024-01-01 01:15:00\",\n      300,\n      250.0\n    ],\n    [\n      \"2024-01-02 10:00:00\",\n      400,\n      350.0\n    ],\n    [\n      \"2024-01-03 12:00:00\",\n      500,\n      450.0\n    ],\n    [\n      \"2024-01-03 23:59:59.123\",\n      0,\n      250.0\n    ],\n    [\n      \"2024-01-05 06:00:00\",\n      250,\n      125.0\n    ]\n  ],\n  \"total\": 8,\n  \"size\": 8\n}"
+ },
+ "source=ppl-t | sort ts | trendline sma(3, rt) as avg_rt wma(2, bytes) | fields rt, avg_rt, bytes, bytes_trendline": {
+  "status": 200,
+  "content_type": "application/json; charset=UTF-8",
+  "body": "{\n  \"schema\": [\n    {\n      \"name\": \"rt\",\n      \"type\": \"double\"\n    },\n    {\n      \"name\": \"avg_rt\",\n      \"type\": \"double\"\n    },\n    {\n      \"name\": \"bytes\",\n      \"type\": \"bigint\"\n    },\n    {\n      \"name\": \"bytes_trendline\",\n      \"type\": \"double\"\n    }\n  ],\n  \"datarows\": [\n    [\n      0.5,\n      null,\n      100,\n      null\n    ],\n    [\n      1.25,\n      null,\n      200,\n      166.66666666666666\n    ],\n    [\n      2.0,\n      1.25,\n      300,\n      266.6666666666667\n    ],\n    [\n      0.75,\n      1.3333333333333333,\n      400,\n      366.6666666666667\n    ],\n    [\n      3.5,\n      2.0833333333333335,\n      0,\n      133.33333333333334\n    ],\n    [\n      0.5,\n      1.5833333333333333,\n      250,\n      166.66666666666666\n    ]\n  ],\n  \"total\": 6,\n  \"size\": 6\n}"
+ },
+ "source=ppl-t | stats count() by host | append [ source=ppl-h | stats count() by dc ]": {
+  "status": 200,
+  "content_type": "application/json; charset=UTF-8",
+  "body": "{\n  \"schema\": [\n    {\n      \"name\": \"count()\",\n      \"type\": \"bigint\"\n    },\n    {\n      \"name\": \"host\",\n      \"type\": \"string\"\n    },\n    {\n      \"name\": \"dc\",\n      \"type\": \"string\"\n    }\n  ],\n  \"datarows\": [\n    [\n      3,\n      \"a\",\n      null\n    ],\n    [\n      2,\n      \"b\",\n      null\n    ],\n    [\n      1,\n      \"c\",\n      null\n    ],\n    [\n      1,\n      \"d\",\n      null\n    ],\n    [\n      1,\n      \"e\",\n      null\n    ],\n    [\n      2,\n      null,\n      \"east\"\n    ],\n    [\n      1,\n      null,\n      \"north\"\n    ],\n    [\n      1,\n      null,\n      \"west\"\n    ]\n  ],\n  \"total\": 8,\n  \"size\": 8\n}"
  }
 }

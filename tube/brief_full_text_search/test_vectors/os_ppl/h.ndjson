@@ -1,0 +1,4 @@
+{"host":"a","dc":"east","owner":"ann","cores":8}
+{"host":"b","dc":"west","owner":"bo","cores":4}
+{"host":"c","dc":"east","cores":2}
+{"host":"z","dc":"north","owner":"zed","cores":16}

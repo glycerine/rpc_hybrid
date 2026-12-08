@@ -164,6 +164,7 @@ type osPPLIndex struct{ name, mapping, docs string }
 var osPPLIndices = []osPPLIndex{
 	{"ppl-t", "os_ppl/t_index.json", "os_ppl/t.ndjson"},
 	{"ppl-logs", "os_aggs/logs_index.json", "os_aggs/logs.ndjson"},
+	{"ppl-h", "os_ppl/h_index.json", "os_ppl/h.ndjson"},
 }
 
 func osPPLFile(t *testing.T, name string) string {
