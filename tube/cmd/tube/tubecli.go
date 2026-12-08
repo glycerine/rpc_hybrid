@@ -104,16 +104,15 @@ func main() {
 			PeerServiceName:   "tube-replica",
 			Node2Addr:         map[string]string{"node_0": "0.0.0.0:7000"},
 
-			RpcCfg: &rpc.Config{
-				LimitedServiceNames: []string{"tube-replica"},
-				LimitedServiceMax:   []int{1},
-
-				// Private key in ~/.config/rpc_hybrid/certs/tube.key
-				// certificate in ~/.config/rpc_hybrid/certs/tube.crt
-				ClientKeyPairName: "tube",
-				ServerKeyPairName: "tube",
-			},
+			RpcCfg: rpc.NewConfig(),
 		}
+		cfg.RpcCfg.LimitedServiceNames = []string{"tube-replica"}
+		cfg.RpcCfg.LimitedServiceMax = []int{1}
+
+		// Private key in ~/.config/rpc_hybrid/certs/tube.key
+		// certificate in ~/.config/rpc_hybrid/certs/tube.crt
+		cfg.RpcCfg.ClientKeyPairName = "tube"
+		cfg.RpcCfg.ServerKeyPairName = "tube"
 
 		//dirData := rpc.GetServerDataDir()
 		dirCerts := rpc.GetCertsDir()
