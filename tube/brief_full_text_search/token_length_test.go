@@ -32,3 +32,29 @@ func lens(ts []string) []int {
 	}
 	return out
 }
+
+// A new index's bleve analyzer (DefaultNativeMapping) keeps the first
+// 255 characters of a longer token, so a base64 blob is not a term
+// of its whole length in the index; queries are cut the same way, so
+// the token still matches. An index stored naming bleve's "en" keeps
+// the analysis it was built with.
+func TestDefaultAnalyzerTruncates(t *testing.T) {
+	long := strings.Repeat("q", 600)
+	terms := func(raw []byte) []int {
+		im, err := buildMapping(raw)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var out []int
+		for _, tk := range im.AnalyzerNamed(im.DefaultAnalyzer).Analyze([]byte("hello " + long + " world")) {
+			out = append(out, len([]rune(string(tk.Term))))
+		}
+		return out
+	}
+	if got := terms(DefaultNativeMapping()); len(got) != 3 || got[1] != 255 {
+		t.Fatalf("default analyzer: term lengths %v, want the long token's 255", got)
+	}
+	if got := terms([]byte(`{"default_analyzer":"en"}`)); len(got) != 3 || got[1] != 600 {
+		t.Fatalf(`"en": term lengths %v, want the long token's 600`, got)
+	}
+}
