@@ -24,11 +24,11 @@ git clone https://github.com/glycerine/rpc_hybrid
 cd rpc_hybrid/tube && make # build the 'brief' full-text-search tool. installs into $GOPATH/bin
 
 # start a tube (Raft) node, if you don't already have a tube cluster running, with:
-tube -demo # omit if tube cluster already available.
+tube -demo &> log.tube.demo & # omit if tube cluster already available.
 
 # set up one backend indexer. One replica per shard is the default;
 # with N nodes, brief serve -replicas N keeps each shard on N of them.
-brief serve
+brief serve &> log.brief.serve &
 
 # add documents
 brief index docs brief_full_text_search/ # use the local source repo, just as an example
