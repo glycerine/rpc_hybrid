@@ -218,8 +218,8 @@ func (v *esIxView) candDocs(index string, cand []int32) []*esDoc {
 	}
 	out := make([]*esDoc, len(recs))
 	for i := range recs {
-		var src map[string]any
-		if decodeJSONNumber(recs[i].Source, &src) != nil {
+		src, err := decodeSource(recs[i].Source)
+		if err != nil {
 			src = map[string]any{}
 		}
 		slab = append(slab, esDoc{index: index, rec: &recs[i], src: src, ord: i})
@@ -250,8 +250,8 @@ func (v *esIxView) allDocs(index string, have []*esDoc) []*esDoc {
 			out[i] = d
 			continue
 		}
-		var src map[string]any
-		if decodeJSONNumber(recs[i].Source, &src) != nil {
+		src, err := decodeSource(recs[i].Source)
+		if err != nil {
 			src = map[string]any{}
 		}
 		slab[i] = esDoc{index: index, rec: &recs[i], src: src, ord: i}

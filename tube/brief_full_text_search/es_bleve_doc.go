@@ -3,6 +3,9 @@ package brief
 import (
 	"bytes"
 	"encoding/json"
+	"encoding/json/jsontext"
+	jsonv2 "encoding/json/v2"
+	"errors"
 	"fmt"
 	"log"
 	"reflect"
@@ -305,9 +308,32 @@ func esValueNeedsDynamic(v any, fields map[string]*esField, p string) bool {
 	return false
 }
 
-// decodeSource decodes a stored _source: for now decodeJSONNumber.
+// sourceOpts decode as encoding/json does (v1 semantics), numbers in an
+// interface value as json.Number of their text (as Decoder.UseNumber).
+var sourceOpts = jsonv2.JoinOptions(json.DefaultOptionsV1(), jsonv2.WithUnmarshalers(
+	jsonv2.UnmarshalFromFunc(func(dec *jsontext.Decoder, v *any) error {
+		if dec.PeekKind() != '0' {
+			return errors.ErrUnsupported
+		}
+		val, err := dec.ReadValue()
+		if err != nil {
+			return err
+		}
+		*v = json.Number(val)
+		return nil
+	})))
+
+// decodeSource decodes a stored _source as decodeJSONNumber does, from
+// the bytes as they are (json.Decoder reads them into a buffer of its
+// own first).
 func decodeSource(b []byte) (map[string]any, error) {
 	var m map[string]any
-	err := decodeJSONNumber(b, &m)
-	return m, err
+	if err := jsonv2.Unmarshal(b, &m, sourceOpts); err != nil {
+		// what v1 tolerates and v2 does not (data after the value)
+		m = nil
+		if err := decodeJSONNumber(b, &m); err != nil {
+			return nil, err
+		}
+	}
+	return m, nil
 }

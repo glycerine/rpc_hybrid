@@ -1364,8 +1364,8 @@ func (s *Shard) RebuildIndex() error {
 
 func (s *Shard) indexDoc(b *bleve.Batch, d *DocRec) error {
 	if em := s.esMap.Load(); em != nil {
-		var src map[string]any
-		if err := decodeJSONNumber(d.Source, &src); err != nil {
+		src, err := decodeSource(d.Source)
+		if err != nil {
 			return err
 		}
 		doc := esBleveDoc(d.ID, src, em.fieldsFor(src))
