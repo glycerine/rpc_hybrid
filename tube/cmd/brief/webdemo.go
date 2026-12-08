@@ -8,6 +8,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"strconv"
 	"strings"
 	"time"
 
@@ -25,11 +26,11 @@ func webdemo(ctx context.Context, args []string, stderr io.Writer, ready func(st
 	listen := fs.String("listen", "127.0.0.1:8080", "address of the demo page")
 	backend := fs.String("backend", DefaultWebdemoBackend, "a Brief node's HTTP API base URL (not with -local)")
 	index := fs.String("index", "", "index to search (default: docs, or files with -load)")
-	local := fs.Int("local", 0, "start an in-process cluster of N nodes and search it, instead of -backend")
+	local := fs.Int("local", 0, "start an in-process cluster of N nodes and search it, instead of -backend (-local alone: 1 node)")
 	load := fs.String("load", "", "local cluster: index the text files under this directory instead of the sample corpus")
 	data := fs.String("data", "", "local cluster: data directory (empty = memory only)")
 	shards := fs.Int("shards", 2, "local cluster: shards of the demo index")
-	if err := fs.Parse(args); err != nil {
+	if err := fs.Parse(bareLocal(args)); err != nil {
 		return 2
 	}
 	backendSet := false
@@ -112,4 +113,26 @@ func runWebdemo(ctx context.Context, listen, backend, index string, local int, l
 	}
 	<-ctx.Done()
 	return nil
+}
+
+// bareLocal rewrites a -local given without a number (the last argument,
+// or followed by another flag or a non-number) to -local=1, so that
+// "brief webdemo -local" starts a one-node cluster; the flag package
+// would otherwise demand a value for an int flag.
+func bareLocal(args []string) []string {
+	out := make([]string, 0, len(args))
+	for i, a := range args {
+		if a == "-local" || a == "--local" {
+			if i+1 == len(args) {
+				out = append(out, "-local=1")
+				continue
+			}
+			if _, err := strconv.Atoi(args[i+1]); err != nil {
+				out = append(out, "-local=1")
+				continue
+			}
+		}
+		out = append(out, a)
+	}
+	return out
 }
