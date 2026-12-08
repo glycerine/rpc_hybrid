@@ -1,16 +1,16 @@
 package brief
 
 import (
+	"context"
 	"fmt"
 	"math/rand"
 	"runtime"
 	"testing"
 )
 
-// TestES_ShardSearchAllocs: a scored match over a 5000-doc corpus view
-// allocates per candidate, not per document of the shard: the docs come
-// from one slab, and a corpus doc's tokens are read from the corpus
-// rather than copied into a map on each doc.
+// TestES_ShardSearchAllocs: a scored match over a 5000-doc shard's
+// bleve view allocates per candidate, not per document of the shard:
+// only the candidates' sources are read and decoded.
 func TestES_ShardSearchAllocs(t *testing.T) {
 	s := allocTestShard(t)
 	defer s.Close()
@@ -21,7 +21,7 @@ func TestES_ShardSearchAllocs(t *testing.T) {
 	allocs := -1.0
 	for range 5 {
 		a := testing.AllocsPerRun(5, func() {
-			v, release, _ := corpusOf(s).view(s, []byte(corpusMapping))
+			v, release, _ := ixViewOf(context.Background(), s, []byte(corpusMapping))
 			c, _ := compileFor([]byte(corpusMapping), q, nil, nil, 0)
 			hits = len(c.evalView("c", v, 0))
 			release()
@@ -34,22 +34,27 @@ func TestES_ShardSearchAllocs(t *testing.T) {
 	if hits == 0 {
 		t.Fatal("no hits")
 	}
-	if allocs > 10000 {
-		t.Fatalf("%.0f allocations a search, want at most 10000", allocs)
+	// each candidate's source is read and decoded, and its fields
+	// analyzed, for this search (nothing is kept between searches):
+	// about 60 allocations a hit; a full scan's 5000 docs make several
+	// times as many
+	if allocs > 80*float64(hits) {
+		t.Fatalf("%.0f allocations a search, want at most %d (80 a hit)", allocs, 80*hits)
 	}
 }
 
 // TestES_ShardSearchBytes: the same search allocates for its candidates
 // (918 of 5000 docs), not a doc struct for every document of the shard;
-// the full list is made only if statistics need it (775 KB a search
-// when it was always made, 303 KB now).
+// the full list is made only if statistics need it (3.4 MB a search,
+// reading and decoding the candidates' sources, which the corpus once
+// kept decoded at several times the shard's size).
 func TestES_ShardSearchBytes(t *testing.T) {
 	s := allocTestShard(t)
 	defer s.Close()
 	q := []byte(`{"bool":{"must":[{"match":{"body":"fox river"}}],"filter":[{"term":{"tag":"b"}}]}}`)
 	var made, lazy bool
 	search := func() int {
-		v, release, _ := corpusOf(s).view(s, []byte(corpusMapping))
+		v, release, _ := ixViewOf(context.Background(), s, []byte(corpusMapping))
 		defer release()
 		c, _ := compileFor([]byte(corpusMapping), q, nil, nil, 0)
 		n := len(c.evalView("c", v, 0))
@@ -78,10 +83,7 @@ func TestES_ShardSearchBytes(t *testing.T) {
 }
 
 func allocTestShard(t *testing.T) *Shard {
-	s, err := OpenShard(ShardConfig{Key: ShardKey{"c", 0}, UUID: "u"})
-	if err != nil {
-		t.Fatal(err)
-	}
+	s := esTestShard(t, corpusMapping)
 	r := rand.New(rand.NewSource(1))
 	for k := 0; k < 50; k++ {
 		var reqs []WriteReq

@@ -49,10 +49,10 @@ type esEnv struct {
 	// hl, while highlighting a hit, records what each matching leaf
 	// matched (os_highlight.go); bool then evaluates every clause
 	hl *hlRecorder
-	// ix, in the shard phase, is the replica's cached corpus: the docs
-	// evaluated are its docs (esDoc.ord their position), and tokens and
-	// statistics come from its per-field indexes (es_corpus.go)
-	ix *esCorpusView
+	// ix, in the shard phase, is the search's view of the replica's
+	// bleve index, from which candidates and statistics come
+	// (es_ixview.go)
+	ix *esIxView
 	// docIDs: each doc's Lucene doc id by ord, when nested objects take
 	// ids of their own (luceneDocID)
 	docIDs []int
@@ -360,12 +360,6 @@ func (e *esEnv) tokens(d *esDoc, path string) []string {
 	if t, ok := d.toks[path]; ok {
 		return t
 	}
-	// a corpus doc's tokens are cached by the corpus: no copy per doc
-	if e.ixDoc(d) {
-		if fx := e.ix.field(e, path, true); fx != nil {
-			return fx.toks[d.ord]
-		}
-	}
 	if d.toks == nil {
 		d.toks = map[string][]string{}
 	}
@@ -462,10 +456,10 @@ func (e *esEnv) docFreq(field, term string, text bool) (int, int) {
 	if df, ok := st.df[key]; ok {
 		return df, N
 	}
-	if e.ix != nil {
-		if fx := e.ix.field(e, field, text); fx != nil {
-			st.df[key] = len(fx.post[term])
-			return len(fx.post[term]), N
+	if fx := e.ix.field(e, field, text); fx != nil {
+		if p, exact, ok := fx.postings(term); ok && exact {
+			st.df[key] = len(p)
+			return len(p), N
 		}
 	}
 	df := 0
@@ -560,12 +554,8 @@ func (e *esEnv) bm25(field, term string, tf int, dl int, text bool) float64 {
 // prefixTerms lists the corpus terms of a text field starting with p (at
 // most 50, ES's max_expansions), for phrase-prefix idf.
 func (e *esEnv) prefixTerms(field, p string) []string {
-	if e.ix != nil {
-		if fx := e.ix.field(e, field, true); fx != nil {
-			out := fx.prefixed(p)
-			if len(out) > 50 {
-				out = out[:50]
-			}
+	if fx := e.ix.field(e, field, true); fx != nil {
+		if out, ok := fx.prefixed(p); ok {
 			return out
 		}
 	}

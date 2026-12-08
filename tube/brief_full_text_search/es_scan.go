@@ -269,41 +269,6 @@ func (c *esCompiled) evalDocs(index string, recs []DocRec, shardIx int) []scored
 	return c.evalOn(docs, shardIx)
 }
 
-// evalView runs a compiled request over a replica's cached corpus: only
-// the candidates its postings allow are evaluated (not in a DFS gather
-// pass, which must see every term the query names).
-func (c *esCompiled) evalView(index string, v *esCorpusView, shardIx int) []scoredDoc {
-	// docs come from one slab rather than an allocation each
-	all := func(have []*esDoc) []*esDoc {
-		slab := make([]esDoc, len(v.docs))
-		docs := make([]*esDoc, len(v.docs))
-		for i, cd := range v.docs {
-			slab[i] = esDoc{index: index, rec: &cd.rec, src: cd.src, ord: i}
-			docs[i] = &slab[i]
-		}
-		for _, d := range have {
-			docs[d.ord] = d // the candidates' own, with what they cached
-		}
-		return docs
-	}
-	c.env.ix = v
-	if !c.env.gather {
-		if cand, ok := candsOf(c.query, c.env); ok {
-			// only the candidates' docs, unless statistics need the rest
-			slab := make([]esDoc, len(cand))
-			sub := make([]*esDoc, len(cand))
-			for i, o := range cand {
-				cd := v.docs[o]
-				slab[i] = esDoc{index: index, rec: &cd.rec, src: cd.src, ord: int(o)}
-				sub[i] = &slab[i]
-			}
-			c.env.useDocsLazy(len(v.docs), func() []*esDoc { return all(sub) })
-			return c.evalOn1(sub, shardIx)
-		}
-	}
-	return c.evalOn(all(nil), shardIx)
-}
-
 func (c *esCompiled) evalOn(docs []*esDoc, shardIx int) []scoredDoc {
 	c.env.useDocs(docs)
 	return c.evalOn1(docs, shardIx)
@@ -376,13 +341,13 @@ func esScanShard(ctx context.Context, n *Node, lr *localReplica, q *ESScanRPC) (
 		return resp, nil
 	}
 	var recs []DocRec
-	var view *esCorpusView
+	var view *esIxView
 	var err error
 	if q.PIT != "" {
 		recs, err = pitDocs(n, lr, q.PIT)
 	} else {
 		var release func()
-		view, release, err = corpusOf(lr.sh).view(lr.sh, q.Mapping)
+		view, release, err = ixViewOf(ctx, lr.sh, q.Mapping)
 		if err == nil {
 			defer release()
 		}
@@ -399,7 +364,10 @@ func esScanShard(ctx context.Context, n *Node, lr *localReplica, q *ESScanRPC) (
 			return nil, err
 		}
 		if view != nil {
-			recs, view = view.recs(), nil
+			if recs, err = shardDocs(lr.sh); err != nil {
+				return nil, err
+			}
+			view = nil
 		}
 		recs = rs.restrictRecs(recs)
 		query = rs.query(query)
@@ -407,12 +375,12 @@ func esScanShard(ctx context.Context, n *Node, lr *localReplica, q *ESScanRPC) (
 	mapping := q.Mapping
 	if noMappings(mapping) {
 		if view != nil {
-			recs = view.recs()
+			if recs, err = shardDocs(lr.sh); err != nil {
+				return nil, err
+			}
+			view = nil
 		}
 		mapping = inferMappings(recs)
-		if view != nil {
-			view.mapHash += string(mapping)
-		}
 	}
 	c, err := compileFor(mapping, query, q.Sort, q.Runtime, q.Now)
 	if err != nil {

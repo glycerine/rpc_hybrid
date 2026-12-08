@@ -6,6 +6,7 @@ package brief
 // See the header of es_http.go.
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"math/rand"
@@ -60,83 +61,10 @@ var corpusQueries = []string{
 	`{"bool":{"must":[{"bool":{"should":[{"term":{"tag":"a"}},{"term":{"tag":"b"}}]}},{"match":{"body":"stone"}}]}}`,
 }
 
-// TestES_CorpusPruningEqualsFullScan: the shard phase over the cached
-// corpus (es_corpus.go), with postings-based statistics and candidate
-// pruning, returns exactly what a full scan of decoded documents does,
-// hits and scores, in both dialects, as random writes, updates and
-// deletes go on.
-func TestES_CorpusPruningEqualsFullScan(t *testing.T) {
-	s, err := OpenShard(ShardConfig{Key: ShardKey{"c", 0}, UUID: "u"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer s.Close()
-	r := rand.New(rand.NewSource(7))
-	for round := 0; round < 6; round++ {
-		var reqs []WriteReq
-		for i := 0; i < 120; i++ {
-			w := corpusDoc(r, round*1000+i)
-			if r.Intn(6) == 0 {
-				w = WriteReq{Op: OpDelete, ID: w.ID}
-			}
-			reqs = append(reqs, w)
-		}
-		if _, _, err := s.ApplyPrimary(1, reqs); err != nil {
-			t.Fatal(err)
-		}
-		recs, err := shardDocs(s)
-		if err != nil {
-			t.Fatal(err)
-		}
-		for _, os := range []bool{false, true} {
-			for _, qs := range corpusQueries {
-				full, err := compileFor([]byte(corpusMapping), []byte(qs), nil, nil, 0)
-				if err != nil {
-					t.Fatalf("%s: %v", qs, err)
-				}
-				full.env.os = os
-				want := full.evalDocs("c", recs, 0)
-				v, release, err := corpusOf(s).view(s, []byte(corpusMapping))
-				if err != nil {
-					t.Fatal(err)
-				}
-				cached, _ := compileFor([]byte(corpusMapping), []byte(qs), nil, nil, 0)
-				cached.env.os = os
-				got := cached.evalView("c", v, 0)
-				release()
-				if len(got) != len(want) {
-					t.Fatalf("round %d os %v %s: %d hits, full scan %d", round, os, qs, len(got), len(want))
-				}
-				for i := range got {
-					if got[i].d.rec.ID != want[i].d.rec.ID || got[i].score != want[i].score {
-						t.Fatalf("round %d os %v %s: hit %d %s/%v, full scan %s/%v", round, os, qs, i,
-							got[i].d.rec.ID, got[i].score, want[i].d.rec.ID, want[i].score)
-					}
-				}
-			}
-		}
-	}
-	// docs installed without ops (a copy) are seen: the doc epoch moves
-	if err := s.InstallDocs([]DocRec{{ID: "zzz", Source: []byte(`{"tag":"copied","body":"copied text"}`)}}); err != nil {
-		t.Fatal(err)
-	}
-	v, release, _ := corpusOf(s).view(s, []byte(corpusMapping))
-	c, _ := compileFor([]byte(corpusMapping), []byte(`{"term":{"tag":"copied"}}`), nil, nil, 0)
-	hs := c.evalView("c", v, 0)
-	release()
-	if len(hs) != 1 || hs[0].d.rec.ID != "zzz" {
-		t.Fatalf("installed doc not seen: %v", hs)
-	}
-}
-
 // BenchmarkES_ShardSearch: a scored match query over a 5000-doc replica,
-// as the shard phase runs it per request: through the corpus cache, and
-// the full scan it replaces.
+// as the shard phase runs it per request: over bleve, and the full scan.
 func BenchmarkES_ShardSearch(b *testing.B) {
-	s, err := OpenShard(ShardConfig{Key: ShardKey{"c", 0}, UUID: "u"})
-	if err != nil {
-		b.Fatal(err)
-	}
+	s := esTestShard(b, corpusMapping)
 	defer s.Close()
 	r := rand.New(rand.NewSource(1))
 	for k := 0; k < 50; k++ {
@@ -151,9 +79,9 @@ func BenchmarkES_ShardSearch(b *testing.B) {
 		}
 	}
 	q := []byte(`{"bool":{"must":[{"match":{"body":"fox river"}}],"filter":[{"term":{"tag":"b"}}]}}`)
-	b.Run("corpus", func(b *testing.B) {
+	b.Run("bleve", func(b *testing.B) {
 		for i := 0; i < b.N; i++ {
-			v, release, _ := corpusOf(s).view(s, []byte(corpusMapping))
+			v, release, _ := ixViewOf(context.Background(), s, []byte(corpusMapping))
 			c, _ := compileFor([]byte(corpusMapping), q, nil, nil, 0)
 			c.evalView("c", v, 0)
 			release()

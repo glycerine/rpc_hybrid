@@ -125,14 +125,13 @@ var testTakerMaxFormat atomic.Int64
 // Shard is one replica: yogadb (documents, op log, meta) plus bleve.
 type Shard struct {
 	cfg ShardConfig
-	// corpus caches the decoded docs for the OpenSearch API's shard
-	// phase (es_corpus.go); docEpoch moves when docs change without an
-	// op (a copy installing them), so the cache reloads
-	corpusOnce sync.Once
-	esMap      atomic.Pointer[esShardMap] // nil: not an ES index
-	corpus     *esCorpus
-	docEpoch   atomic.Uint64
-	mu         sync.Mutex // serializes mutations of db and meta
+	// esMap: the index's ES mappings, when it has an ES definition (its
+	// documents are then indexed by esBleveDoc); esStale: the index
+	// does not yet hold them as the mappings say (a rebuild is due), so
+	// the shard phase reads no statistics or postings from it
+	esMap   atomic.Pointer[esShardMap]
+	esStale atomic.Bool
+	mu      sync.Mutex // serializes mutations of db and meta
 
 	// images holds a token while a file-copy image exists, from
 	// SnapshotDocs until its End has finished (yogadb has one snapshot).
@@ -1276,7 +1275,6 @@ func (s *Shard) InstallDocs(docs []DocRec) error {
 	if s.isClosed() {
 		return ErrClosed
 	}
-	defer s.docEpoch.Add(1)
 	return s.update(func(tx *storeTx) error {
 		for i := range docs {
 			if err := setDoc(tx, docs[i].ID, &docs[i]); err != nil {
