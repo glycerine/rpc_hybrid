@@ -27,6 +27,8 @@ type WipeOptions struct {
 	Host string
 	// Force wipes even while a recorded node still answers.
 	Force bool
+	// DryRun checks and reports, dropping nothing (Tables: what would be).
+	DryRun bool
 }
 
 // WipeReport says what Wipe did and what is left to the caller.
@@ -85,6 +87,10 @@ func Wipe(ctx context.Context, cp ControlPlane, o WipeOptions) (*WipeReport, err
 		} else {
 			r.Elsewhere = append(r.Elsewhere, rec.Host+":"+rec.DataDir)
 		}
+	}
+	if o.DryRun {
+		r.Tables = []string{"every table of the cluster"}
+		return r, nil
 	}
 	if r.Tables, err = td.DropTables(ctx); err != nil {
 		return r, err
