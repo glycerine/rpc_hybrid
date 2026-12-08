@@ -447,6 +447,16 @@ replica still able to serve reads lacks.
   `TestReplication_RemovedBackupStopsServingReads` (stale backup view;
   failed before the change). Not yet in the TLA+ model.
 
+**Rolling upgrade.** Leases need no upgrade in lockstep. The new fields
+(ReplicateReq 11–13, ReplicateResp 4–5) are skipped by older decoders
+and read as zero by newer ones. An upgraded backup under an older
+primary is never granted a lease, so it serves no reads (the primary
+still does) until its primary is upgraded. An upgraded primary never
+grants an older backup a lease (that backup stamps nothing), so it has
+none to wait out when it cuts that backup off, and acknowledges as
+promptly as before; the older backup itself keeps its old serving rule
+until it is upgraded. `leasecompat_test.go` checks both.
+
 ### 7.4 Full copy
 
 `CopyBegin{CopyLCP = S}` (taker resets to an empty store at a new

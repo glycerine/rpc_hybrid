@@ -45,6 +45,10 @@ func (r *Replica) leaseBound() time.Duration {
 // stampNow is this replica's monotonic clock, in its incarnation.
 func (r *Replica) stampNow() int64 { return int64(time.Since(r.base)) + 1 }
 
+// legacyLeases (tests only) makes a replica act on the wire as one from
+// before read leases: as a primary it grants none, as a backup it stamps
+// no answer.
+
 // grantLocked grants peer a read lease in req if it is an in-sync,
 // synced backup of this primary not being shrunk, and records how long
 // the lease can last. r.mu held; leaseOK is the primary's own
@@ -52,7 +56,7 @@ func (r *Replica) stampNow() int64 { return int64(time.Since(r.base)) + 1 }
 func (r *Replica) grantLocked(peer NodeID, req *ReplicateReq, leaseOK bool) {
 	st, ok := r.stamps[peer]
 	p := r.pumps[peer]
-	if !leaseOK || !ok || !r.primary || p == nil || p.syncedTerm != r.term ||
+	if r.legacyLeases || !leaseOK || !ok || !r.primary || p == nil || p.syncedTerm != r.term ||
 		r.cfg == nil || !r.cfg.IsInSync(peer) || r.revoked[peer] == r.term {
 		return
 	}
@@ -75,6 +79,9 @@ func (r *Replica) noteStamp(peer NodeID, resp *ReplicateResp) {
 // takeLease stamps a backup's answer and takes the lease the request
 // grants, if any.
 func (r *Replica) takeLease(req *ReplicateReq, resp *ReplicateResp, stamp int64) {
+	if r.legacyLeases {
+		return
+	}
 	resp.StampEpoch, resp.Stamp = r.epoch, stamp
 	if req.LeaseEpoch != r.epoch || req.LeaseStamp <= 0 || req.LeaseStamp > stamp {
 		return
