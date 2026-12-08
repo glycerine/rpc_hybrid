@@ -252,6 +252,12 @@ POST /_plugins/_alerting/monitors/_execute C cluster:admin/opendistro/alerting/m
 GET /_plugins/_alerting/monitors/alerts C cluster:admin/opendistro/alerting/alerts/get
 POST /_plugins/_alerting/monitors/{monitorID}/_acknowledge/alerts C cluster:admin/opendistro/alerting/alerts/ack
 GET /_plugins/_alerting/destinations C cluster:admin/opendistro/alerting/destination/get
+POST /_plugins/_alerting/workflows C cluster:admin/opensearch/alerting/workflow/write
+PUT /_plugins/_alerting/workflows/{workflowID} C cluster:admin/opensearch/alerting/workflow/write
+GET /_plugins/_alerting/workflows/{workflowID} C cluster:admin/opensearch/alerting/workflow/get
+DELETE /_plugins/_alerting/workflows/{workflowID} C cluster:admin/opensearch/alerting/workflow/delete
+POST /_plugins/_alerting/workflows/{workflowID}/_execute C cluster:admin/opensearch/alerting/workflow/execute
+GET /_plugins/_alerting/workflows/alerts C cluster:admin/opensearch/alerting/workflow_alerts/get
 POST /_plugins/_asynchronous_search C cluster:admin/opendistro/asynchronous_search/submit
 POST /{index}/_plugins/_asynchronous_search C cluster:admin/opendistro/asynchronous_search/submit
 POST /{index}/_opendistro/_asynchronous_search C cluster:admin/opendistro/asynchronous_search/submit

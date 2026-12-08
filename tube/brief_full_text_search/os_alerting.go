@@ -4,12 +4,15 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/base64"
+	"encoding/binary"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"sort"
 	"strconv"
 	"strings"
+	"sync/atomic"
+	"time"
 )
 
 // The OpenSearch alerting plugin (opensearch-alerting), OPENSEARCH_DASH_SPEC
@@ -60,6 +63,7 @@ func registerOSAlerting(a *esAPI) {
 		a.route("GET", m+"/alerts", "sortString sortOrder missing size startIndex searchString severityLevel alertState monitorId monitorIds workflowIds alertIndex",
 			osObsOnly(a.alertAlerts))
 		a.route("POST", m+"/{monitorID}/_acknowledge/alerts", "", osObsOnly(a.alertAcknowledge))
+		registerOSAlertingWorkflows(a, base)
 		a.route("GET", base+"/destinations", "destinationType sortString sortOrder missing size startIndex searchString",
 			osObsOnly(func(q *esReq) error {
 				return q.ok(jmapOf("totalDestinations", 0, "destinations", []any{}))
@@ -86,13 +90,32 @@ func alertNotFoundErr(msg string) *esError {
 	return alertErr(404, msg, "org.opensearch.OpenSearchStatusException: ")
 }
 
-// alertNewID makes a 20-character base64url id, as OpenSearch's
-// UUIDs.base64UUID.
+// alertNewID makes a 20-character id of base64url's characters which,
+// like OpenSearch's time-based UUIDs.base64UUID, follows creation order:
+// a strictly increasing nanosecond stamp, then random bits, in an
+// alphabet in ASCII order. Brief breaks sort ties by id where Lucene
+// breaks them by insertion, so alerts of equal sort keys list in the
+// order they were made, as on OpenSearch.
 func alertNewID() string {
-	b := make([]byte, 15)
-	rand.Read(b)
-	return base64.RawURLEncoding.EncodeToString(b)
+	var b [15]byte
+	now := time.Now().UnixNano()
+	for {
+		last := alertIDClock.Load()
+		if now <= last {
+			now = last + 1
+		}
+		if alertIDClock.CompareAndSwap(last, now) {
+			break
+		}
+	}
+	binary.BigEndian.PutUint64(b[:8], uint64(now))
+	rand.Read(b[8:])
+	return alertIDEncoding.EncodeToString(b[:])
 }
+
+var alertIDClock atomic.Int64
+
+var alertIDEncoding = base64.NewEncoding("-0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ_abcdefghijklmnopqrstuvwxyz").WithPadding(base64.NoPadding)
 
 func alertUUID() string {
 	b := make([]byte, 16)
@@ -629,6 +652,7 @@ type alertMon struct {
 	term int64
 	ver  int64
 	m    map[string]any
+	wf   bool // a workflow
 }
 
 func (a *esAPI) alertLoad(ctx context.Context, id string) (*alertMon, error) {
@@ -708,8 +732,16 @@ func (a *esAPI) alertGet(q *esReq) error {
 	if mon == nil {
 		return alertNotFoundErr("Monitor not found.")
 	}
+	ws, err := a.wfUsing(q.ctx, id)
+	if err != nil {
+		return err
+	}
+	assoc := []any{}
+	for _, w := range ws {
+		assoc = append(assoc, jmapOf("id", w.id, "name", w.m["name"]))
+	}
 	return q.ok(jmapOf("_id", id, "_version", mon.ver, "_seq_no", esSeq(mon.seq), "_primary_term", mon.term,
-		"monitor", alertRenderMonitor(mon.m, false), "associated_workflows", []any{}))
+		"monitor", alertRenderMonitor(mon.m, false), "associated_workflows", assoc))
 }
 
 func (a *esAPI) alertUpdate(q *esReq) error {
@@ -770,6 +802,13 @@ func (a *esAPI) alertDelete(q *esReq) error {
 	if cur == nil {
 		return notifyStatus(404, "Monitor with %s is not found", id)
 	}
+	if ws, err := a.wfUsing(q.ctx, id); err != nil {
+		return err
+	} else if len(ws) > 0 {
+		e := esErr(403, "alerting_exception", "Monitor can't be deleted because it is a part of workflow(s)")
+		e.Cause = &esError{Type: "illegal_state_exception", Extra: map[string]any{"reason": nil}}
+		return e
+	}
 	it, err := a.plgDelete(q.ctx, alertConfigIndex, id)
 	if err != nil {
 		return err
@@ -828,6 +867,8 @@ func (a *esAPI) alertSearch(q *esReq) error {
 		src, _ := h["_source"].(map[string]any)
 		if mon, ok := src["monitor"].(map[string]any); ok {
 			h["_source"] = alertRenderMonitor(mon, false)
+		} else if w, ok := src["workflow"].(map[string]any); ok {
+			h["_source"] = wfRender(w)
 		}
 	}
 	return q.ok(m)
@@ -989,6 +1030,20 @@ func (a *esAPI) alertAlerts(q *esReq) error {
 	if len(mids) > 0 {
 		filters = append(filters, map[string]any{"terms": map[string]any{"monitor_id": mids}})
 	}
+	var wids []any
+	for _, s := range strings.Split(q.param("workflowIds"), ",") {
+		if s != "" {
+			wids = append(wids, s)
+		}
+	}
+	if len(wids) > 0 {
+		filters = append(filters, map[string]any{"terms": map[string]any{"workflow_id": wids}})
+	}
+	// a workflow's delegate alerts (AUDIT) show only when asked for
+	var mustNot []any
+	if s := q.param("alertState"); s != "AUDIT" {
+		mustNot = append(mustNot, map[string]any{"term": map[string]any{"state": "AUDIT"}})
+	}
 	var must []any
 	if s := q.param("searchString"); strings.TrimSpace(s) != "" {
 		must = append(must, map[string]any{"query_string": map[string]any{"query": s,
@@ -997,7 +1052,7 @@ func (a *esAPI) alertAlerts(q *esReq) error {
 	index := strOr(q.param("alertIndex"), alertAllAlerts)
 	body := map[string]any{"from": from, "size": size, "version": true, "seq_no_primary_term": true,
 		"sort":  []any{map[string]any{sortField: map[string]any{"order": order, "missing": strOr(q.param("missing"), "_last"), "unmapped_type": "keyword"}}},
-		"query": map[string]any{"bool": map[string]any{"filter": filters, "must": must}}}
+		"query": map[string]any{"bool": map[string]any{"filter": filters, "must": must, "must_not": mustNot}}}
 	st, err := a.state(q.ctx)
 	if err != nil {
 		return err

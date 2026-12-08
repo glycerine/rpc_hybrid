@@ -428,7 +428,7 @@ workflow_run = logs_setup() + [
     S('GET', WF + '/alerts?workflowIds=$W&getAssociatedAlerts=true'),
     S('POST', WF + '/$W/_execute', ignore=TOOK),
     H,
-    S('GET', WF + '/alerts?workflowIds=$W&getAssociatedAlerts=true', ignore=['associatedAlerts.0.id', 'alerts.0.associated_alert_ids', 'alerts.1.associated_alert_ids']),
+    S('GET', WF + '/alerts?workflowIds=$W&getAssociatedAlerts=true', save={'AUD': 'associatedAlerts.0.id'}),
     S('GET', WF + '/alerts?workflowIds=$W'),
     S('GET', MON + '/alerts?monitorId=$Q1'),
     S('GET', MON + '/alerts?workflowIds=$W'),

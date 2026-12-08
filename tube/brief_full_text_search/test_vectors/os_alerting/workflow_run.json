@@ -255,7 +255,7 @@
     "_id": "5Q0hVaIBhWgW_4KjNyAA",
     "_version": 1,
     "_seq_no": 127,
-    "_primary_term": 2,
+    "_primary_term": 1,
     "monitor": {
      "type": "monitor",
      "schema_version": 0,
@@ -384,7 +384,7 @@
     "_id": "6A0hVaIBhWgW_4KjNyBE",
     "_version": 1,
     "_seq_no": 130,
-    "_primary_term": 2,
+    "_primary_term": 1,
     "monitor": {
      "type": "monitor",
      "schema_version": 0,
@@ -691,7 +691,7 @@
     "_id": "7A0hVaIBhWgW_4KjNyCy",
     "_version": 1,
     "_seq_no": 133,
-    "_primary_term": 2,
+    "_primary_term": 1,
     "workflow": {
      "type": "workflow",
      "schema_version": 0,
@@ -916,7 +916,7 @@
     "_id": "-A0hVaIBhWgW_4KjOCA5",
     "_version": 1,
     "_seq_no": 140,
-    "_primary_term": 2,
+    "_primary_term": 1,
     "workflow": {
      "type": "workflow",
      "schema_version": 0,
@@ -1026,7 +1026,7 @@
     "_id": "-A0hVaIBhWgW_4KjOCA5",
     "_version": 1,
     "_seq_no": 140,
-    "_primary_term": 2,
+    "_primary_term": 1,
     "workflow": {
      "type": "workflow",
      "schema_version": 0,
@@ -1128,7 +1128,7 @@
     "_id": "5Q0hVaIBhWgW_4KjNyAA",
     "_version": 1,
     "_seq_no": 127,
-    "_primary_term": 2,
+    "_primary_term": 1,
     "monitor": {
      "type": "monitor",
      "schema_version": 0,
@@ -1572,11 +1572,12 @@
     ],
     "totalAlerts": 2
    },
-   "ignore": [
-    "associatedAlerts.0.id",
-    "alerts.0.associated_alert_ids",
-    "alerts.1.associated_alert_ids"
-   ]
+   "save": {
+    "AUD": "associatedAlerts.0.id"
+   },
+   "saved": {
+    "AUD": "FQ0hVaIBhWgW_4KjOiEu"
+   }
   },
   {
    "method": "GET",
@@ -1768,7 +1769,7 @@
     "_id": "-A0hVaIBhWgW_4KjOCA5",
     "_version": 2,
     "_seq_no": 147,
-    "_primary_term": 2,
+    "_primary_term": 1,
     "workflow": {
      "type": "workflow",
      "schema_version": 9,
@@ -1827,7 +1828,7 @@
     "_id": "-A0hVaIBhWgW_4KjOCA5",
     "_version": 2,
     "_seq_no": 147,
-    "_primary_term": 2,
+    "_primary_term": 1,
     "workflow": {
      "type": "workflow",
      "schema_version": 9,

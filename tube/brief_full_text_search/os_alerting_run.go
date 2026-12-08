@@ -161,6 +161,14 @@ func (a *esAPI) alertPass(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	wfs, err := a.wfAll(ctx)
+	if err != nil {
+		return err
+	}
+	for _, w := range wfs {
+		w.wf = true
+		mons = append(mons, w)
+	}
 	now := a.alertNow()
 	var errs []error
 	for _, mon := range mons {
@@ -192,7 +200,13 @@ func (a *esAPI) alertPass(ctx context.Context) error {
 			rt.mu.Unlock()
 			continue
 		}
-		if _, err := a.alertRunMonitor(ctx, mon.id, mon.ver, mon.m, false); err != nil {
+		run := a.alertRunMonitor
+		if mon.wf {
+			run = func(ctx context.Context, id string, _ int64, m map[string]any, dry bool) (*jmap, error) {
+				return a.wfRun(ctx, id, m, dry)
+			}
+		}
+		if _, err := run(ctx, mon.id, mon.ver, mon.m, false); err != nil {
 			errs = append(errs, err)
 		}
 		n, ok2 := alertNextAfter(sched, base, now)
@@ -266,6 +280,8 @@ type alertRunner struct {
 	start   time.Time
 	execID  string
 	persist bool
+	// wf: the workflow the monitor runs as a delegate of (alerts are AUDIT)
+	wf *alertWf
 }
 
 func alertInstant(t time.Time) string {
@@ -279,11 +295,19 @@ func alertInstant(t time.Time) string {
 
 // alertRunMonitor runs a monitor once and returns the _execute response.
 func (a *esAPI) alertRunMonitor(ctx context.Context, id string, ver int64, m map[string]any, dry bool) (*jmap, error) {
+	return a.alertRunMonitorIn(ctx, id, ver, m, dry, nil)
+}
+
+// alertRunMonitorIn runs a monitor, as a delegate of wf when not nil.
+func (a *esAPI) alertRunMonitorIn(ctx context.Context, id string, ver int64, m map[string]any, dry bool, wf *alertWf) (*jmap, error) {
 	now := a.alertNow()
 	sched, _ := m["schedule"].(map[string]any)
-	r := &alertRunner{a: a, ctx: ctx, id: id, ver: ver, m: m, dry: dry, now: now, start: alertPeriod(sched, now)}
+	r := &alertRunner{a: a, ctx: ctx, id: id, ver: ver, m: m, dry: dry, now: now, start: alertPeriod(sched, now), wf: wf}
 	r.persist = !dry && id != ""
 	r.execID = fmt.Sprintf("%s_%s_%s", id, now.UTC().Format("2006-01-02T15:04:05.000000000"), alertUUID())
+	if wf != nil {
+		r.execID = wf.execID
+	}
 	switch m["monitor_type"] {
 	case "bucket_level_monitor":
 		return r.runBucket()
@@ -652,8 +676,12 @@ func actionsOf(t alertTrig) []map[string]any {
 
 // newAlertSrc is a new alert's stored source.
 func (r *alertRunner) newAlertSrc(t alertTrig, state string) map[string]any {
+	wfID := ""
+	if r.wf != nil {
+		state, wfID = "AUDIT", r.wf.id
+	}
 	return map[string]any{
-		"id": "", "version": -1, "monitor_id": r.id, "workflow_id": "", "workflow_name": "", "associated_alert_ids": []any{},
+		"id": "", "version": -1, "monitor_id": r.id, "workflow_id": wfID, "workflow_name": "", "associated_alert_ids": []any{},
 		"schema_version": alertAlertSchema, "monitor_version": r.ver, "monitor_name": r.m["name"], "execution_id": r.execID,
 		"monitor_user": toPlain(alertEmptyUser()), "trigger_id": t.id, "trigger_name": t.m["name"], "finding_ids": []any{},
 		"related_doc_ids": []any{}, "state": state, "error_message": nil, "alert_history": []any{}, "severity": t.m["severity"],
@@ -664,6 +692,18 @@ func (r *alertRunner) newAlertSrc(t alertTrig, state string) map[string]any {
 
 // saveAlert writes an alert: a new one (d nil) gets a fresh id.
 func (r *alertRunner) saveAlert(d *alertDoc, src map[string]any) (*alertDoc, error) {
+	if r.wf != nil {
+		if d == nil {
+			return r.saveAudit(src)
+		}
+		h := cloneMap(src)
+		h["id"], h["version"], h["state"] = d.id, -1, "AUDIT"
+		it, err := r.a.plgWrite(r.ctx, &plgIndex{name: d.index}, OpIndex, d.id, alertOrdered(h, true), nil, nil)
+		if err != nil {
+			return nil, err
+		}
+		return &alertDoc{index: d.index, id: d.id, ver: it.res.Version, seq: it.res.Seq, term: it.res.Term, src: h}, nil
+	}
 	if d == nil {
 		id := alertNewID()
 		it, err := r.a.plgWrite(r.ctx, alertAlertsIdx, OpCreate, id, alertOrdered(src, true), nil, nil)
@@ -698,7 +738,7 @@ func withError(src map[string]any, errMsg string, now int64, triggered bool) {
 func (r *alertRunner) runQuery() (*jmap, error) {
 	results, inErr := r.searchInputs()
 	var current []*alertDoc
-	if r.id != "" {
+	if r.id != "" && r.wf == nil {
 		var err error
 		if current, err = r.a.alertActive(r.ctx, r.id); err != nil {
 			return nil, err
@@ -895,7 +935,7 @@ func bucketParam(b *jmap, path string) any {
 func (r *alertRunner) runBucket() (*jmap, error) {
 	results, inErr := r.searchInputs()
 	var current []*alertDoc
-	if r.id != "" {
+	if r.id != "" && r.wf == nil {
 		var err error
 		if current, err = r.a.alertActive(r.ctx, r.id); err != nil {
 			return nil, err
