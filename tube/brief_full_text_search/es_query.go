@@ -335,17 +335,17 @@ func wbMidNum(r rune) bool {
 
 // tokens returns (cached) the analyzed tokens of a text field of d.
 func (e *esEnv) tokens(d *esDoc, path string) []string {
-	if d.toks == nil {
-		d.toks = map[string][]string{}
-	}
 	if t, ok := d.toks[path]; ok {
 		return t
 	}
+	// a corpus doc's tokens are cached by the corpus: no copy per doc
 	if e.ixDoc(d) {
 		if fx := e.ix.field(e, path, true); fx != nil {
-			d.toks[path] = fx.toks[d.ord]
 			return fx.toks[d.ord]
 		}
+	}
+	if d.toks == nil {
+		d.toks = map[string][]string{}
 	}
 	var t []string
 	for _, v := range e.docValues(d, path) {
@@ -982,6 +982,12 @@ func termQuery(field string, vals []any, boost float64, ci, constant bool) esQue
 }
 
 func termQuery1(field string, vals []any, boost float64, ci, constant bool) esQuery {
+	var (
+		wantF   *esField
+		wantNow int64
+		wants   []any
+		wantOK  []bool
+	)
 	return qFunc(func(e *esEnv, d *esDoc) (bool, float64) {
 		f := e.field(field)
 		if field == "_id" {
@@ -1033,8 +1039,17 @@ func termQuery1(field string, vals []any, boost float64, ci, constant bool) esQu
 			return false, 0
 		}
 		dv := e.docValues(d, field)
-		for _, v := range vals {
-			want, ok := queryValue(f, v, e.now)
+		// the query values, converted once for this mapping and now (a
+		// compiled query runs on one goroutine)
+		if wantF != f || wantNow != e.now || wants == nil {
+			wantF, wantNow = f, e.now
+			wants, wantOK = make([]any, len(vals)), make([]bool, len(vals))
+			for i, v := range vals {
+				wants[i], wantOK[i] = queryValue(f, v, e.now)
+			}
+		}
+		for i := range vals {
+			want, ok := wants[i], wantOK[i]
 			if !ok {
 				continue
 			}
@@ -1479,6 +1494,8 @@ func matchQuery(kind string, fields []string, p map[string]any) (esQuery, error)
 	zeroAll := scalarString(p["zero_terms_query"]) == "all"
 	lenient := p["lenient"] == true
 	tie, _ := strconv.ParseFloat(scalarString(p["tie_breaker"]), 64)
+	// the query's terms: the same for every document (only read)
+	qtext := analyze(text)
 	one := func(field string) qFunc {
 		fboost := 1.0
 		if i := strings.Index(field, "^"); i > 0 {
@@ -1532,7 +1549,7 @@ func matchQuery(kind string, fields []string, p map[string]any) (esQuery, error)
 				}
 				return false, 0
 			}
-			qt := analyze(text)
+			qt := qtext
 			if len(qt) == 0 {
 				return zeroAll, 0
 			}

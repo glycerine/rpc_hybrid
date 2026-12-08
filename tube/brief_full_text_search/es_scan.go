@@ -272,9 +272,12 @@ func (c *esCompiled) evalDocs(index string, recs []DocRec, shardIx int) []scored
 // the candidates its postings allow are evaluated (not in a DFS gather
 // pass, which must see every term the query names).
 func (c *esCompiled) evalView(index string, v *esCorpusView, shardIx int) []scoredDoc {
+	// one slab for the docs rather than an allocation each
+	slab := make([]esDoc, len(v.docs))
 	docs := make([]*esDoc, len(v.docs))
 	for i, cd := range v.docs {
-		docs[i] = &esDoc{index: index, rec: &cd.rec, src: cd.src, ord: i}
+		slab[i] = esDoc{index: index, rec: &cd.rec, src: cd.src, ord: i}
+		docs[i] = &slab[i]
 	}
 	c.env.ix = v
 	if !c.env.gather {

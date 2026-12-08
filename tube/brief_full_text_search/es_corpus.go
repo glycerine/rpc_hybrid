@@ -68,7 +68,13 @@ type esCorpusView struct {
 	c       *esCorpus
 	docs    []*esCDoc
 	mapHash string
-	local   map[string]*esFieldIx // this search's lookups, unlocked
+	local   map[esLocalKey]*esFieldIx // this search's lookups, unlocked
+}
+
+// esLocalKey: a view's field lookup (its mapping is the view's).
+type esLocalKey struct {
+	path string
+	text bool
 }
 
 func corpusOf(sh *Shard) *esCorpus {
@@ -201,18 +207,19 @@ func (v *esCorpusView) field(e *esEnv, path string, text bool) *esFieldIx {
 	if e.rt[path] != nil || e.runtime[path] != nil || strings.HasPrefix(path, "_") {
 		return nil
 	}
+	lk := esLocalKey{path, text}
+	if fx := v.local[lk]; fx != nil {
+		return fx
+	}
+	if v.local == nil {
+		v.local = map[esLocalKey]*esFieldIx{}
+	}
 	key := v.mapHash + "\x00" + path
 	if text {
 		key += "\x00t"
 	}
-	if fx := v.local[key]; fx != nil {
-		return fx
-	}
-	if v.local == nil {
-		v.local = map[string]*esFieldIx{}
-	}
 	fx := v.shared(e, key, path, text)
-	v.local[key] = fx
+	v.local[lk] = fx
 	return fx
 }
 
