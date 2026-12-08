@@ -54,7 +54,7 @@ func TestServe_TLS(t *testing.T) {
 	ready := make(chan []string, 1)
 	done := make(chan int, 1)
 	go func() {
-		done <- serve(ctx, []string{"-local", "1", "-http", "127.0.0.1:0", "-tls-cert", certFile, "-tls-key", keyFile}, io.Discard, func(urls []string) { ready <- urls })
+		done <- serve(ctx, []string{"-memory", "-local", "1", "-http", "127.0.0.1:0", "-tls-cert", certFile, "-tls-key", keyFile}, io.Discard, func(urls []string) { ready <- urls })
 	}()
 	var urls []string
 	select {

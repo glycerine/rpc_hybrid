@@ -16,6 +16,7 @@ import (
 	"strings"
 	"time"
 
+	rpc "github.com/glycerine/rpc_hybrid"
 	"github.com/glycerine/rpc_hybrid/tube"
 	brief "github.com/glycerine/rpc_hybrid/tube/brief_full_text_search"
 )
@@ -24,6 +25,7 @@ type serveOpts struct {
 	storeFormat           int
 	localTestModeNumNodes int
 	dataDir               string
+	memory                bool // keep nothing on disk (tests only)
 	openSearchApiAddr     string
 	configName            string
 	tubeName              string
@@ -48,7 +50,8 @@ func serve(ctx context.Context, args []string, stderr io.Writer, ready func([]st
 	var o serveOpts
 	fs.IntVar(&o.storeFormat, "store-format", 0, "record format shards write: 0 the newest; 1 the inline format of binaries from before store-once, so that a rolling upgrade can still be rolled back (switch to 0 once every node runs this binary)")
 	fs.IntVar(&o.localTestModeNumNodes, "local", 0, "run an in-process cluster of N nodes (no Tube needed)")
-	fs.StringVar(&o.dataDir, "data", "", "data directory (shards, and the control plane in -local mode); empty = memory only")
+	fs.StringVar(&o.dataDir, "data", "", "data directory: documents and bleve indexes of every shard (and the control plane in -local mode); they persist across restarts until \"brief wipe\" (default: the brief directory of the server data directory, $RPC25519_SERVER_DATA_DIR, else $XDG_DATA_HOME/rpc_hybrid, else ~/.local/share/rpc_hybrid)")
+	fs.BoolVar(&o.memory, "memory", false, "keep everything in memory, nothing on disk: for tests; a restart loses every document")
 	fs.StringVar(&o.openSearchApiAddr, "http", "127.0.0.1:9200", "HTTP listen address: the OpenSearch API at / (Elasticsearch clients get its Elasticsearch dialect), Brief's own API under /_brief/ (in -local mode node i uses port+i)")
 	fs.StringVar(&o.configName, "config", "brief", "Tube client config name (tube mode)")
 	fs.StringVar(&o.tubeName, "name", "", "this node's Tube member name, which is its Brief node id (tube mode; default: the name kept in -data from its first start, else a fresh random one each start)")
@@ -88,6 +91,27 @@ func serve(ctx context.Context, args []string, stderr io.Writer, ready func([]st
 	if o.localTestModeNumNodes < 0 || o.replicas < 1 {
 		fmt.Fprintln(stderr, "brief serve: -local must be >= 0 and -replicas >= 1")
 		return 2
+	}
+	if o.memory && o.dataDir != "" {
+		fmt.Fprintln(stderr, "brief serve: -memory and -data exclude each other")
+		return 2
+	}
+	if !o.memory {
+		if o.dataDir == "" {
+			dir, err := defaultDataDir(o.localTestModeNumNodes > 0)
+			if err != nil {
+				fmt.Fprintln(stderr, "brief serve:", err)
+				return 1
+			}
+			o.dataDir = dir
+		}
+		unlock, err := lockDataDir(o.dataDir)
+		if err != nil {
+			fmt.Fprintln(stderr, "brief serve:", err)
+			return 1
+		}
+		defer unlock()
+		fmt.Fprintf(stderr, "brief serve: data in %s\n", o.dataDir)
 	}
 	var err error
 	if o.localTestModeNumNodes > 0 {
@@ -320,3 +344,22 @@ func nodeName(dataDir, fresh string) (string, error) {
 
 // nodeNameFile holds a node's name in its data directory.
 const nodeNameFile = "brief-node-name"
+
+// defaultDataDir is where brief serve keeps its data with no -data: the
+// brief directory of rpc_hybrid's server data directory; tube for a Tube
+// node, local for a -local cluster (whose control plane is a file there).
+func defaultDataDir(local bool) (string, error) {
+	base, err := rpc.GetServerDataDir()
+	if err != nil {
+		return "", err
+	}
+	sub := "tube"
+	if local {
+		sub = "local"
+	}
+	dir := filepath.Join(base, "brief", sub)
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return "", err
+	}
+	return dir, nil
+}
