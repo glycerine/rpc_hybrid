@@ -437,6 +437,7 @@ func (h *httpAPI) bulk(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := reqCtx(r)
 	defer cancel()
 	byPath := r.URL.Query().Get("brief_files") == "true" // es_fileref.go
+	fileBudget := int64(MaxHTTPBody)                     // the files one request has read, as if sent
 	byIndex := map[string][]*bulkItem{}
 	var order []string
 	for _, it := range items {
@@ -449,7 +450,7 @@ func (h *httpAPI) bulk(w http.ResponseWriter, r *http.Request) {
 				it.res = WriteResult{ID: it.req.ID, Result: ResultError, Status: 400, Error: "brief_files takes index and create, not update"}
 				continue
 			}
-			src, ref, e := readFileItem(it.req.Source)
+			src, ref, e := readFileItem(it.req.Source, &fileBudget)
 			if e != nil {
 				it.res = WriteResult{ID: it.req.ID, Result: ResultError, Status: e.Status, Error: e.Type + ": " + e.Reason}
 				continue

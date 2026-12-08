@@ -418,6 +418,7 @@ func (a *adminClient) ensureIndex(ctx context.Context, index string, shards int)
 type docBatcher struct {
 	cur  bytes.Buffer
 	n    int
+	held int // bytes the node holds for the batch: files kept by path count their size
 	done [][]byte
 }
 
@@ -432,14 +433,16 @@ const (
 func (b *docBatcher) add(d brief.WriteReq) bool {
 	meta, _ := json.Marshal(map[string]any{"index": map[string]string{"_id": d.ID}})
 	src := d.Source
+	size := len(src) // what the node holds for it
 	if src == nil && d.Ref != nil {
 		src = brief.FileRefLine(d.Ref) // kept by path: _bulk?brief_files=true
+		size = len(src) + int(d.Ref.Size)
 	}
 	full := false
-	if b.n > 0 && b.cur.Len()+len(meta)+len(src)+2 > batchBytes {
+	if b.n > 0 && b.held+len(meta)+size+2 > batchBytes {
 		b.done = append(b.done, bytes.Clone(b.cur.Bytes()))
 		b.cur.Reset()
-		b.n = 0
+		b.n, b.held = 0, 0
 		full = true
 	}
 	b.cur.Write(meta)
@@ -447,10 +450,11 @@ func (b *docBatcher) add(d brief.WriteReq) bool {
 	b.cur.Write(src)
 	b.cur.WriteByte('\n')
 	b.n++
-	if b.n >= batchDocs || b.cur.Len() >= batchBytes {
+	b.held += len(meta) + size + 2
+	if b.n >= batchDocs || b.held >= batchBytes {
 		b.done = append(b.done, bytes.Clone(b.cur.Bytes()))
 		b.cur.Reset()
-		b.n = 0
+		b.n, b.held = 0, 0
 		return true
 	}
 	return full
@@ -462,7 +466,7 @@ func (b *docBatcher) batches() [][]byte {
 	if b.n > 0 {
 		out = append(out, bytes.Clone(b.cur.Bytes()))
 	}
-	b.done, b.n = nil, 0
+	b.done, b.n, b.held = nil, 0, 0
 	b.cur.Reset()
 	return out
 }

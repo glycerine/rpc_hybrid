@@ -91,3 +91,20 @@ func TestES_BulkFilesByPath(t *testing.T) {
 		t.Fatalf("search after the file changed: %s", b)
 	}
 }
+
+// One request's files count against the request size limit as if their
+// text had been sent: past it, a file is refused (413) to be sent again.
+func TestReadFileItemBudget(t *testing.T) {
+	dir := t.TempDir()
+	p := writeText(t, dir, "a.txt", "zebra", 4096)
+	content, _ := os.ReadFile(p)
+	sum := blake3.Sum256(content)
+	line, _ := json.Marshal(map[string]string{"path": p, "rel": "a.txt", "blake3": hex.EncodeToString(sum[:])})
+	budget := int64(len(content)) + 10
+	if _, _, e := readFileItem(line, &budget); e != nil || budget != 10 {
+		t.Fatalf("first: %v, budget left %d", e, budget)
+	}
+	if _, _, e := readFileItem(line, &budget); e == nil || e.Status != 413 || !strings.Contains(e.Reason, p) {
+		t.Fatalf("over budget: %v", e)
+	}
+}

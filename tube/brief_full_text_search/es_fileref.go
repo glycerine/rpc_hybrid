@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/hex"
 	"encoding/json"
+	"os"
 )
 
 // readFileItem is a _bulk?brief_files=true document line: the file it
@@ -12,7 +13,12 @@ import (
 // of its content}. The hash proves the client knows the content: a
 // client cannot have a file it could not read indexed, and so returned
 // as _source. A wrong hash says nothing of the file.
-func readFileItem(line []byte) ([]byte, *FileRef, *esError) {
+//
+// budget is what the request may still read: its files count as if
+// their text had been sent in it (the body limit), so one request
+// cannot have the node hold more at once. A file past it is refused
+// (413) and the client sends it again in a later request.
+func readFileItem(line []byte, budget *int64) ([]byte, *FileRef, *esError) {
 	var spec struct {
 		Path   string `json:"path"`
 		Rel    string `json:"rel"`
@@ -24,6 +30,12 @@ func readFileItem(line []byte) ([]byte, *FileRef, *esError) {
 	want, err := hex.DecodeString(spec.Blake3)
 	if err != nil {
 		return nil, nil, esErr(400, "document_parsing_exception", "brief_files: blake3 is not hex")
+	}
+	if info, err := os.Stat(spec.Path); err == nil {
+		if info.Size() > *budget {
+			return nil, nil, esErr(413, "content_too_long_exception", "brief_files: the files of this request total more than the request size limit; send %s in a later request", spec.Path)
+		}
+		*budget -= info.Size()
 	}
 	body, ref, err := readFileVersion(spec.Path)
 	if err != nil {

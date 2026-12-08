@@ -719,7 +719,6 @@ func (s *Shard) ApplyPrimary(term int64, reqs []WriteReq) ([]OpRec, []WriteResul
 	if err != nil {
 		return nil, nil, err
 	}
-	s.keepPending(ops)
 	s.kick()
 	return ops, results, nil
 }
@@ -958,7 +957,10 @@ func (s *Shard) ApplyReplica(term int64, ops []OpRec, gcp uint64) error {
 }
 
 // keepPending keeps the sources of the committed ops' versions kept by
-// path for the indexer (pendingBodies).
+// path for the indexer (pendingBodies). A replica only: the primary has
+// just read each file, and holding the bodies costs it more memory
+// (measured: RSS 480 MB for 100 MB of files, against 390 MB reading
+// each file again) than the second read costs time.
 func (s *Shard) keepPending(ops []OpRec) {
 	for i := range ops {
 		if op := &ops[i]; op.Ref != nil && op.Source != nil {

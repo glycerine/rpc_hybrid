@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"os"
@@ -11,6 +12,7 @@ import (
 	"runtime"
 	"runtime/debug"
 	"runtime/metrics"
+	"runtime/pprof"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -31,6 +33,86 @@ func TestMemCorpus(t *testing.T) {
 		t.Skip("BRIEF_MEM_CORPUS names no text file")
 	}
 	docs := memCorpusDocs(t, path)
+	// the client's work, the _bulk bodies, is done before measuring: only
+	// the node's is measured
+	var bodies [][]byte
+	var body bytes.Buffer
+	enc := json.NewEncoder(&body)
+	for i, d := range docs {
+		body.WriteString(`{"index":{}}` + "\n")
+		enc.Encode(map[string]any{"n": i, "body": string(d)})
+		if body.Len() > 4<<20 || i == len(docs)-1 {
+			bodies = append(bodies, bytes.Clone(body.Bytes()))
+			body.Reset()
+		}
+	}
+	memCorpusMeasure(t, "/corpus/_bulk", bodies, len(docs))
+}
+
+// TestMemCorpusFiles is TestMemCorpus over files: the same documents,
+// each written to a file (outside the node's data directory), indexed by
+// path as brief index does (BRIEF_MEM_MODE=index, the default) or with
+// their text copied in as brief copyin does (BRIEF_MEM_MODE=copyin).
+// The documents are alike either way (title, url, path, body).
+//
+//	BRIEF_MEM_CORPUS=/path/to/english.txt BRIEF_MEM_MODE=index go test -run TestMemCorpusFiles -v .
+func TestMemCorpusFiles(t *testing.T) {
+	path := os.Getenv("BRIEF_MEM_CORPUS")
+	if path == "" {
+		t.Skip("BRIEF_MEM_CORPUS names no text file")
+	}
+	mode := os.Getenv("BRIEF_MEM_MODE")
+	if mode == "" {
+		mode = "index"
+	}
+	docs := memCorpusDocs(t, path)
+	dir := t.TempDir()
+	var bodies [][]byte
+	var body bytes.Buffer
+	content := 0 // a request's documents, by path or not: batched alike
+	for i, d := range docs {
+		p := filepath.Join(dir, fmt.Sprintf("d%05d.txt", i))
+		if err := os.WriteFile(p, d, 0o644); err != nil {
+			t.Fatal(err)
+		}
+		var line []byte
+		switch mode {
+		case "index":
+			w, ok := FileRefSpec(p, filepath.Base(p))
+			if !ok {
+				t.Fatalf("%s makes no document", p)
+			}
+			line = FileRefLine(w.Ref)
+		case "copyin":
+			w, ok := fileDoc(p, filepath.Base(p))
+			if !ok {
+				t.Fatalf("%s makes no document", p)
+			}
+			line = w.Source
+		default:
+			t.Fatalf("BRIEF_MEM_MODE %q: want index or copyin", mode)
+		}
+		body.WriteString(`{"index":{}}` + "\n")
+		body.Write(line)
+		body.WriteByte('\n')
+		content += len(d)
+		if content > 4<<20 || i == len(docs)-1 {
+			bodies = append(bodies, bytes.Clone(body.Bytes()))
+			body.Reset()
+			content = 0
+		}
+	}
+	bulk := "/corpus/_bulk"
+	if mode == "index" {
+		bulk += "?brief_files=true"
+	}
+	t.Logf("brief %s: %d files", mode, len(docs))
+	memCorpusMeasure(t, bulk, bodies, len(docs))
+}
+
+// memCorpusMeasure starts a one-node on-disk cluster, sends bodies to
+// bulk, and logs what the node took to index them, then to search.
+func memCorpusMeasure(t *testing.T, bulk string, bodies [][]byte, ndocs int) {
 	const corpus = 100 << 20
 	data := t.TempDir()
 	lc, err := StartLocalCluster(context.Background(), LocalClusterConfig{Nodes: 1, DataDir: data, HTTPHost: "127.0.0.1"})
@@ -54,20 +136,6 @@ func TestMemCorpus(t *testing.T) {
 	}
 	do("PUT", "/corpus", []byte(`{"settings":{"number_of_shards":1},"mappings":{"properties":{"body":{"type":"text"},"n":{"type":"long"}}}}`))
 
-	// the client's work, the _bulk bodies, is done before measuring: only
-	// the node's is measured
-	var bodies [][]byte
-	var body bytes.Buffer
-	enc := json.NewEncoder(&body)
-	for i, d := range docs {
-		body.WriteString(`{"index":{}}` + "\n")
-		enc.Encode(map[string]any{"n": i, "body": string(d)})
-		if body.Len() > 4<<20 || i == len(docs)-1 {
-			bodies = append(bodies, bytes.Clone(body.Bytes()))
-			body.Reset()
-		}
-	}
-
 	samples := []metrics.Sample{{Name: "/memory/classes/heap/objects:bytes"}, {Name: "/gc/heap/allocs:bytes"}}
 	read := func() (heap, alloc uint64) {
 		metrics.Read(samples)
@@ -79,6 +147,10 @@ func TestMemCorpus(t *testing.T) {
 	rss0 := procStatusKB("VmRSS")
 	resetPeakRSS()
 	var peak atomic.Uint64
+	// BRIEF_MEM_PEAKPROF names a file for a heap profile taken near the
+	// peak (each time the live heap grows 32 MB past the last profile)
+	peakProf := os.Getenv("BRIEF_MEM_PEAKPROF")
+	var profiled uint64
 	stop, done := make(chan struct{}), make(chan struct{})
 	go func() {
 		defer close(done)
@@ -91,13 +163,20 @@ func TestMemCorpus(t *testing.T) {
 			case <-tk.C:
 				if h, _ := read(); h > peak.Load() {
 					peak.Store(h)
+					if peakProf != "" && h > profiled+32<<20 {
+						profiled = h
+						if f, err := os.Create(peakProf); err == nil {
+							pprof.WriteHeapProfile(f)
+							f.Close()
+						}
+					}
 				}
 			}
 		}
 	}()
 	t0 := time.Now()
 	for _, b := range bodies {
-		r := do("POST", "/corpus/_bulk", b)
+		r := do("POST", bulk, b)
 		if bytes.Contains(r[:min(len(r), 200)], []byte(`"errors":true`)) {
 			t.Fatalf("bulk errors: %s", r[:min(len(r), 1000)])
 		}
@@ -125,12 +204,12 @@ func TestMemCorpus(t *testing.T) {
 	})
 	var cnt struct{ Count int }
 	json.Unmarshal(do("GET", "/corpus/_count", nil), &cnt)
-	if cnt.Count != len(docs) {
-		t.Fatalf("count %d, want %d", cnt.Count, len(docs))
+	if cnt.Count != ndocs {
+		t.Fatalf("count %d, want %d", cnt.Count, ndocs)
 	}
 	x := func(b float64) float64 { return b / corpus }
 	ph := float64(peak.Load()) - float64(h0)
-	t.Logf("%d docs of 100 MB: _bulk done %v, indexed %v", len(docs), bulkDone.Round(time.Millisecond), took.Round(100*time.Millisecond))
+	t.Logf("%d docs of 100 MB: _bulk done %v, indexed %v", ndocs, bulkDone.Round(time.Millisecond), took.Round(100*time.Millisecond))
 	rssPeak := procStatusKB("VmHWM")
 	t.Logf("peak heap growth %.0f MB (%.2fx); allocated %.0f MB (%.2fx); RSS start %d MB, peak %d MB, growth %d MB (%.2fx); on disk %.0f MB (%.2fx)",
 		ph/(1<<20), x(ph), float64(a1-a0)/(1<<20), x(float64(a1-a0)), rss0>>10, rssPeak>>10, (rssPeak-rss0)>>10, x(float64((rssPeak-rss0)<<10)),

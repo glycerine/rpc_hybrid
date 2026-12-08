@@ -136,11 +136,11 @@ func sameVersion(a, b *FileRef) bool {
 		a.MtimeNs == b.MtimeNs && bytes.Equal(a.Blake3, b.Blake3)
 }
 
-// pendingBodies keeps the sources of versions kept by path from when
-// they are written until the indexer has them: a replica indexes the body
-// the primary sent (the file may not be on its disk yet), and the primary
-// does not read each file twice. Bounded: past pendingBodyBytes, a
-// version is left for the indexer to read from its file.
+// pendingBodies keeps the sources of versions kept by path from when a
+// replica writes them until its indexer has them: it indexes the body the
+// primary sent, as the file may not be on its disk yet (jsync). Bounded:
+// past pendingBodyBytes, a version is left for the indexer to read from
+// its file.
 type pendingBodies struct {
 	mu    sync.Mutex
 	m     map[uint64]pendingBody

@@ -1077,6 +1077,7 @@ func (a *esAPI) bulk(q *esReq) error {
 	defIndex := q.vars["index"]
 	requireAlias := q.boolParam("require_alias", false)
 	byPath := q.boolParam("brief_files", false) // es_fileref.go
+	fileBudget := a.cfg.MaxBody                 // the files one request has read, as if sent
 	var items []*esWriteItem
 	var ops []string
 	// lines are slices of the body, not copies: a document's line is
@@ -1148,7 +1149,7 @@ func (a *esAPI) bulk(q *esReq) error {
 				if op == "update" {
 					it.err = esErr(400, "illegal_argument_exception", "brief_files takes index and create, not update")
 				} else {
-					it.raw, it.ref, it.err = readFileItem(sb)
+					it.raw, it.ref, it.err = readFileItem(sb, &fileBudget)
 					if it.err == nil && it.id == "" {
 						it.id = fileDocID(it.ref.Path)
 					}
