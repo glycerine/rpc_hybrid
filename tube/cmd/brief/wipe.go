@@ -47,12 +47,12 @@ func wipeCmd(ctx context.Context, args []string, stdin io.Reader, stdout, stderr
 		dirs = append(dirs, r.LocalDirs...)
 	}
 	// the Brief data directory brief serve uses by default here: its
-	// config's DataDir, else the server data directory's brief directory
+	// config's DataDir, else ~/.local/share/brief-full-text-search
 	var cfg *tube.TubeConfig
 	if c, err := loadTubeConfig(*configName); err == nil {
 		cfg = c
 	} else {
-		fmt.Fprintf(stderr, "brief wipe: no config %s.default.config (%v); looking for Brief data in the server data directory\n", *configName, err)
+		fmt.Fprintf(stderr, "brief wipe: no config %s.default.config (%v); looking for Brief data in the default directory\n", *configName, err)
 	}
 	if d, err := briefDataDirPath("", cfg); err == nil {
 		dirs = append(dirs, d)

@@ -30,8 +30,8 @@ tube -demo &> log.tube.demo & # omit if tube cluster already available.
 # with N nodes, brief serve -replicas N keeps each shard on N of them.
 # The Brief data (documents and bleve indexes) is kept on disk, in the
 # DataDir of brief serve's own config, ~/.config/tube/brief.default.config;
-# if that DataDir is empty, in ~/.local/share/rpc_hybrid/brief/
-# ($RPC25519_SERVER_DATA_DIR/brief/ if set); -data DIR elsewhere.
+# if that DataDir is empty, in ~/.local/share/brief-full-text-search/
+# ($XDG_DATA_HOME/brief-full-text-search/ if set); -data DIR elsewhere.
 # A restarted brief serve has it all again.
 brief serve &> log.brief.serve &
 

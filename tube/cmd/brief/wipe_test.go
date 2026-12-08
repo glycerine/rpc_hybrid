@@ -16,14 +16,14 @@ import (
 // records are Wipe's, tested in the brief package.)
 func TestWipeRemovesDataOnDisk(t *testing.T) {
 	root := t.TempDir()
-	t.Setenv("RPC25519_SERVER_DATA_DIR", root)
+	t.Setenv("XDG_DATA_HOME", root)
 	wipe := func(args ...string) (int, string) {
 		var out, errb bytes.Buffer
 		code := run(context.Background(), append([]string{"wipe", "-disk-only", "-y"}, args...), strings.NewReader(""), &out, &errb)
 		return code, out.String() + errb.String()
 	}
 	// a node's data as brief serve leaves it: its name, a shard
-	node := filepath.Join(root, "brief")
+	node := filepath.Join(root, "brief-full-text-search")
 	shard := filepath.Join(node, "docs-0123456789ab", "0", "bleve")
 	if err := os.MkdirAll(shard, 0o700); err != nil {
 		t.Fatal(err)

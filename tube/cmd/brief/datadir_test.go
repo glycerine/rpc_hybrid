@@ -62,18 +62,22 @@ func docCount(t *testing.T, url, index string) int {
 // brief serve keeps its Brief data (each shard's documents and bleve
 // index) on disk: in -data, else in the DataDir of its own config
 // (brief.default.config, which only lives in Tube's config directory),
-// else in the brief directory of rpc_hybrid's GetServerDataDir. -memonly, for tests and demos, runs one node
-// in memory and writes nothing to disk.
+// else in brief-full-text-search under the XDG data directory
+// ($XDG_DATA_HOME, else ~/.local/share), apart from rpc_hybrid's.
+// -memonly, for tests and demos, runs one node in memory and writes
+// nothing to disk.
 func TestServeDataDirs(t *testing.T) {
 	root := t.TempDir()
-	t.Setenv("RPC25519_SERVER_DATA_DIR", root)
-	// -data, else brief.default.config's DataDir, else the server data
-	// directory's brief directory
+	t.Setenv("XDG_DATA_HOME", root)
+	t.Setenv("RPC25519_SERVER_DATA_DIR", t.TempDir()) // rpc_hybrid's, not Brief's
+	def := filepath.Join(root, "brief-full-text-search")
+	// -data, else brief.default.config's DataDir, else the XDG data
+	// directory's brief-full-text-search
 	cfgDir := filepath.Join(t.TempDir(), "briefdata")
 	for _, tc := range []struct {
 		flag, cfgData, want string
 	}{
-		{"", "", filepath.Join(root, "brief")},
+		{"", "", def},
 		{"", cfgDir, cfgDir},
 		{"/flag/dir", cfgDir, "/flag/dir"},
 	} {
@@ -81,9 +85,17 @@ func TestServeDataDirs(t *testing.T) {
 			t.Fatalf("-data %q, config DataDir %q: Brief data in %q (%v), want %s", tc.flag, tc.cfgData, d, err, tc.want)
 		}
 	}
-	if d, err := briefDataDirPath("", nil); err != nil || d != filepath.Join(root, "brief") {
-		t.Fatalf("no config: Brief data in %q (%v), want %s", d, err, filepath.Join(root, "brief"))
+	if d, err := briefDataDirPath("", nil); err != nil || d != def {
+		t.Fatalf("no config: Brief data in %q (%v), want %s", d, err, def)
 	}
+	// no XDG_DATA_HOME: ~/.local/share/brief-full-text-search
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("XDG_DATA_HOME", "")
+	if d, err := briefDataDirPath("", nil); err != nil || d != filepath.Join(home, ".local", "share", "brief-full-text-search") {
+		t.Fatalf("no XDG_DATA_HOME: Brief data in %q (%v), want ~/.local/share/brief-full-text-search", d, err)
+	}
+	t.Setenv("XDG_DATA_HOME", root)
 	urls, stop := startServe(t, "-memonly", "-sample")
 	if len(urls) != 1 {
 		t.Fatalf("-memonly runs %d nodes, want 1", len(urls))
@@ -92,7 +104,7 @@ func TestServeDataDirs(t *testing.T) {
 		t.Fatal("the sample corpus was not indexed")
 	}
 	stop()
-	if ents, _ := os.ReadDir(filepath.Join(root, "brief")); len(ents) != 0 {
+	if ents, _ := os.ReadDir(def); len(ents) != 0 {
 		t.Fatalf("-memonly wrote %d entries to disk", len(ents))
 	}
 }
