@@ -1,0 +1,76 @@
+package brief
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/blevesearch/bleve/v2"
+)
+
+// bigDocOverTCP indexes one document of about size bytes into a
+// three-node cluster whose nodes talk over rpc_hybrid (as brief serve's
+// do), and wants it written, replicated to every replica, and found.
+func bigDocOverTCP(t *testing.T, size int) {
+	cp, mem := NewMemControlPlane(), NewMemMembership()
+	var nodes []*Node
+	for i, id := range []string{"a", "b", "c"} {
+		tr, addr, err := ListenRPCTransport(id, "127.0.0.1:0", testRPCConfig())
+		if err != nil {
+			t.Fatal(err)
+		}
+		mem.SetLive(id, true)
+		n, err := StartNode(bg, NodeConfig{Info: NodeInfo{ID: id, Addr: addr.String(), Domain: fmt.Sprintf("r%d", i)},
+			CP: cp, Transport: tr, Membership: mem.ForNode(id), Timing: fastTiming(),
+			Planner: PlannerConfig{R: 3}, Poll: 20 * time.Millisecond, CtlEvery: 20 * time.Millisecond, LeaseDur: 200 * time.Millisecond})
+		if err != nil {
+			t.Fatal(err)
+		}
+		nodes = append(nodes, n)
+	}
+	defer func() {
+		for _, n := range nodes {
+			n.Close()
+		}
+	}()
+	ctx, cancel := context.WithTimeout(bg, 120*time.Second)
+	defer cancel()
+	if err := nodes[0].CreateIndex(ctx, IndexSpec{Name: "big", Shards: 1}); err != nil {
+		t.Fatal(err)
+	}
+	words := []string{"alpha", "bravo", "charlie", "delta", "echo"}
+	var b strings.Builder
+	for i := 0; b.Len() < size; i++ {
+		b.WriteString(words[i%len(words)])
+		b.WriteString(fmt.Sprintf("%d ", i%1000))
+	}
+	b.WriteString("needlexyz")
+	src, _ := json.Marshal(map[string]string{"title": "big", "body": b.String()})
+	res, err := nodes[1].Bulk(ctx, "big", []WriteReq{{Op: OpIndex, ID: "big1", Source: src}})
+	if err != nil {
+		t.Fatalf("bulk of a %d-byte document: %v", len(src), err)
+	}
+	if res[0].Status >= 300 {
+		t.Fatalf("bulk of a %d-byte document: %+v", len(src), res[0])
+	}
+	sr, err := nodes[2].Search(ctx, "big", bleve.NewSearchRequest(bleve.NewMatchQuery("needlexyz")), SearchOptions{WaitIndexed: true})
+	if err != nil || sr.Total != 1 {
+		t.Fatalf("search: %v %+v", err, sr)
+	}
+	eventually(t, "every replica holds the big document", func() bool {
+		for _, n := range nodes {
+			st := n.LocalStatus()
+			if len(st) != 1 || st[0].Docs != 1 {
+				return false
+			}
+		}
+		return true
+	})
+}
+
+// A document over rpc_hybrid's single-message payload (about 1.2 MB) is
+// written and replicated between nodes like any other.
+func TestBigDoc_OverOneMessage(t *testing.T) { bigDocOverTCP(t, 5<<20) }
