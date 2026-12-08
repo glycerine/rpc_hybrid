@@ -3,9 +3,9 @@ package brief
 import (
 	"sort"
 
+	index "github.com/blevesearch/bleve_index_api"
 	"github.com/glycerine/bleve/v2/analysis"
 	"github.com/glycerine/bleve/v2/document"
-	index "github.com/blevesearch/bleve_index_api"
 )
 
 // esKeywordMax: a non-text value longer than this many bytes is indexed

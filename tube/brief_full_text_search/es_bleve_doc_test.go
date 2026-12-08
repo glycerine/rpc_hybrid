@@ -7,8 +7,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/glycerine/bleve/v2"
 	index "github.com/blevesearch/bleve_index_api"
+	"github.com/glycerine/bleve/v2"
 )
 
 // The bleve document of an ES document (esBleveDoc) indexes each mapped
