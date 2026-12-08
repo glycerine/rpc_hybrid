@@ -89,7 +89,25 @@ type ShardConfig struct {
 	Mapping    []byte // bleve IndexMapping JSON
 	KeepOps    int    // ops kept below the truncation floor (default 10000)
 	IndexBatch int    // ops per bleve batch (default 2000)
+	// StoreFormat is the record format to write (storeFormat*; 0: the
+	// newest). storeFormatInline keeps a store readable by binaries from
+	// before store-once, for a cluster that may yet be downgraded.
+	StoreFormat int
 }
+
+// Store record formats (ShardMeta.Format).
+const (
+	// storeFormatInline: each doc and op record carries its source
+	storeFormatInline = 1
+	// storeFormatOnce: each source is stored once, in v/<seq>
+	storeFormatOnce = 2
+	// maxStoreFormat is the newest format this binary reads and writes
+	maxStoreFormat = storeFormatOnce
+)
+
+// testTakerMaxFormat (tests only), when set, is the MaxFormat a file
+// copy taker reports, as a taker from an older binary would.
+var testTakerMaxFormat atomic.Int64
 
 // Shard is one replica: yogadb (documents, op log, meta) plus bleve.
 type Shard struct {

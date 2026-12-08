@@ -75,6 +75,9 @@ type ShardMeta struct {
 	KnownTerm  int64  `json:"known_term" zid:"5"`  // highest term seen
 	SyncedTerm int64  `json:"synced_term" zid:"6"` // term whose primary this log is a prefix of
 	OplogLow   uint64 `json:"oplog_low" zid:"7"`   // lowest seq still in o/*
+	// Format is the store's record format (storeFormat*); 0 in a store
+	// written before formats were recorded (storeFormatInline)
+	Format int `json:"format,omitempty" zid:"8"`
 }
 
 // ReplicateReq is a primary-to-replica frame (method "replicate").
@@ -111,6 +114,9 @@ type ReplicateResp struct {
 	// echoes to grant a read lease (ReplicateReq.LeaseStamp).
 	StampEpoch int64 `json:"stamp_epoch,omitempty" zid:"4"`
 	Stamp      int64 `json:"stamp,omitempty" zid:"5"`
+	// KindFileBegin: the newest store format the taker reads; 0 from a
+	// taker from before store formats (storeFormatInline)
+	MaxFormat int `json:"max_format,omitempty" zid:"6"`
 }
 
 // WireErr carries an error across the wire, keeping the typed errors the
