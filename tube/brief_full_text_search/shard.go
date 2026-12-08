@@ -17,7 +17,9 @@ import (
 	"sync/atomic"
 	"time"
 
+	index "github.com/blevesearch/bleve_index_api"
 	"github.com/glycerine/bleve/v2"
+	"github.com/glycerine/bleve/v2/document"
 	"github.com/glycerine/bleve/v2/index/scorch"
 	"github.com/glycerine/bleve/v2/mapping"
 	"github.com/glycerine/greenpack/msgp"
@@ -92,6 +94,10 @@ type ShardConfig struct {
 	// newest). storeFormatInline keeps a store readable by binaries from
 	// before store-once, for a cluster that may yet be downgraded.
 	StoreFormat int
+	// ES is the index's Elasticsearch definition (esIndexDef JSON), if
+	// it has one: its documents are then indexed as the ES engine
+	// indexes them (esBleveDoc), under its mappings (SetESDef updates).
+	ES []byte
 }
 
 // Store record formats (ShardMeta.Format).
@@ -123,6 +129,7 @@ type Shard struct {
 	// phase (es_corpus.go); docEpoch moves when docs change without an
 	// op (a copy installing them), so the cache reloads
 	corpusOnce sync.Once
+	esMap      atomic.Pointer[esShardMap] // nil: not an ES index
 	corpus     *esCorpus
 	docEpoch   atomic.Uint64
 	mu         sync.Mutex // serializes mutations of db and meta
@@ -252,6 +259,7 @@ func OpenShard(cfg ShardConfig) (*Shard, error) {
 	}
 	s := &Shard{cfg: cfg, im: im, wake: make(chan struct{}, 1), closed: make(chan struct{}), progress: make(chan struct{}),
 		images: make(chan struct{}, 1)}
+	s.SetESDef(cfg.ES)
 	ycfg := yogaConfig()
 	ypath := filepath.Join(cfg.Dir, "docs.yoga")
 	if cfg.Dir == "" {
@@ -1331,7 +1339,7 @@ func (s *Shard) RebuildIndex() error {
 		}
 		b := s.idx.NewBatch()
 		for i := range docs {
-			if err := indexDoc(b, &docs[i]); err != nil {
+			if err := s.indexDoc(b, &docs[i]); err != nil {
 				return err
 			}
 		}
@@ -1351,7 +1359,19 @@ func (s *Shard) RebuildIndex() error {
 	return nil
 }
 
-func indexDoc(b *bleve.Batch, d *DocRec) error {
+func (s *Shard) indexDoc(b *bleve.Batch, d *DocRec) error {
+	if em := s.esMap.Load(); em != nil {
+		var src map[string]any
+		if err := decodeJSONNumber(d.Source, &src); err != nil {
+			return err
+		}
+		doc := esBleveDoc(d.ID, src, em.fieldsFor(src))
+		if !allFieldOff(s.im) {
+			// the index asked for _all (index.brief.all_field)
+			doc.AddField(document.NewCompositeFieldWithIndexingOptions("_all", true, nil, nil, index.IndexField))
+		}
+		return b.IndexAdvanced(doc)
+	}
 	var m map[string]any
 	if err := json.Unmarshal(d.Source, &m); err != nil {
 		return err
@@ -1376,7 +1396,7 @@ func (s *Shard) reindexAfterRewrite(affected map[string]bool, r uint64) {
 		if d == nil {
 			b.Delete(id)
 		} else {
-			indexDoc(b, d)
+			s.indexDoc(b, d)
 		}
 	}
 	b.SetInternal([]byte(briefSeqKey), []byte(fmt.Sprint(s.indexed.Load())))
@@ -1454,7 +1474,7 @@ func (s *Shard) indexOnce() (bool, error) {
 		}
 		if d == nil {
 			b.Delete(id)
-		} else if err := indexDoc(b, d); err != nil {
+		} else if err := s.indexDoc(b, d); err != nil {
 			return false, err
 		}
 	}

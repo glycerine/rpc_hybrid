@@ -85,3 +85,73 @@ func esBleveDoc(id string, src map[string]any, fields map[string]*esField) *docu
 	}
 	return doc
 }
+
+// esShardMap is an ES index's mappings, as a shard indexes under them.
+type esShardMap struct {
+	mappings map[string]any
+	fields   map[string]*esField
+}
+
+// SetESDef gives the shard its index's Elasticsearch definition
+// (esIndexDef JSON; empty: none, documents indexed natively). Documents
+// indexed after are indexed under its mappings.
+func (s *Shard) SetESDef(es []byte) {
+	if len(es) == 0 {
+		s.esMap.Store(nil)
+		return
+	}
+	var def esIndexDef
+	if decodeJSONNumber(es, &def) != nil {
+		return
+	}
+	if def.Mappings == nil {
+		def.Mappings = map[string]any{}
+	}
+	s.esMap.Store(&esShardMap{mappings: def.Mappings, fields: esFieldTable(def.Mappings)})
+}
+
+// fieldsFor is the field table a document is indexed under: the
+// mappings', with what dynamic mapping adds for src (as its write did)
+// when src has a path they lack.
+func (m *esShardMap) fieldsFor(src map[string]any) map[string]*esField {
+	if !esNeedsDynamic(src, m.fields, "") {
+		return m.fields
+	}
+	nm, changed, err := applyDynamic(m.mappings, src)
+	if err != nil || !changed {
+		return m.fields
+	}
+	return esFieldTable(nm)
+}
+
+// esNeedsDynamic reports whether obj (at prefix) has a path fields
+// lacks.
+func esNeedsDynamic(obj map[string]any, fields map[string]*esField, prefix string) bool {
+	for k, v := range obj {
+		p := k
+		if prefix != "" {
+			p = prefix + "." + k
+		}
+		if fields[p] == nil {
+			return true
+		}
+		if esValueNeedsDynamic(v, fields, p) {
+			return true
+		}
+	}
+	return false
+}
+
+func esValueNeedsDynamic(v any, fields map[string]*esField, p string) bool {
+	switch x := v.(type) {
+	case map[string]any:
+		return esNeedsDynamic(x, fields, p)
+	case []any:
+		for _, e := range x {
+			if esValueNeedsDynamic(e, fields, p) {
+				return true
+			}
+		}
+	}
+	return false
+}

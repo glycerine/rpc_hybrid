@@ -375,7 +375,7 @@ func (n *Node) reconcile(v *view) {
 		lr := n.reps[k]
 		n.mu.Unlock()
 		if lr == nil {
-			sh, err := OpenShard(ShardConfig{Key: k, UUID: w.meta.UUID, Dir: n.shardDir(k, w.meta.UUID), Mapping: w.meta.Mapping, KeepOps: n.cfg.KeepOps, StoreFormat: n.cfg.StoreFormat})
+			sh, err := OpenShard(ShardConfig{Key: k, UUID: w.meta.UUID, Dir: n.shardDir(k, w.meta.UUID), Mapping: w.meta.Mapping, KeepOps: n.cfg.KeepOps, StoreFormat: n.cfg.StoreFormat, ES: w.meta.ES})
 			if err != nil {
 				log.Printf("brief %s: open %s: %v", self, k, err)
 				continue
@@ -394,6 +394,9 @@ func (n *Node) reconcile(v *view) {
 		}
 		if !lr.durSet || lr.durNat != w.meta.Durability || !bytes.Equal(lr.durES, w.meta.ES) {
 			lr.sh.SetDurability(w.meta.SyncPolicy())
+			if !bytes.Equal(lr.durES, w.meta.ES) {
+				lr.sh.SetESDef(w.meta.ES)
+			}
 			lr.durSet, lr.durNat, lr.durES = true, w.meta.Durability, w.meta.ES
 		}
 		lr.rep.SetConfig(w.cfg, w.members)
