@@ -287,6 +287,23 @@ One `*Shard` per replica: a yogadb `FlexDB` and a bleve index.
 | `v/<seq:%016x>` | the raw source of the doc version op `seq` wrote: stored **once** |
 | `m/meta` | `ShardMeta{Index, UUID, Shard, LCP, GCP, KnownTerm, SyncedTerm, OplogLow}` |
 
+**Store formats** (`ShardMeta.Format`). Format 1 (inline) is the layout
+before store-once: each doc and op record carries its source, and there
+is no `v/`. Format 2 is the layout above. Both are read; a store whose
+recorded format is newer than the binary's is refused at open, and a
+store is marked format 2 when a binary writing format 2 opens it. Binaries
+from before formats were recorded misread format 2, so:
+
+- a file copy is made only to a taker that reports it reads the store's
+  format (`ReplicateResp.MaxFormat` at `KindFileBegin`; an older taker
+  reports nothing); any other taker gets a page copy, whose docs carry
+  their sources;
+- replication frames carry sources whatever the format;
+- `brief serve -store-format 1` (`NodeConfig.StoreFormat`) writes format
+  1, so a rolling upgrade can be rolled back: upgrade every node with
+  it, then restart them without it once none will be downgraded.
+
+
 `Prev` is the before-image used for rollback (TLA §1.2). A version's source
 is needed while it is a current doc, while the op that wrote it is in the
 op log, and while the op that replaced it is (as that op's `Prev`); the

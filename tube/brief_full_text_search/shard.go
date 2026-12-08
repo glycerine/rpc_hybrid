@@ -105,6 +105,14 @@ const (
 	maxStoreFormat = storeFormatOnce
 )
 
+// writeFormat is the record format a shard of cfg writes.
+func writeFormat(cfg ShardConfig) int {
+	if cfg.StoreFormat == storeFormatInline {
+		return storeFormatInline
+	}
+	return maxStoreFormat
+}
+
 // testTakerMaxFormat (tests only), when set, is the MaxFormat a file
 // copy taker reports, as a taker from an older binary would.
 var testTakerMaxFormat atomic.Int64
@@ -229,6 +237,9 @@ func buildMapping(raw []byte) (*mapping.IndexMappingImpl, error) {
 
 // OpenShard opens (or creates) a replica.
 func OpenShard(cfg ShardConfig) (*Shard, error) {
+	if cfg.StoreFormat < 0 || cfg.StoreFormat > maxStoreFormat {
+		return nil, fmt.Errorf("brief: store format %d: this binary writes formats %d to %d", cfg.StoreFormat, storeFormatInline, maxStoreFormat)
+	}
 	if cfg.KeepOps <= 0 {
 		cfg.KeepOps = 10000
 	}
@@ -270,8 +281,21 @@ func OpenShard(cfg ShardConfig) (*Shard, error) {
 			return nil, fmt.Errorf("brief: shard dir %q holds %s/%d uuid %s, not %s uuid %s",
 				cfg.Dir, s.meta.Index, s.meta.Shard, s.meta.UUID, cfg.Key, cfg.UUID)
 		}
+		if s.meta.Format > maxStoreFormat {
+			s.db.Close()
+			return nil, fmt.Errorf("brief: shard dir %q holds store format %d; this binary reads formats up to %d",
+				cfg.Dir, s.meta.Format, maxStoreFormat)
+		}
+		// a store that will now get records of a newer format says so
+		if f := writeFormat(cfg); f > max(s.meta.Format, storeFormatInline) {
+			s.meta.Format = f
+			if err := s.update(func(tx *storeTx) error { return putMeta(tx, &s.meta) }); err != nil {
+				s.db.Close()
+				return nil, err
+			}
+		}
 	} else {
-		s.meta = ShardMeta{Index: cfg.Key.Index, Shard: cfg.Key.Shard, UUID: cfg.UUID, OplogLow: 1}
+		s.meta = ShardMeta{Index: cfg.Key.Index, Shard: cfg.Key.Shard, UUID: cfg.UUID, OplogLow: 1, Format: writeFormat(cfg)}
 		if err := s.update(func(tx *storeTx) error { return putMeta(tx, &s.meta) }); err != nil {
 			s.db.Close()
 			return nil, err
@@ -413,6 +437,9 @@ func setDoc(tx *storeTx, id string, d *DocRec) error {
 		}
 		return tx.Delete(docKey(id))
 	}
+	if tx.inline {
+		return putMsg(tx, docKey(id), d)
+	}
 	if err := putSource(tx, d); err != nil {
 		return err
 	}
@@ -422,6 +449,9 @@ func setDoc(tx *storeTx, id string, d *DocRec) error {
 // putOp appends op to the op log, its source and before-image's
 // source out of line.
 func putOp(tx *storeTx, op *OpRec) error {
+	if tx.inline {
+		return putMsg(tx, opKey(op.Seq), op)
+	}
 	if op.Kind == KindIndex && op.Source != nil {
 		if err := putSource(tx, &DocRec{Seq: op.Seq, Source: op.Source}); err != nil {
 			return err
@@ -506,6 +536,7 @@ func (s *Shard) isClosed() bool {
 // nothing is written.
 func (s *Shard) update(fn func(tx *storeTx) error) error {
 	tx := newStoreTx(s.db)
+	tx.inline = s.cfg.StoreFormat == storeFormatInline
 	if err := fn(tx); err != nil {
 		return err
 	}
@@ -727,7 +758,7 @@ func (s *Shard) applyOne(tx *storeTx, term int64, seq uint64, r WriteReq) (Write
 }
 
 // writeOp applies op to d/ and appends it to o/; its source is stored
-// once, in v/<seq>.
+// once, in v/<seq> (or, in storeFormatInline, in both records).
 func writeOp(tx *storeTx, op *OpRec) error {
 	var d *DocRec
 	if op.Kind == KindIndex {
@@ -738,6 +769,9 @@ func writeOp(tx *storeTx, op *OpRec) error {
 	}
 	if d != nil {
 		d.stored = true // setDoc stored it
+	}
+	if tx.inline {
+		return putOp(tx, op) // with its source, as setDoc's record has
 	}
 	m := *op
 	m.Source, m.Size = nil, int64(len(op.Source)) // in v/<seq> (setDoc) or, a delete, none

@@ -24,6 +24,8 @@ import (
 type storeTx struct {
 	db      *yogadb.FlexDB
 	pending map[string]pendingKV
+	// inline: write records in storeFormatInline (sources in them)
+	inline bool
 }
 
 type pendingKV struct {

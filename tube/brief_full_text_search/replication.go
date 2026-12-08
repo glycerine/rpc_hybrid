@@ -1135,6 +1135,13 @@ func (r *Replica) fileCopy(p *pump, term int64) error {
 	abort := func() {
 		r.call(p.peer, &ReplicateReq{Term: term, Kind: KindFileAbort})
 	}
+	// a taker that cannot read this store's records (an older binary:
+	// MaxFormat 0) gets pages, which carry sources inline
+	if max(resp.MaxFormat, storeFormatInline) < sh.Meta().Format {
+		abort()
+		return fmt.Errorf("%w: the taker reads store formats up to %d, this store is format %d",
+			ErrNoFileCopy, max(resp.MaxFormat, storeFormatInline), sh.Meta().Format)
+	}
 	img, err := sh.SnapshotDocs(filepath.Join(sh.cfg.Dir, "copy-view-"+randomHex(6)))
 	if err != nil {
 		abort()
@@ -1319,7 +1326,11 @@ func (r *Replica) handleReplicate(ctx context.Context, req *ReplicateReq) (*Repl
 		}
 		r.fileStaging, r.fileTerm, r.fileRelease, r.fileGiver = staging, req.Term, release, req.File
 		r.recPeer(req.Primary, "index")
-		return &ReplicateResp{LCP: m.LCP, Path: staging}, nil
+		maxFormat := maxStoreFormat
+		if f := testTakerMaxFormat.Load(); f != 0 {
+			maxFormat = int(f)
+		}
+		return &ReplicateResp{LCP: m.LCP, Path: staging, MaxFormat: maxFormat}, nil
 	case KindFileStatus:
 		if r.fileStaging == "" || r.fileGiver != req.File || r.fileTerm != req.Term {
 			return &ReplicateResp{LCP: m.LCP, Activity: -1}, nil

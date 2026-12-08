@@ -17,6 +17,7 @@ import (
 )
 
 type serveOpts struct {
+	storeFormat           int
 	localTestModeNumNodes int
 	dataDir               string
 	openSearchApiAddr     string
@@ -39,6 +40,7 @@ func serve(ctx context.Context, args []string, stderr io.Writer, ready func([]st
 	fs := flag.NewFlagSet("brief serve", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	var o serveOpts
+	fs.IntVar(&o.storeFormat, "store-format", 0, "record format shards write: 0 the newest; 1 the inline format of binaries from before store-once, so that a rolling upgrade can still be rolled back (switch to 0 once every node runs this binary)")
 	fs.IntVar(&o.localTestModeNumNodes, "local", 0, "run an in-process cluster of N nodes (no Tube needed)")
 	fs.StringVar(&o.dataDir, "data", "", "data directory (shards, and the control plane in -local mode); empty = memory only")
 	fs.StringVar(&o.openSearchApiAddr, "http", "127.0.0.1:9200", "HTTP listen address: the OpenSearch API at / (Elasticsearch clients get its Elasticsearch dialect), Brief's own API under /_brief/ (in -local mode node i uses port+i)")
@@ -199,8 +201,9 @@ func serveTube(ctx context.Context, o serveOpts, stderr io.Writer, ready func([]
 	node, err := brief.StartNode(ctx, brief.NodeConfig{
 		Info: brief.NodeInfo{ID: cfg.MyName, Addr: adv, HTTP: httpURL, Domain: o.failureDomain},
 		CP:   cp, Transport: tr, Files: files, Membership: mem, DataDir: o.dataDir,
-		Planner:    brief.PlannerConfig{R: o.replicas},
-		ClockDrift: cfg.ClockDriftBound,
+		Planner:     brief.PlannerConfig{R: o.replicas},
+		ClockDrift:  cfg.ClockDriftBound,
+		StoreFormat: o.storeFormat,
 	})
 	if err != nil {
 		ln.Close()
