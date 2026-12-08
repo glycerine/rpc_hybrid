@@ -71,6 +71,9 @@ func (a *esAPI) secRoutes() {
 		a.secRoute("GET", base+"/api/securityconfig", "", a.secAdmin("config", func(q *esReq, sn *osSecSnap, u *osSecUser) error {
 			return q.ok(map[string]any{"config": sn.of("config")})
 		}))
+		a.secRoute("GET", base+"/api/audit", "", a.secAdmin("audit", a.secAuditGet))
+		a.secRoute("PATCH", base+"/api/audit", "", a.secAdmin("audit", a.secAuditPatch))
+		a.secRoute("PUT", base+"/api/audit/config", "", a.secAdmin("audit", a.secAuditPut))
 		a.secRoute("GET", base+"/api/tenancy/config", "", a.secAdmin("tenants", a.secTenancyGet))
 		a.secRoute("PUT", base+"/api/tenancy/config", "", a.secAdmin("tenants", a.secTenancyPut))
 		for _, typ := range osSecAPITypes {

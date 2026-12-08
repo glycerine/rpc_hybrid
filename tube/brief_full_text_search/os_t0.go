@@ -121,7 +121,12 @@ func (a *esAPI) osUnrouted(q *esReq, segs []string) error {
 			with("index", name).with("index_uuid", "_na_")
 	}
 	if len(allowed) > 0 && !allowed[r.Method] {
-		ms := osMethodOrder(allowed)
+		var ms []string
+		if len(segs) > 1 && (segs[0] == "_plugins" || segs[0] == "_opendistro") && segs[1] == "_security" {
+			ms = osSecMethodOrder(allowed)
+		} else {
+			ms = osMethodOrder(allowed)
+		}
 		e := &esError{Status: 405, Type: "method_not_allowed", Plain: true, Allow: strings.Join(ms, ","),
 			Reason: fmt.Sprintf("Incorrect HTTP method for uri [%s] and method [%s], allowed: [%s]",
 				r.URL.RequestURI(), r.Method, strings.Join(ms, ", "))}
@@ -144,6 +149,18 @@ func osHasHead(pattern []string) bool {
 }
 
 // osMethodOrder lists methods in the order OpenSearch prints them.
+// osSecMethodOrder is the order the Security plugin's REST API lists
+// allowed methods in (DELETE, PATCH, GET, PUT as 3.10.1 answers).
+func osSecMethodOrder(set map[string]bool) []string {
+	var out []string
+	for _, m := range []string{"DELETE", "PATCH", "GET", "PUT", "POST", "HEAD"} {
+		if set[m] {
+			out = append(out, m)
+		}
+	}
+	return out
+}
+
 func osMethodOrder(set map[string]bool) []string {
 	var out []string
 	for _, m := range []string{"GET", "PUT", "POST", "HEAD", "DELETE"} {

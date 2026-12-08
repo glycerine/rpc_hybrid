@@ -92,7 +92,7 @@ func TestOS_SecurityAuditEvents(t *testing.T) {
 				t.Errorf("%s: no %s: %v", e["audit_category"], k, e)
 			}
 		}
-		if e["audit_format_version"] != 4.0 || e["audit_request_origin"] != "REST" {
+		if fmt.Sprint(e["audit_format_version"]) != "4" || e["audit_request_origin"] != "REST" {
 			t.Errorf("event %v", e)
 		}
 	}
@@ -113,8 +113,14 @@ func TestOS_SecurityAuditEvents(t *testing.T) {
 	if mp[0]["audit_request_effective_user"] != "audu" || mp[0]["audit_request_privilege"] != "indices:data/read/mget" || mp[0]["audit_request_layer"] != "TRANSPORT" || mp[0]["audit_request_auth_method"] != "basic" {
 		t.Errorf("MISSING_PRIVILEGES %v", mp[0])
 	}
-	ie := osAuditOf(evs, "INDEX_EVENT")
-	if len(ie) != 1 || ie[0]["audit_request_privilege"] != "indices:admin/create" || jsonStr(ie[0]["audit_trace_indices"]) != `["aud-1"]` {
+	// (the polling's _refresh is an index admin action too)
+	var ie []map[string]any
+	for _, e := range osAuditOf(evs, "INDEX_EVENT") {
+		if e["audit_request_privilege"] == "indices:admin/create" {
+			ie = append(ie, e)
+		}
+	}
+	if len(ie) != 1 || jsonStr(ie[0]["audit_trace_indices"]) != `["aud-1"]` {
 		t.Errorf("INDEX_EVENT %v", ie)
 	} else {
 		has(ie[0], "audit_request_layer", "audit_request_privilege")

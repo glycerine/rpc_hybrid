@@ -41,7 +41,7 @@ import (
 const osSecIndex = ".opendistro_security"
 
 // osSecTypes are the configuration types, the documents of osSecIndex.
-var osSecTypes = []string{"config", "internalusers", "roles", "rolesmapping", "actiongroups", "tenants"}
+var osSecTypes = []string{"config", "internalusers", "roles", "rolesmapping", "actiongroups", "tenants", "audit"}
 
 // os_security_defaults.json is OpenSearch 3.10.1's demo configuration
 // (roles, action groups, role mappings, tenants and config) as its security
@@ -217,6 +217,7 @@ func (s *osSecurity) ensure(ctx context.Context) error {
 		}
 		seed := osSecDefaults()
 		seed["internalusers"] = map[string]any{}
+		seed["audit"] = map[string]any{"config": osAuditDemo()}
 		for typ, m := range s.cfg.Config {
 			if seed[typ] == nil {
 				seed[typ] = map[string]any{}
@@ -405,6 +406,11 @@ func (s *osSecurity) update(ctx context.Context, typ string, f func(cur map[stri
 			s.mu.Lock()
 			s.snap = nil
 			s.mu.Unlock()
+			var ver int64
+			if it != nil {
+				ver = it.res.Version
+			}
+			s.auditConfigWrite(ctx, typ, !d.found, ver)
 			return nil
 		}
 		if it == nil || it.err == nil || it.err.Status != 409 || attempt >= 8 {
@@ -583,11 +589,16 @@ func (s *osSecurity) gate(q *esReq, rt *esRoute) (done bool, err error) {
 	}
 	u := s.authenticate(sn, q.r)
 	if u == nil {
+		if name, _, ok := q.r.BasicAuth(); ok {
+			s.audit(sn, q.r, &osAuditEvent{category: "FAILED_LOGIN", layer: "REST", user: name, path: q.r.URL.Path})
+		}
 		osSecUnauthorized(q)
 		return true, nil
 	}
 	q.ctx = context.WithValue(q.ctx, osSecUserKey{}, u)
-	return false, s.authorize(q, sn, u, rt)
+	err = s.authorize(q, sn, u, rt)
+	s.auditGate(q, sn, u, rt, err)
+	return false, err
 }
 
 func osSecIsHealth(p []string) bool {
