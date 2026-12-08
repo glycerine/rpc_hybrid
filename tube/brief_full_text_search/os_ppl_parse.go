@@ -625,6 +625,12 @@ func (p *pplParser) command() (pplCmd, error) {
 	case "where", "fields", "table", "stats", "sort", "head", "eval", "rename", "dedup", "top", "rare", "parse", "fillnull",
 		"eventstats", "timechart":
 	default:
+		if pplMoreCommands[kw] {
+			if err := p.advance(); err != nil {
+				return nil, err
+			}
+			return p.moreCommand(kw, t)
+		}
 		return nil, p.syntaxErr(t.pos, t.text, fmt.Sprintf("extraneous input '%s' expecting <EOF>", t.text))
 	}
 	if err := p.advance(); err != nil {

@@ -164,6 +164,11 @@ func (a *esAPI) pplRun(q *esReq, src string) (t *pplTable, err error) {
 	if err != nil {
 		return nil, err
 	}
+	return a.pplEval(q, cmds, src)
+}
+
+// pplEval evaluates parsed commands (a query, or a subsearch).
+func (a *esAPI) pplEval(q *esReq, cmds []pplCmd, src string) (t *pplTable, err error) {
 	// the plugin pushes a sort below a head on the index scan: head N |
 	// sort sorts the documents, then takes N
 	pushable := true
@@ -190,7 +195,7 @@ func (a *esAPI) pplRun(q *esReq, src string) (t *pplTable, err error) {
 		return nil, err
 	}
 	for _, c := range cmds[1:] {
-		if err := t.apply(c); err != nil {
+		if err := a.pplApply(q, t, c, src); err != nil {
 			return nil, err
 		}
 	}
@@ -498,4 +503,37 @@ func (a *esAPI) pplExplain(q *esReq) error {
 	q.w.WriteHeader(http.StatusOK)
 	_, err = q.w.Write(out.Bytes())
 	return err
+}
+
+// pplApply applies a command; lookup, join and append read another
+// source first.
+func (a *esAPI) pplApply(q *esReq, t *pplTable, c pplCmd, src string) error {
+	switch c := c.(type) {
+	case *pplLookupCmd:
+		rt, err := a.pplSource(q.ctx, &pplSourceCmd{indices: []pplName{c.index}}, src)
+		if err != nil {
+			return err
+		}
+		return t.lookupWith(c, rt)
+	case *pplJoinCmd:
+		var rt *pplTable
+		var err error
+		if c.sub != nil {
+			rt, err = a.pplEval(q, c.sub, src)
+		} else {
+			rt, err = a.pplSource(q.ctx, &pplSourceCmd{indices: c.index}, src)
+		}
+		if err != nil {
+			return err
+		}
+		return t.joinWith(c, rt)
+	case *pplAppendCmd:
+		rt, err := a.pplEval(q, c.sub, src)
+		if err != nil {
+			return err
+		}
+		t.appendWith(rt)
+		return nil
+	}
+	return t.apply(c)
 }

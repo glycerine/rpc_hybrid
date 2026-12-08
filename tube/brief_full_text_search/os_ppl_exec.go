@@ -31,6 +31,9 @@ type pplCol struct {
 type pplSchema struct {
 	cols []pplCol
 	src  string // the query, for error positions
+	// aliases of a join's sides: a name "<alias>.f" is the column
+	// <prefix>f, else f
+	aliases map[string]string
 }
 
 type pplTable struct {
@@ -43,6 +46,23 @@ type pplTable struct {
 }
 
 func (s *pplSchema) find(name string) int {
+	if i := s.exact(name); i >= 0 {
+		return i
+	}
+	if a, rest, ok := strings.Cut(name, "."); ok && s.aliases != nil {
+		if pre, ok := s.aliases[a]; ok {
+			if pre != "" {
+				if i := s.exact(pre + rest); i >= 0 {
+					return i
+				}
+			}
+			return s.exact(rest)
+		}
+	}
+	return -1
+}
+
+func (s *pplSchema) exact(name string) int {
 	for i, c := range s.cols {
 		if c.name == name {
 			return i
@@ -919,6 +939,9 @@ func (t *pplTable) apply(cmd pplCmd) error {
 	case *pplFillnullCmd:
 		return t.fillnull(c)
 	default:
+		if ok, err := t.applyMore(cmd); ok {
+			return err
+		}
 		return fmt.Errorf("ppl: unsupported command %T", cmd)
 	}
 	return nil

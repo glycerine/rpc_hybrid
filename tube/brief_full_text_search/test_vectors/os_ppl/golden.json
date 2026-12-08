@@ -257,7 +257,7 @@
  "source=ppl-*,ppl-t | stats count()": {
   "status": 200,
   "content_type": "application/json; charset=UTF-8",
-  "body": "{\n  \"schema\": [\n    {\n      \"name\": \"count()\",\n      \"type\": \"bigint\"\n    }\n  ],\n  \"datarows\": [\n    [\n      511\n    ]\n  ],\n  \"total\": 1,\n  \"size\": 1\n}"
+  "body": "{\n  \"schema\": [\n    {\n      \"name\": \"count()\",\n      \"type\": \"bigint\"\n    }\n  ],\n  \"datarows\": [\n    [\n      515\n    ]\n  ],\n  \"total\": 1,\n  \"size\": 1\n}"
  },
  "source=ppl-logs | dedup 2 extension | fields extension, bytes": {
   "status": 200,
