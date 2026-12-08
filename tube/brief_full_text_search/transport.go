@@ -26,7 +26,10 @@ type ErrNoReplica struct{ Shard string }
 
 func (e ErrNoReplica) Error() string { return "brief: no replica of " + e.Shard + " here" }
 
-// Handler serves one request. req is the greenpack payload.
+// Handler serves one request. req is the greenpack payload: the
+// handler's own, which no one changes afterwards, so what it decodes
+// from req may point into it. Likewise the reply it returns must be
+// bytes it will not change (a fresh encoding).
 type Handler func(ctx context.Context, from NodeID, method string, req []byte) ([]byte, error)
 
 // Transport is the data plane: request/response calls between nodes.
@@ -45,9 +48,17 @@ func encode(v msgp.Marshaler) ([]byte, error) {
 	return v.MarshalMsg(nil)
 }
 
+// decode decodes a received request or reply b into v, with v's []byte
+// fields (doc sources) pointing into b rather than copied out of it.
+// Every transport hands a receiver bytes it alone holds (a fresh
+// network buffer, or a fresh encoding), and nothing changes them
+// afterwards.
 func decode(b []byte, v msgp.Unmarshaler) error {
 	if v == nil || isNilPtr(v) || len(b) == 0 {
 		return nil
+	}
+	if c, ok := v.(cfgUnmarshaler); ok {
+		return unmarshalAliasing(b, c)
 	}
 	return unmarshalMsg(b, v)
 }
@@ -141,7 +152,7 @@ func envelopeOf(body []byte, err error) []byte {
 
 func openEnvelope(b []byte, resp msgp.Unmarshaler) error {
 	var env Envelope
-	if err := unmarshalMsg(b, &env); err != nil {
+	if err := unmarshalAliasing(b, &env); err != nil {
 		return fmt.Errorf("brief: bad reply: %w", err)
 	}
 	if env.Err != nil {

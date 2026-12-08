@@ -81,7 +81,7 @@ func (t *RPCTransport) serve(req *rpc.Message, reply *rpc.Message) error {
 		return ErrClosed
 	}
 	var f RPCFrame
-	if err := unmarshalMsg(req.JobSerz, &f); err != nil {
+	if err := unmarshalAliasing(req.JobSerz, &f); err != nil {
 		return fmt.Errorf("brief: bad frame: %w", err)
 	}
 	ctx := context.Background()
