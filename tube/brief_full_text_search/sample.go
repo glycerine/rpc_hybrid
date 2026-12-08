@@ -81,7 +81,7 @@ func DocsFromDir(dir string, exts []string) ([]WriteReq, error) {
 // dir at or under one of them is an error (ErrInStorage).
 func DocsFromDirExcluding(dir string, exts, exclude []string) ([]WriteReq, error) {
 	var out []WriteReq
-	err := walkDirDocs(dir, exts, exclude, func(d WriteReq, _ string) error {
+	err := walkDirDocs(dir, exts, exclude, fileDoc, func(d WriteReq, _ string) error {
 		out = append(out, d)
 		return nil
 	}, nil)
@@ -161,7 +161,7 @@ func skipName(name string) bool {
 // each it passes over; dir itself inside one is an error. A dir with a
 // _ name in its path is passed over too (UnderscoreNamed). An error from
 // fn stops the walk and is returned.
-func walkDirDocs(dir string, exts, exclude []string, fn func(doc WriteReq, path string) error, skipped func(path, why string)) error {
+func walkDirDocs(dir string, exts, exclude []string, mk docMaker, fn func(doc WriteReq, path string) error, skipped func(path, why string)) error {
 	if len(exts) == 0 {
 		exts = DefaultTextExts
 	}
@@ -226,7 +226,7 @@ func walkDirDocs(dir string, exts, exclude []string, fn func(doc WriteReq, path 
 			return nil
 		}
 		rel, _ := filepath.Rel(abs, shown)
-		if doc, ok := fileDoc(shown, rel); ok {
+		if doc, ok := mk(shown, rel); ok {
 			return fn(doc, shown)
 		}
 		return nil
@@ -283,6 +283,21 @@ func WalkPaths(paths []string, exts []string, fn func(doc WriteReq, path string)
 // skipped why, and a path named at or under one is an error wrapping
 // ErrInStorage, found before any document is made.
 func WalkPathsExcluding(paths, exts, exclude []string, fn func(doc WriteReq, path string) error, skipped func(path, why string)) error {
+	return walkPaths(paths, exts, exclude, fileDoc, fn, skipped)
+}
+
+// WalkFilesByPath is WalkPathsExcluding for files kept by path (brief
+// index): each doc is a FileRef, with no Source (FileRefSpec), for
+// _bulk?brief_files=true.
+func WalkFilesByPath(paths, exts, exclude []string, fn func(doc WriteReq, path string) error, skipped func(path, why string)) error {
+	return walkPaths(paths, exts, exclude, FileRefSpec, fn, skipped)
+}
+
+// docMaker makes the document for the file at absolute path p, shown as
+// rel, or reports that the file makes none.
+type docMaker func(p, rel string) (WriteReq, bool)
+
+func walkPaths(paths, exts, exclude []string, mk docMaker, fn func(doc WriteReq, path string) error, skipped func(path, why string)) error {
 	abss := make([]string, len(paths))
 	for i, path := range paths {
 		abs, err := filepath.Abs(path)
@@ -311,7 +326,7 @@ func WalkPathsExcluding(paths, exts, exclude []string, fn func(doc WriteReq, pat
 			return err
 		}
 		if info.IsDir() {
-			if err := walkDirDocs(abs, exts, exclude, once, skipped); err != nil {
+			if err := walkDirDocs(abs, exts, exclude, mk, once, skipped); err != nil {
 				return err
 			}
 			continue
@@ -322,7 +337,7 @@ func WalkPathsExcluding(paths, exts, exclude []string, fn func(doc WriteReq, pat
 			}
 			continue
 		}
-		d, ok := fileDoc(abs, filepath.Base(abs))
+		d, ok := mk(abs, filepath.Base(abs))
 		if !ok {
 			if skipped != nil {
 				skipped(abs, fmt.Sprintf("binary, over %d MB, or not a regular file", MaxFileDocBytes>>20))

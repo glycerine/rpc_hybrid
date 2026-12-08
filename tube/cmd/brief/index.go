@@ -16,7 +16,18 @@ import (
 	brief "github.com/glycerine/rpc_hybrid/tube/brief_full_text_search"
 )
 
-const indexUsage = `usage: brief index [-url http://host:9200] [-shards N] [-ext .md,.txt] <index> <path>...
+const indexUsage = `usage: brief index|copyin [-url http://host:9200] [-shards N] [-ext .md,.txt] <index> <path>...
+
+brief index keeps each file by its path: the node stores the file's
+path, size, mtime and hash, not its text, and reads the file whenever
+its document is wanted. The node reads the files itself, at the same
+absolute paths, so it must be able to (on another host, they must be
+there too: jsync puts them at the same paths on every replica). You
+guarantee the files stay where they are, unchanged, for as long as the
+index does: a file moved, removed or changed reads back as an error
+naming it (search still lists it, without its text) until it is indexed
+again or deindexed. brief copyin copies each file's text into the node
+instead, which keeps it whatever becomes of the file.
 
 Indexes into <index> (created if it does not exist) every file named,
 whatever its type, and every text file under each directory named
@@ -35,8 +46,14 @@ flags:
 // its own -v) lists each file as it is sent. It says at once what it is
 // doing, sends documents in batches while it walks, reports progress
 // every few seconds, and prints the reason of every failed document.
-func indexCmd(ctx context.Context, args []string, stdout, stderr io.Writer, verbose bool) int {
-	fs := flag.NewFlagSet("brief index", flag.ContinueOnError)
+func indexCmd(ctx context.Context, args []string, stdout, stderr io.Writer, verbose, byPath bool) int {
+	name := "brief copyin"
+	walk, query := brief.WalkPathsExcluding, ""
+	if byPath {
+		name = "brief index"
+		walk, query = brief.WalkFilesByPath, "brief_files=true"
+	}
+	fs := flag.NewFlagSet(name, flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	base := fs.String("url", envOr("BRIEF_URL", "http://127.0.0.1:9200"), "a node's HTTP API base URL ($BRIEF_URL)")
 	shards := fs.Int("shards", 0, "shards of the index if it is created (power of two; 0 = the default)")
@@ -51,7 +68,7 @@ func indexCmd(ctx context.Context, args []string, stdout, stderr io.Writer, verb
 		return 2
 	}
 	if len(pos) < 2 {
-		fmt.Fprintln(stderr, "brief index: want an index name and at least one path")
+		fmt.Fprintln(stderr, name+": want an index name and at least one path")
 		fs.Usage()
 		return 2
 	}
@@ -61,9 +78,9 @@ func indexCmd(ctx context.Context, args []string, stdout, stderr io.Writer, verb
 		el = strings.Split(*exts, ",")
 	}
 	a := &adminClient{base: strings.TrimRight(*base, "/"), http: &http.Client{Timeout: 5 * time.Minute}, stdout: stdout}
-	fmt.Fprintf(stderr, "brief index: indexing %s into %q at %s\n", strings.Join(paths, " "), index, a.base)
+	fmt.Fprintf(stderr, name+": indexing %s into %q at %s\n", strings.Join(paths, " "), index, a.base)
 	if err := a.ensureIndex(ctx, index, *shards); err != nil {
-		fmt.Fprintln(stderr, "brief index:", err)
+		fmt.Fprintln(stderr, name+":", err)
 		return 1
 	}
 	var (
@@ -75,44 +92,44 @@ func indexCmd(ctx context.Context, args []string, stdout, stderr io.Writer, verb
 	)
 	send := func(batches [][]byte) error {
 		for _, body := range batches {
-			n, failed, err := a.bulkItems(ctx, index, body)
+			n, failed, err := a.bulkItemsQ(ctx, index, query, body)
 			if err != nil {
 				return err
 			}
 			for _, f := range failed {
-				fmt.Fprintf(stderr, "brief index: failed: %s\n", f)
+				fmt.Fprintf(stderr, name+": failed: %s\n", f)
 			}
 			sent += n
 			nfail += len(failed)
 		}
 		if !verbose && time.Since(lastNote) >= 2*time.Second {
-			fmt.Fprintf(stderr, "brief index: %d files sent so far\n", sent)
+			fmt.Fprintf(stderr, name+": %d files sent so far\n", sent)
 			lastNote = time.Now()
 		}
 		return nil
 	}
 	exclude, err := a.storageDirs(ctx)
 	if err != nil {
-		fmt.Fprintln(stderr, "brief index:", err)
+		fmt.Fprintln(stderr, name+":", err)
 		return 1
 	}
-	err = brief.WalkPathsExcluding(paths, el, exclude, func(d brief.WriteReq, path string) error {
+	err = walk(paths, el, exclude, func(d brief.WriteReq, path string) error {
 		walked++
 		if verbose {
-			fmt.Fprintf(stderr, "brief index: %s\n", path)
+			fmt.Fprintf(stderr, name+": %s\n", path)
 		}
 		if b.add(d) {
 			return send(b.batches())
 		}
 		return nil
 	}, func(p, why string) {
-		fmt.Fprintf(stderr, "brief index: skipped %s (%s)\n", p, why)
+		fmt.Fprintf(stderr, name+": skipped %s (%s)\n", p, why)
 	})
 	if err == nil {
 		err = send(b.batches())
 	}
 	if err != nil {
-		fmt.Fprintln(stderr, "brief index:", err)
+		fmt.Fprintln(stderr, name+":", err)
 		return 1
 	}
 	if nfail > 0 {

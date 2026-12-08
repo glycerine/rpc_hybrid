@@ -303,7 +303,16 @@ func (a *adminClient) bulk(ctx context.Context, index string, ndjson []byte) err
 // and a line per failed item: its op, id, status and error (type and
 // reason). err is for the request as a whole.
 func (a *adminClient) bulkItems(ctx context.Context, index string, ndjson []byte) (n int, failed []string, err error) {
-	out, err := a.do(ctx, "POST", "/"+url.PathEscape(index)+"/_bulk", ndjson, "application/x-ndjson")
+	return a.bulkItemsQ(ctx, index, "", ndjson)
+}
+
+// bulkItemsQ is bulkItems with a query string (without its "?").
+func (a *adminClient) bulkItemsQ(ctx context.Context, index, query string, ndjson []byte) (n int, failed []string, err error) {
+	path := "/" + url.PathEscape(index) + "/_bulk"
+	if query != "" {
+		path += "?" + query
+	}
+	out, err := a.do(ctx, "POST", path, ndjson, "application/x-ndjson")
 	if err != nil {
 		return 0, nil, err
 	}
@@ -422,8 +431,12 @@ const (
 // own, so a large file travels alone.
 func (b *docBatcher) add(d brief.WriteReq) bool {
 	meta, _ := json.Marshal(map[string]any{"index": map[string]string{"_id": d.ID}})
+	src := d.Source
+	if src == nil && d.Ref != nil {
+		src = brief.FileRefLine(d.Ref) // kept by path: _bulk?brief_files=true
+	}
 	full := false
-	if b.n > 0 && b.cur.Len()+len(meta)+len(d.Source)+2 > batchBytes {
+	if b.n > 0 && b.cur.Len()+len(meta)+len(src)+2 > batchBytes {
 		b.done = append(b.done, bytes.Clone(b.cur.Bytes()))
 		b.cur.Reset()
 		b.n = 0
@@ -431,7 +444,7 @@ func (b *docBatcher) add(d brief.WriteReq) bool {
 	}
 	b.cur.Write(meta)
 	b.cur.WriteByte('\n')
-	b.cur.Write(d.Source)
+	b.cur.Write(src)
 	b.cur.WriteByte('\n')
 	b.n++
 	if b.n >= batchDocs || b.cur.Len() >= batchBytes {
