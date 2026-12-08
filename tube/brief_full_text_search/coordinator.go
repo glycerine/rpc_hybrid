@@ -97,10 +97,20 @@ func retryable(err error) bool {
 		errors.Is(err, context.DeadlineExceeded)
 }
 
-// withRetry runs f until it succeeds, fails permanently, or ctx ends.
-// Between attempts it reloads placement.
+// withRetry runs f until it succeeds, fails permanently, or ctx ends;
+// a write, so it gives up after Timing.WriteWait (see retryFor).
 func (n *Node) withRetry(ctx context.Context, f func(v *view) error) error {
+	return n.retryFor(ctx, n.cfg.Timing.WriteWait, f)
+}
+
+// retryFor runs f until it succeeds, fails permanently, or ctx ends.
+// Between attempts it reloads placement. After wait it gives up with
+// ErrUnavailable: a shard whose copies are all on nodes that are gone
+// (restarted under another name, or never coming back) would otherwise
+// hold a request with no deadline of its own forever.
+func (n *Node) retryFor(ctx context.Context, wait time.Duration, f func(v *view) error) error {
 	backoff := n.cfg.Timing.Retry
+	start := time.Now()
 	for {
 		err := f(n.curView())
 		if err == nil || !retryable(err) {
@@ -108,6 +118,9 @@ func (n *Node) withRetry(ctx context.Context, f func(v *view) error) error {
 		}
 		if ctx.Err() != nil {
 			return fmt.Errorf("%w (last error: %v)", ctx.Err(), err)
+		}
+		if wait > 0 && time.Since(start) >= wait {
+			return fmt.Errorf("%w: no copy answered in %v (last error: %v)", ErrUnavailable, wait, err)
 		}
 		select {
 		case <-ctx.Done():
@@ -117,6 +130,19 @@ func (n *Node) withRetry(ctx context.Context, f func(v *view) error) error {
 		backoff = min(backoff*2, 200*time.Millisecond)
 		n.reload(ctx)
 	}
+}
+
+// onNode says which node a shard's call failed on, and whether that node
+// is a live member: what an operator needs when a shard is unavailable.
+func (n *Node) onNode(k ShardKey, to NodeID, err error) error {
+	if err == nil || !retryable(err) {
+		return err
+	}
+	gone := ""
+	if !n.cfg.Membership.Live()[to] {
+		gone = ", which is not a live member"
+	}
+	return fmt.Errorf("shard %s on node %s%s: %w", k, to, gone, err)
 }
 
 // indexMeta returns a ready index, reloading placement once if unknown.
@@ -187,7 +213,7 @@ const (
 // readCall sends a read to the replicas of a shard that mode allows,
 // failing over between them and retrying after a placement reload.
 func (n *Node) readCall(ctx context.Context, k ShardKey, mode readMode, method string, req, resp Msg) error {
-	return n.withRetry(ctx, func(v *view) error {
+	return n.retryFor(ctx, n.cfg.Timing.ReadWait, func(v *view) error {
 		ts := readTargets(v, k)
 		if len(ts) == 0 {
 			return ErrNoReplica{Shard: k.String()}
@@ -201,7 +227,8 @@ func (n *Node) readCall(ctx context.Context, k ShardKey, mode readMode, method s
 		}
 		var err error
 		for i := range ts {
-			err = n.call(ctx, ts[(off+i)%len(ts)], method, req, resp)
+			to := ts[(off+i)%len(ts)]
+			err = n.onNode(k, to, n.call(ctx, to, method, req, resp))
 			if err == nil || !retryable(err) {
 				return err
 			}
@@ -251,7 +278,7 @@ func (n *Node) Bulk(ctx context.Context, index string, reqs []WriteReq) ([]Write
 					return err
 				}
 				out = WriteRPCResp{}
-				return n.call(ctx, p, "write", rpc, &out)
+				return n.onNode(k, p, n.call(ctx, p, "write", rpc, &out))
 			})
 			if err == nil && len(out.Results) != len(idxs) {
 				err = fmt.Errorf("brief: shard %s returned %d results for %d writes", k, len(out.Results), len(idxs))
@@ -386,6 +413,13 @@ func (n *Node) Search(ctx context.Context, index string, req *bleve.SearchReques
 			resp.Shards.Errors[k] = e.Error()
 		}
 		if resp.Shards.Successful == 0 {
+			unavailable := true
+			for _, e := range sr.Status.Errors {
+				unavailable = unavailable && retryable(e)
+			}
+			if unavailable {
+				return nil, fmt.Errorf("%w: search failed on every shard: %v", ErrUnavailable, resp.Shards.Errors)
+			}
 			return nil, fmt.Errorf("brief: search failed on every shard: %v", resp.Shards.Errors)
 		}
 	}
