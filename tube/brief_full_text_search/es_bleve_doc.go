@@ -78,8 +78,9 @@ func (esStdTokenizer) TokenizeInto(input []byte, slab []analysis.Token, ts analy
 // index of it would be: a text field's values by the standard analyzer
 // (one field a value, so its length is their tokens), any other
 // field's distinct values as the mapping converts them, a term each;
-// numbers and dates also as numbers (esNumericSuffix), for ranges.
-// Only postings: no locations, stored values or doc values.
+// numbers and dates also as numbers (esNumericSuffix), for ranges;
+// and a keyword, number, date or boolean field's values as a doc value
+// (es_doc_values.go). No locations or stored values.
 func esBleveDoc(id string, src map[string]any, fields map[string]*esField) *document.Document {
 	doc := document.NewDocument(id)
 	env := &esEnv{fields: fields}
@@ -105,6 +106,9 @@ func esBleveDoc(id string, src map[string]any, fields map[string]*esField) *docu
 			}
 			continue
 		}
+		if esHasDocValues(f) {
+			doc.AddField(&esDVField{name: p + esDocValueSuffix, dv: esEncodeDV(vals)})
+		}
 		seen := map[string]bool{}
 		for _, v := range vals {
 			s := scalarString(v)
@@ -121,6 +125,7 @@ func esBleveDoc(id string, src map[string]any, fields map[string]*esField) *docu
 			}
 		}
 	}
+	doc.AddField(&esDVField{name: esDVMarker, dv: []byte{'1'}})
 	return doc
 }
 
