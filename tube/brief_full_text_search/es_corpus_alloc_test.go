@@ -41,18 +41,29 @@ func TestES_ShardSearchAllocs(t *testing.T) {
 
 // TestES_ShardSearchBytes: the same search allocates for its candidates
 // (918 of 5000 docs), not a doc struct for every document of the shard;
-// the full list is made only if statistics need it.
+// the full list is made only if statistics need it (775 KB a search
+// when it was always made, 303 KB now).
 func TestES_ShardSearchBytes(t *testing.T) {
 	s := allocTestShard(t)
 	defer s.Close()
 	q := []byte(`{"bool":{"must":[{"match":{"body":"fox river"}}],"filter":[{"term":{"tag":"b"}}]}}`)
+	var made, lazy bool
 	search := func() int {
 		v, release, _ := corpusOf(s).view(s, []byte(corpusMapping))
 		defer release()
 		c, _ := compileFor([]byte(corpusMapping), q, nil, nil, 0)
-		return len(c.evalView("c", v, 0))
+		n := len(c.evalView("c", v, 0))
+		made, lazy = c.env.stats.docs != nil, c.env.stats.lazy != nil
+		return n
 	}
-	search()
+	if search() == 0 {
+		t.Fatal("no hits")
+	}
+	// deterministic: the full list was not made
+	if made || !lazy {
+		t.Fatalf("the search made the shard's full doc list (made %v, deferred %v)", made, lazy)
+	}
+	// and what it saves (logged only: the count is of the whole process)
 	best := uint64(0)
 	for range 10 {
 		var a, b runtime.MemStats
@@ -64,9 +75,6 @@ func TestES_ShardSearchBytes(t *testing.T) {
 		}
 	}
 	t.Logf("%d bytes allocated a search", best)
-	if best > 450_000 {
-		t.Fatalf("%d bytes allocated a search, want at most 450,000", best)
-	}
 }
 
 func allocTestShard(t *testing.T) *Shard {
