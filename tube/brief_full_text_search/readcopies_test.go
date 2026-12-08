@@ -120,3 +120,27 @@ func TestDecode_AliasesReceivedBytes(t *testing.T) {
 		t.Fatal("openEnvelope copied the source out of the reply")
 	}
 }
+
+// Checking that a source is a JSON object does not build it in memory.
+func TestIsJSONObject_DoesNotDecode(t *testing.T) {
+	const n = 8 << 20
+	b := []byte(`{"t":"` + strings.Repeat("w ", n/2) + `","n":[1,2,{"x":null}]}`)
+	var ok bool
+	got := allocOf(func() { ok = isJSONObject(b) })
+	if !ok {
+		t.Fatal("a JSON object was refused")
+	}
+	if got > n/8 {
+		t.Fatalf("isJSONObject allocated %d bytes for a %d byte source", got, len(b))
+	}
+	for _, c := range []string{``, `null`, `[]`, `"s"`, `1`, `{`, `{"a":1}x`, ` [{"a":1}]`} {
+		if isJSONObject([]byte(c)) {
+			t.Errorf("%q accepted as a JSON object", c)
+		}
+	}
+	for _, c := range []string{`{}`, ` {"a":1} `, "\n{\"a\":{\"b\":[]}}"} {
+		if !isJSONObject([]byte(c)) {
+			t.Errorf("%q refused", c)
+		}
+	}
+}
