@@ -85,3 +85,5 @@ require (
 )
 
 replace github.com/blevesearch/bleve/v2 => /home/jaten/go/src/github.com/glycerine/bleve
+
+replace github.com/blevesearch/zapx/v17 => /home/jaten/go/src/github.com/glycerine/zapx
