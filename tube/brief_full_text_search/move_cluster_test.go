@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/blevesearch/bleve/v2"
+	"github.com/glycerine/bleve/v2"
 )
 
 // Cluster-level shard moves (DETAILED_DESIGN §19.6, tests 6-8): real

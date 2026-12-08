@@ -16,7 +16,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/blevesearch/bleve/v2"
+	"github.com/glycerine/bleve/v2"
 	porc "github.com/glycerine/porcupine"
 )
 

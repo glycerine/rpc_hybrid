@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/blevesearch/bleve/v2"
+	"github.com/glycerine/bleve/v2"
 )
 
 // bigDocOverTCP indexes one document of about size bytes into a

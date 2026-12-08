@@ -13,7 +13,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/blevesearch/bleve/v2"
+	"github.com/glycerine/bleve/v2"
 )
 
 // Cluster chaos test drive (DETAILED_DESIGN §13.8).

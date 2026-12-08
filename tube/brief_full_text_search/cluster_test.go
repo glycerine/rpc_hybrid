@@ -10,8 +10,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/blevesearch/bleve/v2"
-	bsearch "github.com/blevesearch/bleve/v2/search"
+	"github.com/glycerine/bleve/v2"
+	bsearch "github.com/glycerine/bleve/v2/search"
 )
 
 // testCluster: N in-process nodes sharing a MemNetwork, a MemControlPlane

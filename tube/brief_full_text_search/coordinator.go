@@ -10,8 +10,8 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/blevesearch/bleve/v2"
-	bsearch "github.com/blevesearch/bleve/v2/search"
+	"github.com/glycerine/bleve/v2"
+	bsearch "github.com/glycerine/bleve/v2/search"
 )
 
 // IndexSpec describes an index to create.

@@ -6,8 +6,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/blevesearch/bleve/v2"
-	"github.com/blevesearch/bleve/v2/document"
+	"github.com/glycerine/bleve/v2"
+	"github.com/glycerine/bleve/v2/document"
 )
 
 func mustTime(t *testing.T, s string) time.Time {

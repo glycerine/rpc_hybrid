@@ -8,7 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/blevesearch/bleve/v2/analysis/datetime/optional"
+	"github.com/glycerine/bleve/v2/analysis/datetime/optional"
 	"log"
 	"os"
 	"path/filepath"
@@ -17,10 +17,10 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/blevesearch/bleve/v2"
-	"github.com/blevesearch/bleve/v2/analysis/lang/en"
-	"github.com/blevesearch/bleve/v2/index/scorch"
-	"github.com/blevesearch/bleve/v2/mapping"
+	"github.com/glycerine/bleve/v2"
+	"github.com/glycerine/bleve/v2/analysis/lang/en"
+	"github.com/glycerine/bleve/v2/index/scorch"
+	"github.com/glycerine/bleve/v2/mapping"
 	"github.com/glycerine/greenpack/msgp"
 	"github.com/glycerine/yogadb"
 )

@@ -12,7 +12,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/blevesearch/bleve/v2"
+	"github.com/glycerine/bleve/v2"
 )
 
 // randomReq draws a write against a small id space so ops collide.

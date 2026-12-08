@@ -13,7 +13,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/blevesearch/bleve/v2"
+	"github.com/glycerine/bleve/v2"
 )
 
 // MaxHTTPBody bounds request bodies (bulk included): room for a

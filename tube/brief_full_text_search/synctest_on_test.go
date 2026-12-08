@@ -8,7 +8,7 @@ import (
 	"testing/synctest"
 	"unsafe"
 
-	"github.com/blevesearch/bleve/v2"
+	"github.com/glycerine/bleve/v2"
 	index "github.com/blevesearch/bleve_index_api"
 )
 

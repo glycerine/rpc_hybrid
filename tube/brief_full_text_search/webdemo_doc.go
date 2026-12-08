@@ -13,8 +13,8 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/blevesearch/bleve/v2"
-	"github.com/blevesearch/bleve/v2/analysis"
+	"github.com/glycerine/bleve/v2"
+	"github.com/glycerine/bleve/v2/analysis"
 )
 
 // The web demo's document view: GET /doc?index=I&id=D&q=Q[&page=P]

@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/blevesearch/bleve/v2"
+	"github.com/glycerine/bleve/v2"
 )
 
 func TestSampleDocs_SplitsDesignDocsIntoSections(t *testing.T) {

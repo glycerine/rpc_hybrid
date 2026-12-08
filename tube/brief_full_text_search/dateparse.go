@@ -3,9 +3,9 @@ package brief
 import (
 	"time"
 
-	"github.com/blevesearch/bleve/v2/analysis"
-	"github.com/blevesearch/bleve/v2/analysis/datetime/optional"
-	"github.com/blevesearch/bleve/v2/registry"
+	"github.com/glycerine/bleve/v2/analysis"
+	"github.com/glycerine/bleve/v2/analysis/datetime/optional"
+	"github.com/glycerine/bleve/v2/registry"
 )
 
 // boundedDateParserName names bleve's default date detection

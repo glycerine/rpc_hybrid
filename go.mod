@@ -4,13 +4,13 @@ go 1.27.3
 
 require (
 	github.com/apoorvam/goterminal v0.0.0-20180523175556-614d345c47e5
-	github.com/blevesearch/bleve/v2 v2.6.4
 	github.com/blevesearch/bleve_index_api v1.4.1
 	github.com/caio/go-tdigest v3.1.0+incompatible
 	github.com/cloudflare/circl v1.6.1
 	github.com/cristalhq/base64 v0.1.2
 	github.com/glycerine/base58 v0.24.2
 	github.com/glycerine/blake3 v1.5.4
+	github.com/glycerine/bleve/v2 v2.6.4-jea
 	github.com/glycerine/cryrand v0.9.0
 	github.com/glycerine/fisherexact v0.3.6
 	github.com/glycerine/goconvey v0.0.0-20190410193231-58a59202ab31
@@ -39,9 +39,6 @@ require (
 	golang.org/x/time v0.14.0
 )
 
-//replace github.com/glycerine/idem => /Users/jaten/go/src/github.com/glycerine/idem
-//replace github.com/glycerine/porcupine => /Users/jaten/go/src/github.com/glycerine/porcupine
-
 require (
 	github.com/RoaringBitmap/roaring/v2 v2.14.5 // indirect
 	github.com/bits-and-blooms/bitset v1.24.2 // indirect
@@ -61,12 +58,12 @@ require (
 	github.com/blevesearch/zapx/v14 v14.4.3 // indirect
 	github.com/blevesearch/zapx/v15 v15.4.3 // indirect
 	github.com/blevesearch/zapx/v16 v16.3.4 // indirect
-	github.com/blevesearch/zapx/v17 v17.2.6-0.20261203054112-58d2d6b8b3d1 // indirect
 	github.com/cespare/xxhash/v2 v2.3.0 // indirect
 	github.com/glycerine/blake2b v0.0.0-20151022103502-3c8c640cd7be // indirect
 	github.com/glycerine/fwd v1.1.4-beta.jea // indirect
 	github.com/glycerine/liner v0.0.0-20160121172638-72909af234e0 // indirect
 	github.com/glycerine/one_tree_rwmut v1.0.0 // indirect
+	github.com/glycerine/zapx/v17 v17.2.6-jea // indirect
 	github.com/golang/snappy v1.0.0 // indirect
 	github.com/gopherjs/gopherjs v1.17.2 // indirect
 	github.com/json-iterator/go v0.0.0-20171115153421-f7279a603ede // indirect
@@ -84,8 +81,8 @@ require (
 	google.golang.org/protobuf v1.36.6 // indirect
 )
 
-replace github.com/blevesearch/bleve/v2 => /home/jaten/go/src/github.com/glycerine/bleve
-
-replace github.com/blevesearch/zapx/v17 => /home/jaten/go/src/github.com/glycerine/zapx
-
+//replace github.com/glycerine/idem => /Users/jaten/go/src/github.com/glycerine/idem
+//replace github.com/glycerine/porcupine => /Users/jaten/go/src/github.com/glycerine/porcupine
+//replace github.com/blevesearch/bleve/v2 => /home/jaten/go/src/github.com/glycerine/bleve
+//replace github.com/blevesearch/zapx/v17 => /home/jaten/go/src/github.com/glycerine/zapx
 //replace github.com/glycerine/greenpack => /home/jaten/go/src/github.com/glycerine/greenpack

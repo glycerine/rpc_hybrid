@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/blevesearch/bleve/v2"
+	"github.com/glycerine/bleve/v2"
 	rpc "github.com/glycerine/rpc_hybrid"
 )
 
