@@ -47,3 +47,6 @@ func (n *Node) PlacementShortfall(ctx context.Context) string {
 // shortfallGrace is how long a create waits before it checks whether its
 // index can be placed at all: nodes that are still joining get time to.
 var shortfallGrace = 3 * time.Second
+
+// StrandedShards is not written yet.
+func (n *Node) StrandedShards(ctx context.Context) string { return "" }
