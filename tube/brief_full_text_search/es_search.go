@@ -651,6 +651,12 @@ func (a *esAPI) runSearch(ctx context.Context, expr string, o resolveOpts, r *es
 		if len(h.hit.Matched) > 0 {
 			ho["matched_queries"] = h.hit.Matched
 		}
+		if len(h.hit.Inner) > 0 {
+			var inner any
+			if decodeJSONNumber(h.hit.Inner, &inner) == nil {
+				ho["inner_hits"] = inner
+			}
+		}
 		if len(r.sortKeys) > 0 {
 			ho["sort"] = sortOut(r.sortKeys, h.sv, compiledFor(h.index).env)
 		}

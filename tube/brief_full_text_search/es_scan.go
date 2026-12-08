@@ -437,7 +437,7 @@ func esScanShard(ctx context.Context, n *Node, lr *localReplica, q *ESScanRPC) (
 		}
 	}
 	for _, h := range hits {
-		eh := ESHit{Doc: *h.d.rec, Score: h.score, Matched: h.d.matched}
+		eh := ESHit{Doc: *h.d.rec, Score: h.score, Matched: h.d.matched, Inner: innerHitsJSON(h.d)}
 		if h.sv != nil {
 			eh.Sort, _ = json.Marshal(h.sv)
 		}

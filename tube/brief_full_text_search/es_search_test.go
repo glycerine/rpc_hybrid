@@ -232,12 +232,20 @@ func hitsDiff(path string, got, want []any) []string {
 				j++
 			}
 		}
+		// an inner hit is a nested object: its id is the parent's plus
+		// its offset
+		hitKey := func(h any) string {
+			if off := get(h, "_nested.offset"); off != nil {
+				return fmt.Sprint(get(h, "_id"), "#", off)
+			}
+			return fmt.Sprint(get(h, "_id"))
+		}
 		byID := map[string]any{}
 		for _, h := range got[i:j] {
-			byID[fmt.Sprint(get(h, "_id"))] = h
+			byID[hitKey(h)] = h
 		}
 		for k := i; k < j; k++ {
-			id := fmt.Sprint(get(want[k], "_id"))
+			id := hitKey(want[k])
 			g, ok := byID[id]
 			if !ok {
 				out = append(out, fmt.Sprintf("%s.%d: want id %s here, got ids %v", path, k, id, hitIDs(got[i:j])))

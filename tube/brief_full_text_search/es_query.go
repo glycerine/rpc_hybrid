@@ -33,6 +33,9 @@ type esDoc struct {
 	toks  map[string][]string
 	// matched: the named queries (_name) the doc matched
 	matched []string
+	// inner: the nested objects each inner_hits of a nested query
+	// matched, by inner_hits name
+	inner map[string]*esInner
 }
 
 // esEnv is what evaluation needs besides the doc.
@@ -50,6 +53,9 @@ type esEnv struct {
 	// evaluated are its docs (esDoc.ord their position), and tokens and
 	// statistics come from its per-field indexes (es_corpus.go)
 	ix *esCorpusView
+	// docIDs: each doc's Lucene doc id by ord, when nested objects take
+	// ids of their own (luceneDocID)
+	docIDs []int
 	// os: score as OpenSearch 3.x does (OPENSEARCH_DASH_SPEC §0.2): Lucene's
 	// BM25Similarity (no k1+1 factor) and constant-score keyword terms.
 	os bool
@@ -1724,12 +1730,17 @@ func nestedQuery(m map[string]any) (esQuery, error) {
 	default:
 		return nil, esErr(400, "illegal_argument_exception", "[nested] query does not support [score_mode] value [%s]", mode)
 	}
+	ih, err := innerHitsSpec(m["inner_hits"], path)
+	if err != nil {
+		return nil, err
+	}
 	return qFunc(func(e *esEnv, d *esDoc) (bool, float64) {
 		// evaluate the inner query on each nested object alone, with field
 		// paths still absolute; the parent's score combines its matching
 		// children's by score_mode
 		n, sum, best, least := 0, 0.0, 0.0, 0.0
-		for _, obj := range fieldValues(d.src, path) {
+		var kids []esInnerHit
+		for off, obj := range fieldValues(d.src, path) {
 			om, ok := obj.(map[string]any)
 			if !ok {
 				continue
@@ -1740,6 +1751,9 @@ func nestedQuery(m map[string]any) (esQuery, error) {
 			ok, sc := inner.match(e, nd)
 			if !ok {
 				continue
+			}
+			if ih != nil {
+				kids = append(kids, esInnerHit{offset: off, score: sc, obj: om})
 			}
 			if n == 0 || sc > best {
 				best = sc
@@ -1752,6 +1766,12 @@ func nestedQuery(m map[string]any) (esQuery, error) {
 		}
 		if n == 0 {
 			return false, 0
+		}
+		if ih != nil {
+			if d.inner == nil {
+				d.inner = map[string]*esInner{}
+			}
+			d.inner[ih.name] = &esInner{spec: ih, hits: kids}
 		}
 		switch mode {
 		case "max":
@@ -2295,7 +2315,7 @@ func (e *esEnv) sortValues(keys []esSortKey, d *esDoc, score float64, shardIx in
 		case "_score":
 			out[i] = score
 		case "_doc":
-			out[i] = float64(d.ord)
+			out[i] = float64(e.luceneDocID(d))
 		case "_shard_doc":
 			out[i] = float64(int64(shardIx)<<32 | int64(d.ord))
 		case "_id":
@@ -2426,4 +2446,152 @@ func lessSort(keys []esSortKey, a, b []any) int {
 		}
 	}
 	return 0
+}
+
+// ---------------- inner_hits ----------------
+
+// esInnerSpec is a nested query's inner_hits.
+type esInnerSpec struct {
+	name     string
+	path     string
+	from     int
+	size     int
+	source   *sourceFilter
+	noSource bool
+}
+
+type esInnerHit struct {
+	offset int
+	score  float64
+	obj    map[string]any
+}
+
+// esInner is what one doc's nested query matched, for its inner_hits.
+type esInner struct {
+	spec *esInnerSpec
+	hits []esInnerHit
+}
+
+func innerHitsSpec(v any, path string) (*esInnerSpec, error) {
+	if v == nil {
+		return nil, nil
+	}
+	m, ok := v.(map[string]any)
+	if !ok {
+		return nil, qErr("[inner_hits] must be an object")
+	}
+	sp := &esInnerSpec{name: path, path: path, size: 3}
+	for k, x := range m {
+		switch k {
+		case "name":
+			sp.name = scalarString(x)
+		case "from":
+			n, _ := strconv.Atoi(scalarString(x))
+			sp.from = n
+		case "size":
+			n, _ := strconv.Atoi(scalarString(x))
+			sp.size = n
+		case "_source":
+			if b, ok := x.(bool); ok {
+				sp.noSource = !b
+				continue
+			}
+			sp.source = sourceFilterOf(nil, x)
+		}
+	}
+	return sp, nil
+}
+
+// render is the inner_hits entry: the window of matched objects by
+// score, then offset, with the count and best score of all of them.
+func (in *esInner) render(index, id string) map[string]any {
+	hs := append([]esInnerHit(nil), in.hits...)
+	sort.SliceStable(hs, func(i, j int) bool {
+		if hs[i].score != hs[j].score {
+			return hs[i].score > hs[j].score
+		}
+		return hs[i].offset < hs[j].offset
+	})
+	var maxScore any
+	for _, h := range hs {
+		if maxScore == nil || h.score > maxScore.(float64) {
+			maxScore = h.score
+		}
+	}
+	sp := in.spec
+	from := min(sp.from, len(hs))
+	end := min(from+max(sp.size, 0), len(hs))
+	out := []any{}
+	for _, h := range hs[from:end] {
+		o := map[string]any{"_index": index, "_id": id, "_score": h.score,
+			"_nested": map[string]any{"field": sp.path, "offset": h.offset}}
+		if !sp.noSource {
+			var src any = h.obj
+			if sp.source != nil {
+				wrapped := map[string]any{}
+				setPath(wrapped, sp.path, h.obj)
+				b, _ := json.Marshal(wrapped)
+				if f, ok := sp.source.apply(b).(map[string]any); ok {
+					src = map[string]any{}
+					if l := fieldValues(f, sp.path); len(l) > 0 {
+						src = l[0]
+					}
+				}
+			}
+			o["_source"] = src
+		}
+		out = append(out, o)
+	}
+	return map[string]any{"hits": map[string]any{"total": map[string]any{"value": len(hs), "relation": "eq"},
+		"max_score": maxScore, "hits": out}}
+}
+
+// innerHitsJSON is the inner_hits object of a hit, or nil.
+func innerHitsJSON(d *esDoc) []byte {
+	if len(d.inner) == 0 {
+		return nil
+	}
+	m := map[string]any{}
+	for name, in := range d.inner {
+		m[name] = in.render(d.index, d.rec.ID)
+	}
+	b, _ := json.Marshal(m)
+	return b
+}
+
+// luceneDocID is d's _doc: its position in the shard, counting, as
+// Lucene's block join does, each nested object as a document indexed
+// just before its parent.
+func (e *esEnv) luceneDocID(d *esDoc) int {
+	paths := map[string]bool{}
+	for _, f := range e.fields {
+		if f.Nested != "" {
+			paths[f.Nested] = true
+		}
+	}
+	if len(paths) == 0 || e.stats == nil || d.ord >= len(e.stats.docs) {
+		return d.ord
+	}
+	if e.docIDs == nil {
+		ids := make([]int, len(e.stats.docs))
+		next := 0
+		for i, x := range e.stats.docs {
+			n := 0
+			for p := range paths {
+				for _, v := range fieldValues(x.src, p) {
+					if _, ok := v.(map[string]any); ok {
+						n++
+					}
+				}
+			}
+			next += n
+			ids[i] = next
+			next++
+		}
+		e.docIDs = ids
+	}
+	if e.stats.docs[d.ord].rec != d.rec {
+		return d.ord // not the shard's corpus (a filtered list)
+	}
+	return e.docIDs[d.ord]
 }

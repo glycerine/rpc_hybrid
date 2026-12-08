@@ -2077,7 +2077,7 @@ func (z *ESHit) DecodeMsg(dc *msgp.Reader) (err error) {
 
 	var field []byte
 	_ = field
-	const maxFields40zgensym_b622c988693923f0_41 = 4
+	const maxFields40zgensym_b622c988693923f0_41 = 5
 
 	// -- templateDecodeMsg starts here--
 	var totalEncodedFields40zgensym_b622c988693923f0_41 uint32
@@ -2162,6 +2162,12 @@ doneWithStruct40zgensym_b622c988693923f0_41:
 					return
 				}
 			}
+		case "Inner_zid04_bin":
+			found40zgensym_b622c988693923f0_41[4] = true
+			z.Inner, err = dc.ReadBytes(z.Inner)
+			if err != nil {
+				return
+			}
 		default:
 			err = dc.Skip()
 			if err != nil {
@@ -2185,16 +2191,16 @@ doneWithStruct40zgensym_b622c988693923f0_41:
 }
 
 // fields of ESHit
-var decodeMsgFieldOrder40zgensym_b622c988693923f0_41 = []string{"Doc_zid00_rct", "Score_zid01_f64", "Sort_zid02_bin", "Matched_zid03_slc"}
+var decodeMsgFieldOrder40zgensym_b622c988693923f0_41 = []string{"Doc_zid00_rct", "Score_zid01_f64", "Sort_zid02_bin", "Matched_zid03_slc", "Inner_zid04_bin"}
 
-var decodeMsgFieldSkip40zgensym_b622c988693923f0_41 = []bool{false, false, false, false}
+var decodeMsgFieldSkip40zgensym_b622c988693923f0_41 = []bool{false, false, false, false, false}
 
 // fieldsNotEmpty supports omitempty tags
 func (z *ESHit) fieldsNotEmpty(isempty []bool) uint32 {
 	if len(isempty) == 0 {
-		return 4
+		return 5
 	}
-	var fieldsInUse uint32 = 4
+	var fieldsInUse uint32 = 5
 	isempty[0] = false
 	if isempty[0] {
 		fieldsInUse--
@@ -2211,6 +2217,10 @@ func (z *ESHit) fieldsNotEmpty(isempty []bool) uint32 {
 	if isempty[3] {
 		fieldsInUse--
 	}
+	isempty[4] = (len(z.Inner) == 0) // string, omitempty
+	if isempty[4] {
+		fieldsInUse--
+	}
 
 	return fieldsInUse
 }
@@ -2222,7 +2232,7 @@ func (z *ESHit) EncodeMsg(en *msgp.Writer) (err error) {
 	}
 
 	// honor the omitempty tags
-	var empty_zgensym_b622c988693923f0_43 [4]bool
+	var empty_zgensym_b622c988693923f0_43 [5]bool
 	fieldsInUse_zgensym_b622c988693923f0_44 := z.fieldsNotEmpty(empty_zgensym_b622c988693923f0_43[:])
 
 	// map header
@@ -2295,6 +2305,18 @@ func (z *ESHit) EncodeMsg(en *msgp.Writer) (err error) {
 		}
 	}
 
+	if !empty_zgensym_b622c988693923f0_43[4] {
+		// write "Inner_zid04_bin"
+		err = en.Append(0xaf, 0x49, 0x6e, 0x6e, 0x65, 0x72, 0x5f, 0x7a, 0x69, 0x64, 0x30, 0x34, 0x5f, 0x62, 0x69, 0x6e)
+		if err != nil {
+			return err
+		}
+		err = en.WriteBytes(z.Inner)
+		if err != nil {
+			return
+		}
+	}
+
 	return
 }
 
@@ -2307,7 +2329,7 @@ func (z *ESHit) MarshalMsg(b []byte) (o []byte, err error) {
 	o = msgp.Require(b, z.Msgsize())
 
 	// honor the omitempty tags
-	var empty [4]bool
+	var empty [5]bool
 	fieldsInUse := z.fieldsNotEmpty(empty[:])
 	o = msgp.AppendMapHeader(o, fieldsInUse)
 
@@ -2341,6 +2363,12 @@ func (z *ESHit) MarshalMsg(b []byte) (o []byte, err error) {
 		}
 	}
 
+	if !empty[4] {
+		// string "Inner_zid04_bin"
+		o = append(o, 0xaf, 0x49, 0x6e, 0x6e, 0x65, 0x72, 0x5f, 0x7a, 0x69, 0x64, 0x30, 0x34, 0x5f, 0x62, 0x69, 0x6e)
+		o = msgp.AppendBytes(o, z.Inner)
+	}
+
 	return
 }
 
@@ -2359,7 +2387,7 @@ func (z *ESHit) UnmarshalMsgWithCfg(bts []byte, cfg *msgp.RuntimeConfig) (o []by
 
 	var field []byte
 	_ = field
-	const maxFields45zgensym_b622c988693923f0_46 = 4
+	const maxFields45zgensym_b622c988693923f0_46 = 5
 
 	// -- templateUnmarshalMsg starts here--
 	var totalEncodedFields45zgensym_b622c988693923f0_46 uint32
@@ -2463,6 +2491,23 @@ doneWithStruct45zgensym_b622c988693923f0_46:
 					}
 				}
 			}
+		case "Inner_zid04_bin":
+			found45zgensym_b622c988693923f0_46[4] = true
+			if nbs.AlwaysNil || msgp.IsNil(bts) {
+				if !nbs.AlwaysNil {
+					bts = bts[1:]
+				}
+				z.Inner = z.Inner[:0]
+			} else {
+				z.Inner, bts, err = nbs.ReadBytesBytes(bts, z.Inner)
+
+				if err != nil {
+					return
+				}
+			}
+			if err != nil {
+				return
+			}
 		default:
 			bts, err = msgp.Skip(bts)
 			if err != nil {
@@ -2486,9 +2531,9 @@ doneWithStruct45zgensym_b622c988693923f0_46:
 }
 
 // fields of ESHit
-var unmarshalMsgFieldOrder45zgensym_b622c988693923f0_46 = []string{"Doc_zid00_rct", "Score_zid01_f64", "Sort_zid02_bin", "Matched_zid03_slc"}
+var unmarshalMsgFieldOrder45zgensym_b622c988693923f0_46 = []string{"Doc_zid00_rct", "Score_zid01_f64", "Sort_zid02_bin", "Matched_zid03_slc", "Inner_zid04_bin"}
 
-var unmarshalMsgFieldSkip45zgensym_b622c988693923f0_46 = []bool{false, false, false, false}
+var unmarshalMsgFieldSkip45zgensym_b622c988693923f0_46 = []bool{false, false, false, false, false}
 
 // Msgsize returns an upper bound estimate of the number of bytes occupied by the serialized message
 func (z *ESHit) Msgsize() (s int) {
@@ -2496,6 +2541,7 @@ func (z *ESHit) Msgsize() (s int) {
 	for zgensym_b622c988693923f0_39 := range z.Matched {
 		s += msgp.StringPrefixSize + len(z.Matched[zgensym_b622c988693923f0_39])
 	}
+	s += 16 + msgp.BytesPrefixSize + len(z.Inner)
 	return
 }
 func (z *ESHit) Gstring() (r string) {
@@ -2504,6 +2550,7 @@ func (z *ESHit) Gstring() (r string) {
 	r += fmt.Sprintf("  Score: %v,\n", z.Score)
 	r += fmt.Sprintf("   Sort: %v,\n", z.Sort)
 	r += fmt.Sprintf("Matched: %v,\n", z.Matched)
+	r += fmt.Sprintf("  Inner: %v,\n", z.Inner)
 	r += "}\n"
 	return
 }
