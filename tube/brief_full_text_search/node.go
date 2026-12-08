@@ -13,6 +13,7 @@ import (
 	"sort"
 	"strconv"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/glycerine/bleve/v2"
@@ -646,6 +647,7 @@ func (n *Node) LocalStatus() []ReplicaStatus {
 // call sends an RPC to a node, short-circuiting calls to itself.
 func (n *Node) call(ctx context.Context, to NodeID, method string, req Msg, resp Msg) error {
 	if to == n.ID() {
+		selfCallEncodes.Add(1)
 		b, err := encode(req)
 		if err != nil {
 			return err
@@ -662,6 +664,9 @@ func (n *Node) call(ctx context.Context, to NodeID, method string, req Msg, resp
 	}
 	return n.cfg.Transport.Call(ctx, info, method, req, resp)
 }
+
+// selfCallEncodes counts calls a node made to itself through encoding.
+var selfCallEncodes atomic.Int64
 
 // nodeEnv implements ReplEnv for the node's replicas.
 type nodeEnv struct{ n *Node }
