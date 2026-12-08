@@ -24,7 +24,7 @@ require (
 	github.com/glycerine/rbtree v0.2.1
 	github.com/glycerine/restic-chunker-mod v0.5.0
 	github.com/glycerine/vfs v0.4.2
-	github.com/glycerine/yogadb v0.21.1
+	github.com/glycerine/yogadb v0.22.0
 	github.com/glycerine/zygomys/v9 v9.6.4
 	github.com/klauspost/compress v1.18.4
 	github.com/klauspost/cpuid/v2 v2.0.9
@@ -86,5 +86,4 @@ require (
 //replace github.com/blevesearch/bleve/v2 => /home/jaten/go/src/github.com/glycerine/bleve
 //replace github.com/blevesearch/zapx/v17 => /home/jaten/go/src/github.com/glycerine/zapx
 //replace github.com/glycerine/greenpack => /home/jaten/go/src/github.com/glycerine/greenpack
-
-replace github.com/glycerine/yogadb => /home/jaten/go/src/github.com/glycerine/yogadb
+//replace github.com/glycerine/yogadb => /home/jaten/go/src/github.com/glycerine/yogadb
