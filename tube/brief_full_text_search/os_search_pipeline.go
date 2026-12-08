@@ -712,6 +712,19 @@ func (a *esAPI) spEnd(r *esSearchReq, resp map[string]any) (map[string]any, erro
 	if hobj != nil {
 		hits, _ = hobj["hits"].([]any)
 	}
+	if len(sp.p.resp) > 0 {
+		// processors edit _source as a map; hits carry it as stored bytes
+		for _, h := range hits {
+			if hm, ok := h.(map[string]any); ok {
+				if raw, ok := hm["_source"].(json.RawMessage); ok {
+					var m map[string]any
+					if decodeJSONNumber(raw, &m) == nil && m != nil {
+						hm["_source"] = m
+					}
+				}
+			}
+		}
+	}
 	for _, pr := range sp.p.resp {
 		var in any
 		if sp.verbose {
