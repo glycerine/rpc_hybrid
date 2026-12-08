@@ -351,6 +351,20 @@ func esScanShard(ctx context.Context, n *Node, lr *localReplica, q *ESScanRPC) (
 	if err != nil {
 		return nil, err
 	}
+	query := q.Query
+	if len(q.Restrict) > 0 {
+		// document- and field-level security: evaluate over the
+		// restricted sources (no postings: they index what FLS hides)
+		rs, err := parseRestrict(q.Restrict)
+		if err != nil {
+			return nil, err
+		}
+		if view != nil {
+			recs, view = view.recs(), nil
+		}
+		recs = rs.restrictRecs(recs)
+		query = rs.query(query)
+	}
 	mapping := q.Mapping
 	if noMappings(mapping) {
 		if view != nil {
@@ -361,7 +375,7 @@ func esScanShard(ctx context.Context, n *Node, lr *localReplica, q *ESScanRPC) (
 			view.mapHash += string(mapping)
 		}
 	}
-	c, err := compileFor(mapping, q.Query, q.Sort, q.Runtime, q.Now)
+	c, err := compileFor(mapping, query, q.Sort, q.Runtime, q.Now)
 	if err != nil {
 		return nil, err
 	}

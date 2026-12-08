@@ -72,10 +72,16 @@ type SecurityConfig struct {
 	// Reload bounds how stale a node's copy of the configuration may be;
 	// default one second.
 	Reload time.Duration
+
+	// ComplianceSalt salts the hash of masked fields
+	// (plugins.security.compliance.salt; its first 16 bytes). Default
+	// OpenSearch's default, e1ukloTsQlOgPquJ.
+	ComplianceSalt string
 }
 
 // LoadSecurityConfig reads the bootstrap file of "brief serve -security":
-// a JSON object with "admin_password", and "internalusers", "roles",
+// a JSON object with "admin_password", "reload", "compliance_salt", and
+// "internalusers", "roles",
 // "rolesmapping", "actiongroups", "tenants" in the shape of the security
 // REST API (users may give "password" instead of "hash").
 func LoadSecurityConfig(path string) (*SecurityConfig, error) {
@@ -93,6 +99,13 @@ func LoadSecurityConfig(path string) (*SecurityConfig, error) {
 		case "admin_password":
 			if err := json.Unmarshal(v, &cfg.AdminPassword); err != nil {
 				return nil, fmt.Errorf("%s: admin_password: %w", path, err)
+			}
+		case "compliance_salt":
+			if err := json.Unmarshal(v, &cfg.ComplianceSalt); err != nil {
+				return nil, fmt.Errorf("%s: compliance_salt: %w", path, err)
+			}
+			if len(cfg.ComplianceSalt) < 16 {
+				return nil, fmt.Errorf("%s: compliance_salt: needs at least 16 bytes", path)
 			}
 		case "reload":
 			var s string

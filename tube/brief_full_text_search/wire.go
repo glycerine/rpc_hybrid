@@ -175,6 +175,9 @@ type ESScanRPC struct {
 	DFS     bool     `json:"dfs,omitempty" zid:"11"`    // only gather term statistics
 	Scroll  bool     `json:"scroll,omitempty" zid:"12"`
 	OS      bool     `json:"os,omitempty" zid:"13"` // OpenSearch dialect: OpenSearch's scoring
+	// Restrict is the user's document- and field-level security on the
+	// index (osSecRestrict JSON); empty: none
+	Restrict []byte `json:"restrict,omitempty" zid:"14"`
 }
 
 type ESScanResp struct {

@@ -906,6 +906,9 @@ func (a *esAPI) getDoc(q *esReq) error {
 	if err != nil {
 		return err
 	}
+	if d, err = a.secDoc(q.ctx, index, d); err != nil {
+		return err
+	}
 	if d == nil {
 		return q.json(404, map[string]any{"_index": index, "_id": q.vars["id"], "found": false})
 	}
@@ -925,6 +928,9 @@ func (a *esAPI) getSource(q *esReq) error {
 	}
 	d, err := a.n.Get(q.ctx, index, q.vars["id"])
 	if err != nil {
+		return err
+	}
+	if d, err = a.secDoc(q.ctx, index, d); err != nil {
 		return err
 	}
 	if d == nil {

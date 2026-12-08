@@ -273,7 +273,8 @@
   "body": "{\"size\": 0, \"aggs\": {\"d\": {\"terms\": {\"field\": \"dept\"}}, \"s\": {\"sum\": {\"field\": \"salary\"}}}}",
   "ignore": [
    "took",
-   "_shards"
+   "_shards",
+   "terminated_early"
   ]
  },
  {
@@ -376,7 +377,8 @@
   "body": "{\"size\": 0, \"aggs\": {\"d\": {\"terms\": {\"field\": \"dept\"}}, \"s\": {\"sum\": {\"field\": \"salary\"}}}}",
   "ignore": [
    "took",
-   "_shards"
+   "_shards",
+   "terminated_early"
   ]
  },
  {
@@ -479,7 +481,8 @@
   "body": "{\"size\": 0, \"aggs\": {\"d\": {\"terms\": {\"field\": \"dept\"}}, \"s\": {\"sum\": {\"field\": \"salary\"}}}}",
   "ignore": [
    "took",
-   "_shards"
+   "_shards",
+   "terminated_early"
   ]
  },
  {

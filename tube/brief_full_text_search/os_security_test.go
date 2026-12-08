@@ -113,7 +113,8 @@ func osSecCases(t *testing.T) []osSecCase {
 func osSecTestConfig(t *testing.T) *SecurityConfig {
 	var users map[string]map[string]any
 	readJSON(t, "test_vectors/os_security/internal_users.json", &users)
-	return &SecurityConfig{AdminPassword: osSecTestAdminPass, Users: users}
+	// the demo installer sets plugins.security.compliance.salt
+	return &SecurityConfig{AdminPassword: osSecTestAdminPass, Users: users, ComplianceSalt: "ZYh9%S*Rdkn@KSVO"}
 }
 
 // newOSSec is a three-node cluster serving the OpenSearch API with

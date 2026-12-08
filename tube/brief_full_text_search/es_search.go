@@ -333,7 +333,8 @@ func (a *esAPI) fanOut(ctx context.Context, st *esState, targets []shardTarget, 
 		}
 		mb, _ := json.Marshal(def.Mappings)
 		rpc := &ESScanRPC{Shard: ShardKey{t.index, t.shard}, Query: qb, Mapping: mb, Sort: sb, Size: size, After: after,
-			PIT: t.pit, Runtime: rb, Now: r.now, ShardIx: i, Stats: r.dfsStats, DFS: r.dfsGather, OS: r.os}
+			PIT: t.pit, Runtime: rb, Now: r.now, ShardIx: i, Stats: r.dfsStats, DFS: r.dfsGather, OS: r.os,
+			Restrict: a.secRestrict(ctx, t.index)}
 		wg.Add(1)
 		go func(i int, t shardTarget) {
 			defer wg.Done()
