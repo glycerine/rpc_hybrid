@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"sort"
 	"strings"
 	"testing"
 )
@@ -43,5 +44,38 @@ func TestWalkPaths_FollowsASymlinkedRoot(t *testing.T) {
 		if !strings.HasPrefix(u, "file://"+link+"/") {
 			t.Fatalf("url %s is not under the named path %s", u, link)
 		}
+	}
+}
+
+// Like the Go tools, a walk skips files and directories whose names
+// begin with _ (as it does those beginning with .). A path named
+// explicitly is still indexed.
+func TestWalkPaths_SkipsUnderscoreNames(t *testing.T) {
+	top := t.TempDir()
+	os.MkdirAll(filepath.Join(top, "_skipdir", "sub"), 0o755)
+	os.MkdirAll(filepath.Join(top, "keep"), 0o755)
+	os.WriteFile(filepath.Join(top, "a.txt"), []byte("alpha"), 0o644)
+	os.WriteFile(filepath.Join(top, "_b.txt"), []byte("beta"), 0o644)
+	os.WriteFile(filepath.Join(top, "_skipdir", "c.txt"), []byte("gamma"), 0o644)
+	os.WriteFile(filepath.Join(top, "_skipdir", "sub", "d.txt"), []byte("delta"), 0o644)
+	os.WriteFile(filepath.Join(top, "keep", "e.md"), []byte("epsilon"), 0o644)
+	os.WriteFile(filepath.Join(top, "keep", "_f.md"), []byte("phi"), 0o644)
+	walk := func(paths ...string) []string {
+		var got []string
+		if err := WalkPaths(paths, nil, func(d WriteReq, p string) error {
+			rel, _ := filepath.Rel(top, p)
+			got = append(got, rel)
+			return nil
+		}, nil); err != nil {
+			t.Fatal(err)
+		}
+		sort.Strings(got)
+		return got
+	}
+	if got := strings.Join(walk(top), " "); got != "a.txt keep/e.md" {
+		t.Fatalf("walk found %q, want only a.txt and keep/e.md", got)
+	}
+	if got := strings.Join(walk(filepath.Join(top, "_skipdir"), filepath.Join(top, "_b.txt")), " "); got != "_b.txt _skipdir/c.txt" {
+		t.Fatalf("named _ paths: found %q", got)
 	}
 }
