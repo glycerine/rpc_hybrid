@@ -30,6 +30,7 @@ type RPCTransport struct {
 	timeouts map[*rpc.Client]int // calls in a row that ended on their deadline
 	h        Handler
 	closed   bool
+	held     map[string]heldReply // large replies awaiting their fetch
 
 	dials atomic.Int64 // clients dialed (tests)
 }
@@ -42,7 +43,7 @@ const rpcMaxTimeouts = 3
 // the Tube node's) and dials peers with clones of cfg.
 func NewRPCTransport(self NodeID, srv *rpc.Server, cfg *rpc.Config) *RPCTransport {
 	return &RPCTransport{self: self, cfg: cfg, srv: srv, clients: map[string]*rpc.Client{},
-		timeouts: map[*rpc.Client]int{}}
+		timeouts: map[*rpc.Client]int{}, held: map[string]heldReply{}}
 }
 
 // ListenRPCTransport starts its own rpc_hybrid server on addr.
@@ -66,6 +67,8 @@ func (t *RPCTransport) Serve(h Handler) {
 	t.mu.Unlock()
 	if first {
 		t.srv.Register2Func(RPCServiceName, t.serve)
+		t.srv.RegisterBistreamFunc(rpcBigService, t.serveBig)
+		t.srv.RegisterServerSendsDownloadFunc(rpcFetchService, t.serveFetch)
 	}
 }
 
@@ -86,7 +89,17 @@ func (t *RPCTransport) serve(req *rpc.Message, reply *rpc.Message) error {
 		ctx, cancel = context.WithDeadline(ctx, req.HDR.Deadline)
 		defer cancel()
 	}
-	reply.JobSerz = serveEnvelope(ctx, h, f.From, f.Method, f.Body)
+	rb := serveEnvelope(ctx, h, f.From, f.Method, f.Body)
+	if len(rb) > rpcPartBytes {
+		// too large for one message: hold it for the caller to fetch
+		// as a download stream (serveFetch)
+		if reply.HDR.Args == nil {
+			reply.HDR.Args = map[string]string{}
+		}
+		reply.HDR.Args[rpcHeldArg] = t.hold(rb)
+		return nil
+	}
+	reply.JobSerz = rb
 	return nil
 }
 
@@ -190,27 +203,21 @@ func (t *RPCTransport) Call(ctx context.Context, to NodeInfo, method string, req
 		}
 		return fmt.Errorf("%w: dial %s (%s): %v", ErrUnreachable, to.ID, to.Addr, err)
 	}
-	m := rpc.NewMessage()
-	m.HDR.ToServiceName = RPCServiceName
-	m.HDR.FromServiceName = RPCServiceName
-	m.JobSerz = fb
-	if dl, ok := dctx.Deadline(); ok {
-		m.HDR.Deadline = dl // the server bounds the handler by it
-	}
 	// We never hand rpc_hybrid a cancel channel: its cancel path copies
 	// the header while the send loop may still be writing it (a data race
 	// in rpc_hybrid cli.go). Without one, the call is bounded by
 	// rpc_hybrid's own 20s default timeout, and we return early on ctx.
 	type result struct {
-		reply *rpc.Message
-		err   error
+		rb      []byte
+		jobErrs string
+		err     error
 	}
 	ch := make(chan result, 1)
 	go func() {
-		r, err := c.SendAndGetReply(m, nil, 0)
-		ch <- result{r, err}
+		rb, jobErrs, err := t.exchange(dctx, c, fb)
+		ch <- result{rb, jobErrs, err}
 	}()
-	var reply *rpc.Message
+	var r result
 	select {
 	case <-dctx.Done():
 		// a deadline, not a cancel by the caller, counts against c
@@ -219,10 +226,9 @@ func (t *RPCTransport) Call(ctx context.Context, to NodeInfo, method string, req
 			return ctx.Err()
 		}
 		return dctx.Err()
-	case r := <-ch:
-		reply, err = r.reply, r.err
+	case r = <-ch:
 	}
-	if err != nil {
+	if err := r.err; err != nil {
 		if errors.Is(err, context.DeadlineExceeded) || errors.Is(dctx.Err(), context.DeadlineExceeded) {
 			t.noteCall(to.Addr, c, true)
 		}
@@ -236,13 +242,210 @@ func (t *RPCTransport) Call(ctx context.Context, to NodeInfo, method string, req
 		return fmt.Errorf("%w: %s: %v", ErrUnreachable, to.ID, err)
 	}
 	t.noteCall(to.Addr, c, false)
-	if reply.JobErrs != "" {
-		if reply.JobErrs == ErrClosed.Error() {
+	if r.jobErrs != "" {
+		if r.jobErrs == ErrClosed.Error() {
 			return fmt.Errorf("%w: %s closed", ErrUnreachable, to.ID)
 		}
-		return errors.New(reply.JobErrs)
+		return errors.New(r.jobErrs)
 	}
-	return openEnvelope(reply.JobSerz, resp)
+	return openEnvelope(r.rb, resp)
+}
+
+// rpcPartBytes is the most a single rpc_hybrid message of Brief carries:
+// under rpc_hybrid's per-message payload (rpc.UserMaxPayload, about 1.2
+// MB). A larger request is streamed to the server (rpcBigService); a
+// larger reply is held and streamed back (rpcFetchService).
+const rpcPartBytes = 1 << 20
+
+const (
+	rpcBigService   = "brief-big"   // bistream: a large request in, its reply out
+	rpcFetchService = "brief-fetch" // download: a held large reply
+	rpcHeldArg      = "brief-held"  // reply header naming a held reply
+)
+
+// heldReplyTTL bounds how long a large reply waits for its fetch.
+const heldReplyTTL = 2 * time.Minute
+
+type heldReply struct {
+	b  []byte
+	at time.Time
+}
+
+// exchange sends the frame fb to c's server and returns the reply
+// envelope, or the server's job error text. A frame over rpcPartBytes
+// goes as a bistream, in parts; a reply over it comes back as a stream.
+func (t *RPCTransport) exchange(ctx context.Context, c *rpc.Client, fb []byte) (rb []byte, jobErrs string, err error) {
+	if len(fb) > rpcPartBytes {
+		return t.callBig(ctx, c, fb)
+	}
+	m := rpc.NewMessage()
+	m.HDR.ToServiceName = RPCServiceName
+	m.HDR.FromServiceName = RPCServiceName
+	m.JobSerz = fb
+	if dl, ok := ctx.Deadline(); ok {
+		m.HDR.Deadline = dl // the server bounds the handler by it
+	}
+	reply, err := c.SendAndGetReply(m, nil, 0)
+	if err != nil {
+		return nil, "", err
+	}
+	if reply.JobErrs != "" {
+		return nil, reply.JobErrs, nil
+	}
+	if id := reply.HDR.Args[rpcHeldArg]; id != "" {
+		return t.fetch(ctx, c, id)
+	}
+	return reply.JobSerz, "", nil
+}
+
+// callBig streams the frame fb to the server in parts of rpcPartBytes
+// and reads back the reply envelope, which serveBig streams in parts.
+func (t *RPCTransport) callBig(ctx context.Context, c *rpc.Client, fb []byte) (rb []byte, jobErrs string, err error) {
+	b, err := c.NewBistreamer(rpcBigService)
+	if err != nil {
+		return nil, "", err
+	}
+	defer c.UnregisterChannel(b.CallID(), rpc.CallIDReadMap)
+	defer c.UnregisterChannel(b.CallID(), rpc.CallIDErrorMap)
+	for off, part := 0, int64(0); off < len(fb); part++ {
+		end := min(off+rpcPartBytes, len(fb))
+		m := rpc.NewMessage()
+		m.JobSerz = fb[off:end]
+		if dl, ok := ctx.Deadline(); ok {
+			m.HDR.Deadline = dl
+		}
+		if part == 0 {
+			err = b.Begin(ctx, m)
+		} else {
+			err = b.UploadMore(ctx, m, end == len(fb), 0)
+		}
+		if err != nil {
+			b.Close()
+			return nil, "", err
+		}
+		off = end
+	}
+	return readParts(ctx, b.ReadDownloadsCh, b.ErrorCh, b.Close)
+}
+
+// fetch downloads the held reply id from c's server.
+func (t *RPCTransport) fetch(ctx context.Context, c *rpc.Client, id string) (rb []byte, jobErrs string, err error) {
+	d, err := c.NewDownloader(ctx, rpcFetchService)
+	if err != nil {
+		return nil, "", err
+	}
+	defer c.UnregisterChannel(d.CallID(), rpc.CallIDReadMap)
+	defer c.UnregisterChannel(d.CallID(), rpc.CallIDErrorMap)
+	if err := d.BeginDownload(ctx, id); err != nil {
+		d.Close()
+		return nil, "", err
+	}
+	return readParts(ctx, d.ReadDownloadsCh, d.ErrorCh, d.Close)
+}
+
+// readParts gathers a stream's download parts until the stream's final
+// reply, which carries the server function's error, if any.
+func readParts(ctx context.Context, parts, errs <-chan *rpc.Message, cancel func()) (rb []byte, jobErrs string, err error) {
+	var buf []byte
+	for {
+		select {
+		case <-ctx.Done():
+			cancel()
+			return nil, "", ctx.Err()
+		case m := <-errs:
+			if m.JobErrs != "" {
+				return nil, m.JobErrs, nil
+			}
+			return nil, "", errors.New("brief: stream failed")
+		case m := <-parts:
+			switch m.HDR.Typ {
+			case rpc.CallRPCReply:
+				if m.JobErrs != "" {
+					return nil, m.JobErrs, nil
+				}
+				return buf, "", nil
+			default:
+				buf = append(buf, m.JobSerz...)
+			}
+		}
+	}
+}
+
+// hold keeps a large reply envelope for its fetch, and drops any held
+// longer than heldReplyTTL (their callers gave up).
+func (t *RPCTransport) hold(rb []byte) string {
+	id := rpc.NewCallID(rpcFetchService)
+	now := time.Now()
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	for k, h := range t.held {
+		if now.Sub(h.at) > heldReplyTTL {
+			delete(t.held, k)
+		}
+	}
+	t.held[id] = heldReply{b: rb, at: now}
+	return id
+}
+
+// sendParts streams b to the client in parts of rpcPartBytes, the last
+// marked so.
+func sendParts(ctx context.Context, b []byte, send func(ctx context.Context, msg *rpc.Message, last bool) error) error {
+	for off := 0; ; {
+		end := min(off+rpcPartBytes, len(b))
+		m := rpc.NewMessage()
+		m.JobSerz = b[off:end]
+		if err := send(ctx, m, end == len(b)); err != nil {
+			return err
+		}
+		if end == len(b) {
+			return nil
+		}
+		off = end
+	}
+}
+
+// serveFetch streams a held reply to the client that fetches it.
+func (t *RPCTransport) serveFetch(srv *rpc.Server, ctx context.Context, req *rpc.Message, send func(ctx context.Context, msg *rpc.Message, last bool) error, lastReply *rpc.Message) error {
+	id := req.HDR.Args["downloadRequestedPath"]
+	t.mu.Lock()
+	h, ok := t.held[id]
+	delete(t.held, id)
+	t.mu.Unlock()
+	if !ok {
+		return fmt.Errorf("brief: held reply %s is gone", id)
+	}
+	return sendParts(ctx, h.b, send)
+}
+
+// serveBig gathers a large request's parts, serves it as serve does,
+// and streams the reply envelope back in parts.
+func (t *RPCTransport) serveBig(srv *rpc.Server, ctx context.Context, req *rpc.Message, uploads <-chan *rpc.Message, send func(ctx context.Context, msg *rpc.Message, last bool) error, lastReply *rpc.Message) error {
+	t.mu.Lock()
+	h, closed := t.h, t.closed
+	t.mu.Unlock()
+	if closed || h == nil {
+		return ErrClosed
+	}
+	var fb []byte
+	next := int64(0)
+	for done := false; !done; {
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case m := <-uploads:
+			if m.HDR.StreamPart != next {
+				return fmt.Errorf("brief: request part %d arrived where %d was due", m.HDR.StreamPart, next)
+			}
+			next++
+			fb = append(fb, m.JobSerz...)
+			done = m.HDR.Typ == rpc.CallUploadEnd
+		}
+	}
+	var f RPCFrame
+	if err := unmarshalMsg(fb, &f); err != nil {
+		return fmt.Errorf("brief: bad frame: %w", err)
+	}
+	return sendParts(ctx, serveEnvelope(ctx, h, f.From, f.Method, f.Body), send)
 }
 
 func (t *RPCTransport) Close() error {
