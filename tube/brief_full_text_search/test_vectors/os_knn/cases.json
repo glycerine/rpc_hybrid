@@ -3257,5 +3257,154 @@
    },
    "size": 10
   }
+ },
+ {
+  "name": "inner_hits_knn",
+  "method": "POST",
+  "path": "/knn-n/_search",
+  "body": {
+   "query": {
+    "nested": {
+     "path": "nest",
+     "query": {
+      "knn": {
+       "nest.v": {
+        "vector": [
+         1,
+         1
+        ],
+        "k": 10
+       }
+      }
+     },
+     "inner_hits": {}
+    }
+   }
+  }
+ },
+ {
+  "name": "inner_hits_knn_expand",
+  "method": "POST",
+  "path": "/knn-n/_search",
+  "body": {
+   "query": {
+    "nested": {
+     "path": "nest",
+     "score_mode": "max",
+     "query": {
+      "knn": {
+       "nest.v": {
+        "vector": [
+         1,
+         1
+        ],
+        "k": 10,
+        "expand_nested_docs": true
+       }
+      }
+     },
+     "inner_hits": {
+      "size": 2
+     }
+    }
+   }
+  }
+ },
+ {
+  "name": "inner_hits_term",
+  "method": "POST",
+  "path": "/knn-n/_search",
+  "body": {
+   "query": {
+    "nested": {
+     "path": "nest",
+     "query": {
+      "term": {
+       "nest.c": "x"
+      }
+     },
+     "inner_hits": {
+      "name": "xs",
+      "_source": [
+       "nest.c"
+      ]
+     }
+    }
+   },
+   "sort": [
+    "_doc"
+   ]
+  }
+ },
+ {
+  "name": "inner_hits_from_size",
+  "method": "POST",
+  "path": "/knn-n/_search",
+  "body": {
+   "query": {
+    "nested": {
+     "path": "nest",
+     "query": {
+      "match_all": {}
+     },
+     "inner_hits": {
+      "from": 1,
+      "size": 1
+     }
+    }
+   },
+   "sort": [
+    "_doc"
+   ]
+  }
+ },
+ {
+  "name": "inner_hits_nosource",
+  "method": "POST",
+  "path": "/knn-n/_search",
+  "body": {
+   "query": {
+    "nested": {
+     "path": "nest",
+     "query": {
+      "term": {
+       "nest.c": "y"
+      }
+     },
+     "inner_hits": {
+      "_source": false
+     }
+    }
+   }
+  }
+ },
+ {
+  "name": "inner_hits_bool",
+  "method": "POST",
+  "path": "/knn-n/_search",
+  "body": {
+   "query": {
+    "bool": {
+     "must": [
+      {
+       "term": {
+        "tag": "b"
+       }
+      },
+      {
+       "nested": {
+        "path": "nest",
+        "query": {
+         "term": {
+          "nest.c": "x"
+         }
+        },
+        "inner_hits": {}
+       }
+      }
+     ]
+    }
+   }
+  }
  }
 ]

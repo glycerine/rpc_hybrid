@@ -15909,5 +15909,931 @@
    },
    "timed_out": false
   }
+ },
+ "inner_hits_bool": {
+  "status": 200,
+  "body": {
+   "hits": {
+    "hits": [
+     {
+      "_id": "2",
+      "_index": "knn-n",
+      "_score": 2,
+      "_source": {
+       "nest": [
+        {
+         "c": "y",
+         "v": [
+          2,
+          2
+         ]
+        },
+        {
+         "c": "x",
+         "v": [
+          1.5,
+          1
+         ]
+        },
+        {
+         "c": "x",
+         "v": [
+          0,
+          0
+         ]
+        }
+       ],
+       "tag": "b"
+      },
+      "inner_hits": {
+       "nest": {
+        "hits": {
+         "hits": [
+          {
+           "_id": "2",
+           "_index": "knn-n",
+           "_nested": {
+            "field": "nest",
+            "offset": 1
+           },
+           "_score": 1,
+           "_source": {
+            "c": "x",
+            "v": [
+             1.5,
+             1
+            ]
+           }
+          },
+          {
+           "_id": "2",
+           "_index": "knn-n",
+           "_nested": {
+            "field": "nest",
+            "offset": 2
+           },
+           "_score": 1,
+           "_source": {
+            "c": "x",
+            "v": [
+             0,
+             0
+            ]
+           }
+          }
+         ],
+         "max_score": 1,
+         "total": {
+          "relation": "eq",
+          "value": 2
+         }
+        }
+       }
+      }
+     }
+    ],
+    "max_score": 2,
+    "total": {
+     "relation": "eq",
+     "value": 1
+    }
+   },
+   "timed_out": false
+  }
+ },
+ "inner_hits_from_size": {
+  "status": 200,
+  "body": {
+   "hits": {
+    "hits": [
+     {
+      "_id": "1",
+      "_index": "knn-n",
+      "_score": null,
+      "_source": {
+       "nest": [
+        {
+         "c": "x",
+         "v": [
+          1,
+          1
+         ]
+        },
+        {
+         "c": "y",
+         "v": [
+          5,
+          5
+         ]
+        }
+       ],
+       "tag": "a"
+      },
+      "inner_hits": {
+       "nest": {
+        "hits": {
+         "hits": [
+          {
+           "_id": "1",
+           "_index": "knn-n",
+           "_nested": {
+            "field": "nest",
+            "offset": 1
+           },
+           "_score": 1,
+           "_source": {
+            "c": "y",
+            "v": [
+             5,
+             5
+            ]
+           }
+          }
+         ],
+         "max_score": 1,
+         "total": {
+          "relation": "eq",
+          "value": 2
+         }
+        }
+       }
+      },
+      "sort": [
+       2
+      ]
+     },
+     {
+      "_id": "2",
+      "_index": "knn-n",
+      "_score": null,
+      "_source": {
+       "nest": [
+        {
+         "c": "y",
+         "v": [
+          2,
+          2
+         ]
+        },
+        {
+         "c": "x",
+         "v": [
+          1.5,
+          1
+         ]
+        },
+        {
+         "c": "x",
+         "v": [
+          0,
+          0
+         ]
+        }
+       ],
+       "tag": "b"
+      },
+      "inner_hits": {
+       "nest": {
+        "hits": {
+         "hits": [
+          {
+           "_id": "2",
+           "_index": "knn-n",
+           "_nested": {
+            "field": "nest",
+            "offset": 1
+           },
+           "_score": 1,
+           "_source": {
+            "c": "x",
+            "v": [
+             1.5,
+             1
+            ]
+           }
+          }
+         ],
+         "max_score": 1,
+         "total": {
+          "relation": "eq",
+          "value": 3
+         }
+        }
+       }
+      },
+      "sort": [
+       6
+      ]
+     },
+     {
+      "_id": "3",
+      "_index": "knn-n",
+      "_score": null,
+      "_source": {
+       "nest": {
+        "c": "x",
+        "v": [
+         9,
+         9
+        ]
+       },
+       "tag": "a"
+      },
+      "inner_hits": {
+       "nest": {
+        "hits": {
+         "hits": [],
+         "max_score": 1,
+         "total": {
+          "relation": "eq",
+          "value": 1
+         }
+        }
+       }
+      },
+      "sort": [
+       8
+      ]
+     }
+    ],
+    "max_score": null,
+    "total": {
+     "relation": "eq",
+     "value": 3
+    }
+   },
+   "timed_out": false
+  }
+ },
+ "inner_hits_knn": {
+  "status": 200,
+  "body": {
+   "hits": {
+    "hits": [
+     {
+      "_id": "1",
+      "_index": "knn-n",
+      "_score": 1,
+      "_source": {
+       "nest": [
+        {
+         "c": "x",
+         "v": [
+          1,
+          1
+         ]
+        },
+        {
+         "c": "y",
+         "v": [
+          5,
+          5
+         ]
+        }
+       ],
+       "tag": "a"
+      },
+      "inner_hits": {
+       "nest": {
+        "hits": {
+         "hits": [
+          {
+           "_id": "1",
+           "_index": "knn-n",
+           "_nested": {
+            "field": "nest",
+            "offset": 0
+           },
+           "_score": 1,
+           "_source": {
+            "c": "x",
+            "v": [
+             1,
+             1
+            ]
+           }
+          }
+         ],
+         "max_score": 1,
+         "total": {
+          "relation": "eq",
+          "value": 1
+         }
+        }
+       }
+      }
+     },
+     {
+      "_id": "2",
+      "_index": "knn-n",
+      "_score": 0.8,
+      "_source": {
+       "nest": [
+        {
+         "c": "y",
+         "v": [
+          2,
+          2
+         ]
+        },
+        {
+         "c": "x",
+         "v": [
+          1.5,
+          1
+         ]
+        },
+        {
+         "c": "x",
+         "v": [
+          0,
+          0
+         ]
+        }
+       ],
+       "tag": "b"
+      },
+      "inner_hits": {
+       "nest": {
+        "hits": {
+         "hits": [
+          {
+           "_id": "2",
+           "_index": "knn-n",
+           "_nested": {
+            "field": "nest",
+            "offset": 1
+           },
+           "_score": 0.8,
+           "_source": {
+            "c": "x",
+            "v": [
+             1.5,
+             1
+            ]
+           }
+          }
+         ],
+         "max_score": 0.8,
+         "total": {
+          "relation": "eq",
+          "value": 1
+         }
+        }
+       }
+      }
+     },
+     {
+      "_id": "3",
+      "_index": "knn-n",
+      "_score": 0.007751938,
+      "_source": {
+       "nest": {
+        "c": "x",
+        "v": [
+         9,
+         9
+        ]
+       },
+       "tag": "a"
+      },
+      "inner_hits": {
+       "nest": {
+        "hits": {
+         "hits": [
+          {
+           "_id": "3",
+           "_index": "knn-n",
+           "_nested": {
+            "field": "nest",
+            "offset": 0
+           },
+           "_score": 0.007751938,
+           "_source": {
+            "c": "x",
+            "v": [
+             9,
+             9
+            ]
+           }
+          }
+         ],
+         "max_score": 0.007751938,
+         "total": {
+          "relation": "eq",
+          "value": 1
+         }
+        }
+       }
+      }
+     }
+    ],
+    "max_score": 1,
+    "total": {
+     "relation": "eq",
+     "value": 3
+    }
+   },
+   "timed_out": false
+  }
+ },
+ "inner_hits_knn_expand": {
+  "status": 200,
+  "body": {
+   "hits": {
+    "hits": [
+     {
+      "_id": "1",
+      "_index": "knn-n",
+      "_score": 1,
+      "_source": {
+       "nest": [
+        {
+         "c": "x",
+         "v": [
+          1,
+          1
+         ]
+        },
+        {
+         "c": "y",
+         "v": [
+          5,
+          5
+         ]
+        }
+       ],
+       "tag": "a"
+      },
+      "inner_hits": {
+       "nest": {
+        "hits": {
+         "hits": [
+          {
+           "_id": "1",
+           "_index": "knn-n",
+           "_nested": {
+            "field": "nest",
+            "offset": 0
+           },
+           "_score": 1,
+           "_source": {
+            "c": "x",
+            "v": [
+             1,
+             1
+            ]
+           }
+          },
+          {
+           "_id": "1",
+           "_index": "knn-n",
+           "_nested": {
+            "field": "nest",
+            "offset": 1
+           },
+           "_score": 0.030303031,
+           "_source": {
+            "c": "y",
+            "v": [
+             5,
+             5
+            ]
+           }
+          }
+         ],
+         "max_score": 1,
+         "total": {
+          "relation": "eq",
+          "value": 2
+         }
+        }
+       }
+      }
+     },
+     {
+      "_id": "2",
+      "_index": "knn-n",
+      "_score": 0.8,
+      "_source": {
+       "nest": [
+        {
+         "c": "y",
+         "v": [
+          2,
+          2
+         ]
+        },
+        {
+         "c": "x",
+         "v": [
+          1.5,
+          1
+         ]
+        },
+        {
+         "c": "x",
+         "v": [
+          0,
+          0
+         ]
+        }
+       ],
+       "tag": "b"
+      },
+      "inner_hits": {
+       "nest": {
+        "hits": {
+         "hits": [
+          {
+           "_id": "2",
+           "_index": "knn-n",
+           "_nested": {
+            "field": "nest",
+            "offset": 1
+           },
+           "_score": 0.8,
+           "_source": {
+            "c": "x",
+            "v": [
+             1.5,
+             1
+            ]
+           }
+          },
+          {
+           "_id": "2",
+           "_index": "knn-n",
+           "_nested": {
+            "field": "nest",
+            "offset": 0
+           },
+           "_score": 0.33333334,
+           "_source": {
+            "c": "y",
+            "v": [
+             2,
+             2
+            ]
+           }
+          }
+         ],
+         "max_score": 0.8,
+         "total": {
+          "relation": "eq",
+          "value": 3
+         }
+        }
+       }
+      }
+     },
+     {
+      "_id": "3",
+      "_index": "knn-n",
+      "_score": 0.007751938,
+      "_source": {
+       "nest": {
+        "c": "x",
+        "v": [
+         9,
+         9
+        ]
+       },
+       "tag": "a"
+      },
+      "inner_hits": {
+       "nest": {
+        "hits": {
+         "hits": [
+          {
+           "_id": "3",
+           "_index": "knn-n",
+           "_nested": {
+            "field": "nest",
+            "offset": 0
+           },
+           "_score": 0.007751938,
+           "_source": {
+            "c": "x",
+            "v": [
+             9,
+             9
+            ]
+           }
+          }
+         ],
+         "max_score": 0.007751938,
+         "total": {
+          "relation": "eq",
+          "value": 1
+         }
+        }
+       }
+      }
+     }
+    ],
+    "max_score": 1,
+    "total": {
+     "relation": "eq",
+     "value": 3
+    }
+   },
+   "timed_out": false
+  }
+ },
+ "inner_hits_nosource": {
+  "status": 200,
+  "body": {
+   "hits": {
+    "hits": [
+     {
+      "_id": "1",
+      "_index": "knn-n",
+      "_score": 1,
+      "_source": {
+       "nest": [
+        {
+         "c": "x",
+         "v": [
+          1,
+          1
+         ]
+        },
+        {
+         "c": "y",
+         "v": [
+          5,
+          5
+         ]
+        }
+       ],
+       "tag": "a"
+      },
+      "inner_hits": {
+       "nest": {
+        "hits": {
+         "hits": [
+          {
+           "_id": "1",
+           "_index": "knn-n",
+           "_nested": {
+            "field": "nest",
+            "offset": 1
+           },
+           "_score": 1
+          }
+         ],
+         "max_score": 1,
+         "total": {
+          "relation": "eq",
+          "value": 1
+         }
+        }
+       }
+      }
+     },
+     {
+      "_id": "2",
+      "_index": "knn-n",
+      "_score": 1,
+      "_source": {
+       "nest": [
+        {
+         "c": "y",
+         "v": [
+          2,
+          2
+         ]
+        },
+        {
+         "c": "x",
+         "v": [
+          1.5,
+          1
+         ]
+        },
+        {
+         "c": "x",
+         "v": [
+          0,
+          0
+         ]
+        }
+       ],
+       "tag": "b"
+      },
+      "inner_hits": {
+       "nest": {
+        "hits": {
+         "hits": [
+          {
+           "_id": "2",
+           "_index": "knn-n",
+           "_nested": {
+            "field": "nest",
+            "offset": 0
+           },
+           "_score": 1
+          }
+         ],
+         "max_score": 1,
+         "total": {
+          "relation": "eq",
+          "value": 1
+         }
+        }
+       }
+      }
+     }
+    ],
+    "max_score": 1,
+    "total": {
+     "relation": "eq",
+     "value": 2
+    }
+   },
+   "timed_out": false
+  }
+ },
+ "inner_hits_term": {
+  "status": 200,
+  "body": {
+   "hits": {
+    "hits": [
+     {
+      "_id": "1",
+      "_index": "knn-n",
+      "_score": null,
+      "_source": {
+       "nest": [
+        {
+         "c": "x",
+         "v": [
+          1,
+          1
+         ]
+        },
+        {
+         "c": "y",
+         "v": [
+          5,
+          5
+         ]
+        }
+       ],
+       "tag": "a"
+      },
+      "inner_hits": {
+       "xs": {
+        "hits": {
+         "hits": [
+          {
+           "_id": "1",
+           "_index": "knn-n",
+           "_nested": {
+            "field": "nest",
+            "offset": 0
+           },
+           "_score": 1,
+           "_source": {
+            "c": "x"
+           }
+          }
+         ],
+         "max_score": 1,
+         "total": {
+          "relation": "eq",
+          "value": 1
+         }
+        }
+       }
+      },
+      "sort": [
+       2
+      ]
+     },
+     {
+      "_id": "2",
+      "_index": "knn-n",
+      "_score": null,
+      "_source": {
+       "nest": [
+        {
+         "c": "y",
+         "v": [
+          2,
+          2
+         ]
+        },
+        {
+         "c": "x",
+         "v": [
+          1.5,
+          1
+         ]
+        },
+        {
+         "c": "x",
+         "v": [
+          0,
+          0
+         ]
+        }
+       ],
+       "tag": "b"
+      },
+      "inner_hits": {
+       "xs": {
+        "hits": {
+         "hits": [
+          {
+           "_id": "2",
+           "_index": "knn-n",
+           "_nested": {
+            "field": "nest",
+            "offset": 1
+           },
+           "_score": 1,
+           "_source": {
+            "c": "x"
+           }
+          },
+          {
+           "_id": "2",
+           "_index": "knn-n",
+           "_nested": {
+            "field": "nest",
+            "offset": 2
+           },
+           "_score": 1,
+           "_source": {
+            "c": "x"
+           }
+          }
+         ],
+         "max_score": 1,
+         "total": {
+          "relation": "eq",
+          "value": 2
+         }
+        }
+       }
+      },
+      "sort": [
+       6
+      ]
+     },
+     {
+      "_id": "3",
+      "_index": "knn-n",
+      "_score": null,
+      "_source": {
+       "nest": {
+        "c": "x",
+        "v": [
+         9,
+         9
+        ]
+       },
+       "tag": "a"
+      },
+      "inner_hits": {
+       "xs": {
+        "hits": {
+         "hits": [
+          {
+           "_id": "3",
+           "_index": "knn-n",
+           "_nested": {
+            "field": "nest",
+            "offset": 0
+           },
+           "_score": 1,
+           "_source": {
+            "c": "x"
+           }
+          }
+         ],
+         "max_score": 1,
+         "total": {
+          "relation": "eq",
+          "value": 1
+         }
+        }
+       }
+      },
+      "sort": [
+       8
+      ]
+     }
+    ],
+    "max_score": null,
+    "total": {
+     "relation": "eq",
+     "value": 3
+    }
+   },
+   "timed_out": false
+  }
  }
 }
