@@ -71,6 +71,11 @@ type DocRec struct {
 	// FileError: kept by path, and the file is missing or no longer this
 	// version; Source then has no body. Set when read, never stored.
 	FileError string `json:"file_error,omitempty" zid:"6"`
+
+	// fileBody: kept by path and read for the indexer, the file's content
+	// in place of Source (nil then), indexed without its JSON
+	// (fileFields). Not serialized.
+	fileBody []byte
 }
 
 // FileErr is why a doc kept by path was read without its body: its file

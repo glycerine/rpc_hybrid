@@ -569,7 +569,7 @@ func (s *Shard) getToIndex(id string) (*DocRec, error) {
 		return nil, ErrClosed
 	}
 	defer s.dbmu.RUnlock()
-	return getDoc(withPending{s.db, &s.pending}, id)
+	return getDoc(withPending{s.db, &s.pending, true}, id)
 }
 
 func (s *Shard) isClosed() bool {
@@ -1129,7 +1129,7 @@ func (s *Shard) opsFrom(from uint64, maxOps, maxBytes int, withPrev bool) ([]OpR
 			}
 			// a version kept by path ships the body it was written with,
 			// while the indexer still holds it
-			if err = loadOp(withPending{tx, &s.pending}, &op, withPrev); err != nil {
+			if err = loadOp(withPending{tx, &s.pending, false}, &op, withPrev); err != nil {
 				return false
 			}
 			if len(out) > 0 && size+op.size() > maxBytes {
@@ -1442,10 +1442,17 @@ func (s *Shard) indexDoc(b *bleve.Batch, d *DocRec) error {
 	if d.FileError != "" {
 		warnFileErr(d.ID, d.FileError) // indexed by title, url and path only
 	}
+	var file map[string]any // kept by path: the file's document, made without JSON
+	if d.fileBody != nil {
+		file = fileFields(d.Ref.Path, d.Ref.Rel, d.fileBody)
+	}
 	if em := s.esMap.Load(); em != nil {
-		src, err := decodeSource(d.Source)
-		if err != nil {
-			return err
+		src := file
+		if src == nil {
+			var err error
+			if src, err = decodeForIndex(d.Source, false); err != nil {
+				return err
+			}
 		}
 		doc := esBleveDoc(d.ID, src, em.fieldsFor(src))
 		if !allFieldOff(s.im) {
@@ -1454,9 +1461,12 @@ func (s *Shard) indexDoc(b *bleve.Batch, d *DocRec) error {
 		}
 		return b.IndexAdvanced(doc)
 	}
-	var m map[string]any
-	if err := json.Unmarshal(d.Source, &m); err != nil {
-		return err
+	m := file
+	if m == nil {
+		var err error
+		if m, err = decodeForIndex(d.Source, true); err != nil {
+			return err
+		}
 	}
 	return b.Index(d.ID, m)
 }

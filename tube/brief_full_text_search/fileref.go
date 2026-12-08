@@ -105,8 +105,19 @@ func (e *fileRefError) Error() string {
 // or, when the file is missing or no longer that version (size or mtime
 // differ), the document without its body and why.
 func readRef(ref *FileRef) ([]byte, error) {
+	body, err := readRefBody(ref)
+	if err != nil {
+		return fileSource(ref.Path, ref.Rel, nil), err
+	}
+	return fileSource(ref.Path, ref.Rel, body), nil
+}
+
+// readRefBody is the content of the version ref names, read from its
+// file, or why it cannot be: the file is missing or no longer that
+// version (size or mtime differ).
+func readRefBody(ref *FileRef) ([]byte, error) {
 	head := func(why string) ([]byte, error) {
-		return fileSource(ref.Path, ref.Rel, nil), &fileRefError{ref.Path, why}
+		return nil, &fileRefError{ref.Path, why}
 	}
 	f, err := os.Open(ref.Path)
 	if os.IsNotExist(err) {
@@ -127,7 +138,7 @@ func readRef(ref *FileRef) ([]byte, error) {
 	if _, err := io.ReadFull(f, body); err != nil {
 		return head(fmt.Sprintf("cannot be read: %v", err))
 	}
-	return fileSource(ref.Path, ref.Rel, body), nil
+	return body, nil
 }
 
 // sameVersion reports whether a and b name the same version of a file.
@@ -194,9 +205,12 @@ func (p *pendingBodies) dropThrough(seq uint64) {
 }
 
 // withPending is a getter whose version reads see p's pending sources.
+// forIndex: the reader is the indexer, which takes a file's content as
+// it is (DocRec.fileBody) rather than its JSON source.
 type withPending struct {
 	getter
-	p *pendingBodies
+	p        *pendingBodies
+	forIndex bool
 }
 
 // loadRef fills d's Source from the FileRef in its version record b.
@@ -209,6 +223,15 @@ func loadRef(g getter, d *DocRec, b []byte) error {
 	if wp, ok := g.(withPending); ok {
 		if src, ok := wp.p.get(d.Seq, ref); ok {
 			d.Source = src
+			return nil
+		}
+		if wp.forIndex {
+			body, err := readRefBody(ref)
+			if err == nil {
+				d.fileBody = body
+				return nil
+			}
+			d.Source, d.FileError = fileSource(ref.Path, ref.Rel, nil), err.Error()
 			return nil
 		}
 	}
@@ -245,7 +268,9 @@ func FileRefSpec(p, rel string) (WriteReq, bool) {
 		return WriteReq{}, false
 	}
 	h := blake3.New(32, nil)
-	buf := make([]byte, 256<<10)
+	bp := hashBufs.Get().(*[]byte)
+	defer hashBufs.Put(bp)
+	buf := *bp
 	var n int64
 	for {
 		k, err := f.Read(buf)
@@ -264,6 +289,10 @@ func FileRefSpec(p, rel string) (WriteReq, bool) {
 	ref := &FileRef{Path: p, Rel: rel, Size: n, MtimeNs: info.ModTime().UnixNano(), Blake3: h.Sum(nil)}
 	return WriteReq{Op: OpIndex, ID: fileDocID(p), Ref: ref}, true
 }
+
+// hashBufs: FileRefSpec's read buffers, one per file at a time rather
+// than one per file.
+var hashBufs = sync.Pool{New: func() any { b := make([]byte, 256<<10); return &b }}
 
 // FileRefLine is the _bulk?brief_files=true document line for ref.
 func FileRefLine(ref *FileRef) []byte {
