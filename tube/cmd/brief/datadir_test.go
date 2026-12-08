@@ -58,7 +58,7 @@ func docCount(t *testing.T, url, index string) int {
 }
 
 // brief serve keeps its Brief data (each shard's documents and bleve
-// index) on disk: in -data, else in brief-full-text-search under the XDG
+// index) on disk: in -data, else in _brief-full-text-search under the XDG
 // data directory ($XDG_DATA_HOME, else ~/.local/share), apart from
 // rpc_hybrid's; never in its config's DataDir.
 // -memonly, for tests and demos, runs one node in memory and writes
@@ -67,8 +67,8 @@ func TestServeDataDirs(t *testing.T) {
 	root := t.TempDir()
 	t.Setenv("XDG_DATA_HOME", root)
 	t.Setenv("RPC25519_SERVER_DATA_DIR", t.TempDir()) // rpc_hybrid's, not Brief's
-	def := filepath.Join(root, "brief-full-text-search")
-	// -data, else the XDG data directory's brief-full-text-search
+	def := filepath.Join(root, "_brief-full-text-search")
+	// -data, else the XDG data directory's _brief-full-text-search
 	for _, tc := range []struct{ flag, want string }{
 		{"", def},
 		{"/flag/dir", "/flag/dir"},
@@ -77,12 +77,12 @@ func TestServeDataDirs(t *testing.T) {
 			t.Fatalf("-data %q: Brief data in %q (%v), want %s", tc.flag, d, err, tc.want)
 		}
 	}
-	// no XDG_DATA_HOME: ~/.local/share/brief-full-text-search
+	// no XDG_DATA_HOME: ~/.local/share/_brief-full-text-search
 	home := t.TempDir()
 	t.Setenv("HOME", home)
 	t.Setenv("XDG_DATA_HOME", "")
-	if d, err := briefDataDirPath(""); err != nil || d != filepath.Join(home, ".local", "share", "brief-full-text-search") {
-		t.Fatalf("no XDG_DATA_HOME: Brief data in %q (%v), want ~/.local/share/brief-full-text-search", d, err)
+	if d, err := briefDataDirPath(""); err != nil || d != filepath.Join(home, ".local", "share", "_brief-full-text-search") {
+		t.Fatalf("no XDG_DATA_HOME: Brief data in %q (%v), want ~/.local/share/_brief-full-text-search", d, err)
 	}
 	t.Setenv("XDG_DATA_HOME", root)
 	urls, stop := startServe(t, "-memonly", "-sample")

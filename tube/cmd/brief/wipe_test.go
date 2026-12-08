@@ -23,7 +23,7 @@ func TestWipeRemovesDataOnDisk(t *testing.T) {
 		return code, out.String() + errb.String()
 	}
 	// a node's data as brief serve leaves it: its name, a shard
-	node := filepath.Join(root, "brief-full-text-search")
+	node := filepath.Join(root, "_brief-full-text-search")
 	shard := filepath.Join(node, "docs-0123456789ab", "0", "bleve")
 	if err := os.MkdirAll(shard, 0o700); err != nil {
 		t.Fatal(err)
@@ -69,7 +69,7 @@ func TestWipeFollowsSymlink(t *testing.T) {
 	root := t.TempDir()
 	t.Setenv("XDG_DATA_HOME", root)
 	target := filepath.Join(t.TempDir(), "bigdisk")
-	link := filepath.Join(root, "brief-full-text-search")
+	link := filepath.Join(root, "_brief-full-text-search")
 	if err := os.MkdirAll(target, 0o700); err != nil {
 		t.Fatal(err)
 	}
