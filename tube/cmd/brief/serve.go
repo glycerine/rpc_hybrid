@@ -7,8 +7,11 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"io/fs"
 	"net"
 	"net/http"
+	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
@@ -48,7 +51,7 @@ func serve(ctx context.Context, args []string, stderr io.Writer, ready func([]st
 	fs.StringVar(&o.dataDir, "data", "", "data directory (shards, and the control plane in -local mode); empty = memory only")
 	fs.StringVar(&o.openSearchApiAddr, "http", "127.0.0.1:9200", "HTTP listen address: the OpenSearch API at / (Elasticsearch clients get its Elasticsearch dialect), Brief's own API under /_brief/ (in -local mode node i uses port+i)")
 	fs.StringVar(&o.configName, "config", "brief", "Tube client config name (tube mode)")
-	fs.StringVar(&o.tubeName, "name", "", "this node's Tube member name, which is its Brief node id (tube mode; default from config)")
+	fs.StringVar(&o.tubeName, "name", "", "this node's Tube member name, which is its Brief node id (tube mode; default: the name kept in -data from its first start, else a fresh random one each start)")
 	fs.StringVar(&o.dataPlaneRpcAddr, "rpc", "", "data-plane rpc_hybrid listen address (tube mode; default: the Tube host, any port)")
 	fs.StringVar(&o.failureDomain, "domain", "", "failure domain of this node: rack, zone, host (tube mode)")
 	fs.StringVar(&o.tableSpacePrefix, "prefix", "brief-", "Tube table prefix and membership tablespace (tube mode)")
@@ -176,6 +179,8 @@ func serveTube(ctx context.Context, o serveOpts, stderr io.Writer, ready func([]
 	}
 	if o.tubeName != "" {
 		cfg.MyName = o.tubeName
+	} else if cfg.MyName, err = nodeName(o.dataDir, cfg.MyName); err != nil {
+		return fmt.Errorf("node name in -data %s: %w", o.dataDir, err)
 	}
 	if cfg.ClockDriftBound <= 0 {
 		cfg.ClockDriftBound = 500 * time.Millisecond
@@ -279,8 +284,39 @@ func watchPlacement(ctx context.Context, n *brief.Node, stderr io.Writer, grace,
 	}
 }
 
-// nodeName is the node's Tube member name, which is its Brief node id:
-// fresh (a name Tube made up for this start) for now.
+// nodeName is the node's Tube member name, which is its Brief node id.
+// With a data directory it is kept there (nodeNameFile): the name Tube
+// made up on the first start (fresh) is written, and later starts use it
+// again, so the restarted node is the one the cluster placed its shards
+// on. A memory-only node (no dataDir) has nothing to come back to and
+// takes fresh.
 func nodeName(dataDir, fresh string) (string, error) {
+	if dataDir == "" {
+		return fresh, nil
+	}
+	p := filepath.Join(dataDir, nodeNameFile)
+	b, err := os.ReadFile(p)
+	if err == nil {
+		if name := strings.TrimSpace(string(b)); name != "" {
+			return name, nil
+		}
+		return "", fmt.Errorf("%s is empty", p)
+	}
+	if !errors.Is(err, fs.ErrNotExist) {
+		return "", err
+	}
+	if err := os.MkdirAll(dataDir, 0o700); err != nil {
+		return "", err
+	}
+	tmp := p + ".tmp"
+	if err := os.WriteFile(tmp, []byte(fresh+"\n"), 0o600); err != nil {
+		return "", err
+	}
+	if err := os.Rename(tmp, p); err != nil {
+		return "", err
+	}
 	return fresh, nil
 }
+
+// nodeNameFile holds a node's name in its data directory.
+const nodeNameFile = "brief-node-name"
