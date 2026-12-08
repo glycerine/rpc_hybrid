@@ -1147,5 +1147,80 @@
  },
  {
   "q": "source=ppl-t | fields host, status | rare host"
+ },
+ {
+  "q": "source=ppl-t | sort ts | streamstats current=false count() as n, sum(bytes) as s | fields bytes, n, s"
+ },
+ {
+  "q": "source=ppl-t | sort ts | streamstats current=false window=2 avg(bytes) as a | fields bytes, a"
+ },
+ {
+  "q": "source=ppl-t | sort ts | streamstats window=2 global=false sum(bytes) as s by host | fields host, bytes, s"
+ },
+ {
+  "q": "source=ppl-t | sort ts | streamstats current=false window=2 global=false max(bytes) as m by host | fields host, bytes, m"
+ },
+ {
+  "q": "source=ppl-t | chart limit=1 count() by host"
+ },
+ {
+  "q": "source=ppl-t | chart limit=1 count() over status by host"
+ },
+ {
+  "q": "source=ppl-t | chart limit=1 useother=false count() over status by host"
+ },
+ {
+  "q": "source=ppl-t | chart limit=bottom1 count() over status by host"
+ },
+ {
+  "q": "source=ppl-t | chart limit=top2 otherstr='rest' count() over status by city"
+ },
+ {
+  "q": "source=ppl-t | chart usenull=false count() over status by city"
+ },
+ {
+  "q": "source=ppl-t | chart nullstr='none' count() over status by city"
+ },
+ {
+  "q": "source=ppl-t | chart limit=0 count() over status by host"
+ },
+ {
+  "q": "source=ppl-t | chart limit=2 sum(bytes) over ok by host"
+ },
+ {
+  "q": "source=ppl-t | bin bytes span=100 start=0 end=1000 | fields bytes"
+ },
+ {
+  "q": "source=ppl-t | bin bytes bins=3 start=0 end=900 | fields bytes"
+ },
+ {
+  "q": "source=ppl-t | bin bytes start=0 end=10000 | fields bytes"
+ },
+ {
+  "q": "source=ppl-t | bin bytes minspan=50 | fields bytes"
+ },
+ {
+  "q": "source=ppl-t | bin bytes minspan=150 | fields bytes"
+ },
+ {
+  "q": "source=ppl-t | bin ts span=1h | fields ts"
+ },
+ {
+  "q": "source=ppl-t | bin ts span=30m | fields ts"
+ },
+ {
+  "q": "source=ppl-t | bin ts span=1d | fields ts"
+ },
+ {
+  "q": "source=ppl-t | bin ts span=1h aligntime=earliest | fields ts"
+ },
+ {
+  "q": "source=ppl-t | bin ts span=2h aligntime=latest | fields ts"
+ },
+ {
+  "q": "source=ppl-t | bin ts span=1h as hour | fields hour"
+ },
+ {
+  "q": "source=ppl-t | bin ts bins=3 | fields ts"
  }
 ]
