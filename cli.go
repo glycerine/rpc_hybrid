@@ -2418,10 +2418,10 @@ func (s *Uploader) CallID() string {
 }
 
 // UploadBegin sends the msg to the server
-// to execute with the func that has registed
-// with RegisterUploaderReadererFunc() -- at the
-// moment there can only be one such func
-// registered at a time. UploadBegin() will
+// to execute with the func registered under
+// serviceName with RegisterUploadReaderFunc()
+// (any number may be registered, each under
+// its own name). UploadBegin() will
 // contact it, and Uploader.UploadMore() will,
 // as it suggests, send another Message.
 //
