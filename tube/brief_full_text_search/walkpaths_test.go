@@ -48,9 +48,9 @@ func TestWalkPaths_FollowsASymlinkedRoot(t *testing.T) {
 }
 
 // Like the Go tools, a walk skips files and directories whose names
-// begin with _ (as it does those beginning with .). A _ directory is
-// skipped even when named explicitly; a _ file named explicitly is
-// indexed.
+// begin with _ (as it does those beginning with .), and a _ file or
+// directory, or anything under a _ directory, is not indexed even when
+// named explicitly.
 func TestWalkPaths_SkipsUnderscoreNames(t *testing.T) {
 	top := t.TempDir()
 	os.MkdirAll(filepath.Join(top, "_skipdir", "sub"), 0o755)
@@ -76,18 +76,22 @@ func TestWalkPaths_SkipsUnderscoreNames(t *testing.T) {
 	if got := strings.Join(walk(top), " "); got != "a.txt keep/e.md" {
 		t.Fatalf("walk found %q, want only a.txt and keep/e.md", got)
 	}
-	// A directory named _..., even named explicitly, is not walked (and
-	// is reported as skipped); a file named explicitly is indexed.
+	// Named explicitly, a _ file or directory is not indexed either,
+	// nor is anything under a _ directory: each is reported as skipped.
 	var skipped []string
 	var got []string
-	err := WalkPathsExcluding([]string{filepath.Join(top, "_skipdir"), filepath.Join(top, "_b.txt")}, nil, nil, func(d WriteReq, p string) error {
+	named := []string{filepath.Join(top, "_skipdir"), filepath.Join(top, "_b.txt"), filepath.Join(top, "_skipdir", "c.txt"), filepath.Join(top, "keep", "_f.md"), filepath.Join(top, "keep", "e.md")}
+	err := WalkPathsExcluding(named, nil, nil, func(d WriteReq, p string) error {
 		got = append(got, filepath.Base(p))
 		return nil
-	}, func(p, why string) { skipped = append(skipped, filepath.Base(p)+": "+why) })
+	}, func(p, why string) { skipped = append(skipped, filepath.Base(p)) })
 	if err != nil {
 		t.Fatal(err)
 	}
-	if strings.Join(got, " ") != "_b.txt" || len(skipped) != 1 || !strings.HasPrefix(skipped[0], "_skipdir: ") {
-		t.Fatalf("named _ paths: found %v, skipped %v; want only _b.txt found and _skipdir skipped", got, skipped)
+	if strings.Join(got, " ") != "e.md" || strings.Join(skipped, " ") != "_skipdir _b.txt c.txt _f.md" {
+		t.Fatalf("named paths: indexed %v, skipped %v; want only e.md indexed, every _ path skipped", got, skipped)
+	}
+	if !UnderscoreNamed(filepath.Join(top, "_skipdir", "sub", "d.txt")) || UnderscoreNamed(filepath.Join(top, "keep", "e.md")) {
+		t.Fatal("UnderscoreNamed")
 	}
 }

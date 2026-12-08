@@ -56,3 +56,24 @@ func TestIngestKeepsOutOfTheNodesStorage(t *testing.T) {
 		t.Fatalf("documents from storage got in: %s", out)
 	}
 }
+
+// A file whose name begins with _ is never indexed, even named: brief
+// admin put @_file and brief admin bulk _file refuse it.
+func TestAdminRefusesUnderscoreFiles(t *testing.T) {
+	lc := localCluster(t)
+	base := lc.URLs[0]
+	d := t.TempDir()
+	doc := filepath.Join(d, "_doc.json")
+	os.WriteFile(doc, []byte(`{"body":"zebra"}`), 0o644)
+	nd := filepath.Join(d, "_items.ndjson")
+	os.WriteFile(nd, []byte("{\"index\":{\"_id\":\"p\"}}\n{\"body\":\"zebra\"}\n"), 0o644)
+	for _, args := range [][]string{
+		{"put", "doc", "x", "@" + doc},
+		{"bulk", "doc", nd},
+	} {
+		code, out, errs := admin(t, base, args...)
+		if code == 0 || !strings.Contains(errs, "_") || !strings.Contains(errs, "not indexed") {
+			t.Fatalf("admin %v: exit %d, want a refusal\nstdout: %s\nstderr: %s", args, code, out, errs)
+		}
+	}
+}
