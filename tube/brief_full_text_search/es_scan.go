@@ -279,9 +279,7 @@ func (c *esCompiled) evalView(index string, v *esCorpusView, shardIx int) []scor
 	c.env.ix = v
 	if !c.env.gather {
 		if cand, ok := candsOf(c.query, c.env); ok {
-			if c.env.stats == nil {
-				c.env.stats = newESStats(docs)
-			}
+			c.env.useDocs(docs)
 			sub := make([]*esDoc, len(cand))
 			for i, o := range cand {
 				sub[i] = docs[o]
@@ -293,10 +291,19 @@ func (c *esCompiled) evalView(index string, v *esCorpusView, shardIx int) []scor
 }
 
 func (c *esCompiled) evalOn(docs []*esDoc, shardIx int) []scoredDoc {
-	if c.env.stats == nil {
-		c.env.stats = newESStats(docs)
-	}
+	c.env.useDocs(docs)
 	return c.evalOn1(docs, shardIx)
+}
+
+// useDocs gives the statistics the shard's documents: new statistics,
+// or the DFS pass's global ones, which arrive without them (k-NN and
+// prefix expansion read the shard's documents).
+func (e *esEnv) useDocs(docs []*esDoc) {
+	if e.stats == nil {
+		e.stats = newESStats(docs)
+	} else if e.stats.docs == nil {
+		e.stats.docs, e.stats.n = docs, len(docs)
+	}
 }
 
 func (c *esCompiled) evalOn1(docs []*esDoc, shardIx int) []scoredDoc {
