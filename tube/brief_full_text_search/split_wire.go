@@ -8,7 +8,7 @@ package brief
 import "time"
 
 // TableSplit holds one SplitRec per split in progress, keyed by target.
-const TableSplit = "brief-split"
+const TableSplit = "split"
 
 // SplitRec records a split from its first step until it finishes, so
 // that a retried _split of the same source into the same target resumes

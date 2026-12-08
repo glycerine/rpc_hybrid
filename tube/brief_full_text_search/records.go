@@ -14,13 +14,15 @@ import (
 )
 
 // Control-plane tables, all small and slow-changing (ARCHITECTURE §4.1).
+// In Tube each is named with the cluster's prefix in front, brief- by
+// default: brief-catalog.
 const (
-	TableNodes    = "brief-nodes"
-	TableCatalog  = "brief-catalog"
-	TableShardMap = "brief-shardmap"
-	TableCopysets = "brief-copysets"
-	TableCtl      = "brief-ctl"
-	TableDrain    = "brief-drain" // node id -> DrainRec: replace this live node
+	TableNodes    = "nodes"
+	TableCatalog  = "catalog"
+	TableShardMap = "shardmap"
+	TableCopysets = "copysets"
+	TableCtl      = "ctl"
+	TableDrain    = "drain" // node id -> DrainRec: replace this live node
 
 	KeyLeader  = "leader"
 	KeyVersion = "version"

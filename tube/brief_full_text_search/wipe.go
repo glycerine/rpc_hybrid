@@ -141,9 +141,15 @@ func (m *MemControlPlane) DropTables(ctx context.Context) ([]string, error) {
 	return names, nil
 }
 
-// DropTables drops every Tube table of this control plane's prefix: all
-// of the cluster's records. Others' tables, and the membership
-// tablespace, whose leases lapse by themselves, are left alone.
+// controlPlaneTables are every table of a cluster's control plane.
+var controlPlaneTables = []string{TableNodes, TableCatalog, TableShardMap, TableCopysets, TableCtl, TableDrain, TableSplit, TableES}
+
+// DropTables drops this cluster's Tube tables: all of its records. Those
+// are its prefix and each of controlPlaneTables, and also prefix +
+// "brief-" + each, the names older Brief versions used (brief-brief-catalog).
+// Another cluster's tables are left alone, even under a prefix that starts
+// with this one (brief-prod- under brief-), and so is the membership
+// tablespace, whose leases lapse by themselves.
 func (t *TubeControlPlane) DropTables(ctx context.Context) ([]string, error) {
 	tkt, err := t.cli.ShowKeys(ctx, "", 0, nil)
 	err = classify(ctx, tktErr(tkt, err))
@@ -153,11 +159,16 @@ func (t *TubeControlPlane) DropTables(ctx context.Context) ([]string, error) {
 	if err != nil {
 		return nil, err
 	}
+	ours := map[string]bool{}
+	for _, tb := range controlPlaneTables {
+		ours[t.prefix+tb] = true
+		ours[t.prefix+"brief-"+tb] = true
+	}
 	var names []string
 	if tkt.KeyValRangeScan != nil {
 		for _, lf := range tkt.KeyValRangeScan.Leafz {
-			if name := lf.Key; strings.HasPrefix(name, t.prefix) {
-				names = append(names, name)
+			if ours[lf.Key] {
+				names = append(names, lf.Key)
 			}
 		}
 	}

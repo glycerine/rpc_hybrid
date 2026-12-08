@@ -22,8 +22,8 @@ import (
 // resources (templates, ILM, pipelines, data streams, cluster settings).
 
 const (
-	TableES   = "brief-es" // <kind>/<name> -> JSON
-	esAliases = "aliases"  // the one alias record in TableES
+	TableES   = "es"      // <kind>/<name> -> JSON
+	esAliases = "aliases" // the one alias record in TableES
 )
 
 // esIndexDef is IndexMeta.ES.
