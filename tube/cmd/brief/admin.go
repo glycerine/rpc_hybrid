@@ -224,8 +224,12 @@ func (a *adminClient) storageDirs(ctx context.Context) ([]string, error) {
 	return []string{root.DataDir}, nil
 }
 
-// outsideStorage refuses a file inside the node's own document storage.
+// outsideStorage refuses a file inside the node's own document storage,
+// and one never indexed for a _ name in its path.
 func (a *adminClient) outsideStorage(ctx context.Context, path string) error {
+	if brief.UnderscoreNamed(path) {
+		return fmt.Errorf("%s %s", path, brief.UnderscoreReason)
+	}
 	ex, err := a.storageDirs(ctx)
 	if err != nil {
 		return err

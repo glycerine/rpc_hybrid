@@ -130,6 +130,26 @@ func CheckOutside(path string, exclude []string) error {
 	return nil
 }
 
+// UnderscoreReason says why an UnderscoreNamed path is not indexed.
+const UnderscoreReason = "not indexed: a name in its path begins with _"
+
+// UnderscoreNamed reports whether any name in path (made absolute)
+// begins with _. Such a file or directory, and anything under such a
+// directory, is never indexed, even named explicitly: like the Go tools,
+// brief takes _ to mean "leave this out".
+func UnderscoreNamed(path string) bool {
+	abs, err := filepath.Abs(path)
+	if err != nil {
+		abs = path
+	}
+	for _, name := range strings.Split(filepath.ToSlash(abs), "/") {
+		if strings.HasPrefix(name, "_") {
+			return true
+		}
+	}
+	return false
+}
+
 // skipName reports whether a walk passes over a file or directory of
 // this name: hidden ones (.) and, as the Go tools do, those beginning
 // with _.
@@ -140,8 +160,8 @@ func skipName(name string) bool {
 // walkDirDocs calls fn, in walk order, with the document DocsFromDir
 // makes for each text file under dir and the file's absolute path. It
 // does not enter the exclude directories, telling skipped (if set) about
-// each it passes over; dir itself inside one is an error. A dir whose
-// name begins with _ is passed over too, even named explicitly. An error from
+// each it passes over; dir itself inside one is an error. A dir with a
+// _ name in its path is passed over too (UnderscoreNamed). An error from
 // fn stops the walk and is returned.
 func walkDirDocs(dir string, exts, exclude []string, fn func(doc WriteReq, path string) error, skipped func(path, why string)) error {
 	if len(exts) == 0 {
@@ -161,10 +181,10 @@ func walkDirDocs(dir string, exts, exclude []string, fn func(doc WriteReq, path 
 	if err := CheckOutside(abs, exclude); err != nil {
 		return err
 	}
-	if strings.HasPrefix(filepath.Base(abs), "_") {
-		// as within a walk, a _ directory is passed over, even named
+	if UnderscoreNamed(abs) {
+		// as within a walk: never indexed, even named
 		if skipped != nil {
-			skipped(abs, "directory name begins with _")
+			skipped(abs, UnderscoreReason)
 		}
 		return nil
 	}
@@ -300,6 +320,12 @@ func WalkPathsExcluding(paths, exts, exclude []string, fn func(doc WriteReq, pat
 		if info.IsDir() {
 			if err := walkDirDocs(abs, exts, exclude, once, skipped); err != nil {
 				return err
+			}
+			continue
+		}
+		if UnderscoreNamed(abs) {
+			if skipped != nil {
+				skipped(abs, UnderscoreReason)
 			}
 			continue
 		}
