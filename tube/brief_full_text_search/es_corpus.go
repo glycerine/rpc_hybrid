@@ -6,6 +6,7 @@ package brief
 // See the header of es_http.go.
 
 import (
+	"context"
 	"errors"
 	"hash/fnv"
 	"sort"
@@ -494,4 +495,9 @@ func boolCands(must, filter, should []esQuery, msm int) func(e *esEnv) ([]int32,
 		}
 		return out, have
 	}
+}
+
+// ixViewOf: not yet.
+func ixViewOf(ctx context.Context, sh *Shard, mapping []byte) (*esCorpusView, func(), error) {
+	return nil, nil, errors.New("ixViewOf: not implemented")
 }
