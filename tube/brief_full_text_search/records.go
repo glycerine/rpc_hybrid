@@ -421,6 +421,11 @@ type NodeInfo struct {
 type NodeRec struct {
 	Info    NodeInfo  `json:"info" zid:"0"`
 	Started time.Time `json:"started" zid:"1"`
+	// Host and DataDir: where the node keeps its shards' documents and
+	// bleve indexes ("" DataDir: in memory), so that they can be found
+	// (and wiped) after the node or its host restarts.
+	Host    string `json:"host,omitempty" zid:"2"`
+	DataDir string `json:"data_dir,omitempty" zid:"3"`
 }
 
 // LeaseRec is the controller lease (brief-ctl/leader).

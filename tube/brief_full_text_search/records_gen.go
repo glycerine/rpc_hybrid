@@ -2585,7 +2585,7 @@ func (z *NodeRec) DecodeMsg(dc *msgp.Reader) (err error) {
 
 	var field []byte
 	_ = field
-	const maxFields49zgensym_b7a928c28eb6fa0f_50 = 2
+	const maxFields49zgensym_b7a928c28eb6fa0f_50 = 4
 
 	// -- templateDecodeMsg starts here--
 	var totalEncodedFields49zgensym_b7a928c28eb6fa0f_50 uint32
@@ -2646,6 +2646,18 @@ doneWithStruct49zgensym_b7a928c28eb6fa0f_50:
 			if err != nil {
 				return
 			}
+		case "Host_zid02_str":
+			found49zgensym_b7a928c28eb6fa0f_50[2] = true
+			z.Host, err = dc.ReadString()
+			if err != nil {
+				return
+			}
+		case "DataDir_zid03_str":
+			found49zgensym_b7a928c28eb6fa0f_50[3] = true
+			z.DataDir, err = dc.ReadString()
+			if err != nil {
+				return
+			}
 		default:
 			err = dc.Skip()
 			if err != nil {
@@ -2669,22 +2681,30 @@ doneWithStruct49zgensym_b7a928c28eb6fa0f_50:
 }
 
 // fields of NodeRec
-var decodeMsgFieldOrder49zgensym_b7a928c28eb6fa0f_50 = []string{"Info_zid00_rct", "Started_zid01_tim"}
+var decodeMsgFieldOrder49zgensym_b7a928c28eb6fa0f_50 = []string{"Info_zid00_rct", "Started_zid01_tim", "Host_zid02_str", "DataDir_zid03_str"}
 
-var decodeMsgFieldSkip49zgensym_b7a928c28eb6fa0f_50 = []bool{false, false}
+var decodeMsgFieldSkip49zgensym_b7a928c28eb6fa0f_50 = []bool{false, false, false, false}
 
 // fieldsNotEmpty supports omitempty tags
 func (z *NodeRec) fieldsNotEmpty(isempty []bool) uint32 {
 	if len(isempty) == 0 {
-		return 2
+		return 4
 	}
-	var fieldsInUse uint32 = 2
+	var fieldsInUse uint32 = 4
 	isempty[0] = false
 	if isempty[0] {
 		fieldsInUse--
 	}
 	isempty[1] = (z.Started.IsZero()) // time.Time, omitempty
 	if isempty[1] {
+		fieldsInUse--
+	}
+	isempty[2] = (len(z.Host) == 0) // string, omitempty
+	if isempty[2] {
+		fieldsInUse--
+	}
+	isempty[3] = (len(z.DataDir) == 0) // string, omitempty
+	if isempty[3] {
 		fieldsInUse--
 	}
 
@@ -2698,7 +2718,7 @@ func (z *NodeRec) EncodeMsg(en *msgp.Writer) (err error) {
 	}
 
 	// honor the omitempty tags
-	var empty_zgensym_b7a928c28eb6fa0f_51 [2]bool
+	var empty_zgensym_b7a928c28eb6fa0f_51 [4]bool
 	fieldsInUse_zgensym_b7a928c28eb6fa0f_52 := z.fieldsNotEmpty(empty_zgensym_b7a928c28eb6fa0f_51[:])
 
 	// map header
@@ -2741,6 +2761,30 @@ func (z *NodeRec) EncodeMsg(en *msgp.Writer) (err error) {
 		}
 	}
 
+	if !empty_zgensym_b7a928c28eb6fa0f_51[2] {
+		// write "Host_zid02_str"
+		err = en.Append(0xae, 0x48, 0x6f, 0x73, 0x74, 0x5f, 0x7a, 0x69, 0x64, 0x30, 0x32, 0x5f, 0x73, 0x74, 0x72)
+		if err != nil {
+			return err
+		}
+		err = en.WriteString(z.Host)
+		if err != nil {
+			return
+		}
+	}
+
+	if !empty_zgensym_b7a928c28eb6fa0f_51[3] {
+		// write "DataDir_zid03_str"
+		err = en.Append(0xb1, 0x44, 0x61, 0x74, 0x61, 0x44, 0x69, 0x72, 0x5f, 0x7a, 0x69, 0x64, 0x30, 0x33, 0x5f, 0x73, 0x74, 0x72)
+		if err != nil {
+			return err
+		}
+		err = en.WriteString(z.DataDir)
+		if err != nil {
+			return
+		}
+	}
+
 	return
 }
 
@@ -2753,7 +2797,7 @@ func (z *NodeRec) MarshalMsg(b []byte) (o []byte, err error) {
 	o = msgp.Require(b, z.Msgsize())
 
 	// honor the omitempty tags
-	var empty [2]bool
+	var empty [4]bool
 	fieldsInUse := z.fieldsNotEmpty(empty[:])
 	o = msgp.AppendMapHeader(o, fieldsInUse)
 
@@ -2770,6 +2814,18 @@ func (z *NodeRec) MarshalMsg(b []byte) (o []byte, err error) {
 		// string "Started_zid01_tim"
 		o = append(o, 0xb1, 0x53, 0x74, 0x61, 0x72, 0x74, 0x65, 0x64, 0x5f, 0x7a, 0x69, 0x64, 0x30, 0x31, 0x5f, 0x74, 0x69, 0x6d)
 		o = msgp.AppendTime(o, z.Started)
+	}
+
+	if !empty[2] {
+		// string "Host_zid02_str"
+		o = append(o, 0xae, 0x48, 0x6f, 0x73, 0x74, 0x5f, 0x7a, 0x69, 0x64, 0x30, 0x32, 0x5f, 0x73, 0x74, 0x72)
+		o = msgp.AppendString(o, z.Host)
+	}
+
+	if !empty[3] {
+		// string "DataDir_zid03_str"
+		o = append(o, 0xb1, 0x44, 0x61, 0x74, 0x61, 0x44, 0x69, 0x72, 0x5f, 0x7a, 0x69, 0x64, 0x30, 0x33, 0x5f, 0x73, 0x74, 0x72)
+		o = msgp.AppendString(o, z.DataDir)
 	}
 
 	return
@@ -2790,7 +2846,7 @@ func (z *NodeRec) UnmarshalMsgWithCfg(bts []byte, cfg *msgp.RuntimeConfig) (o []
 
 	var field []byte
 	_ = field
-	const maxFields53zgensym_b7a928c28eb6fa0f_54 = 2
+	const maxFields53zgensym_b7a928c28eb6fa0f_54 = 4
 
 	// -- templateUnmarshalMsg starts here--
 	var totalEncodedFields53zgensym_b7a928c28eb6fa0f_54 uint32
@@ -2853,6 +2909,20 @@ doneWithStruct53zgensym_b7a928c28eb6fa0f_54:
 			if err != nil {
 				return
 			}
+		case "Host_zid02_str":
+			found53zgensym_b7a928c28eb6fa0f_54[2] = true
+			z.Host, bts, err = nbs.ReadStringBytes(bts)
+
+			if err != nil {
+				return
+			}
+		case "DataDir_zid03_str":
+			found53zgensym_b7a928c28eb6fa0f_54[3] = true
+			z.DataDir, bts, err = nbs.ReadStringBytes(bts)
+
+			if err != nil {
+				return
+			}
 		default:
 			bts, err = msgp.Skip(bts)
 			if err != nil {
@@ -2876,19 +2946,21 @@ doneWithStruct53zgensym_b7a928c28eb6fa0f_54:
 }
 
 // fields of NodeRec
-var unmarshalMsgFieldOrder53zgensym_b7a928c28eb6fa0f_54 = []string{"Info_zid00_rct", "Started_zid01_tim"}
+var unmarshalMsgFieldOrder53zgensym_b7a928c28eb6fa0f_54 = []string{"Info_zid00_rct", "Started_zid01_tim", "Host_zid02_str", "DataDir_zid03_str"}
 
-var unmarshalMsgFieldSkip53zgensym_b7a928c28eb6fa0f_54 = []bool{false, false}
+var unmarshalMsgFieldSkip53zgensym_b7a928c28eb6fa0f_54 = []bool{false, false, false, false}
 
 // Msgsize returns an upper bound estimate of the number of bytes occupied by the serialized message
 func (z *NodeRec) Msgsize() (s int) {
-	s = 1 + 15 + z.Info.Msgsize() + 18 + msgp.TimeSize
+	s = 1 + 15 + z.Info.Msgsize() + 18 + msgp.TimeSize + 15 + msgp.StringPrefixSize + len(z.Host) + 18 + msgp.StringPrefixSize + len(z.DataDir)
 	return
 }
 func (z *NodeRec) Gstring() (r string) {
 	r = "&NodeRec{\n"
 	r += fmt.Sprintf("   Info: %v,\n", z.Info)
 	r += fmt.Sprintf("Started: %v,\n", z.Started)
+	r += fmt.Sprintf("   Host: \"%v\",\n", z.Host)
+	r += fmt.Sprintf("DataDir: \"%v\",\n", z.DataDir)
 	r += "}\n"
 	return
 }
