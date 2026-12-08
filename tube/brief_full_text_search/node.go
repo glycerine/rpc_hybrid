@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"os"
 	"path/filepath"
 	"slices"
 	"sort"
@@ -216,6 +217,13 @@ func StartNode(ctx context.Context, cfg NodeConfig) (*Node, error) {
 	n.env = &nodeEnv{n: n}
 	n.ctl = newController(n)
 	rec := &NodeRec{Info: cfg.Info, Started: time.Now()}
+	rec.Host, _ = os.Hostname()
+	if cfg.DataDir != "" {
+		rec.DataDir = cfg.DataDir
+		if abs, err := filepath.Abs(cfg.DataDir); err == nil {
+			rec.DataDir = abs
+		}
+	}
 	if _, err := UpdateRecord(ctx, cfg.CP, TableNodes, cfg.Info.ID, func(*NodeRec) (*NodeRec, error) { return rec, nil }); err != nil {
 		return nil, err
 	}
