@@ -462,7 +462,19 @@ replica still able to serve reads lacks.
   failover whose old primary is gone (the fence).
 - Tests: `TestReplication_ShrunkBackupStopsServingReads`,
   `TestReplication_RemovedBackupStopsServingReads` (stale backup view;
-  failed before the change). Not yet in the TLA+ model.
+  failed before the change).
+- TLA+: `tla/BriefReadLease.tla` models one primary and its backups
+  over a network that delays, reorders and loses frames, with backup
+  clocks running anywhere within the margin (a lease of `ReadLease`
+  lasts up to `LeaseBound` real time) and shrinks the backup is not told
+  of. Invariants `NoStaleRead` (a backup serving reads has every
+  acknowledged write) and `LeaseBounded` (the primary's `leaseEnd`
+  bounds every lease it granted). `BriefReadLease_TRUE.cfg` (2 backups,
+  1 write, 1 frame in flight; 2.5M states, 6 s) and `_TRUE_big.cfg`
+  (2 writes, lease 2 of bound 3; 33M states, 1 min) pass;
+  `_FALSE.cfg` acknowledges without waiting out the leases of backups
+  out of sync, and TLC finds the stale read. The failover fence
+  (`fenceUntil`) is not modeled.
 
 **Rolling upgrade.** Leases need no upgrade in lockstep. The new fields
 (ReplicateReq 11–13, ReplicateResp 4–5) are skipped by older decoders
