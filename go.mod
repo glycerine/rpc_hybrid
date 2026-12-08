@@ -86,3 +86,5 @@ require (
 //replace github.com/blevesearch/bleve/v2 => /home/jaten/go/src/github.com/glycerine/bleve
 //replace github.com/blevesearch/zapx/v17 => /home/jaten/go/src/github.com/glycerine/zapx
 //replace github.com/glycerine/greenpack => /home/jaten/go/src/github.com/glycerine/greenpack
+
+replace github.com/glycerine/yogadb => /home/jaten/go/src/github.com/glycerine/yogadb

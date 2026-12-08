@@ -100,6 +100,10 @@ func (tx *storeTx) DeleteRange(includeLarge bool, begKey, endKey string, begIncl
 	return n, false, nil
 }
 
+// ownedValueBytes: a value larger than this is given to the store
+// without a copy (Batch.SetOwned).
+const ownedValueBytes = 64 << 10
+
 // commit writes the batch, without fsync, in key order.
 func (tx *storeTx) commit() error {
 	if len(tx.pending) == 0 {
@@ -118,7 +122,14 @@ func (tx *storeTx) commit() error {
 			b.Delete(k)
 			continue
 		}
-		if err := b.Set(k, p.val, p.vtyp); err != nil {
+		// a large value is handed over, not copied: nothing changes the
+		// bytes a storeTx is given (fresh encodings, and sources nothing
+		// writes to), and the store keeps only a VLOG pointer to them
+		set := b.Set
+		if len(p.val) > ownedValueBytes {
+			set = b.SetOwned
+		}
+		if err := set(k, p.val, p.vtyp); err != nil {
 			return err
 		}
 	}

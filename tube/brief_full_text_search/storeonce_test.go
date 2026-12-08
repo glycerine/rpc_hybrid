@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"unsafe"
 
 	"github.com/glycerine/yogadb"
 )
@@ -116,19 +117,45 @@ func TestStore_ReadsInlineSources(t *testing.T) {
 	}
 }
 
-// Writing a large document costs about one copy of its source (its
-// compacted JSON): storing it hands that copy to the store rather than
-// copying it again.
+// Writing a large, already compact document copies its source not at
+// all: it is stored as given, handed to the store rather than copied
+// into its batch or a write buffer. (On disk: an in-memory store's file
+// is heap memory and would count the stored bytes themselves.)
 func TestStore_WriteCostsOneCopy(t *testing.T) {
 	const n = 8 << 20
-	s := memShard(t)
+	s, err := OpenShard(ShardConfig{Key: ShardKey{"idx", 0}, UUID: "u1", Dir: t.TempDir()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { s.Close() })
 	mustApply(t, s, 1, idx("warm", "w", "x"))
 	src := bigSource('w', n)
 	s.imu.Lock() // keep the indexer (bleve analysis) out of the count
 	got := allocOf(func() { mustApply(t, s, 1, WriteReq{Op: OpIndex, ID: "big", Source: src}) })
 	s.imu.Unlock()
 	t.Logf("writing a %d byte doc allocated %d bytes", len(src), got)
-	if got > uint64(n)*3/2 {
-		t.Fatalf("writing a %d byte doc allocated %d bytes: over 1.5 copies", len(src), got)
+	if got > uint64(n)/2 {
+		t.Fatalf("writing a %d byte doc allocated %d bytes: its source was copied", len(src), got)
+	}
+}
+
+// compactJSON returns compact JSON as is, and compacts the rest, keeping
+// whitespace inside strings (escaped quotes included).
+func TestCompactJSON(t *testing.T) {
+	for in, want := range map[string]string{
+		`{"a":1}`:                         `{"a":1}`,
+		`{"a": "x y","b":[1, 2]}`:         `{"a":"x y","b":[1,2]}`,
+		`{"a":"q\" ,  r"}`:                `{"a":"q\" ,  r"}`,
+		"{\n \"a\" : \"\\\\\" , \"b\":1}": `{"a":"\\","b":1}`,
+		`{"a":"\\"}`:                      `{"a":"\\"}`,
+	} {
+		b := []byte(in)
+		got := compactJSON(b)
+		if string(got) != want {
+			t.Errorf("compactJSON(%s) = %s, want %s", in, got, want)
+		}
+		if in == want && unsafe.SliceData(got) != unsafe.SliceData(b) {
+			t.Errorf("compact %s was copied", in)
+		}
 	}
 }

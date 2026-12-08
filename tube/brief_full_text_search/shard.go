@@ -729,12 +729,40 @@ func writeOp(tx *storeTx, op *OpRec) error {
 	return nil
 }
 
+// compactJSON is b without insignificant whitespace: b itself when it
+// has none (no copy), else a compacted copy.
 func compactJSON(b []byte) []byte {
+	if isCompactJSON(b) {
+		return b
+	}
 	var buf bytes.Buffer
+	buf.Grow(len(b))
 	if json.Compact(&buf, b) != nil {
 		return bytes.Clone(b)
 	}
 	return buf.Bytes()
+}
+
+// isCompactJSON reports whether b has no whitespace outside strings.
+func isCompactJSON(b []byte) bool {
+	in, esc := false, false
+	for _, c := range b {
+		switch {
+		case esc:
+			esc = false
+		case in:
+			if c == '\\' {
+				esc = true
+			} else if c == '"' {
+				in = false
+			}
+		case c == '"':
+			in = true
+		case c == ' ' || c == '\t' || c == '\n' || c == '\r':
+			return false
+		}
+	}
+	return true
 }
 
 // mergeJSON deep-merges partial into base (objects merge recursively; any
