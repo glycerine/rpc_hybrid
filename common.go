@@ -9,6 +9,7 @@ import (
 	"os"
 	"strings"
 	"sync"
+	"unsafe"
 	//"sync/atomic"
 	"time"
 )
@@ -266,6 +267,7 @@ func (w *workspace) readMessage(conn uConn) (msg *Message, err error) {
 	if err != nil {
 		return nil, err
 	}
+	fresh := message // ours alone: nothing else reads or reuses it
 
 	// reverse any compression
 	//
@@ -310,7 +312,13 @@ func (w *workspace) readMessage(conn uConn) (msg *Message, err error) {
 		}
 	}
 
-	msg, err = MessageFromGreenpack(message)
+	if len(message) > 0 && unsafe.SliceData(message) == unsafe.SliceData(fresh) {
+		// not decompressed (decompression reuses its output buffer):
+		// JobSerz may point into the buffer read, not be copied out
+		msg, err = messageFromOwnedGreenpack(message)
+	} else {
+		msg, err = MessageFromGreenpack(message)
+	}
 	if err != nil {
 		alwaysPrintf("error decoding greenpack messages: '%v'", err)
 		return nil, err

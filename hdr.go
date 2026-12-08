@@ -327,6 +327,18 @@ func MessageFromGreenpack(by []byte) (*Message, error) {
 	return msg, err
 }
 
+// zeroCopyBytes decodes []byte fields (JobSerz) as slices of the input.
+var zeroCopyBytes = &msgp.RuntimeConfig{ZeroCopyBytes: true}
+
+// messageFromOwnedGreenpack is MessageFromGreenpack for a buffer the
+// caller will neither reuse nor change: the decoded JobSerz points into
+// by instead of being a copy of its bytes.
+func messageFromOwnedGreenpack(by []byte) (*Message, error) {
+	msg := &Message{}
+	_, err := msg.UnmarshalMsgWithCfg(by, zeroCopyBytes)
+	return msg, err
+}
+
 var ErrTooLarge = fmt.Errorf("error: length of payload JobSerz is over maxMessage - 1024(for header) = %v bytes, which is the limit.", maxMessage-1024)
 
 // AsGreenpack marshalls m into o.
