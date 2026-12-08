@@ -269,7 +269,9 @@ func isNumeric(f *esField) bool {
 // (':') joins two letters, a MidNum (',' ';') two digits, and a
 // MidNumLet ('.') or apostrophe either, so "index.php", "host:web1",
 // "1,000", "v1.2.3" and "don't" are one token each while "x.1" and
-// "a,b" are two. Han and Hiragana characters are a token each.
+// "a,b" are two. Han and Hiragana characters are a token each. A token
+// longer than maxTokenLength characters is split at every
+// maxTokenLength, as Elasticsearch's max_token_length splits it.
 func analyze(s string) []string {
 	var out []string
 	var cur []rune
@@ -287,6 +289,9 @@ func analyze(s string) []string {
 			flush()
 			out = append(out, string(r))
 		case unicode.IsLetter(r) || unicode.IsDigit(r) || unicode.Is(unicode.Mn, r) && len(cur) > 0 || r == '_':
+			if len(cur) == maxTokenLength {
+				flush()
+			}
 			cur = append(cur, unicode.ToLower(r))
 		case len(cur) > 0 && i+1 < len(rs):
 			prev, next := cur[len(cur)-1], rs[i+1]
@@ -300,6 +305,9 @@ func analyze(s string) []string {
 				join = unicode.IsDigit(prev) && unicode.IsDigit(next)
 			}
 			if join {
+				if len(cur) == maxTokenLength {
+					flush()
+				}
 				cur = append(cur, r)
 			} else {
 				flush()
@@ -311,6 +319,10 @@ func analyze(s string) []string {
 	flush()
 	return out
 }
+
+// maxTokenLength is the standard tokenizer's max_token_length: the
+// longest token, in characters, before it is split.
+const maxTokenLength = 255
 
 // ideographic: scripts the standard tokenizer emits one character at a time.
 func ideographic(r rune) bool {
