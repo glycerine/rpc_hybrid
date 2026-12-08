@@ -49,7 +49,9 @@ brief webdemo  # searches the brief serve node at http://localhost:9200 by defau
 brief wipe
 ~~~
 
-an even simpler demo (does all three steps for you, in one process):
+an even simpler demo is this, which does all three steps for you.
+This uses just one process. It does not run tube:
+
 ~~~
-brief webdemo -memonly # starts one node in this process, in memory, loaded with Brief's design documents
+brief webdemo -memonly # loaded with Brief's design documents as a demo
 ~~~
