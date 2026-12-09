@@ -7,6 +7,11 @@
 // _id stored. Merged into one segment. Prints "key value" lines: the
 // segment's bytes by component, and its text fields' terms and
 // positions.
+//
+// A line may also hold "tok": {"title": [[term, position], ...], "path":
+// ..., "body": ...}, the tokens brief's analyzers made: then the text
+// fields take those (pre-tokenized), for a comparison of the encodings
+// alone.
 use std::io::{BufRead, BufReader};
 use tantivy::postings::Postings;
 use tantivy::schema::*;
@@ -51,11 +56,28 @@ fn main() -> tantivy::Result<()> {
         let (t, p) = (g("title"), g("path"));
         let mut d = doc!(
             id => v["id"].as_str().unwrap_or(""),
-            title => t.clone(),
             url => g("url"),
-            path => p.clone(),
-            body => g("body"),
         );
+        let tok = &v["tok"];
+        for (name, f) in [("title", title), ("path", path), ("body", body)] {
+            if tok.is_object() {
+                let tokens = tok[name]
+                    .as_array()
+                    .map(|a| {
+                        a.iter()
+                            .map(|tp| Token {
+                                text: tp[0].as_str().unwrap_or("").to_string(),
+                                position: tp[1].as_u64().unwrap_or(1).saturating_sub(1) as usize,
+                                ..Default::default()
+                            })
+                            .collect()
+                    })
+                    .unwrap_or_default();
+                d.add_pre_tokenized_text(f, PreTokenizedString { text: String::new(), tokens });
+            } else {
+                d.add_text(f, g(name));
+            }
+        }
         // the keywords' ignore_above
         if t.len() <= 256 {
             d.add_text(title_kw, &t);
@@ -79,6 +101,7 @@ fn main() -> tantivy::Result<()> {
     let (mut total, mut termdict, mut postings, mut positions) = (0, 0, 0, 0);
     let (mut fast, mut norms, mut store) = (0, 0, 0);
     let (mut terms, mut npos) = (0u64, 0u64);
+    let (mut all_terms, mut all_postings) = (0u64, 0u64);
     for sr in searcher.segment_readers() {
         let sp = sr.space_usage()?;
         total += sp.total().get_bytes();
@@ -88,6 +111,14 @@ fn main() -> tantivy::Result<()> {
         fast += sp.fast_fields().total().get_bytes();
         norms += sp.fieldnorms().total().get_bytes();
         store += sp.store().total().get_bytes();
+        for f in [id, title, title_kw, url, path, path_kw, body] {
+            let inv = sr.inverted_index(f)?;
+            let mut st = inv.terms().stream()?;
+            while st.advance() {
+                all_terms += 1;
+                all_postings += st.value().doc_freq as u64;
+            }
+        }
         for f in [body, title, path] {
             let inv = sr.inverted_index(f)?;
             let mut st = inv.terms().stream()?;
@@ -110,5 +141,7 @@ fn main() -> tantivy::Result<()> {
     println!("store {}", store);
     println!("text_terms {}", terms);
     println!("text_positions {}", npos);
+    println!("all_terms {}", all_terms);
+    println!("all_postings {}", all_postings);
     Ok(())
 }

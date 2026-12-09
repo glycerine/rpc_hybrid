@@ -21,8 +21,9 @@ import (
 
 // TestTantivySizeComparison indexes a directory of files as brief index
 // (by path) and brief copyin do, and as tantivy would the same documents
-// with a schema like brief's (test_vectors/tantivy_size), and logs the
-// indexes' sizes side by side. tantivy's is merged into one segment;
+// with a schema like brief's (test_vectors/tantivy_size), twice: with its
+// own analysis, and with brief's tokens (so the encodings alone differ);
+// and logs the indexes' sizes side by side. tantivy's is merged into one segment;
 // brief's is as its merges left it (one, for a small directory). Run it on any directory:
 //
 //	BRIEF_COMPARE_TANTIVY=~/rpc_hybrid go test -run TestTantivySizeComparison -v
@@ -50,7 +51,16 @@ func TestTantivySizeComparison(t *testing.T) {
 	tmp := t.TempDir()
 
 	// the documents brief indexes from the directory
-	var docs bytes.Buffer
+	var docs, docsTok bytes.Buffer
+	// brief's tokens of a text field, as [term, position] pairs
+	toks := func(a *esAnalyzer, text string) [][2]any {
+		slab, _ := esTokenizeInto(a, []byte(text), nil, nil)
+		out := make([][2]any, len(slab))
+		for i, tk := range slab {
+			out[i] = [2]any{string(tk.Term), tk.Position}
+		}
+		return out
+	}
 	var bulkFI, bulkFC [][]byte
 	var fi, fc []byte
 	n := 0
@@ -63,6 +73,14 @@ func TestTantivySizeComparison(t *testing.T) {
 		src := fileSource(p, rel, b)
 		line, _ := json.Marshal(map[string]any{"id": d.ID, "src": json.RawMessage(src)})
 		docs.Write(append(line, '\n'))
+		var m map[string]string
+		json.Unmarshal(src, &m)
+		line, _ = json.Marshal(map[string]any{"id": d.ID, "src": json.RawMessage(src), "tok": map[string]any{
+			"title": toks(esAnalyzers["english"], m["title"]),
+			"path":  toks(esStandard, m["path"]),
+			"body":  toks(esAnalyzers["english"], m["body"]),
+		}})
+		docsTok.Write(append(line, '\n'))
 		action := fmt.Appendf(nil, "{\"index\":{\"_id\":%q}}\n", d.ID)
 		fi = append(append(append(fi, action...), FileRefLine(d.Ref)...), '\n')
 		fc = append(append(append(fc, action...), src...), '\n')
@@ -81,8 +99,11 @@ func TestTantivySizeComparison(t *testing.T) {
 	if n == 0 {
 		t.Fatalf("%s: no documents", corpus)
 	}
-	input := filepath.Join(tmp, "docs.jsonl")
+	input, inputTok := filepath.Join(tmp, "docs.jsonl"), filepath.Join(tmp, "docs_tok.jsonl")
 	if err := os.WriteFile(input, docs.Bytes(), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(inputTok, docsTok.Bytes(), 0o600); err != nil {
 		t.Fatal(err)
 	}
 
@@ -132,20 +153,24 @@ func TestTantivySizeComparison(t *testing.T) {
 	if out, err := build.CombinedOutput(); err != nil {
 		t.Skipf("building test_vectors/tantivy_size: %v\n%s", err, out)
 	}
-	out, err := exec.Command(filepath.Join(target, "release", "tantivy_size"), input, filepath.Join(tmp, "tantivy")).CombinedOutput()
-	if err != nil {
-		t.Fatalf("tantivy_size: %v\n%s", err, out)
-	}
-	tv := map[string]int64{}
-	sc := bufio.NewScanner(bytes.NewReader(out))
-	for sc.Scan() {
-		if k, v, ok := strings.Cut(sc.Text(), " "); ok {
-			tv[k], _ = strconv.ParseInt(v, 10, 64)
+	runTantivy := func(in, dir string) map[string]int64 {
+		out, err := exec.Command(filepath.Join(target, "release", "tantivy_size"), in, filepath.Join(tmp, dir)).CombinedOutput()
+		if err != nil {
+			t.Fatalf("tantivy_size: %v\n%s", err, out)
 		}
+		tv := map[string]int64{}
+		sc := bufio.NewScanner(bytes.NewReader(out))
+		for sc.Scan() {
+			if k, v, ok := strings.Cut(sc.Text(), " "); ok {
+				tv[k], _ = strconv.ParseInt(v, 10, 64)
+			}
+		}
+		if tv["docs"] != int64(n) {
+			t.Fatalf("tantivy indexed %d documents, brief %d\n%s", tv["docs"], n, out)
+		}
+		return tv
 	}
-	if tv["docs"] != int64(n) {
-		t.Fatalf("tantivy indexed %d documents, brief %d\n%s", tv["docs"], n, out)
-	}
+	tvOwn, tvBrief := runTantivy(input, "tantivy"), runTantivy(inputTok, "tantivy_tok")
 
 	mb := func(b int64) string { return fmt.Sprintf("%.2f MB", float64(b)/1e6) }
 	t.Logf("%s: %d documents", corpus, n)
@@ -170,10 +195,17 @@ func TestTantivySizeComparison(t *testing.T) {
 		}
 		t.Logf("brief %s: %s in %d segment(s); text fields %d positions", ix, mb(size), segs, positions)
 	}
-	t.Logf("tantivy:  %s in %d segment(s); text fields %d positions, %d terms", mb(tv["total"]), tv["segments"], tv["text_positions"], tv["text_terms"])
-	t.Logf("  tantivy positions %s (%.2f B/position), postings %s, term dictionary %s, fast fields %s, field norms %s, store %s",
-		mb(tv["positions"]), float64(tv["positions"])/float64(max(tv["text_positions"], 1)),
-		mb(tv["postings"]), mb(tv["termdict"]), mb(tv["fast"]), mb(tv["fieldnorms"]), mb(tv["store"]))
+	for _, r := range []struct {
+		name string
+		tv   map[string]int64
+	}{{"tantivy, its own analysis", tvOwn}, {"tantivy, brief's tokens", tvBrief}} {
+		tv := r.tv
+		t.Logf("%s: %s; text fields %d positions, %d terms; all fields %d terms, %d postings", r.name, mb(tv["total"]),
+			tv["text_positions"], tv["text_terms"], tv["all_terms"], tv["all_postings"])
+		t.Logf("  positions %s (%.2f B/position), postings %s, term dictionary %s, fast fields %s, field norms %s, store %s",
+			mb(tv["positions"]), float64(tv["positions"])/float64(max(tv["text_positions"], 1)),
+			mb(tv["postings"]), mb(tv["termdict"]), mb(tv["fast"]), mb(tv["fieldnorms"]), mb(tv["store"]))
+	}
 }
 
 // briefIndexSize: the bytes of index ix's bleve segments under data,
