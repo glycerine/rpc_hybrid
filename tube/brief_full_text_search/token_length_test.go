@@ -32,4 +32,3 @@ func lens(ts []string) []int {
 	}
 	return out
 }
-
