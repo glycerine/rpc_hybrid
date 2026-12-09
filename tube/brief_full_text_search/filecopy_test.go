@@ -747,3 +747,49 @@ func TestFileCopy_RefusesOlderImageOfSameTerm(t *testing.T) {
 		t.Fatalf("after the newer-term image: %d docs", n)
 	}
 }
+
+// gateCopier admits every push and makes none (frame-level tests).
+type gateCopier struct{}
+
+func (gateCopier) Expect(string) (func(), error) { return func() {}, nil }
+func (gateCopier) Push(context.Context, NodeInfo, string, string, string) (int64, error) {
+	return 0, errors.New("gateCopier pushes nothing")
+}
+func (gateCopier) Self() NodeID { return "gate" }
+
+// A frame can arrive long after its sender gave up on it. The frame that
+// ends an earlier try at a copy by files, arriving while a later try's
+// files are still on their way, must not end that later copy: it would
+// install whatever of the image has arrived.
+func TestFileCopy_LateEndOfEarlierTryIsRefused(t *testing.T) {
+	h := newReplHarness(t, fastTiming())
+	sh := diskShard(t, filepath.Join(t.TempDir(), "taker"), "u1")
+	defer sh.Close()
+	r := NewReplica(ReplicaConfig{Key: sh.Key(), Self: "c", Shard: sh, Transport: h.net.Endpoint("taker"),
+		Env: h.envs["c"], Timing: fastTiming(), Files: gateCopier{}})
+	defer r.Close()
+	frame := func(req *ReplicateReq) (*ReplicateResp, error) {
+		req.Shard, req.Primary, req.Term = sh.Key(), "a", 3
+		return r.HandleReplicate(bg, req)
+	}
+	if _, err := frame(&ReplicateReq{Kind: KindFileBegin, File: "give-1"}); err != nil {
+		t.Fatal(err)
+	}
+	// the giver gives that try up and begins another, whose files are on their way
+	second, err := frame(&ReplicateReq{Kind: KindFileBegin, File: "give-2"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	// the end frame of the first try arrives only now
+	frame(&ReplicateReq{Kind: KindFileEnd, File: "give-1", CopyLCP: 50})
+	st, err := frame(&ReplicateReq{Kind: KindFileStatus, File: "give-2"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if st.Activity == -1 {
+		t.Fatal("the late end frame of an earlier try ended the copy in progress")
+	}
+	if _, err := os.Stat(second.Path); err != nil {
+		t.Fatalf("the late end frame of an earlier try consumed the staging directory of the copy in progress: %v", err)
+	}
+}
