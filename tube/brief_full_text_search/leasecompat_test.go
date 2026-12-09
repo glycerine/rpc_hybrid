@@ -14,7 +14,7 @@ import (
 // never granted a lease, serve no reads, while the primary does;
 func TestLeaseCompat_OldPrimaryNewBackups(t *testing.T) {
 	h := newReplHarness(t, fastTiming())
-	h.reps["a"].legacyLeases = true
+	h.reps["a"].legacyLeases.Store(true)
 	h.mustWrite("a", idx("x"))
 	h.mustWrite("a", idx("y"))
 	if !h.reps["a"].ServesReads() {
@@ -36,7 +36,7 @@ func TestLeaseCompat_OldPrimaryNewBackups(t *testing.T) {
 // wait out.
 func TestLeaseCompat_NewPrimaryOldBackup(t *testing.T) {
 	h := newReplHarness(t, fastTiming())
-	h.reps["c"].legacyLeases = true
+	h.reps["c"].legacyLeases.Store(true)
 	h.mustWrite("a", idx("x"))
 	if !h.reps["a"].ServesReads() || !h.reps["b"].ServesReads() {
 		t.Fatal("the primary and the upgraded backup should serve reads")

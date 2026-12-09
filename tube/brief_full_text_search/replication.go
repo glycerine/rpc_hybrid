@@ -214,10 +214,10 @@ type Replica struct {
 	copyFallback           atomic.Value // string: why the last full copy was by pages
 
 	// read leases (leases.go); the maps and times are guarded by mu
-	epoch        int64     // this incarnation, for stamps
-	base         time.Time // origin of stampNow
-	readUntil    time.Time // backup: may serve reads until then
-	legacyLeases bool      // tests: act as a binary from before read leases (leases.go)
+	epoch        int64       // this incarnation, for stamps
+	base         time.Time   // origin of stampNow
+	readUntil    time.Time   // backup: may serve reads until then
+	legacyLeases atomic.Bool // tests: act as a binary from before read leases (leases.go)
 	stamps       map[NodeID]leaseStamp
 	leaseEnd     map[NodeID]time.Time // primary: a peer's lease may last until
 	revoked      map[NodeID]int64     // primary: no grants to the peer in this term

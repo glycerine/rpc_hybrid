@@ -111,7 +111,7 @@ func (r *Replica) fenceLocked() time.Time {
 func (r *Replica) grantLocked(peer NodeID, req *ReplicateReq, leaseOK bool, now time.Time) {
 	st, ok := r.stamps[peer]
 	p := r.pumps[peer]
-	if r.legacyLeases || !leaseOK || !ok || !r.primary || p == nil || p.syncedTerm != r.term ||
+	if r.legacyLeases.Load() || !leaseOK || !ok || !r.primary || p == nil || p.syncedTerm != r.term ||
 		r.cfg == nil || !r.cfg.IsInSync(peer) || r.revoked[peer] == r.term || !r.authorityLocked(now) {
 		return
 	}
@@ -176,7 +176,7 @@ func (r *Replica) dropSilent() {
 // takeLease stamps a backup's answer and takes the lease the request
 // grants, if any.
 func (r *Replica) takeLease(req *ReplicateReq, resp *ReplicateResp, stamp int64) {
-	if r.legacyLeases {
+	if r.legacyLeases.Load() {
 		return
 	}
 	resp.StampEpoch, resp.Stamp = r.epoch, stamp
