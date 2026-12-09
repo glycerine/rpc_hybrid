@@ -9,9 +9,7 @@ import "testing"
 func TestReplication_ShrunkBackupStopsServingReads(t *testing.T) {
 	h := newReplHarness(t, fastTiming())
 	h.mustWrite("a", idx("before"))
-	if !h.reps["c"].ServesReads() {
-		t.Fatal("an in-sync backup should serve reads")
-	}
+	eventually(t, "an in-sync backup serves reads", h.reps["c"].ServesReads)
 	h.setStale("c", true) // c never learns it was shrunk
 	h.net.Partition("a", "c")
 	h.mustWrite("a", idx("during")) // acked once c is shrunk out

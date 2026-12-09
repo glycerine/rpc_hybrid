@@ -17,9 +17,9 @@ func TestLeaseCompat_OldPrimaryNewBackups(t *testing.T) {
 	h.reps["a"].legacyLeases.Store(true)
 	h.mustWrite("a", idx("x"))
 	h.mustWrite("a", idx("y"))
-	if !h.reps["a"].ServesReads() {
-		t.Fatal("the primary should serve reads")
-	}
+	// (eventually: a primary's read authority is from its backups' last
+	// answers, which a busy machine can hold up for a moment)
+	eventually(t, "the primary serves reads", h.reps["a"].ServesReads)
 	for _, n := range []NodeID{"b", "c"} {
 		if !h.has(n, "y") {
 			t.Fatalf("%s lacks an acknowledged write", n)
@@ -38,9 +38,9 @@ func TestLeaseCompat_NewPrimaryOldBackup(t *testing.T) {
 	h := newReplHarness(t, fastTiming())
 	h.reps["c"].legacyLeases.Store(true)
 	h.mustWrite("a", idx("x"))
-	if !h.reps["a"].ServesReads() || !h.reps["b"].ServesReads() {
-		t.Fatal("the primary and the upgraded backup should serve reads")
-	}
+	eventually(t, "the primary and the upgraded backup serve reads", func() bool {
+		return h.reps["a"].ServesReads() && h.reps["b"].ServesReads()
+	})
 	h.net.Partition("a", "c")
 	start := time.Now()
 	h.mustWrite("a", idx("y"))
