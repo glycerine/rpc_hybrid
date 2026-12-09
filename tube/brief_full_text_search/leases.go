@@ -12,8 +12,9 @@ import (
 // replica may answer on the strength of its own view of the config.
 //
 // A primary has read authority while every backup it needs (the in-sync
-// set of its view) has answered, in the primary's current term, a frame
-// the primary sent less than ReadLease ago (authorityLocked). A backup
+// set of its view, and any backup it is joining: tryJoin) has answered,
+// in the primary's current term, a frame the primary sent less than
+// ReadLease ago (authorityLocked). A backup
 // that answers a frame has not seen a newer term; once it has, it
 // refuses this primary's frames, and the authority runs out.
 //
@@ -68,17 +69,14 @@ func (r *Replica) stampNow() int64 { return int64(time.Since(r.base)) + 1 }
 // no answer.
 
 // authorityLocked reports whether this replica is a primary with read
-// authority at now: every backup it needs has answered, in its current
-// term, a frame it sent less than ReadLease before. A primary that needs
-// no backup has it always. r.mu held.
+// authority at now: it has seen no newer term, and every backup it needs
+// has answered, in its current term, a frame it sent less than ReadLease
+// before. A primary that needs no backup has it always. r.mu held.
 func (r *Replica) authorityLocked(now time.Time) bool {
 	if !r.leadsLocked() {
 		return false
 	}
-	for _, b := range r.cfg.InSync {
-		if b == r.rc.Self {
-			continue
-		}
+	for _, b := range r.neededLocked() {
 		p := r.pumps[b]
 		if p == nil || p.ackTerm != r.term || !now.Before(p.ackSent.Add(r.t.ReadLease)) {
 			return false
@@ -141,9 +139,9 @@ func (r *Replica) dropSilent() error {
 	var silent []NodeID
 	r.mu.Lock()
 	if r.leadsLocked() {
-		for _, b := range r.cfg.InSync {
+		for _, b := range r.neededLocked() {
 			p := r.pumps[b]
-			if b == r.rc.Self || p == nil {
+			if p == nil {
 				continue
 			}
 			last := r.termSince
@@ -194,7 +192,7 @@ func (r *Replica) leaseBlockersLocked(end uint64, now time.Time) (bool, time.Tim
 	var earliest time.Time
 	blocked := false
 	check := func(b NodeID, until time.Time) {
-		if b == r.rc.Self || r.cfg.IsInSync(b) || !now.Before(until) {
+		if b == r.rc.Self || r.needsLocked(b) || !now.Before(until) {
 			return
 		}
 		if p := r.pumps[b]; p != nil && p.syncedTerm == r.term && p.match >= end {

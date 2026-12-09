@@ -227,6 +227,10 @@ type Replica struct {
 	// until twice the lease bound after it (the fence, leases.go).
 	lastAccept time.Time
 	termSince  time.Time // primary: when it took up its current term
+	// want is the backups this primary is joining, by the term it
+	// started to count them in: needed like in-sync ones from before the
+	// join CAS is sent until a newer config is loaded (leases.go)
+	want map[NodeID]int64
 
 	closed chan struct{}
 	once   sync.Once
@@ -237,7 +241,8 @@ type Replica struct {
 func NewReplica(rc ReplicaConfig) *Replica {
 	rc.Timing.fill()
 	r := &Replica{rc: rc, t: rc.Timing, pumps: map[NodeID]*pump{}, progress: make(chan struct{}), closed: make(chan struct{}),
-		epoch: newEpoch(), base: time.Now(), stamps: map[NodeID]leaseStamp{}, leaseEnd: map[NodeID]time.Time{}, revoked: map[NodeID]int64{}}
+		epoch: newEpoch(), base: time.Now(), stamps: map[NodeID]leaseStamp{}, leaseEnd: map[NodeID]time.Time{}, revoked: map[NodeID]int64{},
+		want: map[NodeID]int64{}}
 	now := time.Now().UnixMilli()
 	r.rec = RecoveryRec{Type: "empty_store", Stage: "done", Start: now, Stop: now}
 	m := rc.Shard.Meta()
@@ -278,6 +283,28 @@ func (r *Replica) recNote(f func(rec *RecoveryRec)) {
 // or grant leases. r.mu held.
 func (r *Replica) leadsLocked() bool {
 	return r.primary && r.cfg != nil && r.cfg.Primary == r.rc.Self && r.rc.Shard.Meta().KnownTerm == r.term
+}
+
+// neededLocked is the backups this primary needs, for an acknowledgement
+// and for its read authority: the in-sync set of its config, and those
+// it is joining (want). r.mu held.
+func (r *Replica) neededLocked() []NodeID {
+	out := make([]NodeID, 0, len(r.cfg.InSync)+len(r.want))
+	for _, b := range r.cfg.InSync {
+		if b != r.rc.Self {
+			out = append(out, b)
+		}
+	}
+	for b, t := range r.want {
+		if t == r.term && b != r.rc.Self && !r.cfg.IsInSync(b) {
+			out = append(out, b)
+		}
+	}
+	return out
+}
+
+func (r *Replica) needsLocked(b NodeID) bool {
+	return r.cfg.IsInSync(b) || r.want[b] == r.term
 }
 
 // selfInSyncLocked: this replica is in its shard's in-sync set. r.mu held.
@@ -322,6 +349,7 @@ func (r *Replica) SetConfig(cfg *ShardCfg, members []NodeID) {
 	if am {
 		if r.term != cfg.Term {
 			r.termSince = time.Now()
+			clear(r.want) // the new config says who is in sync
 		}
 		r.term = cfg.Term
 		r.syncPumpsLocked()
@@ -351,6 +379,7 @@ func (r *Replica) isClosed() bool {
 func (r *Replica) startPrimaryLocked() {
 	r.primary = true
 	r.termSince = time.Now()
+	clear(r.want)
 	r.stop = make(chan struct{})
 	r.queue = make(chan *writeJob, 1024)
 	r.joins = make(chan joinReq, 16)
@@ -693,10 +722,7 @@ func (r *Replica) waitInSync(stop chan struct{}, end uint64, extra time.Duration
 			return ErrNotPrimary{}
 		}
 		var lagging []NodeID
-		for _, b := range r.cfg.InSync {
-			if b == r.rc.Self {
-				continue
-			}
+		for _, b := range r.neededLocked() {
 			p := r.pumps[b]
 			if p == nil || p.syncedTerm != r.term || p.match < end {
 				lagging = append(lagging, b)
@@ -761,11 +787,15 @@ func (r *Replica) waitInSync(stop chan struct{}, end uint64, extra time.Duration
 	}
 }
 
-// shrink removes backup b from the in-sync set (term+1) by CAS.
+// shrink removes backup b from the in-sync set (term+1) by CAS. For a
+// backup this primary is still joining, whose join CAS may or may not
+// have landed, a config without it in sync gets a new term all the same:
+// that voids a join still on its way.
 func (r *Replica) shrink(b NodeID) error {
 	r.mu.Lock()
 	term, members := r.term, r.members
 	r.revoked[b] = term // grant b no more read leases (leases.go)
+	joining := r.want[b] == term
 	r.mu.Unlock()
 	if !r.rc.Env.LeaseValid() {
 		return ErrNotPrimary{}
@@ -781,7 +811,11 @@ func (r *Replica) shrink(b NodeID) error {
 		}
 		n, changed := cur.WithInSyncRemoved(b)
 		if !changed {
-			return nil, ErrNoChange
+			if !joining {
+				return nil, ErrNoChange
+			}
+			n = cur.clone()
+			n.Term++
 		}
 		return n, nil
 	})
@@ -804,17 +838,29 @@ var errStaleView = errors.New("brief: cached shard config is stale")
 
 // tryJoin runs on the writer goroutine, so no op can be applied between
 // the caught-up check and the CAS (TLA+ Join).
+//
+// The CAS can take effect long after it is sent, or without its answer
+// reaching this primary, and the backup is in sync (it may be made
+// primary) from the moment it does. So this primary counts the backup as
+// needed, for acknowledgements and for its read authority, from before
+// it sends the CAS until it loads a newer config (want); and starts to
+// count it only if it answered a frame of this term less than ReadLease
+// ago, so that its fence, were it the next primary, covers the leases
+// this one granted without it (leases.go; proof/ want, join).
 func (r *Replica) tryJoin(stop chan struct{}, b NodeID) {
+	now := time.Now()
 	r.mu.Lock()
 	p := r.pumps[b]
-	ok := r.primary && p != nil && p.syncedTerm == r.term && !r.cfg.IsInSync(b) && slices.Contains(r.members, b)
+	ok := r.leadsLocked() && p != nil && p.syncedTerm == r.term && !r.cfg.IsInSync(b) && slices.Contains(r.members, b) &&
+		p.match == r.rc.Shard.Meta().LCP
 	term, members := r.term, r.members
-	var match uint64
-	if p != nil {
-		match = p.match
+	if ok && r.want[b] != term {
+		if ok = p.ackTerm == term && now.Before(p.ackSent.Add(r.t.ReadLease)); ok {
+			r.want[b] = term
+		}
 	}
 	r.mu.Unlock()
-	if !ok || match != r.rc.Shard.Meta().LCP || !r.rc.Env.LeaseValid() {
+	if !ok || !r.rc.Env.LeaseValid() {
 		return
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), r.t.ReplicaTimeout)
@@ -845,10 +891,7 @@ func (r *Replica) advanceGCP() {
 	lcp := r.rc.Shard.Meta().LCP
 	r.mu.Lock()
 	g := lcp
-	for _, b := range r.cfg.InSync {
-		if b == r.rc.Self {
-			continue
-		}
+	for _, b := range r.neededLocked() {
 		p := r.pumps[b]
 		if p == nil || p.syncedTerm != r.term {
 			g = 0
