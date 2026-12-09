@@ -132,3 +132,69 @@ func TestHandoff_PrimaryStepsDownOnNewerTermFrame(t *testing.T) {
 		t.Fatal("a acknowledged a write that its log no longer holds")
 	}
 }
+
+// A write that changes nothing (a create of a document that exists, a
+// delete of one that does not, a failed if_seq_no) is answered from the
+// primary's own documents: it is a read, and needs what a read needs. A
+// deposed primary that has not heard of it must not answer "already
+// exists" for a document the new primary has deleted.
+func TestHandoff_DeposedPrimaryDoesNotAnswerNoOpWrites(t *testing.T) {
+	h := newReplHarness(t, fastTiming())
+	h.mustWrite("a", idx("k"))
+	h.setStale("a", true) // a never hears that it was deposed
+	h.net.Partition("a", "b")
+	h.net.Partition("a", "c")
+	h.setCfg(func(c *ShardCfg) *ShardCfg { n, _ := c.WithPrimary("b"); return n })
+	if res := h.mustWrite("b", del("k")); res[0].Result != ResultDeleted {
+		t.Fatalf("delete on the new primary: %+v", res[0])
+	}
+	// k is gone, and the delete acknowledged: a create must not be told
+	// that k exists
+	res, err := h.write("a", time.Second, WriteReq{Op: OpCreate, ID: "k", Source: src("v", "2")})
+	if err == nil {
+		t.Fatalf("the deposed primary answered a create of a deleted document: %+v", res[0])
+	}
+	// nor a delete of a document the new primary has created that it is missing
+	h.mustWrite("b", idx("n"))
+	res, err = h.write("a", time.Second, del("n"))
+	if err == nil {
+		t.Fatalf("the deposed primary answered a delete of an existing document: %+v", res[0])
+	}
+}
+
+// The same on a primary in good standing: a no-op write is answered
+// once what it saw is committed. Here a write fails with its outcome
+// unknown (the primary's membership lease lapsed for a moment while it
+// waited for its backups) and stays applied on the primary alone. A
+// create of the same document must not be told "already exists" while a
+// failover could still lose that write.
+func TestHandoff_NoOpWriteWaitsForCommit(t *testing.T) {
+	h := newReplHarness(t, fastTiming())
+	h.mustWrite("a", idx("base"))
+	h.net.Partition("a", "b")
+	h.net.Partition("a", "c")
+	done := make(chan error, 1)
+	go func() {
+		_, err := h.write("a", 15*time.Second, idx("k"))
+		done <- err
+	}()
+	eventually(t, "a applied the write", func() bool { return h.has("a", "k") })
+	// the lease is found lapsed when a goes to shrink its silent
+	// backups, and is back afterwards: the primary carries on, with k
+	// applied and on no backup
+	h.envs["a"].leaseOK.Store(false)
+	err := <-done
+	h.envs["a"].leaseOK.Store(true)
+	if err == nil {
+		t.Fatal("the write committed without its backups")
+	}
+	res, err := h.write("a", 5*time.Second, WriteReq{Op: OpCreate, ID: "k", Source: src("v", "2")})
+	if err != nil {
+		return // refused: fine
+	}
+	for _, n := range h.cfg().InSync {
+		if !h.has(n, "k") {
+			t.Fatalf("a create was answered %q from a write that in-sync replica %s lacks", res[0].Error, n)
+		}
+	}
+}
