@@ -6,7 +6,6 @@ package brief
 // See the header of es_http.go.
 
 import (
-	"context"
 	"encoding/json"
 	"regexp"
 	"strconv"
@@ -671,12 +670,13 @@ func runtimeFields(rm map[string]any) (map[string]*esField, map[string]docScript
 	return fields, scripts, nil
 }
 
-// scriptShardFailures is a script's failure in a search, as OpenSearch
-// reports it: every shard fails with the script_exception, which is the
-// root cause (without its caused_by) and the cause, under
-// search_phase_execution_exception "all shards failed", grouped one
-// failed shard per index.
-func (a *esAPI) scriptShardFailures(ctx context.Context, e *esError, indices []string) *esError {
+// shardFailures is a failure of every shard of a search (a script's, or
+// from + size past the result window), as OpenSearch reports it: e is
+// each shard's reason, the root cause (without its caused_by) and the
+// cause, under search_phase_execution_exception "all shards failed",
+// grouped one failed shard per index. nest: the cause has e again as
+// its own cause (OpenSearch's form for the result window).
+func (a *esAPI) shardFailures(e *esError, indices []string, nest bool) *esError {
 	root := map[string]any{"type": e.Type, "reason": e.Reason}
 	for k, v := range e.Extra {
 		root[k] = v
@@ -688,6 +688,11 @@ func (a *esAPI) scriptShardFailures(ctx context.Context, e *esError, indices []s
 	out := esErr(e.Status, "search_phase_execution_exception", "all shards failed").
 		with("phase", "query").with("grouped", true).with("failed_shards", failed)
 	out.Cause = e
+	if nest {
+		c, in := *e, *e
+		c.Cause = &in
+		out.Cause = &c
+	}
 	out.RootCause = []any{root}
 	return out
 }

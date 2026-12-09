@@ -159,6 +159,9 @@ func (a *esAPI) startScroll(q *esReq, r *esSearchReq, keep string) error {
 	if err != nil {
 		return esErr(400, "illegal_argument_exception", "failed to parse [scroll] with value [%s]", keep)
 	}
+	if r.windowErr != nil {
+		return r.windowErr
+	}
 	expr, opts := q.vars["index"], q.resolveOpts(false, true)
 	tok, err := a.openPitShards(q.ctx, expr, opts, ttl)
 	if err != nil {

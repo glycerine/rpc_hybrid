@@ -67,6 +67,7 @@ type esSearchReq struct {
 	// scrollFirst: its first page, which opens the shards' cursors
 	scroll      *esScrollPaged
 	scrollFirst bool
+	windowErr   *esError // OpenSearch: from + size past the result window
 }
 
 const esMaxResultWindow = 10000
@@ -237,7 +238,13 @@ func parseSearchBody(q *esReq, body map[string]any, os bool) (*esSearchReq, erro
 		return nil, esErr(400, "illegal_argument_exception", "[from] parameter cannot be negative, found [%d]", r.from)
 	}
 	if r.from+r.size > esMaxResultWindow {
-		return nil, esErr(400, "illegal_argument_exception", "Result window is too large, from + size must be less than or equal to: [%d] but was [%d]. See the scroll api for a more efficient way to request large data sets. This limit can be set by changing the [index.max_result_window] index level setting.", esMaxResultWindow, r.from+r.size)
+		e := esErr(400, "illegal_argument_exception", "Result window is too large, from + size must be less than or equal to: [%d] but was [%d]. See the scroll api for a more efficient way to request large data sets. This limit can be set by changing the [index.max_result_window] index level setting.", esMaxResultWindow, r.from+r.size)
+		if !os {
+			return nil, e
+		}
+		// OpenSearch checks on each shard: the search fails once its
+		// shards are known (runSearch1)
+		r.windowErr = e
 	}
 	var err error
 	if r.sortKeys, err = parseSort(r.sort); err != nil {
@@ -422,8 +429,13 @@ func (a *esAPI) targetsFor(ctx context.Context, st *esState, expr string, o reso
 // runSearch executes a search over expr and returns the ES response body.
 func (a *esAPI) runSearch(ctx context.Context, expr string, o resolveOpts, r *esSearchReq) (map[string]any, error) {
 	res, err := a.runSearch1(ctx, expr, o, r)
-	if e, ok := err.(*esError); ok && r.os && e.Type == "script_exception" && !e.Coord && len(r.searched) > 0 {
-		return nil, a.scriptShardFailures(ctx, e, r.searched)
+	if e, ok := err.(*esError); ok && r.os && len(r.searched) > 0 {
+		if e == r.windowErr {
+			return nil, a.shardFailures(e, r.searched, true)
+		}
+		if e.Type == "script_exception" && !e.Coord {
+			return nil, a.shardFailures(e, r.searched, false)
+		}
 	}
 	return res, err
 }
@@ -449,6 +461,9 @@ func (a *esAPI) runSearch1(ctx context.Context, expr string, o resolveOpts, r *e
 		if !slices.Contains(r.searched, t.index) {
 			r.searched = append(r.searched, t.index)
 		}
+	}
+	if r.windowErr != nil && err == nil && len(targets) > 0 {
+		return nil, r.windowErr
 	}
 	if err != nil {
 		return nil, err
