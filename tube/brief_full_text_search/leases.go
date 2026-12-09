@@ -72,7 +72,7 @@ func (r *Replica) stampNow() int64 { return int64(time.Since(r.base)) + 1 }
 // term, a frame it sent less than ReadLease before. A primary that needs
 // no backup has it always. r.mu held.
 func (r *Replica) authorityLocked(now time.Time) bool {
-	if !r.primary || r.cfg == nil || r.cfg.Primary != r.rc.Self {
+	if !r.leadsLocked() {
 		return false
 	}
 	for _, b := range r.cfg.InSync {
@@ -146,7 +146,7 @@ func (r *Replica) dropSilent() {
 	now := time.Now()
 	var silent []NodeID
 	r.mu.Lock()
-	if r.primary && r.cfg != nil && r.cfg.Primary == r.rc.Self {
+	if r.leadsLocked() {
 		for _, b := range r.cfg.InSync {
 			p := r.pumps[b]
 			if b == r.rc.Self || p == nil {

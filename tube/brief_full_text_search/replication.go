@@ -273,6 +273,13 @@ func (r *Replica) recNote(f func(rec *RecoveryRec)) {
 	}
 }
 
+// leadsLocked: this replica is the primary of its config and has seen no
+// newer term (proof/ Leads). Only then does it acknowledge, answer reads
+// or grant leases. r.mu held.
+func (r *Replica) leadsLocked() bool {
+	return r.primary && r.cfg != nil && r.cfg.Primary == r.rc.Self && r.rc.Shard.Meta().KnownTerm == r.term
+}
+
 // selfInSyncLocked: this replica is in its shard's in-sync set. r.mu held.
 func (r *Replica) selfInSyncLocked() bool { return r.cfg != nil && r.cfg.IsInSync(r.rc.Self) }
 
@@ -303,7 +310,9 @@ func (r *Replica) SetConfig(cfg *ShardCfg, members []NodeID) {
 	}
 	r.cfg = cfg.clone()
 	r.members = slices.Clone(members)
-	am := cfg.Primary == r.rc.Self
+	// a primary only of the newest term it has seen: once it has taken a
+	// frame of a newer one, an older config cannot make it a primary
+	am := cfg.Primary == r.rc.Self && r.rc.Shard.Meta().KnownTerm == cfg.Term
 	switch {
 	case am && !r.primary:
 		r.startPrimaryLocked()
@@ -669,7 +678,7 @@ func (r *Replica) waitInSync(stop chan struct{}, end uint64, extra time.Duration
 	timeout := r.t.ReplicaTimeout + extra
 	for {
 		r.mu.Lock()
-		if !r.primary || r.cfg.Primary != r.rc.Self {
+		if !r.leadsLocked() {
 			r.mu.Unlock()
 			return ErrNotPrimary{}
 		}
@@ -1327,8 +1336,16 @@ func (r *Replica) handleFrame(ctx context.Context, req *ReplicateReq) (*Replicat
 		if err := sh.ObserveTerm(req.Term); err != nil {
 			return nil, err
 		}
+		// a primary that sees a newer term is deposed: it stops at once,
+		// before this frame can replace ops its writer is waiting on
+		// (TestHandoff_PrimaryStepsDownOnNewerTermFrame). The config that
+		// deposed it, or a later one, says what it is next.
 		r.mu.Lock()
 		deposed := r.primary && r.term < req.Term
+		if deposed {
+			r.stopPrimaryLocked()
+			r.broadcastLocked()
+		}
 		r.mu.Unlock()
 		if deposed {
 			r.rc.Env.RequestRefresh()
