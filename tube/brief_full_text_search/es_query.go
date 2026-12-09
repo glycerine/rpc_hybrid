@@ -2140,7 +2140,23 @@ func (p *qsParser) parseOr() (esQuery, error) {
 	if len(cls) == 1 && !cls[0].mustNot {
 		return cls[0].q, nil
 	}
-	return qFunc(func(e *esEnv, d *esDoc) (bool, float64) {
+	// bleve narrows it as a bool query: the must clauses intersect and,
+	// with none, one of the should clauses must match
+	var must, should []esQuery
+	for _, c := range cls {
+		switch {
+		case c.mustNot:
+		case c.must:
+			must = append(must, c.q)
+		default:
+			should = append(should, c.q)
+		}
+	}
+	msm := 0
+	if len(must) == 0 {
+		msm = 1
+	}
+	return qPruned{qFunc(func(e *esEnv, d *esDoc) (bool, float64) {
 		score, shouldN, shouldMatched, hasMust := 0.0, 0, 0, false
 		for _, c := range cls {
 			ok, s := c.q.match(e, d)
@@ -2167,7 +2183,7 @@ func (p *qsParser) parseOr() (esQuery, error) {
 			return false, 0
 		}
 		return true, score
-	}), nil
+	}), boolCands(must, nil, should, msm)}, nil
 }
 
 func (p *qsParser) parseUnary() (esQuery, error) {
