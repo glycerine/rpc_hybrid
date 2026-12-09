@@ -518,8 +518,9 @@ func (n *Node) splitSeed(ctx context.Context, rec *SplitRec) (int64, error) {
 // splitSeedShard is the seeder, on the node holding the source shard's
 // primary (SPLIT_DESIGN.md §4, TLA+ BriefSplit Seed with SeedGuard =
 // "committed"). It reads the shard only when:
-//   - it is the primary, its config is blocked, and every write it
-//     admitted has committed or failed (the block's barrier);
+//   - it is the primary, with read authority, its config is blocked, and
+//     every write it admitted has committed or failed (the block's
+//     barrier);
 //   - GCP = LCP: every op it holds is on every in-sync member at its
 //     term, so no failover can roll any of them back.
 //
@@ -579,6 +580,13 @@ func (n *Node) splitSeedShard(ctx context.Context, q *SplitSeedRPC) (*SplitSeedR
 		}
 	}
 	gen := sh.Gen()
+	// Only a primary with read authority holds every acknowledged write
+	// (leases.go). One that was deposed and has not heard of it, and that
+	// last saw the shard blocked, would seed the children without the
+	// writes acknowledged since (TestHandoff_DeposedPrimarySeedsNoSplit).
+	if !r.ServesReads() {
+		return nil, ErrNotPrimary{}
+	}
 	var docs int64
 	after := ""
 	for page := 1; ; page++ {
