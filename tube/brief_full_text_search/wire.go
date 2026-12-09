@@ -107,13 +107,14 @@ type OpRec struct {
 	// Ref: the version this op wrote is kept by path (f/<Seq>). Shipped
 	// with Source so a replica indexes the body and stores the path.
 	Ref *FileRef `json:"ref,omitempty" zid:"8"`
-	// Client and Serial name the write this op applied, and Floor is the
-	// client's floor that came with it (requests.go). Every replica that
-	// applies the op keeps the name, and drops the client's names under
-	// the floor.
-	Client string `json:"client,omitempty" zid:"9"`
-	Serial uint64 `json:"serial,omitempty" zid:"10"`
-	Floor  uint64 `json:"floor,omitempty" zid:"11"`
+	// Name names the write this op applied, if its coordinator named
+	// it: the client id and the write's serial, with the first serial of
+	// the request the write came in and the client's floor that came
+	// with it (packName, requests.go). One field, packed: it is in every
+	// op record and every replication frame. Every replica that applies
+	// the op keeps the name, and drops the client's requests under the
+	// floor.
+	Name []byte `json:"name,omitempty" zid:"9"`
 }
 
 // ShardMeta is the persistent replication state of one replica (m/meta).
@@ -428,21 +429,20 @@ type BriefSearchHit struct {
 	Snippet string  `zid:"5"`
 }
 
-// WriteNameRec is what a replica keeps of a named write it applied
-// (q/<client>/<serial>): the op's answer, for a later try of the write.
-type WriteNameRec struct {
-	Seq     uint64 `json:"seq" zid:"0"`
-	Term    int64  `json:"term" zid:"1"`
-	Version int64  `json:"version" zid:"2"`
-	Kind    int    `json:"kind" zid:"3"`
-	Created bool   `json:"created,omitempty" zid:"4"` // the op made the document
+// WriteNameChunk says where a replica keeps the names of the writes of
+// one request that it applied in one store transaction
+// (q/<client>/<Base>/<Seq>, requests.go): the first serial of the
+// request, and the seq of the first of those writes.
+type WriteNameChunk struct {
+	Base uint64 `json:"base" zid:"0"`
+	Seq  uint64 `json:"seq" zid:"1"`
 }
 
 // WriterRec is what a replica keeps of a coordinator that names its
 // writes (c/<client>): its floor, the seq of its last op here (or
-// more), and the highest serial of its ops here (or more).
+// more), and where the names of its writes are kept.
 type WriterRec struct {
-	Floor uint64 `json:"floor" zid:"0"`
-	Last  uint64 `json:"last" zid:"1"`
-	High  uint64 `json:"high" zid:"2"`
+	Floor  uint64           `json:"floor" zid:"0"`
+	Last   uint64           `json:"last" zid:"1"`
+	Chunks []WriteNameChunk `json:"chunks,omitempty" zid:"2"`
 }

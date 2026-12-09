@@ -3,6 +3,8 @@ package brief
 import (
 	"crypto/rand"
 	"encoding/base64"
+	"encoding/binary"
+	"errors"
 	"fmt"
 	"sync"
 	"sync/atomic"
@@ -24,9 +26,14 @@ import (
 // client id (WriteRPC.Client: long, random, new each time the node
 // starts) and a serial number (WriteReq.Serial: counted up, never used
 // twice), and every try of a write carries the same name. The primary
-// puts the name in the op (OpRec.Client, Serial), and every replica
-// that applies the op keeps the name with the op's answer
-// (q/<client>/<serial>, a WriteNameRec), in the same store transaction.
+// puts the name in the op (OpRec.Name), and every replica
+// that applies the op keeps the name with the op's answer, in the same
+// store transaction. The names of the writes of one request (they are
+// numbered from its first serial) that a replica applies in one
+// transaction are kept in one record (q/<client>/<base>/<seq>), and
+// the client's record lists the records: a request of a thousand
+// writes costs a record or two more, not a thousand, and nothing is
+// read or scanned to keep a name.
 // A primary that finds the name of a write answers from it, once the op
 // is committed in its term and it has read authority (the answer is a
 // read: leases.go), and applies nothing. A replica that rolls an op
@@ -40,11 +47,12 @@ import (
 //   - The floor. Each try carries the client's floor (WriteRPC.Floor):
 //     the client is done with every serial under it that it sent to
 //     this shard (it has the answer, or has given up), and will not
-//     send one again. The op records the floor (OpRec.Floor); a replica
-//     that applies the op drops the client's names under it and keeps
-//     the floor (c/<client>, a WriterRec). A write with no name here
-//     and a serial under the stored floor is refused: only a stray
-//     copy of a try can be that late.
+//     send one again. The op records the floor (in OpRec.Name); a replica
+//     that applies the op drops what it kept of the client's requests
+//     that begin under it, and keeps the floor (c/<client>, a
+//     WriterRec). A write with no name here, of a request that begins
+//     under the stored floor, is refused: only a stray copy of a try
+//     can be that late.
 //
 //   - Forgetting a client (trimWriters). A coordinator that stopped
 //     leaves its last names and its floor behind. A replica drops
@@ -124,42 +132,199 @@ func validClient(c string) bool {
 	return true
 }
 
-func nameKey(client string, serial uint64) string {
-	return fmt.Sprintf("q/%s/%016x", client, serial)
+// nameKey is where a replica keeps the names of the writes of the
+// request that begins at serial base which it applied in one store
+// transaction, the first of them as op seq.
+func nameKey(client string, base, seq uint64) string {
+	return fmt.Sprintf("q/%s/%016x/%016x", client, base, seq)
 }
 func writerKey(client string) string { return "c/" + client }
 
-func getName(g getter, client string, serial uint64) (*WriteNameRec, error) {
-	b, found, _, _, err := g.Get(nameKey(client, serial))
-	if err != nil || !found {
-		return nil, err
-	}
-	n := &WriteNameRec{}
-	if err := unmarshalMsg(b, n); err != nil {
-		return nil, err
-	}
-	return n, nil
+// packName is OpRec.Name: the op applied the write serial of client,
+// which came in the request that begins at serial base, with the
+// client's floor.
+func packName(client string, serial, base, floor uint64) []byte {
+	b := make([]byte, 0, 3*binary.MaxVarintLen64+len(client))
+	b = binary.AppendUvarint(b, serial)
+	b = binary.AppendUvarint(b, base)
+	b = binary.AppendUvarint(b, floor)
+	return append(b, client...)
 }
 
-func getWriter(g getter, client string) (*WriterRec, error) {
-	b, found, _, _, err := g.Get(writerKey(client))
-	if err != nil || !found {
+// opName is an op's name, unpacked. client points into OpRec.Name.
+type opName struct {
+	client              []byte
+	serial, base, floor uint64
+}
+
+// name unpacks o.Name; ok is false if the op has none.
+func (o *OpRec) name() (n opName, ok bool) {
+	b := o.Name
+	if len(b) == 0 {
+		return n, false
+	}
+	var k int
+	if n.serial, k = binary.Uvarint(b); k <= 0 {
+		return n, false
+	}
+	b = b[k:]
+	if n.base, k = binary.Uvarint(b); k <= 0 {
+		return n, false
+	}
+	b = b[k:]
+	if n.floor, k = binary.Uvarint(b); k <= 0 {
+		return n, false
+	}
+	n.client = b[k:]
+	return n, n.serial != 0 && len(n.client) > 0
+}
+
+// nameItem is what a replica keeps of a named write it applied: the
+// op's answer, for a later try of the write.
+type nameItem struct {
+	serial, seq   uint64
+	term, version int64
+	kind          int
+	created       bool // the op made the document
+}
+
+// appendItem adds it to the bytes of a names record: a record is its
+// items one after another, packed, since it holds one for each write
+// of a request.
+func appendItem(b []byte, it nameItem) []byte {
+	b = binary.AppendUvarint(b, it.serial)
+	b = binary.AppendUvarint(b, it.seq)
+	b = binary.AppendVarint(b, it.term)
+	b = binary.AppendVarint(b, it.version)
+	flags := byte(it.kind) << 1
+	if it.created {
+		flags |= 1
+	}
+	return append(b, flags)
+}
+
+func parseItems(b []byte) ([]nameItem, error) {
+	var items []nameItem
+	bad := errors.New("brief: a record of write names is damaged")
+	for len(b) > 0 {
+		var it nameItem
+		var k int
+		if it.serial, k = binary.Uvarint(b); k <= 0 {
+			return nil, bad
+		}
+		b = b[k:]
+		if it.seq, k = binary.Uvarint(b); k <= 0 {
+			return nil, bad
+		}
+		b = b[k:]
+		if it.term, k = binary.Varint(b); k <= 0 {
+			return nil, bad
+		}
+		b = b[k:]
+		if it.version, k = binary.Varint(b); k <= 0 || len(b) == k {
+			return nil, bad
+		}
+		it.kind, it.created = int(b[k]>>1), b[k]&1 != 0
+		b = b[k+1:]
+		items = append(items, it)
+	}
+	return items, nil
+}
+
+// nameID names a request: its client, and its first serial.
+type nameID struct {
+	client string
+	base   uint64
+}
+
+// namesBuf is the names a batch adds for one request, packed: written
+// at commit as one record, whose key seq is part of. writerBuf is a
+// client's record as the batch has left it, read from the store once
+// and written once.
+type namesBuf struct {
+	seq   uint64
+	items []byte
+}
+
+type writerBuf struct {
+	client string
+	rec    WriterRec
+	dirty  bool
+}
+
+// writer is the record of client, zero if the store has none.
+func (tx *storeTx) writer(client string) (*writerBuf, error) {
+	if w := tx.writers[client]; w != nil {
+		return w, nil
+	}
+	w := &writerBuf{client: client}
+	b, found, _, _, err := tx.Get(writerKey(client))
+	if err != nil {
 		return nil, err
 	}
-	w := &WriterRec{}
-	if err := unmarshalMsg(b, w); err != nil {
-		return nil, err
+	if found {
+		if err := unmarshalMsg(b, &w.rec); err != nil {
+			return nil, err
+		}
 	}
+	if tx.writers == nil {
+		tx.writers = map[string]*writerBuf{}
+	}
+	tx.writers[client] = w
 	return w, nil
 }
 
+// chunk is the names kept at c for client: those the batch is adding,
+// or a record of the store.
+func (tx *storeTx) chunk(client string, c WriteNameChunk) ([]nameItem, error) {
+	if n := tx.names[nameID{client, c.Base}]; n != nil && n.seq == c.Seq {
+		return parseItems(n.items)
+	}
+	b, found, _, _, err := tx.Get(nameKey(client, c.Base, c.Seq))
+	if err != nil || !found {
+		return nil, err
+	}
+	return parseItems(b)
+}
+
+// dropChunk drops the names kept at c for client.
+func (tx *storeTx) dropChunk(client string, c WriteNameChunk) error {
+	id := nameID{client, c.Base}
+	if n := tx.names[id]; n != nil && n.seq == c.Seq {
+		delete(tx.names, id) // not yet in the store
+		return nil
+	}
+	return tx.Delete(nameKey(client, c.Base, c.Seq))
+}
+
+// flushNames puts the names the batch added and the client records it
+// changed among its writes.
+func (tx *storeTx) flushNames() error {
+	for id, n := range tx.names {
+		if _, err := tx.Put(nameKey(id.client, id.base, n.seq), n.items, 0); err != nil {
+			return err
+		}
+	}
+	tx.names = nil
+	for c, w := range tx.writers {
+		if !w.dirty {
+			continue
+		}
+		w.dirty = false
+		if err := putMsg(tx, writerKey(c), &w.rec); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 // answer is the answer the op the name was kept for gave.
-func (n *WriteNameRec) answer(id string) WriteResult {
-	res := WriteResult{ID: id, Status: 200, Seq: n.Seq, Term: n.Term, Version: n.Version, Result: ResultUpdated}
+func (n *nameItem) answer(id string) WriteResult {
+	res := WriteResult{ID: id, Status: 200, Seq: n.seq, Term: n.term, Version: n.version, Result: ResultUpdated}
 	switch {
-	case n.Kind == KindDelete:
+	case n.kind == KindDelete:
 		res.Result = ResultDeleted
-	case n.Created:
+	case n.created:
 		res.Result, res.Status = ResultCreated, 201
 	}
 	return res
@@ -168,44 +333,108 @@ func (n *WriteNameRec) answer(id string) WriteResult {
 // keepName keeps the name of a named op with its answer, and does what
 // the op's floor asks: writeOp's part in request ids. op.Prev is the
 // document the op replaced, as writeOp's callers have set it.
+//
+// It reads nothing but the client's record, once a batch: the names a
+// batch adds for a request go into a record of their own, and the
+// client's record lists the records, so that a floor finds those to
+// drop and a second try those to look in without a scan.
 func keepName(tx *storeTx, op *OpRec) error {
-	if op.Serial == 0 || op.Client == "" {
+	nm, ok := op.name()
+	if !ok {
 		return nil
 	}
-	n := WriteNameRec{Seq: op.Seq, Term: op.Term, Version: op.Version, Kind: op.Kind, Created: op.Kind == KindIndex && op.Prev == nil}
-	if err := putMsg(tx, nameKey(op.Client, op.Serial), &n); err != nil {
-		return err
+	w := tx.writers[string(nm.client)] // no copy of the id for the lookup
+	if w == nil {
+		var err error
+		if w, err = tx.writer(string(nm.client)); err != nil {
+			return err
+		}
 	}
-	w, err := getWriter(tx, op.Client)
+	id := nameID{w.client, nm.base}
+	n := tx.names[id]
+	if n == nil {
+		n = &namesBuf{seq: op.Seq}
+		if tx.names == nil {
+			tx.names = map[nameID]*namesBuf{}
+		}
+		tx.names[id] = n
+		w.rec.Chunks = append(w.rec.Chunks, WriteNameChunk{Base: nm.base, Seq: op.Seq})
+	}
+	n.items = appendItem(n.items, nameItem{serial: nm.serial, seq: op.Seq, term: op.Term,
+		version: op.Version, kind: op.Kind, created: op.Kind == KindIndex && op.Prev == nil})
+	if nm.floor > w.rec.Floor {
+		// every request under the floor, whatever floor is stored: a
+		// backup takes the op of a stray try its primary let through,
+		// of a request under the floor this backup has stored
+		keep := w.rec.Chunks[:0]
+		for _, c := range w.rec.Chunks {
+			if c.Base >= nm.floor {
+				keep = append(keep, c)
+			} else if err := tx.dropChunk(w.client, c); err != nil {
+				return err
+			}
+		}
+		w.rec.Chunks, w.rec.Floor = keep, nm.floor
+	}
+	w.rec.Last, w.dirty = op.Seq, true
+	return nil
+}
+
+// dropNamesAbove drops the names of the ops of op's request that are
+// rolled back: those above lcp, op among them.
+func dropNamesAbove(tx *storeTx, op *OpRec, lcp uint64) error {
+	nm, ok := op.name()
+	if !ok {
+		return nil
+	}
+	w, err := tx.writer(string(nm.client))
 	if err != nil {
 		return err
 	}
-	if w == nil {
-		w = &WriterRec{}
-	}
-	if op.Floor > w.Floor {
-		// all of them, not only those from the stored floor up: a backup
-		// takes the op of a stray try its primary let through, whose
-		// serial is under the floor this backup has stored
-		if _, _, err := tx.DeleteRange(true, "q/"+op.Client+"/", nameKey(op.Client, op.Floor), true, false); err != nil {
-			return err
-		}
-		w.Floor = op.Floor
-	}
-	w.Last, w.High = op.Seq, max(w.High, op.Serial)
-	return putMsg(tx, writerKey(op.Client), w)
-}
-
-// dropName drops the name of an op that is rolled back.
-func dropName(tx *storeTx, op *OpRec) error {
-	if op.Serial == 0 || op.Client == "" {
+	id := nameID{w.client, nm.base}
+	if _, done := tx.rolled[id]; done {
 		return nil
 	}
-	n, err := getName(tx, op.Client, op.Serial)
-	if err != nil || n == nil || n.Seq != op.Seq {
-		return err
+	if tx.rolled == nil {
+		tx.rolled = map[nameID]struct{}{}
 	}
-	return tx.Delete(nameKey(op.Client, op.Serial))
+	tx.rolled[id] = struct{}{}
+	keep := w.rec.Chunks[:0]
+	for _, c := range w.rec.Chunks {
+		switch {
+		case c.Base != nm.base:
+		case c.Seq > lcp: // all of it: seq is its first
+			if err := tx.dropChunk(w.client, c); err != nil {
+				return err
+			}
+			w.dirty = true
+			continue
+		default:
+			items, err := tx.chunk(w.client, c)
+			if err != nil {
+				return err
+			}
+			var left []byte
+			kept := 0
+			for _, it := range items {
+				if it.seq <= lcp {
+					left = appendItem(left, it)
+					kept++
+				}
+			}
+			if kept == len(items) {
+				break
+			}
+			if n := tx.names[id]; n != nil && n.seq == c.Seq {
+				n.items = left
+			} else if _, err := tx.Put(nameKey(w.client, c.Base, c.Seq), left, 0); err != nil {
+				return err
+			}
+		}
+		keep = append(keep, c)
+	}
+	w.rec.Chunks = keep
+	return nil
 }
 
 // writeBatch is the writes of one request to a primary, and what became
@@ -222,44 +451,59 @@ type writeBatch struct {
 	stale bool
 }
 
-// plan looks up the names of b's writes. have[i] is the name kept for
-// reqs[i], if it was applied before. If a write has none and this
-// replica cannot tell whether it was applied, b is stale.
-func (s *Shard) plan(tx *storeTx, b *writeBatch) (have []*WriteNameRec, err error) {
-	if b.client == "" {
-		return nil, nil
+// base is the first serial of b's writes, and so the name of b as a
+// request; 0 if they are not numbered from it one by one, as a
+// coordinator numbers them.
+func (b *writeBatch) base() uint64 {
+	if len(b.reqs) == 0 || b.reqs[0].Serial == 0 {
+		return 0
 	}
-	w, err := getWriter(tx, b.client)
+	base := b.reqs[0].Serial
+	for i := range b.reqs {
+		if b.reqs[i].Serial != base+uint64(i) {
+			return 0
+		}
+	}
+	return base
+}
+
+// plan looks up the names of b's writes. have[i] is the name kept for
+// reqs[i], if it was applied before (its Seq is then not 0). If a write
+// has none and this replica cannot tell whether it was applied, b is
+// stale.
+func (s *Shard) plan(tx *storeTx, b *writeBatch, base uint64) (have []nameItem, err error) {
+	w, err := tx.writer(b.client)
 	if err != nil {
 		return nil, err
 	}
-	fresh := b.uuid == s.meta.UUID && b.since+1 >= s.meta.ReqLow
-	var floor, high uint64
-	if w != nil {
-		floor, high = w.Floor, w.High
+	missing := len(b.reqs)
+	for _, c := range w.rec.Chunks {
+		if c.Base != base {
+			continue
+		}
+		items, err := tx.chunk(b.client, c)
+		if err != nil {
+			return nil, err
+		}
+		for _, it := range items {
+			if i := it.serial - base; it.serial >= base && i < uint64(len(b.reqs)) {
+				if have == nil {
+					have = make([]nameItem, len(b.reqs))
+				}
+				if have[i].seq == 0 {
+					missing--
+				}
+				have[i] = it
+			}
+		}
 	}
-	for i := range b.reqs {
-		serial := b.reqs[i].Serial
-		if serial == 0 {
-			continue
-		}
-		var n *WriteNameRec
-		if serial <= high { // names are of serials up to High
-			if n, err = getName(tx, b.client, serial); err != nil {
-				return nil, err
-			}
-		}
-		if n != nil {
-			if have == nil {
-				have = make([]*WriteNameRec, len(b.reqs))
-			}
-			have[i] = n
-			continue
-		}
-		if !fresh || serial < floor {
-			b.stale = true
-			return nil, nil
-		}
+	if missing == 0 {
+		return have, nil
+	}
+	fresh := b.uuid == s.meta.UUID && b.since+1 >= s.meta.ReqLow
+	if !fresh || base < w.rec.Floor {
+		b.stale = true
+		return nil, nil
 	}
 	return have, nil
 }
@@ -282,28 +526,38 @@ func (s *Shard) ApplyBatches(term int64, bs []*writeBatch) ([]OpRec, error) {
 		ops = ops[:0]
 		for _, b := range bs {
 			b.stale, b.res = false, make([]WriteResult, len(b.reqs))
-			named := b.client != ""
-			if named && !validClient(b.client) {
-				for i := range b.reqs {
-					b.res[i] = badReq(b.reqs[i].ID, "client id must be 16..64 letters, digits, - or _")
+			var have []nameItem
+			named := b.client != "" && len(b.reqs) > 0
+			if named {
+				why := ""
+				switch {
+				case !validClient(b.client):
+					why = "client id must be 16..64 letters, digits, - or _"
+				case b.base() == 0:
+					why = "the writes of a named request must be numbered from its first serial, one by one"
 				}
-				continue
-			}
-			have, err := s.plan(tx, b)
-			if err != nil {
-				return err
-			}
-			if b.stale {
-				b.res = nil
-				continue
+				if why != "" {
+					for i := range b.reqs {
+						b.res[i] = badReq(b.reqs[i].ID, why)
+					}
+					continue
+				}
+				var err error
+				if have, err = s.plan(tx, b, b.base()); err != nil {
+					return err
+				}
+				if b.stale {
+					b.res = nil
+					continue
+				}
 			}
 			for i, r := range b.reqs {
-				if have != nil && have[i] != nil {
+				if have != nil && have[i].seq != 0 {
 					b.res[i] = have[i].answer(r.ID)
 					continue
 				}
 				var name *writeBatch
-				if named && r.Serial != 0 {
+				if named {
 					name = b
 				}
 				res, op, err := s.applyOne(tx, term, seq+1, r, name)
@@ -379,7 +633,7 @@ func (s *Shard) trimWriters() error {
 			if err := tx.Delete(writerKey(c)); err != nil {
 				return err
 			}
-			if _, _, err := tx.DeleteRange(true, "q/"+c+"/", "q/"+c+"0", true, false); err != nil {
+			if _, _, err := tx.DeleteRange(true, "q/"+c+"/", "q/"+c+"0", true, false); err != nil { // its names
 				return err
 			}
 		}

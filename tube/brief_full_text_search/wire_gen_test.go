@@ -3060,8 +3060,8 @@ func BenchmarkDecodeWireErr(b *testing.B) {
 	}
 }
 
-func TestMarshalUnmarshalWriteNameRec(t *testing.T) {
-	v := WriteNameRec{}
+func TestMarshalUnmarshalWriteNameChunk(t *testing.T) {
+	v := WriteNameChunk{}
 	bts, err := v.MarshalMsg(nil)
 	if err != nil {
 		t.Fatal(err)
@@ -3083,8 +3083,8 @@ func TestMarshalUnmarshalWriteNameRec(t *testing.T) {
 	}
 }
 
-func BenchmarkMarshalMsgWriteNameRec(b *testing.B) {
-	v := WriteNameRec{}
+func BenchmarkMarshalMsgWriteNameChunk(b *testing.B) {
+	v := WriteNameChunk{}
 	b.ReportAllocs()
 	b.ResetTimer()
 	for i := 0; i < b.N; i++ {
@@ -3092,8 +3092,8 @@ func BenchmarkMarshalMsgWriteNameRec(b *testing.B) {
 	}
 }
 
-func BenchmarkAppendMsgWriteNameRec(b *testing.B) {
-	v := WriteNameRec{}
+func BenchmarkAppendMsgWriteNameChunk(b *testing.B) {
+	v := WriteNameChunk{}
 	bts := make([]byte, 0, v.Msgsize())
 	bts, _ = v.MarshalMsg(bts[0:0])
 	b.SetBytes(int64(len(bts)))
@@ -3104,8 +3104,8 @@ func BenchmarkAppendMsgWriteNameRec(b *testing.B) {
 	}
 }
 
-func BenchmarkUnmarshalWriteNameRec(b *testing.B) {
-	v := WriteNameRec{}
+func BenchmarkUnmarshalWriteNameChunk(b *testing.B) {
+	v := WriteNameChunk{}
 	bts, _ := v.MarshalMsg(nil)
 	b.ReportAllocs()
 	b.SetBytes(int64(len(bts)))
@@ -3118,8 +3118,8 @@ func BenchmarkUnmarshalWriteNameRec(b *testing.B) {
 	}
 }
 
-func TestEncodeDecodeWriteNameRec(t *testing.T) {
-	v := WriteNameRec{}
+func TestEncodeDecodeWriteNameChunk(t *testing.T) {
+	v := WriteNameChunk{}
 	var buf bytes.Buffer
 	msgp.Encode(&buf, &v)
 
@@ -3128,7 +3128,7 @@ func TestEncodeDecodeWriteNameRec(t *testing.T) {
 		t.Logf("WARNING: Msgsize() for %v is inaccurate", v)
 	}
 
-	vn := WriteNameRec{}
+	vn := WriteNameChunk{}
 	err := msgp.Decode(&buf, &vn)
 	if err != nil {
 		t.Error(err)
@@ -3142,8 +3142,8 @@ func TestEncodeDecodeWriteNameRec(t *testing.T) {
 	}
 }
 
-func BenchmarkEncodeWriteNameRec(b *testing.B) {
-	v := WriteNameRec{}
+func BenchmarkEncodeWriteNameChunk(b *testing.B) {
+	v := WriteNameChunk{}
 	var buf bytes.Buffer
 	msgp.Encode(&buf, &v)
 	b.SetBytes(int64(buf.Len()))
@@ -3156,8 +3156,8 @@ func BenchmarkEncodeWriteNameRec(b *testing.B) {
 	en.Flush()
 }
 
-func BenchmarkDecodeWriteNameRec(b *testing.B) {
-	v := WriteNameRec{}
+func BenchmarkDecodeWriteNameChunk(b *testing.B) {
+	v := WriteNameChunk{}
 	var buf bytes.Buffer
 	msgp.Encode(&buf, &v)
 	b.SetBytes(int64(buf.Len()))

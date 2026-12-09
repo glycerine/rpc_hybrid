@@ -53,7 +53,7 @@ var (
 )
 
 func (o *OpRec) size() int {
-	return max(len(o.Source), int(o.Size)) + len(o.DocID) + len(o.Client) + 64
+	return max(len(o.Source), int(o.Size)) + len(o.DocID) + len(o.Name) + 64
 }
 
 // ErrStaleTerm is returned to a sender whose term is older than one this
@@ -854,7 +854,7 @@ func (s *Shard) applyOne(tx *storeTx, term int64, seq uint64, r WriteReq, name *
 		return badReq(r.ID, "unknown op "+r.Op), nil, nil
 	}
 	if name != nil {
-		op.Client, op.Serial, op.Floor = name.client, r.Serial, name.floor
+		op.Name = packName(name.client, r.Serial, name.reqs[0].Serial, name.floor)
 	}
 	if err := writeOp(tx, op); err != nil {
 		return WriteResult{}, nil, err
@@ -1131,7 +1131,7 @@ func rollbackAbove(tx *storeTx, r, lcp uint64, affected map[string]bool) error {
 		if err := setDoc(tx, op.DocID, op.Prev); err != nil {
 			return err
 		}
-		if err := dropName(tx, &op); err != nil {
+		if err := dropNamesAbove(tx, &op, r); err != nil {
 			return err
 		}
 		if err := tx.Delete(opKey(seq)); err != nil {

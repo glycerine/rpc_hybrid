@@ -29,6 +29,14 @@ type storeTx struct {
 	// codec compresses sources put (putSource); cbuf is its scratch
 	codec *sourceCodec
 	cbuf  *[]byte
+	// names, writers: the names this batch adds, by request, and the
+	// client records it has read or changed, decoded (requests.go).
+	// They are written once, by commit, however many ops of the batch
+	// changed them. rolled: the requests whose names a rollback in this
+	// batch has seen to.
+	names   map[nameID]*namesBuf
+	writers map[string]*writerBuf
+	rolled  map[nameID]struct{}
 }
 
 type pendingKV struct {
@@ -111,6 +119,9 @@ const ownedValueBytes = 64 << 10
 
 // commit writes the batch, without fsync, in key order.
 func (tx *storeTx) commit() error {
+	if err := tx.flushNames(); err != nil {
+		return err
+	}
 	if len(tx.pending) == 0 {
 		return nil
 	}

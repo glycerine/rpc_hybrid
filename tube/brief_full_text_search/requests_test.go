@@ -1,9 +1,12 @@
 package brief
 
 import (
+	"fmt"
 	"path/filepath"
 	"reflect"
 	"testing"
+
+	"github.com/glycerine/yogadb"
 )
 
 // The rules of requests.go, on one shard: tla/BriefRequestIds.tla has a
@@ -33,13 +36,42 @@ func create(id string, kv ...string) WriteReq {
 	return WriteReq{Op: OpCreate, ID: id, Source: src(kv...)}
 }
 
+// hasName: the shard keeps the name of client's write serial, in the
+// record of whatever request it came in.
 func hasName(t *testing.T, s *Shard, client string, serial uint64) bool {
 	t.Helper()
-	n, err := getName(s.db, client, serial)
+	found := false
+	var err error
+	s.db.View(func(tx *yogadb.ReadOnlyTx) error {
+		tx.AscendRange("q/"+client+"/", "q/"+client+"0", func(k string, v []byte, _ uint64, _ yogadb.HLC) bool {
+			var items []nameItem
+			if items, err = parseItems(v); err != nil {
+				return false
+			}
+			for _, it := range items {
+				found = found || it.serial == serial
+			}
+			return true
+		})
+		return nil
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	return n != nil
+	return found
+}
+
+// nameRecords: how many records the shard keeps of client's requests.
+func nameRecords(s *Shard, client string) int {
+	n := 0
+	s.db.View(func(tx *yogadb.ReadOnlyTx) error {
+		tx.AscendRange("q/"+client+"/", "q/"+client+"0", func(string, []byte, uint64, yogadb.HLC) bool {
+			n++
+			return true
+		})
+		return nil
+	})
+	return n
 }
 
 // A write whose name the shard has kept is not applied a second time,
@@ -50,8 +82,13 @@ func TestNames_SecondTryIsAnsweredNotApplied(t *testing.T) {
 	if len(ops) != 2 || b1.res[0].Status != 201 || b1.res[1].Status != 201 {
 		t.Fatalf("first try: %d ops, %+v", len(ops), b1.res)
 	}
-	if ops[0].Client != clientA || ops[0].Serial != 1 || ops[1].Serial != 2 {
-		t.Fatalf("the ops do not carry their names: %+v %+v", ops[0], ops[1])
+	n0, ok0 := ops[0].name()
+	n1, ok1 := ops[1].name()
+	if !ok0 || !ok1 || string(n0.client) != clientA || n0.serial != 1 || n1.serial != 2 || n0.base != 1 || n1.base != 1 {
+		t.Fatalf("the ops do not carry their names: %+v %+v", n0, n1)
+	}
+	if n := nameRecords(s, clientA); n != 1 {
+		t.Fatalf("%d records for one request of two writes; want 1", n)
 	}
 	// another client's write to b in between
 	mustApply(t, s, 1, WriteReq{Op: OpIndex, ID: "b", Source: src("v", "2")})
@@ -104,19 +141,66 @@ func TestNames_FloorDropsANameUnderTheStoredFloor(t *testing.T) {
 	}
 	// term 2: the primary, whose floor for the client is 0, took a stray
 	// try of serial 7, and then a write with floor 12
-	stray := OpRec{Seq: 1, Term: 2, Kind: KindIndex, DocID: "s", Version: 1, Source: src("v", "1"), Client: clientA, Serial: 7, Floor: 7}
+	stray := OpRec{Seq: 1, Term: 2, Kind: KindIndex, DocID: "s", Version: 1, Source: src("v", "1"), Name: packName(clientA, 7, 7, 7)}
 	if err := bk.ApplyReplica(2, []OpRec{stray}, 0); err != nil {
 		t.Fatal(err)
 	}
 	if !hasName(t, bk, clientA, 7) {
 		t.Fatal("the backup did not keep the name of an op it took")
 	}
-	next := OpRec{Seq: 2, Term: 2, Kind: KindIndex, DocID: "n", Version: 1, Source: src("v", "1"), Client: clientA, Serial: 12, Floor: 12}
+	next := OpRec{Seq: 2, Term: 2, Kind: KindIndex, DocID: "n", Version: 1, Source: src("v", "1"), Name: packName(clientA, 12, 12, 12)}
 	if err := bk.ApplyReplica(2, []OpRec{next}, 0); err != nil {
 		t.Fatal(err)
 	}
 	if hasName(t, bk, clientA, 7) || !hasName(t, bk, clientA, 12) {
 		t.Fatalf("after floor 12: name of serial 7 kept %v (want dropped), of serial 12 kept %v (want kept)", hasName(t, bk, clientA, 7), hasName(t, bk, clientA, 12))
+	}
+}
+
+// A backup takes the ops of one request in several frames, and keeps
+// the names each frame brought in a record of its own. As the next
+// primary it answers the whole request from them; and when it rolls
+// back into the middle of a frame, it keeps the names up to there.
+func TestNames_RequestTakenInSeveralFrames(t *testing.T) {
+	p, bk := memShard(t), memShard(t)
+	reqs := make([]WriteReq, 6)
+	for i := range reqs {
+		reqs[i] = create(fmt.Sprintf("d%d", i), "v", "1")
+	}
+	b1, ops := named(t, p, 1, clientA, 1, 1, 0, reqs...)
+	for i := 0; i < 6; i += 2 {
+		if err := bk.ApplyReplica(1, ops[i:i+2], 0); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if n := nameRecords(bk, clientA); n != 3 {
+		t.Fatalf("%d records for a request taken in three frames; want 3", n)
+	}
+	b2, again := named(t, bk, 2, clientA, 1, 1, 0, reqs...)
+	if b2.stale || len(again) != 0 || !reflect.DeepEqual(b1.res, b2.res) {
+		t.Fatalf("second try on the backup: stale %v, %d ops, %+v; want no op and the first answers", b2.stale, len(again), b2.res)
+	}
+	// the term-3 primary has the first three ops only
+	bk.SetGCP(3)
+	if err := bk.Resync(3, 4, nil, 3); err != nil {
+		t.Fatal(err)
+	}
+	for serial := uint64(1); serial <= 6; serial++ {
+		if kept := hasName(t, bk, clientA, serial); kept != (serial <= 3) {
+			t.Fatalf("after rolling back above seq 3: name of serial %d kept %v", serial, kept)
+		}
+	}
+	if n := nameRecords(bk, clientA); n != 2 {
+		t.Fatalf("%d records after the rollback; want 2: the third frame's is gone", n)
+	}
+	b3, again := named(t, bk, 4, clientA, 1, 1, 0, reqs...)
+	if b3.stale || len(again) != 3 || again[0].DocID != "d3" {
+		t.Fatalf("third try: stale %v, ops %d; want the three rolled-back writes applied", b3.stale, len(again))
+	}
+	for i := 0; i < 3; i++ {
+		if !reflect.DeepEqual(b3.res[i], b1.res[i]) {
+			t.Fatalf("answer %d: %+v; want the first, %+v", i, b3.res[i], b1.res[i])
+		}
 	}
 }
 
@@ -137,6 +221,117 @@ func TestNames_NameGoesWithItsRolledBackOp(t *testing.T) {
 	}
 }
 
+// A request of two writes, of which the second is rolled back: the
+// replica keeps the name of the first only. A second try of the request
+// that it cannot vouch for is refused whole; one that it can gets the
+// first write's answer, and its second write applied.
+func TestNames_HalfARequestRolledBack(t *testing.T) {
+	s := memShard(t)
+	b1, ops := named(t, s, 1, clientA, 1, 1, 0, create("a", "v", "1"), create("b", "v", "1"))
+	if len(ops) != 2 {
+		t.Fatal("premise")
+	}
+	s.SetGCP(1)                                    // the first op is committed
+	if err := s.Resync(2, 2, nil, 1); err != nil { // the term-2 primary has the first op only
+		t.Fatal(err)
+	}
+	if !hasName(t, s, clientA, 1) || hasName(t, s, clientA, 2) {
+		t.Fatalf("names kept: serial 1 %v (want kept), serial 2 %v (want dropped)", hasName(t, s, clientA, 1), hasName(t, s, clientA, 2))
+	}
+	// a token of another incarnation: the replica cannot tell for b
+	b := &writeBatch{client: clientA, floor: 1, uuid: "u0", reqs: []WriteReq{create("a", "v", "1"), create("b", "v", "1")}}
+	b.reqs[0].Serial, b.reqs[1].Serial = 1, 2
+	ops, err := s.ApplyBatches(3, []*writeBatch{b})
+	if err != nil || !b.stale || len(ops) != 0 {
+		t.Fatalf("stale %v, %d ops, %v; want the request refused whole", b.stale, len(ops), err)
+	}
+	if d, _ := s.Get("b"); d != nil {
+		t.Fatal("a write of a refused request was applied")
+	}
+	b2, ops := named(t, s, 3, clientA, 1, 1, 0, create("a", "v", "1"), create("b", "v", "1"))
+	if b2.stale || len(ops) != 1 || ops[0].DocID != "b" {
+		t.Fatalf("stale %v, ops %+v; want one op, for b", b2.stale, ops)
+	}
+	if !reflect.DeepEqual(b2.res[0], b1.res[0]) || b2.res[1].Status != 201 {
+		t.Fatalf("answers %+v; want the first write's first answer %+v, and b created", b2.res, b1.res[0])
+	}
+	// the two names were kept by two transactions, in a record each: a
+	// third try finds both
+	if n := nameRecords(s, clientA); n != 2 || !hasName(t, s, clientA, 2) {
+		t.Fatalf("%d records, name of serial 2 kept %v; want 2, true", n, hasName(t, s, clientA, 2))
+	}
+	b3, ops := named(t, s, 3, clientA, 1, 1, 0, create("a", "v", "1"), create("b", "v", "1"))
+	if b3.stale || len(ops) != 0 || !reflect.DeepEqual(b3.res, b2.res) {
+		t.Fatalf("third try: stale %v, %d ops, %+v; want no op and the answers %+v", b3.stale, len(ops), b3.res, b2.res)
+	}
+	// and the next request's floor drops both records
+	named(t, s, 3, clientA, 3, 3, 0, create("c", "v", "1"))
+	if n := nameRecords(s, clientA); n != 1 || hasName(t, s, clientA, 1) || hasName(t, s, clientA, 2) {
+		t.Fatalf("after the next request's floor: %d records, serial 1 kept %v, serial 2 kept %v; want 1, false, false",
+			n, hasName(t, s, clientA, 1), hasName(t, s, clientA, 2))
+	}
+}
+
+// The writes of a named request are numbered from its first serial,
+// one by one: the request's names are kept under that serial.
+func TestNames_SerialsOfARequestAreConsecutive(t *testing.T) {
+	s := memShard(t)
+	b := &writeBatch{client: clientA, uuid: "u1", reqs: []WriteReq{create("a", "v", "1"), create("b", "v", "1")}}
+	b.reqs[0].Serial, b.reqs[1].Serial = 1, 3
+	ops, err := s.ApplyBatches(1, []*writeBatch{b})
+	if err != nil || len(ops) != 0 || b.res[0].Status != 400 || b.res[1].Status != 400 {
+		t.Fatalf("%d ops, %+v, %v; want both refused as bad requests", len(ops), b.res, err)
+	}
+}
+
+// A request of many writes costs one record where it is applied in one
+// transaction, and the next request's floor removes it.
+func TestNames_OneRecordPerRequest(t *testing.T) {
+	s := memShard(t)
+	reqs := make([]WriteReq, 500)
+	for i := range reqs {
+		reqs[i] = create(fmt.Sprintf("d%d", i), "v", "1")
+	}
+	named(t, s, 1, clientA, 1, 1, 0, reqs...)
+	if n := nameRecords(s, clientA); n != 1 || !hasName(t, s, clientA, 500) {
+		t.Fatalf("%d records for a request of 500 writes, last name kept %v; want 1, true", n, hasName(t, s, clientA, 500))
+	}
+	named(t, s, 1, clientA, 501, 501, 0, create("x", "v", "1"))
+	if n := nameRecords(s, clientA); n != 1 || hasName(t, s, clientA, 500) || !hasName(t, s, clientA, 501) {
+		t.Fatalf("after the next request, with its floor: %d records, serial 500 kept %v, serial 501 kept %v", n, hasName(t, s, clientA, 500), hasName(t, s, clientA, 501))
+	}
+}
+
+// Two requests of one client in one commit, the second with a floor
+// over the first: a backup's frame, or a primary's group commit of a
+// request its coordinator gave up on and the next one. The first
+// request's names do not outlive the commit.
+func TestNames_FloorOverARequestOfTheSameCommit(t *testing.T) {
+	s := memShard(t)
+	b1 := &writeBatch{client: clientA, floor: 1, uuid: "u1", reqs: []WriteReq{create("a", "v", "1")}}
+	b1.reqs[0].Serial = 1
+	b2 := &writeBatch{client: clientA, floor: 2, uuid: "u1", reqs: []WriteReq{create("b", "v", "1")}}
+	b2.reqs[0].Serial = 2
+	ops, err := s.ApplyBatches(1, []*writeBatch{b1, b2})
+	if err != nil || len(ops) != 2 {
+		t.Fatalf("%d ops, %v", len(ops), err)
+	}
+	if hasName(t, s, clientA, 1) || !hasName(t, s, clientA, 2) || nameRecords(s, clientA) != 1 {
+		t.Fatalf("serial 1 kept %v (want dropped), serial 2 kept %v (want kept), %d records (want 1)",
+			hasName(t, s, clientA, 1), hasName(t, s, clientA, 2), nameRecords(s, clientA))
+	}
+	// and the other way: the second try of a request in the commit that
+	// applied it is answered from the name the first left
+	b3 := &writeBatch{client: clientA, floor: 3, uuid: "u1", reqs: []WriteReq{create("c", "v", "1")}}
+	b3.reqs[0].Serial = 3
+	b4 := &writeBatch{client: clientA, floor: 3, uuid: "u1", reqs: []WriteReq{create("c", "v", "1")}}
+	b4.reqs[0].Serial = 3
+	ops, err = s.ApplyBatches(1, []*writeBatch{b3, b4})
+	if err != nil || len(ops) != 1 || !reflect.DeepEqual(b3.res, b4.res) || b4.res[0].Status != 201 {
+		t.Fatalf("two tries in one commit: %d ops, %+v and %+v, %v; want one op and the same answer", len(ops), b3.res, b4.res, err)
+	}
+}
+
 // The floor: the client is done with the serials under it. Their names
 // go, and a stray try of one of them is refused, with all that came in
 // its request.
@@ -152,14 +347,7 @@ func TestNames_FloorDropsNamesAndRefusesAStrayTry(t *testing.T) {
 	if !b.stale || len(ops) != 0 {
 		t.Fatalf("a stray try of a serial under the floor: stale %v, %d ops; want refused", b.stale, len(ops))
 	}
-	// refused whole: a write with it that is new is not applied either
-	b = &writeBatch{client: clientA, floor: 2, uuid: s.Meta().UUID, reqs: []WriteReq{create("a", "v", "1"), create("c", "v", "1")}}
-	b.reqs[0].Serial, b.reqs[1].Serial = 1, 3
-	ops, err := s.ApplyBatches(1, []*writeBatch{b})
-	if err != nil || !b.stale || len(ops) != 0 {
-		t.Fatalf("a request with a stray write: stale %v, %d ops, %v; want all of it refused", b.stale, len(ops), err)
-	}
-	if d, _ := s.Get("c"); d != nil {
+	if d, _ := s.Get("a"); d != nil {
 		t.Fatal("a write of a refused request was applied")
 	}
 	// serial 2 is still answered
@@ -189,6 +377,9 @@ func TestNames_ForgottenClientIsRefusedByItsToken(t *testing.T) {
 	}
 	if low := s.Meta().ReqLow; low != 8 || hasName(t, s, clientA, 1) {
 		t.Fatalf("ReqLow %d (want 8), name of the forgotten client kept: %v", low, hasName(t, s, clientA, 1))
+	}
+	if _, found, _, _, err := s.db.Get(writerKey(clientA)); err != nil || found {
+		t.Fatalf("the forgotten client's record is still there (%v)", err)
 	}
 	mustApply(t, s, 1, del("a")) // so that a second apply would show
 	b, ops := named(t, s, 1, clientA, 1, 1, 0, create("a", "v", "1"))
@@ -293,6 +484,43 @@ func TestNames_BadClientID(t *testing.T) {
 		if err != nil || len(ops) != 0 || b.res[0].Status != 400 {
 			t.Fatalf("client id %q: %d ops, %+v, %v", c, len(ops), b.res, err)
 		}
+	}
+}
+
+// An op's name and the names a replica keeps are packed by hand: they
+// come back as they went in, and damaged bytes are an error, not names.
+func TestNames_Packing(t *testing.T) {
+	op := OpRec{Name: packName(clientA, 1<<40+7, 1<<40, 12)}
+	n, ok := op.name()
+	if !ok || string(n.client) != clientA || n.serial != 1<<40+7 || n.base != 1<<40 || n.floor != 12 {
+		t.Fatalf("an op's name came back as %+v (%v)", n, ok)
+	}
+	if _, ok := (&OpRec{}).name(); ok {
+		t.Fatal("an op with no name has one")
+	}
+	if _, ok := (&OpRec{Name: []byte{0x80}}).name(); ok {
+		t.Fatal("a damaged name was taken")
+	}
+	in := []nameItem{
+		{serial: 1, seq: 9, term: 1, version: 1, kind: KindIndex, created: true},
+		{serial: 1<<63 + 5, seq: 1 << 50, term: 1 << 40, version: 1 << 33, kind: KindDelete},
+		{serial: 3, seq: 11, term: 2, version: 7, kind: KindIndex},
+	}
+	var b []byte
+	for _, it := range in {
+		b = appendItem(b, it)
+	}
+	out, err := parseItems(b)
+	if err != nil || !reflect.DeepEqual(in, out) {
+		t.Fatalf("names came back as %+v (%v); want %+v", out, err, in)
+	}
+	for cut := 1; cut < len(b); cut++ {
+		if items, err := parseItems(b[:cut]); err == nil && len(items) == len(in) {
+			t.Fatalf("names cut at byte %d of %d came back whole", cut, len(b))
+		}
+	}
+	if _, err := parseItems(b[:len(b)-1]); err == nil {
+		t.Fatal("names with the last byte missing were taken")
 	}
 }
 

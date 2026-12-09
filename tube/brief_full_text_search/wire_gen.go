@@ -8036,7 +8036,7 @@ func (z *OpRec) DecodeMsg(dc *msgp.Reader) (err error) {
 
 	var field []byte
 	_ = field
-	const maxFields138zgensym_b622c988693923f0_139 = 12
+	const maxFields138zgensym_b622c988693923f0_139 = 10
 
 	// -- templateDecodeMsg starts here--
 	var totalEncodedFields138zgensym_b622c988693923f0_139 uint32
@@ -8183,21 +8183,9 @@ doneWithStruct138zgensym_b622c988693923f0_139:
 					return
 				}
 			}
-		case "Client_zid09_str":
+		case "Name_zid09_bin":
 			found138zgensym_b622c988693923f0_139[9] = true
-			z.Client, err = dc.ReadString()
-			if err != nil {
-				return
-			}
-		case "Serial_zid10_u64":
-			found138zgensym_b622c988693923f0_139[10] = true
-			z.Serial, err = dc.ReadUint64()
-			if err != nil {
-				return
-			}
-		case "Floor_zid11_u64":
-			found138zgensym_b622c988693923f0_139[11] = true
-			z.Floor, err = dc.ReadUint64()
+			z.Name, err = dc.ReadBytes(z.Name)
 			if err != nil {
 				return
 			}
@@ -8224,16 +8212,16 @@ doneWithStruct138zgensym_b622c988693923f0_139:
 }
 
 // fields of OpRec
-var decodeMsgFieldOrder138zgensym_b622c988693923f0_139 = []string{"Seq_zid00_u64", "Term_zid01_i64", "DocID_zid02_str", "Kind_zid03_int", "Source_zid04_bin", "Version_zid05_i64", "Prev_zid06_ptr", "Size_zid07_i64", "Ref_zid08_ptr", "Client_zid09_str", "Serial_zid10_u64", "Floor_zid11_u64"}
+var decodeMsgFieldOrder138zgensym_b622c988693923f0_139 = []string{"Seq_zid00_u64", "Term_zid01_i64", "DocID_zid02_str", "Kind_zid03_int", "Source_zid04_bin", "Version_zid05_i64", "Prev_zid06_ptr", "Size_zid07_i64", "Ref_zid08_ptr", "Name_zid09_bin"}
 
-var decodeMsgFieldSkip138zgensym_b622c988693923f0_139 = []bool{false, false, false, false, false, false, false, false, false, false, false, false}
+var decodeMsgFieldSkip138zgensym_b622c988693923f0_139 = []bool{false, false, false, false, false, false, false, false, false, false}
 
 // fieldsNotEmpty supports omitempty tags
 func (z *OpRec) fieldsNotEmpty(isempty []bool) uint32 {
 	if len(isempty) == 0 {
-		return 12
+		return 10
 	}
-	var fieldsInUse uint32 = 12
+	var fieldsInUse uint32 = 10
 	isempty[0] = (z.Seq == 0) // number, omitempty
 	if isempty[0] {
 		fieldsInUse--
@@ -8270,16 +8258,8 @@ func (z *OpRec) fieldsNotEmpty(isempty []bool) uint32 {
 	if isempty[8] {
 		fieldsInUse--
 	}
-	isempty[9] = (len(z.Client) == 0) // string, omitempty
+	isempty[9] = (len(z.Name) == 0) // string, omitempty
 	if isempty[9] {
-		fieldsInUse--
-	}
-	isempty[10] = (z.Serial == 0) // number, omitempty
-	if isempty[10] {
-		fieldsInUse--
-	}
-	isempty[11] = (z.Floor == 0) // number, omitempty
-	if isempty[11] {
 		fieldsInUse--
 	}
 
@@ -8293,7 +8273,7 @@ func (z *OpRec) EncodeMsg(en *msgp.Writer) (err error) {
 	}
 
 	// honor the omitempty tags
-	var empty_zgensym_b622c988693923f0_140 [12]bool
+	var empty_zgensym_b622c988693923f0_140 [10]bool
 	fieldsInUse_zgensym_b622c988693923f0_141 := z.fieldsNotEmpty(empty_zgensym_b622c988693923f0_140[:])
 
 	// map header
@@ -8439,36 +8419,12 @@ func (z *OpRec) EncodeMsg(en *msgp.Writer) (err error) {
 	}
 
 	if !empty_zgensym_b622c988693923f0_140[9] {
-		// write "Client_zid09_str"
-		err = en.Append(0xb0, 0x43, 0x6c, 0x69, 0x65, 0x6e, 0x74, 0x5f, 0x7a, 0x69, 0x64, 0x30, 0x39, 0x5f, 0x73, 0x74, 0x72)
+		// write "Name_zid09_bin"
+		err = en.Append(0xae, 0x4e, 0x61, 0x6d, 0x65, 0x5f, 0x7a, 0x69, 0x64, 0x30, 0x39, 0x5f, 0x62, 0x69, 0x6e)
 		if err != nil {
 			return err
 		}
-		err = en.WriteString(z.Client)
-		if err != nil {
-			return
-		}
-	}
-
-	if !empty_zgensym_b622c988693923f0_140[10] {
-		// write "Serial_zid10_u64"
-		err = en.Append(0xb0, 0x53, 0x65, 0x72, 0x69, 0x61, 0x6c, 0x5f, 0x7a, 0x69, 0x64, 0x31, 0x30, 0x5f, 0x75, 0x36, 0x34)
-		if err != nil {
-			return err
-		}
-		err = en.WriteUint64(z.Serial)
-		if err != nil {
-			return
-		}
-	}
-
-	if !empty_zgensym_b622c988693923f0_140[11] {
-		// write "Floor_zid11_u64"
-		err = en.Append(0xaf, 0x46, 0x6c, 0x6f, 0x6f, 0x72, 0x5f, 0x7a, 0x69, 0x64, 0x31, 0x31, 0x5f, 0x75, 0x36, 0x34)
-		if err != nil {
-			return err
-		}
-		err = en.WriteUint64(z.Floor)
+		err = en.WriteBytes(z.Name)
 		if err != nil {
 			return
 		}
@@ -8486,7 +8442,7 @@ func (z *OpRec) MarshalMsg(b []byte) (o []byte, err error) {
 	o = msgp.Require(b, z.Msgsize())
 
 	// honor the omitempty tags
-	var empty [12]bool
+	var empty [10]bool
 	fieldsInUse := z.fieldsNotEmpty(empty[:])
 	o = msgp.AppendMapHeader(o, fieldsInUse)
 
@@ -8567,21 +8523,9 @@ func (z *OpRec) MarshalMsg(b []byte) (o []byte, err error) {
 	}
 
 	if !empty[9] {
-		// string "Client_zid09_str"
-		o = append(o, 0xb0, 0x43, 0x6c, 0x69, 0x65, 0x6e, 0x74, 0x5f, 0x7a, 0x69, 0x64, 0x30, 0x39, 0x5f, 0x73, 0x74, 0x72)
-		o = msgp.AppendString(o, z.Client)
-	}
-
-	if !empty[10] {
-		// string "Serial_zid10_u64"
-		o = append(o, 0xb0, 0x53, 0x65, 0x72, 0x69, 0x61, 0x6c, 0x5f, 0x7a, 0x69, 0x64, 0x31, 0x30, 0x5f, 0x75, 0x36, 0x34)
-		o = msgp.AppendUint64(o, z.Serial)
-	}
-
-	if !empty[11] {
-		// string "Floor_zid11_u64"
-		o = append(o, 0xaf, 0x46, 0x6c, 0x6f, 0x6f, 0x72, 0x5f, 0x7a, 0x69, 0x64, 0x31, 0x31, 0x5f, 0x75, 0x36, 0x34)
-		o = msgp.AppendUint64(o, z.Floor)
+		// string "Name_zid09_bin"
+		o = append(o, 0xae, 0x4e, 0x61, 0x6d, 0x65, 0x5f, 0x7a, 0x69, 0x64, 0x30, 0x39, 0x5f, 0x62, 0x69, 0x6e)
+		o = msgp.AppendBytes(o, z.Name)
 	}
 
 	return
@@ -8602,7 +8546,7 @@ func (z *OpRec) UnmarshalMsgWithCfg(bts []byte, cfg *msgp.RuntimeConfig) (o []by
 
 	var field []byte
 	_ = field
-	const maxFields142zgensym_b622c988693923f0_143 = 12
+	const maxFields142zgensym_b622c988693923f0_143 = 10
 
 	// -- templateUnmarshalMsg starts here--
 	var totalEncodedFields142zgensym_b622c988693923f0_143 uint32
@@ -8771,24 +8715,20 @@ doneWithStruct142zgensym_b622c988693923f0_143:
 					}
 				}
 			}
-		case "Client_zid09_str":
+		case "Name_zid09_bin":
 			found142zgensym_b622c988693923f0_143[9] = true
-			z.Client, bts, err = nbs.ReadStringBytes(bts)
+			if nbs.AlwaysNil || msgp.IsNil(bts) {
+				if !nbs.AlwaysNil {
+					bts = bts[1:]
+				}
+				z.Name = z.Name[:0]
+			} else {
+				z.Name, bts, err = nbs.ReadBytesBytes(bts, z.Name)
 
-			if err != nil {
-				return
+				if err != nil {
+					return
+				}
 			}
-		case "Serial_zid10_u64":
-			found142zgensym_b622c988693923f0_143[10] = true
-			z.Serial, bts, err = nbs.ReadUint64Bytes(bts)
-
-			if err != nil {
-				return
-			}
-		case "Floor_zid11_u64":
-			found142zgensym_b622c988693923f0_143[11] = true
-			z.Floor, bts, err = nbs.ReadUint64Bytes(bts)
-
 			if err != nil {
 				return
 			}
@@ -8815,9 +8755,9 @@ doneWithStruct142zgensym_b622c988693923f0_143:
 }
 
 // fields of OpRec
-var unmarshalMsgFieldOrder142zgensym_b622c988693923f0_143 = []string{"Seq_zid00_u64", "Term_zid01_i64", "DocID_zid02_str", "Kind_zid03_int", "Source_zid04_bin", "Version_zid05_i64", "Prev_zid06_ptr", "Size_zid07_i64", "Ref_zid08_ptr", "Client_zid09_str", "Serial_zid10_u64", "Floor_zid11_u64"}
+var unmarshalMsgFieldOrder142zgensym_b622c988693923f0_143 = []string{"Seq_zid00_u64", "Term_zid01_i64", "DocID_zid02_str", "Kind_zid03_int", "Source_zid04_bin", "Version_zid05_i64", "Prev_zid06_ptr", "Size_zid07_i64", "Ref_zid08_ptr", "Name_zid09_bin"}
 
-var unmarshalMsgFieldSkip142zgensym_b622c988693923f0_143 = []bool{false, false, false, false, false, false, false, false, false, false, false, false}
+var unmarshalMsgFieldSkip142zgensym_b622c988693923f0_143 = []bool{false, false, false, false, false, false, false, false, false, false}
 
 // Msgsize returns an upper bound estimate of the number of bytes occupied by the serialized message
 func (z *OpRec) Msgsize() (s int) {
@@ -8833,7 +8773,7 @@ func (z *OpRec) Msgsize() (s int) {
 	} else {
 		s += z.Ref.Msgsize()
 	}
-	s += 17 + msgp.StringPrefixSize + len(z.Client) + 17 + msgp.Uint64Size + 16 + msgp.Uint64Size
+	s += 15 + msgp.BytesPrefixSize + len(z.Name)
 	return
 }
 func (z *OpRec) Gstring() (r string) {
@@ -8847,9 +8787,7 @@ func (z *OpRec) Gstring() (r string) {
 	r += fmt.Sprintf("   Prev: %v,\n", z.Prev)
 	r += fmt.Sprintf("   Size: %v,\n", z.Size)
 	r += fmt.Sprintf("    Ref: %v,\n", z.Ref)
-	r += fmt.Sprintf(" Client: \"%v\",\n", z.Client)
-	r += fmt.Sprintf(" Serial: %v,\n", z.Serial)
-	r += fmt.Sprintf("  Floor: %v,\n", z.Floor)
+	r += fmt.Sprintf("   Name: %v,\n", z.Name)
 	r += "}\n"
 	return
 }
@@ -14581,7 +14519,7 @@ func (z *WireErr) Gstring() (r string) {
 
 // DecodeMsg implements msgp.Decodable
 // We treat empty fields as if we read a Nil from the wire.
-func (z *WriteNameRec) DecodeMsg(dc *msgp.Reader) (err error) {
+func (z *WriteNameChunk) DecodeMsg(dc *msgp.Reader) (err error) {
 	var sawTopNil bool
 	if dc.IsNil() {
 		sawTopNil = true
@@ -14594,7 +14532,7 @@ func (z *WriteNameRec) DecodeMsg(dc *msgp.Reader) (err error) {
 
 	var field []byte
 	_ = field
-	const maxFields226zgensym_b622c988693923f0_227 = 5
+	const maxFields226zgensym_b622c988693923f0_227 = 2
 
 	// -- templateDecodeMsg starts here--
 	var totalEncodedFields226zgensym_b622c988693923f0_227 uint32
@@ -14643,33 +14581,15 @@ doneWithStruct226zgensym_b622c988693923f0_227:
 		switch curField226zgensym_b622c988693923f0_227 {
 		// -- templateDecodeMsg ends here --
 
-		case "Seq_zid00_u64":
+		case "Base_zid00_u64":
 			found226zgensym_b622c988693923f0_227[0] = true
-			z.Seq, err = dc.ReadUint64()
+			z.Base, err = dc.ReadUint64()
 			if err != nil {
 				return
 			}
-		case "Term_zid01_i64":
+		case "Seq_zid01_u64":
 			found226zgensym_b622c988693923f0_227[1] = true
-			z.Term, err = dc.ReadInt64()
-			if err != nil {
-				return
-			}
-		case "Version_zid02_i64":
-			found226zgensym_b622c988693923f0_227[2] = true
-			z.Version, err = dc.ReadInt64()
-			if err != nil {
-				return
-			}
-		case "Kind_zid03_int":
-			found226zgensym_b622c988693923f0_227[3] = true
-			z.Kind, err = dc.ReadInt()
-			if err != nil {
-				return
-			}
-		case "Created_zid04_boo":
-			found226zgensym_b622c988693923f0_227[4] = true
-			z.Created, err = dc.ReadBool()
+			z.Seq, err = dc.ReadUint64()
 			if err != nil {
 				return
 			}
@@ -14695,35 +14615,23 @@ doneWithStruct226zgensym_b622c988693923f0_227:
 	return
 }
 
-// fields of WriteNameRec
-var decodeMsgFieldOrder226zgensym_b622c988693923f0_227 = []string{"Seq_zid00_u64", "Term_zid01_i64", "Version_zid02_i64", "Kind_zid03_int", "Created_zid04_boo"}
+// fields of WriteNameChunk
+var decodeMsgFieldOrder226zgensym_b622c988693923f0_227 = []string{"Base_zid00_u64", "Seq_zid01_u64"}
 
-var decodeMsgFieldSkip226zgensym_b622c988693923f0_227 = []bool{false, false, false, false, false}
+var decodeMsgFieldSkip226zgensym_b622c988693923f0_227 = []bool{false, false}
 
 // fieldsNotEmpty supports omitempty tags
-func (z *WriteNameRec) fieldsNotEmpty(isempty []bool) uint32 {
+func (z *WriteNameChunk) fieldsNotEmpty(isempty []bool) uint32 {
 	if len(isempty) == 0 {
-		return 5
+		return 2
 	}
-	var fieldsInUse uint32 = 5
-	isempty[0] = (z.Seq == 0) // number, omitempty
+	var fieldsInUse uint32 = 2
+	isempty[0] = (z.Base == 0) // number, omitempty
 	if isempty[0] {
 		fieldsInUse--
 	}
-	isempty[1] = (z.Term == 0) // number, omitempty
+	isempty[1] = (z.Seq == 0) // number, omitempty
 	if isempty[1] {
-		fieldsInUse--
-	}
-	isempty[2] = (z.Version == 0) // number, omitempty
-	if isempty[2] {
-		fieldsInUse--
-	}
-	isempty[3] = (z.Kind == 0) // number, omitempty
-	if isempty[3] {
-		fieldsInUse--
-	}
-	isempty[4] = (!z.Created) // bool, omitempty
-	if isempty[4] {
 		fieldsInUse--
 	}
 
@@ -14731,13 +14639,13 @@ func (z *WriteNameRec) fieldsNotEmpty(isempty []bool) uint32 {
 }
 
 // EncodeMsg implements msgp.Encodable
-func (z *WriteNameRec) EncodeMsg(en *msgp.Writer) (err error) {
+func (z *WriteNameChunk) EncodeMsg(en *msgp.Writer) (err error) {
 	if p, ok := interface{}(z).(msgp.PreSave); ok {
 		p.PreSaveHook()
 	}
 
 	// honor the omitempty tags
-	var empty_zgensym_b622c988693923f0_228 [5]bool
+	var empty_zgensym_b622c988693923f0_228 [2]bool
 	fieldsInUse_zgensym_b622c988693923f0_229 := z.fieldsNotEmpty(empty_zgensym_b622c988693923f0_228[:])
 
 	// map header
@@ -14746,19 +14654,31 @@ func (z *WriteNameRec) EncodeMsg(en *msgp.Writer) (err error) {
 		return err
 	}
 
-	// runtime struct type identification for 'WriteNameRec'
+	// runtime struct type identification for 'WriteNameChunk'
 	err = en.Append(0xa1, 0x40)
 	if err != nil {
 		return err
 	}
-	err = en.WriteStringFromBytes([]byte{0x57, 0x72, 0x69, 0x74, 0x65, 0x4e, 0x61, 0x6d, 0x65, 0x52, 0x65, 0x63})
+	err = en.WriteStringFromBytes([]byte{0x57, 0x72, 0x69, 0x74, 0x65, 0x4e, 0x61, 0x6d, 0x65, 0x43, 0x68, 0x75, 0x6e, 0x6b})
 	if err != nil {
 		return err
 	}
 
 	if !empty_zgensym_b622c988693923f0_228[0] {
-		// write "Seq_zid00_u64"
-		err = en.Append(0xad, 0x53, 0x65, 0x71, 0x5f, 0x7a, 0x69, 0x64, 0x30, 0x30, 0x5f, 0x75, 0x36, 0x34)
+		// write "Base_zid00_u64"
+		err = en.Append(0xae, 0x42, 0x61, 0x73, 0x65, 0x5f, 0x7a, 0x69, 0x64, 0x30, 0x30, 0x5f, 0x75, 0x36, 0x34)
+		if err != nil {
+			return err
+		}
+		err = en.WriteUint64(z.Base)
+		if err != nil {
+			return
+		}
+	}
+
+	if !empty_zgensym_b622c988693923f0_228[1] {
+		// write "Seq_zid01_u64"
+		err = en.Append(0xad, 0x53, 0x65, 0x71, 0x5f, 0x7a, 0x69, 0x64, 0x30, 0x31, 0x5f, 0x75, 0x36, 0x34)
 		if err != nil {
 			return err
 		}
@@ -14768,59 +14688,11 @@ func (z *WriteNameRec) EncodeMsg(en *msgp.Writer) (err error) {
 		}
 	}
 
-	if !empty_zgensym_b622c988693923f0_228[1] {
-		// write "Term_zid01_i64"
-		err = en.Append(0xae, 0x54, 0x65, 0x72, 0x6d, 0x5f, 0x7a, 0x69, 0x64, 0x30, 0x31, 0x5f, 0x69, 0x36, 0x34)
-		if err != nil {
-			return err
-		}
-		err = en.WriteInt64(z.Term)
-		if err != nil {
-			return
-		}
-	}
-
-	if !empty_zgensym_b622c988693923f0_228[2] {
-		// write "Version_zid02_i64"
-		err = en.Append(0xb1, 0x56, 0x65, 0x72, 0x73, 0x69, 0x6f, 0x6e, 0x5f, 0x7a, 0x69, 0x64, 0x30, 0x32, 0x5f, 0x69, 0x36, 0x34)
-		if err != nil {
-			return err
-		}
-		err = en.WriteInt64(z.Version)
-		if err != nil {
-			return
-		}
-	}
-
-	if !empty_zgensym_b622c988693923f0_228[3] {
-		// write "Kind_zid03_int"
-		err = en.Append(0xae, 0x4b, 0x69, 0x6e, 0x64, 0x5f, 0x7a, 0x69, 0x64, 0x30, 0x33, 0x5f, 0x69, 0x6e, 0x74)
-		if err != nil {
-			return err
-		}
-		err = en.WriteInt(z.Kind)
-		if err != nil {
-			return
-		}
-	}
-
-	if !empty_zgensym_b622c988693923f0_228[4] {
-		// write "Created_zid04_boo"
-		err = en.Append(0xb1, 0x43, 0x72, 0x65, 0x61, 0x74, 0x65, 0x64, 0x5f, 0x7a, 0x69, 0x64, 0x30, 0x34, 0x5f, 0x62, 0x6f, 0x6f)
-		if err != nil {
-			return err
-		}
-		err = en.WriteBool(z.Created)
-		if err != nil {
-			return
-		}
-	}
-
 	return
 }
 
 // MarshalMsg implements msgp.Marshaler
-func (z *WriteNameRec) MarshalMsg(b []byte) (o []byte, err error) {
+func (z *WriteNameChunk) MarshalMsg(b []byte) (o []byte, err error) {
 	if p, ok := interface{}(z).(msgp.PreSave); ok {
 		p.PreSaveHook()
 	}
@@ -14828,48 +14700,30 @@ func (z *WriteNameRec) MarshalMsg(b []byte) (o []byte, err error) {
 	o = msgp.Require(b, z.Msgsize())
 
 	// honor the omitempty tags
-	var empty [5]bool
+	var empty [2]bool
 	fieldsInUse := z.fieldsNotEmpty(empty[:])
 	o = msgp.AppendMapHeader(o, fieldsInUse)
 
 	if !empty[0] {
-		// string "Seq_zid00_u64"
-		o = append(o, 0xad, 0x53, 0x65, 0x71, 0x5f, 0x7a, 0x69, 0x64, 0x30, 0x30, 0x5f, 0x75, 0x36, 0x34)
-		o = msgp.AppendUint64(o, z.Seq)
+		// string "Base_zid00_u64"
+		o = append(o, 0xae, 0x42, 0x61, 0x73, 0x65, 0x5f, 0x7a, 0x69, 0x64, 0x30, 0x30, 0x5f, 0x75, 0x36, 0x34)
+		o = msgp.AppendUint64(o, z.Base)
 	}
 
 	if !empty[1] {
-		// string "Term_zid01_i64"
-		o = append(o, 0xae, 0x54, 0x65, 0x72, 0x6d, 0x5f, 0x7a, 0x69, 0x64, 0x30, 0x31, 0x5f, 0x69, 0x36, 0x34)
-		o = msgp.AppendInt64(o, z.Term)
-	}
-
-	if !empty[2] {
-		// string "Version_zid02_i64"
-		o = append(o, 0xb1, 0x56, 0x65, 0x72, 0x73, 0x69, 0x6f, 0x6e, 0x5f, 0x7a, 0x69, 0x64, 0x30, 0x32, 0x5f, 0x69, 0x36, 0x34)
-		o = msgp.AppendInt64(o, z.Version)
-	}
-
-	if !empty[3] {
-		// string "Kind_zid03_int"
-		o = append(o, 0xae, 0x4b, 0x69, 0x6e, 0x64, 0x5f, 0x7a, 0x69, 0x64, 0x30, 0x33, 0x5f, 0x69, 0x6e, 0x74)
-		o = msgp.AppendInt(o, z.Kind)
-	}
-
-	if !empty[4] {
-		// string "Created_zid04_boo"
-		o = append(o, 0xb1, 0x43, 0x72, 0x65, 0x61, 0x74, 0x65, 0x64, 0x5f, 0x7a, 0x69, 0x64, 0x30, 0x34, 0x5f, 0x62, 0x6f, 0x6f)
-		o = msgp.AppendBool(o, z.Created)
+		// string "Seq_zid01_u64"
+		o = append(o, 0xad, 0x53, 0x65, 0x71, 0x5f, 0x7a, 0x69, 0x64, 0x30, 0x31, 0x5f, 0x75, 0x36, 0x34)
+		o = msgp.AppendUint64(o, z.Seq)
 	}
 
 	return
 }
 
 // UnmarshalMsg implements msgp.Unmarshaler
-func (z *WriteNameRec) UnmarshalMsg(bts []byte) (o []byte, err error) {
+func (z *WriteNameChunk) UnmarshalMsg(bts []byte) (o []byte, err error) {
 	return z.UnmarshalMsgWithCfg(bts, nil)
 }
-func (z *WriteNameRec) UnmarshalMsgWithCfg(bts []byte, cfg *msgp.RuntimeConfig) (o []byte, err error) {
+func (z *WriteNameChunk) UnmarshalMsgWithCfg(bts []byte, cfg *msgp.RuntimeConfig) (o []byte, err error) {
 	var nbs msgp.NilBitsStack
 	nbs.Init(cfg)
 	var sawTopNil bool
@@ -14880,7 +14734,7 @@ func (z *WriteNameRec) UnmarshalMsgWithCfg(bts []byte, cfg *msgp.RuntimeConfig) 
 
 	var field []byte
 	_ = field
-	const maxFields230zgensym_b622c988693923f0_231 = 5
+	const maxFields230zgensym_b622c988693923f0_231 = 2
 
 	// -- templateUnmarshalMsg starts here--
 	var totalEncodedFields230zgensym_b622c988693923f0_231 uint32
@@ -14930,37 +14784,16 @@ doneWithStruct230zgensym_b622c988693923f0_231:
 		switch curField230zgensym_b622c988693923f0_231 {
 		// -- templateUnmarshalMsg ends here --
 
-		case "Seq_zid00_u64":
+		case "Base_zid00_u64":
 			found230zgensym_b622c988693923f0_231[0] = true
-			z.Seq, bts, err = nbs.ReadUint64Bytes(bts)
+			z.Base, bts, err = nbs.ReadUint64Bytes(bts)
 
 			if err != nil {
 				return
 			}
-		case "Term_zid01_i64":
+		case "Seq_zid01_u64":
 			found230zgensym_b622c988693923f0_231[1] = true
-			z.Term, bts, err = nbs.ReadInt64Bytes(bts)
-
-			if err != nil {
-				return
-			}
-		case "Version_zid02_i64":
-			found230zgensym_b622c988693923f0_231[2] = true
-			z.Version, bts, err = nbs.ReadInt64Bytes(bts)
-
-			if err != nil {
-				return
-			}
-		case "Kind_zid03_int":
-			found230zgensym_b622c988693923f0_231[3] = true
-			z.Kind, bts, err = nbs.ReadIntBytes(bts)
-
-			if err != nil {
-				return
-			}
-		case "Created_zid04_boo":
-			found230zgensym_b622c988693923f0_231[4] = true
-			z.Created, bts, err = nbs.ReadBoolBytes(bts)
+			z.Seq, bts, err = nbs.ReadUint64Bytes(bts)
 
 			if err != nil {
 				return
@@ -14987,23 +14820,20 @@ doneWithStruct230zgensym_b622c988693923f0_231:
 	return
 }
 
-// fields of WriteNameRec
-var unmarshalMsgFieldOrder230zgensym_b622c988693923f0_231 = []string{"Seq_zid00_u64", "Term_zid01_i64", "Version_zid02_i64", "Kind_zid03_int", "Created_zid04_boo"}
+// fields of WriteNameChunk
+var unmarshalMsgFieldOrder230zgensym_b622c988693923f0_231 = []string{"Base_zid00_u64", "Seq_zid01_u64"}
 
-var unmarshalMsgFieldSkip230zgensym_b622c988693923f0_231 = []bool{false, false, false, false, false}
+var unmarshalMsgFieldSkip230zgensym_b622c988693923f0_231 = []bool{false, false}
 
 // Msgsize returns an upper bound estimate of the number of bytes occupied by the serialized message
-func (z *WriteNameRec) Msgsize() (s int) {
-	s = 1 + 14 + msgp.Uint64Size + 15 + msgp.Int64Size + 18 + msgp.Int64Size + 15 + msgp.IntSize + 18 + msgp.BoolSize
+func (z *WriteNameChunk) Msgsize() (s int) {
+	s = 1 + 15 + msgp.Uint64Size + 14 + msgp.Uint64Size
 	return
 }
-func (z *WriteNameRec) Gstring() (r string) {
-	r = "&WriteNameRec{\n"
-	r += fmt.Sprintf("    Seq: %v,\n", z.Seq)
-	r += fmt.Sprintf("   Term: %v,\n", z.Term)
-	r += fmt.Sprintf("Version: %v,\n", z.Version)
-	r += fmt.Sprintf("   Kind: %v,\n", z.Kind)
-	r += fmt.Sprintf("Created: %v,\n", z.Created)
+func (z *WriteNameChunk) Gstring() (r string) {
+	r = "&WriteNameChunk{\n"
+	r += fmt.Sprintf("Base: %v,\n", z.Base)
+	r += fmt.Sprintf(" Seq: %v,\n", z.Seq)
 	r += "}\n"
 	return
 }
@@ -17400,72 +17230,152 @@ func (z *WriterRec) DecodeMsg(dc *msgp.Reader) (err error) {
 
 	var field []byte
 	_ = field
-	const maxFields268zgensym_b622c988693923f0_269 = 3
+	const maxFields269zgensym_b622c988693923f0_270 = 3
 
 	// -- templateDecodeMsg starts here--
-	var totalEncodedFields268zgensym_b622c988693923f0_269 uint32
-	totalEncodedFields268zgensym_b622c988693923f0_269, err = dc.ReadMapHeader()
+	var totalEncodedFields269zgensym_b622c988693923f0_270 uint32
+	totalEncodedFields269zgensym_b622c988693923f0_270, err = dc.ReadMapHeader()
 	if err != nil {
 		return
 	}
-	encodedFieldsLeft268zgensym_b622c988693923f0_269 := totalEncodedFields268zgensym_b622c988693923f0_269
-	missingFieldsLeft268zgensym_b622c988693923f0_269 := maxFields268zgensym_b622c988693923f0_269 - totalEncodedFields268zgensym_b622c988693923f0_269
+	encodedFieldsLeft269zgensym_b622c988693923f0_270 := totalEncodedFields269zgensym_b622c988693923f0_270
+	missingFieldsLeft269zgensym_b622c988693923f0_270 := maxFields269zgensym_b622c988693923f0_270 - totalEncodedFields269zgensym_b622c988693923f0_270
 
-	var nextMiss268zgensym_b622c988693923f0_269 int32 = -1
-	var found268zgensym_b622c988693923f0_269 [maxFields268zgensym_b622c988693923f0_269]bool
-	var curField268zgensym_b622c988693923f0_269 string
+	var nextMiss269zgensym_b622c988693923f0_270 int32 = -1
+	var found269zgensym_b622c988693923f0_270 [maxFields269zgensym_b622c988693923f0_270]bool
+	var curField269zgensym_b622c988693923f0_270 string
 
-doneWithStruct268zgensym_b622c988693923f0_269:
+doneWithStruct269zgensym_b622c988693923f0_270:
 	// First fill all the encoded fields, then
 	// treat the remaining, missing fields, as Nil.
-	for encodedFieldsLeft268zgensym_b622c988693923f0_269 > 0 || missingFieldsLeft268zgensym_b622c988693923f0_269 > 0 {
-		//fmt.Printf("encodedFieldsLeft: %v, missingFieldsLeft: %v, found: '%v', fields: '%#v'\n", encodedFieldsLeft268zgensym_b622c988693923f0_269, missingFieldsLeft268zgensym_b622c988693923f0_269, msgp.ShowFound(found268zgensym_b622c988693923f0_269[:]), decodeMsgFieldOrder268zgensym_b622c988693923f0_269)
-		if encodedFieldsLeft268zgensym_b622c988693923f0_269 > 0 {
-			encodedFieldsLeft268zgensym_b622c988693923f0_269--
+	for encodedFieldsLeft269zgensym_b622c988693923f0_270 > 0 || missingFieldsLeft269zgensym_b622c988693923f0_270 > 0 {
+		//fmt.Printf("encodedFieldsLeft: %v, missingFieldsLeft: %v, found: '%v', fields: '%#v'\n", encodedFieldsLeft269zgensym_b622c988693923f0_270, missingFieldsLeft269zgensym_b622c988693923f0_270, msgp.ShowFound(found269zgensym_b622c988693923f0_270[:]), decodeMsgFieldOrder269zgensym_b622c988693923f0_270)
+		if encodedFieldsLeft269zgensym_b622c988693923f0_270 > 0 {
+			encodedFieldsLeft269zgensym_b622c988693923f0_270--
 			field, err = dc.ReadMapKeyPtr()
 			if err != nil {
 				return
 			}
-			curField268zgensym_b622c988693923f0_269 = msgp.UnsafeString(field)
+			curField269zgensym_b622c988693923f0_270 = msgp.UnsafeString(field)
 		} else {
 			//missing fields need handling
-			if nextMiss268zgensym_b622c988693923f0_269 < 0 {
+			if nextMiss269zgensym_b622c988693923f0_270 < 0 {
 				// tell the reader to only give us Nils
 				// until further notice.
 				dc.PushAlwaysNil()
-				nextMiss268zgensym_b622c988693923f0_269 = 0
+				nextMiss269zgensym_b622c988693923f0_270 = 0
 			}
-			for nextMiss268zgensym_b622c988693923f0_269 < maxFields268zgensym_b622c988693923f0_269 && (found268zgensym_b622c988693923f0_269[nextMiss268zgensym_b622c988693923f0_269] || decodeMsgFieldSkip268zgensym_b622c988693923f0_269[nextMiss268zgensym_b622c988693923f0_269]) {
-				nextMiss268zgensym_b622c988693923f0_269++
+			for nextMiss269zgensym_b622c988693923f0_270 < maxFields269zgensym_b622c988693923f0_270 && (found269zgensym_b622c988693923f0_270[nextMiss269zgensym_b622c988693923f0_270] || decodeMsgFieldSkip269zgensym_b622c988693923f0_270[nextMiss269zgensym_b622c988693923f0_270]) {
+				nextMiss269zgensym_b622c988693923f0_270++
 			}
-			if nextMiss268zgensym_b622c988693923f0_269 == maxFields268zgensym_b622c988693923f0_269 {
+			if nextMiss269zgensym_b622c988693923f0_270 == maxFields269zgensym_b622c988693923f0_270 {
 				// filled all the empty fields!
-				break doneWithStruct268zgensym_b622c988693923f0_269
+				break doneWithStruct269zgensym_b622c988693923f0_270
 			}
-			missingFieldsLeft268zgensym_b622c988693923f0_269--
-			curField268zgensym_b622c988693923f0_269 = decodeMsgFieldOrder268zgensym_b622c988693923f0_269[nextMiss268zgensym_b622c988693923f0_269]
+			missingFieldsLeft269zgensym_b622c988693923f0_270--
+			curField269zgensym_b622c988693923f0_270 = decodeMsgFieldOrder269zgensym_b622c988693923f0_270[nextMiss269zgensym_b622c988693923f0_270]
 		}
-		//fmt.Printf("switching on curField: '%v'\n", curField268zgensym_b622c988693923f0_269)
-		switch curField268zgensym_b622c988693923f0_269 {
+		//fmt.Printf("switching on curField: '%v'\n", curField269zgensym_b622c988693923f0_270)
+		switch curField269zgensym_b622c988693923f0_270 {
 		// -- templateDecodeMsg ends here --
 
 		case "Floor_zid00_u64":
-			found268zgensym_b622c988693923f0_269[0] = true
+			found269zgensym_b622c988693923f0_270[0] = true
 			z.Floor, err = dc.ReadUint64()
 			if err != nil {
 				return
 			}
 		case "Last_zid01_u64":
-			found268zgensym_b622c988693923f0_269[1] = true
+			found269zgensym_b622c988693923f0_270[1] = true
 			z.Last, err = dc.ReadUint64()
 			if err != nil {
 				return
 			}
-		case "High_zid02_u64":
-			found268zgensym_b622c988693923f0_269[2] = true
-			z.High, err = dc.ReadUint64()
+		case "Chunks_zid02_slc":
+			found269zgensym_b622c988693923f0_270[2] = true
+			var zgensym_b622c988693923f0_271 uint32
+			zgensym_b622c988693923f0_271, err = dc.ReadArrayHeader()
 			if err != nil {
 				return
+			}
+			if cap(z.Chunks) >= int(zgensym_b622c988693923f0_271) {
+				z.Chunks = (z.Chunks)[:zgensym_b622c988693923f0_271]
+			} else {
+				z.Chunks = make([]WriteNameChunk, zgensym_b622c988693923f0_271)
+			}
+			for zgensym_b622c988693923f0_268 := range z.Chunks {
+				const maxFields272zgensym_b622c988693923f0_273 = 2
+
+				// -- templateDecodeMsg starts here--
+				var totalEncodedFields272zgensym_b622c988693923f0_273 uint32
+				totalEncodedFields272zgensym_b622c988693923f0_273, err = dc.ReadMapHeader()
+				if err != nil {
+					return
+				}
+				encodedFieldsLeft272zgensym_b622c988693923f0_273 := totalEncodedFields272zgensym_b622c988693923f0_273
+				missingFieldsLeft272zgensym_b622c988693923f0_273 := maxFields272zgensym_b622c988693923f0_273 - totalEncodedFields272zgensym_b622c988693923f0_273
+
+				var nextMiss272zgensym_b622c988693923f0_273 int32 = -1
+				var found272zgensym_b622c988693923f0_273 [maxFields272zgensym_b622c988693923f0_273]bool
+				var curField272zgensym_b622c988693923f0_273 string
+
+			doneWithStruct272zgensym_b622c988693923f0_273:
+				// First fill all the encoded fields, then
+				// treat the remaining, missing fields, as Nil.
+				for encodedFieldsLeft272zgensym_b622c988693923f0_273 > 0 || missingFieldsLeft272zgensym_b622c988693923f0_273 > 0 {
+					//fmt.Printf("encodedFieldsLeft: %v, missingFieldsLeft: %v, found: '%v', fields: '%#v'\n", encodedFieldsLeft272zgensym_b622c988693923f0_273, missingFieldsLeft272zgensym_b622c988693923f0_273, msgp.ShowFound(found272zgensym_b622c988693923f0_273[:]), decodeMsgFieldOrder272zgensym_b622c988693923f0_273)
+					if encodedFieldsLeft272zgensym_b622c988693923f0_273 > 0 {
+						encodedFieldsLeft272zgensym_b622c988693923f0_273--
+						field, err = dc.ReadMapKeyPtr()
+						if err != nil {
+							return
+						}
+						curField272zgensym_b622c988693923f0_273 = msgp.UnsafeString(field)
+					} else {
+						//missing fields need handling
+						if nextMiss272zgensym_b622c988693923f0_273 < 0 {
+							// tell the reader to only give us Nils
+							// until further notice.
+							dc.PushAlwaysNil()
+							nextMiss272zgensym_b622c988693923f0_273 = 0
+						}
+						for nextMiss272zgensym_b622c988693923f0_273 < maxFields272zgensym_b622c988693923f0_273 && (found272zgensym_b622c988693923f0_273[nextMiss272zgensym_b622c988693923f0_273] || decodeMsgFieldSkip272zgensym_b622c988693923f0_273[nextMiss272zgensym_b622c988693923f0_273]) {
+							nextMiss272zgensym_b622c988693923f0_273++
+						}
+						if nextMiss272zgensym_b622c988693923f0_273 == maxFields272zgensym_b622c988693923f0_273 {
+							// filled all the empty fields!
+							break doneWithStruct272zgensym_b622c988693923f0_273
+						}
+						missingFieldsLeft272zgensym_b622c988693923f0_273--
+						curField272zgensym_b622c988693923f0_273 = decodeMsgFieldOrder272zgensym_b622c988693923f0_273[nextMiss272zgensym_b622c988693923f0_273]
+					}
+					//fmt.Printf("switching on curField: '%v'\n", curField272zgensym_b622c988693923f0_273)
+					switch curField272zgensym_b622c988693923f0_273 {
+					// -- templateDecodeMsg ends here --
+
+					case "Base_zid00_u64":
+						found272zgensym_b622c988693923f0_273[0] = true
+						z.Chunks[zgensym_b622c988693923f0_268].Base, err = dc.ReadUint64()
+						if err != nil {
+							return
+						}
+					case "Seq_zid01_u64":
+						found272zgensym_b622c988693923f0_273[1] = true
+						z.Chunks[zgensym_b622c988693923f0_268].Seq, err = dc.ReadUint64()
+						if err != nil {
+							return
+						}
+					default:
+						err = dc.Skip()
+						if err != nil {
+							return
+						}
+					}
+				}
+				if nextMiss272zgensym_b622c988693923f0_273 != -1 {
+					dc.PopAlwaysNil()
+				}
+
 			}
 		default:
 			err = dc.Skip()
@@ -17474,7 +17384,7 @@ doneWithStruct268zgensym_b622c988693923f0_269:
 			}
 		}
 	}
-	if nextMiss268zgensym_b622c988693923f0_269 != -1 {
+	if nextMiss269zgensym_b622c988693923f0_270 != -1 {
 		dc.PopAlwaysNil()
 	}
 
@@ -17490,9 +17400,14 @@ doneWithStruct268zgensym_b622c988693923f0_269:
 }
 
 // fields of WriterRec
-var decodeMsgFieldOrder268zgensym_b622c988693923f0_269 = []string{"Floor_zid00_u64", "Last_zid01_u64", "High_zid02_u64"}
+var decodeMsgFieldOrder269zgensym_b622c988693923f0_270 = []string{"Floor_zid00_u64", "Last_zid01_u64", "Chunks_zid02_slc"}
 
-var decodeMsgFieldSkip268zgensym_b622c988693923f0_269 = []bool{false, false, false}
+var decodeMsgFieldSkip269zgensym_b622c988693923f0_270 = []bool{false, false, false}
+
+// fields of WriteNameChunk
+var decodeMsgFieldOrder272zgensym_b622c988693923f0_273 = []string{"Base_zid00_u64", "Seq_zid01_u64"}
+
+var decodeMsgFieldSkip272zgensym_b622c988693923f0_273 = []bool{false, false}
 
 // fieldsNotEmpty supports omitempty tags
 func (z *WriterRec) fieldsNotEmpty(isempty []bool) uint32 {
@@ -17508,7 +17423,7 @@ func (z *WriterRec) fieldsNotEmpty(isempty []bool) uint32 {
 	if isempty[1] {
 		fieldsInUse--
 	}
-	isempty[2] = (z.High == 0) // number, omitempty
+	isempty[2] = (len(z.Chunks) == 0) // string, omitempty
 	if isempty[2] {
 		fieldsInUse--
 	}
@@ -17523,11 +17438,11 @@ func (z *WriterRec) EncodeMsg(en *msgp.Writer) (err error) {
 	}
 
 	// honor the omitempty tags
-	var empty_zgensym_b622c988693923f0_270 [3]bool
-	fieldsInUse_zgensym_b622c988693923f0_271 := z.fieldsNotEmpty(empty_zgensym_b622c988693923f0_270[:])
+	var empty_zgensym_b622c988693923f0_274 [3]bool
+	fieldsInUse_zgensym_b622c988693923f0_275 := z.fieldsNotEmpty(empty_zgensym_b622c988693923f0_274[:])
 
 	// map header
-	err = en.WriteMapHeader(fieldsInUse_zgensym_b622c988693923f0_271 + 1)
+	err = en.WriteMapHeader(fieldsInUse_zgensym_b622c988693923f0_275 + 1)
 	if err != nil {
 		return err
 	}
@@ -17542,7 +17457,7 @@ func (z *WriterRec) EncodeMsg(en *msgp.Writer) (err error) {
 		return err
 	}
 
-	if !empty_zgensym_b622c988693923f0_270[0] {
+	if !empty_zgensym_b622c988693923f0_274[0] {
 		// write "Floor_zid00_u64"
 		err = en.Append(0xaf, 0x46, 0x6c, 0x6f, 0x6f, 0x72, 0x5f, 0x7a, 0x69, 0x64, 0x30, 0x30, 0x5f, 0x75, 0x36, 0x34)
 		if err != nil {
@@ -17554,7 +17469,7 @@ func (z *WriterRec) EncodeMsg(en *msgp.Writer) (err error) {
 		}
 	}
 
-	if !empty_zgensym_b622c988693923f0_270[1] {
+	if !empty_zgensym_b622c988693923f0_274[1] {
 		// write "Last_zid01_u64"
 		err = en.Append(0xae, 0x4c, 0x61, 0x73, 0x74, 0x5f, 0x7a, 0x69, 0x64, 0x30, 0x31, 0x5f, 0x75, 0x36, 0x34)
 		if err != nil {
@@ -17566,15 +17481,62 @@ func (z *WriterRec) EncodeMsg(en *msgp.Writer) (err error) {
 		}
 	}
 
-	if !empty_zgensym_b622c988693923f0_270[2] {
-		// write "High_zid02_u64"
-		err = en.Append(0xae, 0x48, 0x69, 0x67, 0x68, 0x5f, 0x7a, 0x69, 0x64, 0x30, 0x32, 0x5f, 0x75, 0x36, 0x34)
+	if !empty_zgensym_b622c988693923f0_274[2] {
+		// write "Chunks_zid02_slc"
+		err = en.Append(0xb0, 0x43, 0x68, 0x75, 0x6e, 0x6b, 0x73, 0x5f, 0x7a, 0x69, 0x64, 0x30, 0x32, 0x5f, 0x73, 0x6c, 0x63)
 		if err != nil {
 			return err
 		}
-		err = en.WriteUint64(z.High)
+		err = en.WriteArrayHeader(uint32(len(z.Chunks)))
 		if err != nil {
 			return
+		}
+		for zgensym_b622c988693923f0_268 := range z.Chunks {
+
+			// honor the omitempty tags
+			var empty_zgensym_b622c988693923f0_276 [2]bool
+			fieldsInUse_zgensym_b622c988693923f0_277 := z.Chunks[zgensym_b622c988693923f0_268].fieldsNotEmpty(empty_zgensym_b622c988693923f0_276[:])
+
+			// map header
+			err = en.WriteMapHeader(fieldsInUse_zgensym_b622c988693923f0_277 + 1)
+			if err != nil {
+				return err
+			}
+
+			// runtime struct type identification for 'WriteNameChunk'
+			err = en.Append(0xa1, 0x40)
+			if err != nil {
+				return err
+			}
+			err = en.WriteStringFromBytes([]byte{0x57, 0x72, 0x69, 0x74, 0x65, 0x4e, 0x61, 0x6d, 0x65, 0x43, 0x68, 0x75, 0x6e, 0x6b})
+			if err != nil {
+				return err
+			}
+
+			if !empty_zgensym_b622c988693923f0_276[0] {
+				// write "Base_zid00_u64"
+				err = en.Append(0xae, 0x42, 0x61, 0x73, 0x65, 0x5f, 0x7a, 0x69, 0x64, 0x30, 0x30, 0x5f, 0x75, 0x36, 0x34)
+				if err != nil {
+					return err
+				}
+				err = en.WriteUint64(z.Chunks[zgensym_b622c988693923f0_268].Base)
+				if err != nil {
+					return
+				}
+			}
+
+			if !empty_zgensym_b622c988693923f0_276[1] {
+				// write "Seq_zid01_u64"
+				err = en.Append(0xad, 0x53, 0x65, 0x71, 0x5f, 0x7a, 0x69, 0x64, 0x30, 0x31, 0x5f, 0x75, 0x36, 0x34)
+				if err != nil {
+					return err
+				}
+				err = en.WriteUint64(z.Chunks[zgensym_b622c988693923f0_268].Seq)
+				if err != nil {
+					return
+				}
+			}
+
 		}
 	}
 
@@ -17607,9 +17569,29 @@ func (z *WriterRec) MarshalMsg(b []byte) (o []byte, err error) {
 	}
 
 	if !empty[2] {
-		// string "High_zid02_u64"
-		o = append(o, 0xae, 0x48, 0x69, 0x67, 0x68, 0x5f, 0x7a, 0x69, 0x64, 0x30, 0x32, 0x5f, 0x75, 0x36, 0x34)
-		o = msgp.AppendUint64(o, z.High)
+		// string "Chunks_zid02_slc"
+		o = append(o, 0xb0, 0x43, 0x68, 0x75, 0x6e, 0x6b, 0x73, 0x5f, 0x7a, 0x69, 0x64, 0x30, 0x32, 0x5f, 0x73, 0x6c, 0x63)
+		o = msgp.AppendArrayHeader(o, uint32(len(z.Chunks)))
+		for zgensym_b622c988693923f0_268 := range z.Chunks {
+
+			// honor the omitempty tags
+			var empty [2]bool
+			fieldsInUse := z.Chunks[zgensym_b622c988693923f0_268].fieldsNotEmpty(empty[:])
+			o = msgp.AppendMapHeader(o, fieldsInUse)
+
+			if !empty[0] {
+				// string "Base_zid00_u64"
+				o = append(o, 0xae, 0x42, 0x61, 0x73, 0x65, 0x5f, 0x7a, 0x69, 0x64, 0x30, 0x30, 0x5f, 0x75, 0x36, 0x34)
+				o = msgp.AppendUint64(o, z.Chunks[zgensym_b622c988693923f0_268].Base)
+			}
+
+			if !empty[1] {
+				// string "Seq_zid01_u64"
+				o = append(o, 0xad, 0x53, 0x65, 0x71, 0x5f, 0x7a, 0x69, 0x64, 0x30, 0x31, 0x5f, 0x75, 0x36, 0x34)
+				o = msgp.AppendUint64(o, z.Chunks[zgensym_b622c988693923f0_268].Seq)
+			}
+
+		}
 	}
 
 	return
@@ -17630,76 +17612,163 @@ func (z *WriterRec) UnmarshalMsgWithCfg(bts []byte, cfg *msgp.RuntimeConfig) (o 
 
 	var field []byte
 	_ = field
-	const maxFields272zgensym_b622c988693923f0_273 = 3
+	const maxFields278zgensym_b622c988693923f0_279 = 3
 
 	// -- templateUnmarshalMsg starts here--
-	var totalEncodedFields272zgensym_b622c988693923f0_273 uint32
+	var totalEncodedFields278zgensym_b622c988693923f0_279 uint32
 	if !nbs.AlwaysNil {
-		totalEncodedFields272zgensym_b622c988693923f0_273, bts, err = nbs.ReadMapHeaderBytes(bts)
+		totalEncodedFields278zgensym_b622c988693923f0_279, bts, err = nbs.ReadMapHeaderBytes(bts)
 		if err != nil {
 			return
 		}
 	}
-	encodedFieldsLeft272zgensym_b622c988693923f0_273 := totalEncodedFields272zgensym_b622c988693923f0_273
-	missingFieldsLeft272zgensym_b622c988693923f0_273 := maxFields272zgensym_b622c988693923f0_273 - totalEncodedFields272zgensym_b622c988693923f0_273
+	encodedFieldsLeft278zgensym_b622c988693923f0_279 := totalEncodedFields278zgensym_b622c988693923f0_279
+	missingFieldsLeft278zgensym_b622c988693923f0_279 := maxFields278zgensym_b622c988693923f0_279 - totalEncodedFields278zgensym_b622c988693923f0_279
 
-	var nextMiss272zgensym_b622c988693923f0_273 int32 = -1
-	var found272zgensym_b622c988693923f0_273 [maxFields272zgensym_b622c988693923f0_273]bool
-	var curField272zgensym_b622c988693923f0_273 string
+	var nextMiss278zgensym_b622c988693923f0_279 int32 = -1
+	var found278zgensym_b622c988693923f0_279 [maxFields278zgensym_b622c988693923f0_279]bool
+	var curField278zgensym_b622c988693923f0_279 string
 
-doneWithStruct272zgensym_b622c988693923f0_273:
+doneWithStruct278zgensym_b622c988693923f0_279:
 	// First fill all the encoded fields, then
 	// treat the remaining, missing fields, as Nil.
-	for encodedFieldsLeft272zgensym_b622c988693923f0_273 > 0 || missingFieldsLeft272zgensym_b622c988693923f0_273 > 0 {
-		//fmt.Printf("encodedFieldsLeft: %v, missingFieldsLeft: %v, found: '%v', fields: '%#v'\n", encodedFieldsLeft272zgensym_b622c988693923f0_273, missingFieldsLeft272zgensym_b622c988693923f0_273, msgp.ShowFound(found272zgensym_b622c988693923f0_273[:]), unmarshalMsgFieldOrder272zgensym_b622c988693923f0_273)
-		if encodedFieldsLeft272zgensym_b622c988693923f0_273 > 0 {
-			encodedFieldsLeft272zgensym_b622c988693923f0_273--
+	for encodedFieldsLeft278zgensym_b622c988693923f0_279 > 0 || missingFieldsLeft278zgensym_b622c988693923f0_279 > 0 {
+		//fmt.Printf("encodedFieldsLeft: %v, missingFieldsLeft: %v, found: '%v', fields: '%#v'\n", encodedFieldsLeft278zgensym_b622c988693923f0_279, missingFieldsLeft278zgensym_b622c988693923f0_279, msgp.ShowFound(found278zgensym_b622c988693923f0_279[:]), unmarshalMsgFieldOrder278zgensym_b622c988693923f0_279)
+		if encodedFieldsLeft278zgensym_b622c988693923f0_279 > 0 {
+			encodedFieldsLeft278zgensym_b622c988693923f0_279--
 			field, bts, err = nbs.ReadMapKeyZC(bts)
 			if err != nil {
 				return
 			}
-			curField272zgensym_b622c988693923f0_273 = msgp.UnsafeString(field)
+			curField278zgensym_b622c988693923f0_279 = msgp.UnsafeString(field)
 		} else {
 			//missing fields need handling
-			if nextMiss272zgensym_b622c988693923f0_273 < 0 {
+			if nextMiss278zgensym_b622c988693923f0_279 < 0 {
 				// set bts to contain just mnil (0xc0)
 				bts = nbs.PushAlwaysNil(bts)
-				nextMiss272zgensym_b622c988693923f0_273 = 0
+				nextMiss278zgensym_b622c988693923f0_279 = 0
 			}
-			for nextMiss272zgensym_b622c988693923f0_273 < maxFields272zgensym_b622c988693923f0_273 && (found272zgensym_b622c988693923f0_273[nextMiss272zgensym_b622c988693923f0_273] || unmarshalMsgFieldSkip272zgensym_b622c988693923f0_273[nextMiss272zgensym_b622c988693923f0_273]) {
-				nextMiss272zgensym_b622c988693923f0_273++
+			for nextMiss278zgensym_b622c988693923f0_279 < maxFields278zgensym_b622c988693923f0_279 && (found278zgensym_b622c988693923f0_279[nextMiss278zgensym_b622c988693923f0_279] || unmarshalMsgFieldSkip278zgensym_b622c988693923f0_279[nextMiss278zgensym_b622c988693923f0_279]) {
+				nextMiss278zgensym_b622c988693923f0_279++
 			}
-			if nextMiss272zgensym_b622c988693923f0_273 == maxFields272zgensym_b622c988693923f0_273 {
+			if nextMiss278zgensym_b622c988693923f0_279 == maxFields278zgensym_b622c988693923f0_279 {
 				// filled all the empty fields!
-				break doneWithStruct272zgensym_b622c988693923f0_273
+				break doneWithStruct278zgensym_b622c988693923f0_279
 			}
-			missingFieldsLeft272zgensym_b622c988693923f0_273--
-			curField272zgensym_b622c988693923f0_273 = unmarshalMsgFieldOrder272zgensym_b622c988693923f0_273[nextMiss272zgensym_b622c988693923f0_273]
+			missingFieldsLeft278zgensym_b622c988693923f0_279--
+			curField278zgensym_b622c988693923f0_279 = unmarshalMsgFieldOrder278zgensym_b622c988693923f0_279[nextMiss278zgensym_b622c988693923f0_279]
 		}
-		//fmt.Printf("switching on curField: '%v'\n", curField272zgensym_b622c988693923f0_273)
-		switch curField272zgensym_b622c988693923f0_273 {
+		//fmt.Printf("switching on curField: '%v'\n", curField278zgensym_b622c988693923f0_279)
+		switch curField278zgensym_b622c988693923f0_279 {
 		// -- templateUnmarshalMsg ends here --
 
 		case "Floor_zid00_u64":
-			found272zgensym_b622c988693923f0_273[0] = true
+			found278zgensym_b622c988693923f0_279[0] = true
 			z.Floor, bts, err = nbs.ReadUint64Bytes(bts)
 
 			if err != nil {
 				return
 			}
 		case "Last_zid01_u64":
-			found272zgensym_b622c988693923f0_273[1] = true
+			found278zgensym_b622c988693923f0_279[1] = true
 			z.Last, bts, err = nbs.ReadUint64Bytes(bts)
 
 			if err != nil {
 				return
 			}
-		case "High_zid02_u64":
-			found272zgensym_b622c988693923f0_273[2] = true
-			z.High, bts, err = nbs.ReadUint64Bytes(bts)
+		case "Chunks_zid02_slc":
+			found278zgensym_b622c988693923f0_279[2] = true
+			if nbs.AlwaysNil {
+				(z.Chunks) = (z.Chunks)[:0]
+			} else {
 
-			if err != nil {
-				return
+				var zgensym_b622c988693923f0_280 uint32
+				zgensym_b622c988693923f0_280, bts, err = nbs.ReadArrayHeaderBytes(bts)
+				if err != nil {
+					return
+				}
+				if cap(z.Chunks) >= int(zgensym_b622c988693923f0_280) {
+					z.Chunks = (z.Chunks)[:zgensym_b622c988693923f0_280]
+				} else {
+					z.Chunks = make([]WriteNameChunk, zgensym_b622c988693923f0_280)
+				}
+				for zgensym_b622c988693923f0_268 := range z.Chunks {
+					const maxFields281zgensym_b622c988693923f0_282 = 2
+
+					// -- templateUnmarshalMsg starts here--
+					var totalEncodedFields281zgensym_b622c988693923f0_282 uint32
+					if !nbs.AlwaysNil {
+						totalEncodedFields281zgensym_b622c988693923f0_282, bts, err = nbs.ReadMapHeaderBytes(bts)
+						if err != nil {
+							return
+						}
+					}
+					encodedFieldsLeft281zgensym_b622c988693923f0_282 := totalEncodedFields281zgensym_b622c988693923f0_282
+					missingFieldsLeft281zgensym_b622c988693923f0_282 := maxFields281zgensym_b622c988693923f0_282 - totalEncodedFields281zgensym_b622c988693923f0_282
+
+					var nextMiss281zgensym_b622c988693923f0_282 int32 = -1
+					var found281zgensym_b622c988693923f0_282 [maxFields281zgensym_b622c988693923f0_282]bool
+					var curField281zgensym_b622c988693923f0_282 string
+
+				doneWithStruct281zgensym_b622c988693923f0_282:
+					// First fill all the encoded fields, then
+					// treat the remaining, missing fields, as Nil.
+					for encodedFieldsLeft281zgensym_b622c988693923f0_282 > 0 || missingFieldsLeft281zgensym_b622c988693923f0_282 > 0 {
+						//fmt.Printf("encodedFieldsLeft: %v, missingFieldsLeft: %v, found: '%v', fields: '%#v'\n", encodedFieldsLeft281zgensym_b622c988693923f0_282, missingFieldsLeft281zgensym_b622c988693923f0_282, msgp.ShowFound(found281zgensym_b622c988693923f0_282[:]), unmarshalMsgFieldOrder281zgensym_b622c988693923f0_282)
+						if encodedFieldsLeft281zgensym_b622c988693923f0_282 > 0 {
+							encodedFieldsLeft281zgensym_b622c988693923f0_282--
+							field, bts, err = nbs.ReadMapKeyZC(bts)
+							if err != nil {
+								return
+							}
+							curField281zgensym_b622c988693923f0_282 = msgp.UnsafeString(field)
+						} else {
+							//missing fields need handling
+							if nextMiss281zgensym_b622c988693923f0_282 < 0 {
+								// set bts to contain just mnil (0xc0)
+								bts = nbs.PushAlwaysNil(bts)
+								nextMiss281zgensym_b622c988693923f0_282 = 0
+							}
+							for nextMiss281zgensym_b622c988693923f0_282 < maxFields281zgensym_b622c988693923f0_282 && (found281zgensym_b622c988693923f0_282[nextMiss281zgensym_b622c988693923f0_282] || unmarshalMsgFieldSkip281zgensym_b622c988693923f0_282[nextMiss281zgensym_b622c988693923f0_282]) {
+								nextMiss281zgensym_b622c988693923f0_282++
+							}
+							if nextMiss281zgensym_b622c988693923f0_282 == maxFields281zgensym_b622c988693923f0_282 {
+								// filled all the empty fields!
+								break doneWithStruct281zgensym_b622c988693923f0_282
+							}
+							missingFieldsLeft281zgensym_b622c988693923f0_282--
+							curField281zgensym_b622c988693923f0_282 = unmarshalMsgFieldOrder281zgensym_b622c988693923f0_282[nextMiss281zgensym_b622c988693923f0_282]
+						}
+						//fmt.Printf("switching on curField: '%v'\n", curField281zgensym_b622c988693923f0_282)
+						switch curField281zgensym_b622c988693923f0_282 {
+						// -- templateUnmarshalMsg ends here --
+
+						case "Base_zid00_u64":
+							found281zgensym_b622c988693923f0_282[0] = true
+							z.Chunks[zgensym_b622c988693923f0_268].Base, bts, err = nbs.ReadUint64Bytes(bts)
+
+							if err != nil {
+								return
+							}
+						case "Seq_zid01_u64":
+							found281zgensym_b622c988693923f0_282[1] = true
+							z.Chunks[zgensym_b622c988693923f0_268].Seq, bts, err = nbs.ReadUint64Bytes(bts)
+
+							if err != nil {
+								return
+							}
+						default:
+							bts, err = msgp.Skip(bts)
+							if err != nil {
+								return
+							}
+						}
+					}
+					if nextMiss281zgensym_b622c988693923f0_282 != -1 {
+						bts = nbs.PopAlwaysNil()
+					}
+
+				}
 			}
 		default:
 			bts, err = msgp.Skip(bts)
@@ -17708,7 +17777,7 @@ doneWithStruct272zgensym_b622c988693923f0_273:
 			}
 		}
 	}
-	if nextMiss272zgensym_b622c988693923f0_273 != -1 {
+	if nextMiss278zgensym_b622c988693923f0_279 != -1 {
 		bts = nbs.PopAlwaysNil()
 	}
 
@@ -17724,20 +17793,25 @@ doneWithStruct272zgensym_b622c988693923f0_273:
 }
 
 // fields of WriterRec
-var unmarshalMsgFieldOrder272zgensym_b622c988693923f0_273 = []string{"Floor_zid00_u64", "Last_zid01_u64", "High_zid02_u64"}
+var unmarshalMsgFieldOrder278zgensym_b622c988693923f0_279 = []string{"Floor_zid00_u64", "Last_zid01_u64", "Chunks_zid02_slc"}
 
-var unmarshalMsgFieldSkip272zgensym_b622c988693923f0_273 = []bool{false, false, false}
+var unmarshalMsgFieldSkip278zgensym_b622c988693923f0_279 = []bool{false, false, false}
+
+// fields of WriteNameChunk
+var unmarshalMsgFieldOrder281zgensym_b622c988693923f0_282 = []string{"Base_zid00_u64", "Seq_zid01_u64"}
+
+var unmarshalMsgFieldSkip281zgensym_b622c988693923f0_282 = []bool{false, false}
 
 // Msgsize returns an upper bound estimate of the number of bytes occupied by the serialized message
 func (z *WriterRec) Msgsize() (s int) {
-	s = 1 + 16 + msgp.Uint64Size + 15 + msgp.Uint64Size + 15 + msgp.Uint64Size
+	s = 1 + 16 + msgp.Uint64Size + 15 + msgp.Uint64Size + 17 + msgp.ArrayHeaderSize + (len(z.Chunks) * (30 + msgp.Uint64Size + msgp.Uint64Size))
 	return
 }
 func (z *WriterRec) Gstring() (r string) {
 	r = "&WriterRec{\n"
-	r += fmt.Sprintf("Floor: %v,\n", z.Floor)
-	r += fmt.Sprintf(" Last: %v,\n", z.Last)
-	r += fmt.Sprintf(" High: %v,\n", z.High)
+	r += fmt.Sprintf(" Floor: %v,\n", z.Floor)
+	r += fmt.Sprintf("  Last: %v,\n", z.Last)
+	r += fmt.Sprintf("Chunks: %v,\n", z.Chunks)
 	r += "}\n"
 	return
 }
