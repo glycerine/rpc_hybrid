@@ -14,6 +14,7 @@ import (
 	"fmt"
 	"math"
 	"net/http"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -48,6 +49,7 @@ type esSearchReq struct {
 	// scrollAll: a scroll's first search, which takes every hit (past
 	// the result window) for the scroll's snapshot
 	scrollAll        bool
+	searched         []string // the indices the search ran on, for its failures
 	seqNoPrimaryTerm bool
 	version          bool
 	trackScores      bool
@@ -412,6 +414,14 @@ func (a *esAPI) targetsFor(ctx context.Context, st *esState, expr string, o reso
 
 // runSearch executes a search over expr and returns the ES response body.
 func (a *esAPI) runSearch(ctx context.Context, expr string, o resolveOpts, r *esSearchReq) (map[string]any, error) {
+	res, err := a.runSearch1(ctx, expr, o, r)
+	if e, ok := err.(*esError); ok && r.os && e.Type == "script_exception" && !e.Coord && len(r.searched) > 0 {
+		return nil, a.scriptShardFailures(ctx, e, r.searched)
+	}
+	return res, err
+}
+
+func (a *esAPI) runSearch1(ctx context.Context, expr string, o resolveOpts, r *esSearchReq) (map[string]any, error) {
 	start := time.Now()
 	st, err := a.state(ctx)
 	if err != nil {
@@ -427,6 +437,12 @@ func (a *esAPI) runSearch(ctx context.Context, expr string, o resolveOpts, r *es
 		a.pits.touch(r.pitID)
 	}
 	targets, names, err := a.targetsFor(ctx, st, expr, o, r)
+	r.searched = r.searched[:0]
+	for _, t := range targets {
+		if !slices.Contains(r.searched, t.index) {
+			r.searched = append(r.searched, t.index)
+		}
+	}
 	if err != nil {
 		return nil, err
 	}

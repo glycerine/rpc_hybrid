@@ -873,6 +873,7 @@ func spScriptErr(src string, cause *esError) *esError {
 	e := esErr(400, "script_exception", "runtime error").with("script", src).with("lang", "painless")
 	e.Cause = cause
 	e.RootCause = []any{map[string]any{"type": cause.Type, "reason": cause.Reason}}
+	e.Coord = true
 	return e
 }
 

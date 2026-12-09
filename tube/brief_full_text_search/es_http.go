@@ -104,6 +104,9 @@ type esError struct {
 	NoStatus  bool   // with Plain: no "status" field (OpenSearch's no-handler 400)
 	RootCause []any  // the root_cause list, when not the error itself (shard failures)
 	Allow     string // the Allow header of a 405
+	// Coord: raised on a search's coordinator (a search pipeline's
+	// script), not on a shard, so not reported as shard failures
+	Coord bool
 }
 
 func (e *esError) Error() string { return e.Type + ": " + e.Reason }

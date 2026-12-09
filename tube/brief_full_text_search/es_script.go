@@ -6,6 +6,7 @@ package brief
 // See the header of es_http.go.
 
 import (
+	"context"
 	"encoding/json"
 	"regexp"
 	"strconv"
@@ -668,4 +669,25 @@ func runtimeFields(rm map[string]any) (map[string]*esField, map[string]docScript
 		}
 	}
 	return fields, scripts, nil
+}
+
+// scriptShardFailures is a script's failure in a search, as OpenSearch
+// reports it: every shard fails with the script_exception, which is the
+// root cause (without its caused_by) and the cause, under
+// search_phase_execution_exception "all shards failed", grouped one
+// failed shard per index.
+func (a *esAPI) scriptShardFailures(ctx context.Context, e *esError, indices []string) *esError {
+	root := map[string]any{"type": e.Type, "reason": e.Reason}
+	for k, v := range e.Extra {
+		root[k] = v
+	}
+	var failed []any
+	for _, ix := range indices {
+		failed = append(failed, map[string]any{"shard": 0, "index": ix, "node": esNodeID(a.n.ID()), "reason": e.object()})
+	}
+	out := esErr(e.Status, "search_phase_execution_exception", "all shards failed").
+		with("phase", "query").with("grouped", true).with("failed_shards", failed)
+	out.Cause = e
+	out.RootCause = []any{root}
+	return out
 }
