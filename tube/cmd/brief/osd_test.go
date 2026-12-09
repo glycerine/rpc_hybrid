@@ -16,6 +16,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -301,6 +302,7 @@ func osdOnBrief(t *testing.T, core bool, home, image string) {
 	if len(dashes.SavedObjects) == 0 {
 		t.Errorf("no sample dashboards: %s", clip(body, 400))
 	}
+	pages = append(pages, discoverQueries(t, osd, backend)...)
 	pages = append(pages,
 		osdPage{name: "discover", path: "/app/data-explorer/discover#?_g=(time:(from:now-7d,to:now%2B1d))", selector: `[data-test-subj="discoverTable"], [data-test-subj="docTableHeader"], .osdDocTable, [data-test-subj="osdDocTableCellDataField"]`},
 		osdPage{name: "visualize list", path: "/app/visualize#/", selector: `[data-test-subj="visualizationLandingPage"], [data-test-subj="itemsInMemTable"], .euiBasicTable`},
@@ -449,6 +451,7 @@ func (o *osdAPI) do(method, path string, body any) (int, string) {
 type osdPage struct {
 	name, path, selector string
 	panels               bool
+	hits                 int64 // Discover: the hit count it must show; -1 or 0: not checked
 }
 
 // browse opens each page in headless Chrome and fails on what goes
@@ -549,6 +552,20 @@ func openPage(t *testing.T, browser *rod.Browser, base string, pg osdPage) {
 	if !done {
 		note("did not finish rendering in 90s (rendered elements, of all marked: %s)", state)
 	}
+	if pg.hits > 0 {
+		var shown string
+		for time.Since(t0) < 90*time.Second {
+			if has, el, _ := page.Has(`[data-test-subj="discoverQueryHits"]`); has {
+				if shown, _ = el.Text(); shown != "" {
+					break
+				}
+			}
+			time.Sleep(250 * time.Millisecond)
+		}
+		if strings.ReplaceAll(shown, ",", "") != strconv.FormatInt(pg.hits, 10) {
+			note("Discover shows %q hits, want %d (Brief's own count)", shown, pg.hits)
+		}
+	}
 	res, err := page.Eval(`() => {
 		const panelOf = e => { const p = e.closest('[data-test-subj="dashboardPanel"], .embPanel');
 			const t = p && p.querySelector('[data-test-subj="dashboardPanelTitle"], .embPanel__titleText, [data-test-embeddable-id]');
@@ -645,5 +662,62 @@ func osdFlows(t *testing.T, osd *osdAPI) {
 	st, body = osd.do("GET", "/api/index_patterns/_fields_for_wildcard?pattern=opensearch_dashboards_sample_data_*&meta_fields=_source&meta_fields=_id&meta_fields=_index&meta_fields=_score", nil)
 	if st != 200 || json.Unmarshal([]byte(body), &fields) != nil || len(fields.Fields) < 30 {
 		t.Errorf("index pattern fields: %d %s", st, clip(body, 300))
+	}
+}
+
+// discoverQueries are Discover pages over the logs sample with a DQL
+// query, a Lucene query and a filter pill, each to show the hit count
+// Brief gives the same query directly. The time range is absolute, so
+// both see the same documents.
+func discoverQueries(t *testing.T, osd *osdAPI, backend string) []osdPage {
+	const logs = "opensearch_dashboards_sample_data_logs"
+	var ips struct {
+		SavedObjects []struct {
+			ID         string
+			Attributes struct{ Title string }
+		} `json:"saved_objects"`
+	}
+	_, body := osd.do("GET", "/api/saved_objects/_find?type=index-pattern&per_page=100", nil)
+	json.Unmarshal([]byte(body), &ips)
+	ip := ""
+	for _, o := range ips.SavedObjects {
+		if o.Attributes.Title == logs {
+			ip = o.ID
+		}
+	}
+	if ip == "" {
+		t.Errorf("no index pattern %s: %s", logs, clip(body, 300))
+		return nil
+	}
+	now := time.Now().UTC()
+	from, to := now.Add(-7*24*time.Hour).Format("2006-01-02T15:04:05.000Z"), now.Add(24*time.Hour).Format("2006-01-02T15:04:05.000Z")
+	count := func(q map[string]any) int64 {
+		b, _ := json.Marshal(map[string]any{"query": map[string]any{"bool": map[string]any{"filter": []any{q,
+			map[string]any{"range": map[string]any{"timestamp": map[string]any{"gte": from, "lte": to}}}}}}})
+		resp, err := http.Post(backend+"/"+logs+"/_count", "application/json", bytes.NewReader(b))
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer resp.Body.Close()
+		var c struct{ Count int64 }
+		json.NewDecoder(resp.Body).Decode(&c)
+		return c.Count
+	}
+	page := func(name, q, filters string, hits int64) osdPage {
+		if hits <= 0 {
+			t.Errorf("%s: Brief counts %d hits; the check needs some", name, hits)
+		}
+		return osdPage{name: name, hits: hits, selector: `[data-test-subj="discoverQueryHits"]`,
+			path: "/app/data-explorer/discover#?_a=(discover:(columns:!(_source),isDirty:!f,sort:!()),metadata:(indexPattern:'" + ip + "',view:discover))" +
+				"&_g=(filters:!(),refreshInterval:(pause:!t,value:0),time:(from:'" + from + "',to:'" + to + "'))&_q=(filters:!(" + filters + ")," + q + ")"}
+	}
+	return []osdPage{
+		page("discover: DQL", "query:(language:kuery,query:'machine.os:ios')", "",
+			count(map[string]any{"match": map[string]any{"machine.os": "ios"}})),
+		page("discover: Lucene", "query:(language:lucene,query:'response:503')", "",
+			count(map[string]any{"query_string": map[string]any{"query": "response:503"}})),
+		page("discover: filter", "query:(language:kuery,query:'')",
+			"(meta:(alias:!n,disabled:!f,index:'"+ip+"',key:geo.src,negate:!f,params:(query:US),type:phrase),query:(match_phrase:(geo.src:US)))",
+			count(map[string]any{"match_phrase": map[string]any{"geo.src": "US"}})),
 	}
 }
