@@ -43,6 +43,7 @@ type esSearchReq struct {
 	runtime           map[string]any
 	fields            []any
 	docvalueFields    []any
+	scriptFields      []scriptField
 	seqNoPrimaryTerm  bool
 	version           bool
 	trackScores       bool
@@ -142,8 +143,14 @@ func parseSearchBody(q *esReq, body map[string]any, os bool) (*esSearchReq, erro
 				return nil, err
 			}
 			r.hl = hl
+		case "script_fields":
+			sf, err := parseScriptFields(v)
+			if err != nil {
+				return nil, err
+			}
+			r.scriptFields = sf
 		case "stored_fields", "timeout", "explain", "profile", "suggest", "indices_boost", "rescore", "stats",
-			"script_fields", "_name", "ext", "knn", "rank", "retriever", "slice":
+			"_name", "ext", "knn", "rank", "retriever", "slice":
 		default:
 			return nil, esErr(400, "parsing_exception", "Unknown key for a START_OBJECT in [%s].", k).with("line", 1).with("col", 1)
 		}
@@ -208,6 +215,10 @@ func parseSearchBody(q *esReq, body map[string]any, os bool) (*esSearchReq, erro
 		if _, ok := q.params["_source"]; ok || q.param("_source_includes") != "" || q.param("_source_excludes") != "" {
 			r.source = sourceFilterOf(q, nil)
 		}
+	}
+	// with script_fields, a hit has no _source unless the request asks
+	if len(r.scriptFields) > 0 && body["_source"] == nil && r.source == nil {
+		r.source = &sourceFilter{off: true}
 	}
 	if r.size < 0 {
 		return nil, esErr(400, "illegal_argument_exception", "[size] parameter cannot be negative, found [%d]", r.size)
@@ -687,8 +698,20 @@ func (a *esAPI) runSearch(ctx context.Context, expr string, o resolveOpts, r *es
 		if r.version {
 			ho["_version"] = h.hit.Doc.Version
 		}
-		if len(r.fields) > 0 || len(r.docvalueFields) > 0 {
-			if f := hitFields(compiledFor(h.index).env, toDoc(h), r.fields, r.docvalueFields); len(f) > 0 {
+		if len(r.fields) > 0 || len(r.docvalueFields) > 0 || len(r.scriptFields) > 0 {
+			env, d := compiledFor(h.index).env, toDoc(h)
+			f := hitFields(env, d, r.fields, r.docvalueFields)
+			for _, sf := range r.scriptFields {
+				if f == nil {
+					f = map[string]any{}
+				}
+				vals := sf.fn(env, d)
+				if len(vals) == 0 {
+					vals = []any{nil}
+				}
+				f[sf.name] = sortOutVals(vals)
+			}
+			if len(f) > 0 {
 				ho["fields"] = f
 			}
 		}
@@ -1804,4 +1827,46 @@ func (a *esAPI) asyncDelete(q *esReq) error {
 		return esErr(404, "resource_not_found_exception", "%s", q.vars["id"])
 	}
 	return q.ack()
+}
+
+// scriptField is a script_fields entry: each hit's fields.<name> holds
+// the script's values.
+type scriptField struct {
+	name string
+	fn   docScript
+}
+
+// parseScriptFields compiles a search's script_fields; a script that does
+// not compile fails the search.
+func parseScriptFields(v any) ([]scriptField, error) {
+	m, ok := v.(map[string]any)
+	if !ok {
+		return nil, esErr(400, "parsing_exception", "[script_fields] must be an object")
+	}
+	var out []scriptField
+	for _, name := range sortedKeys(m) {
+		body, ok := m[name].(map[string]any)
+		if !ok || body["script"] == nil {
+			return nil, esErr(400, "parsing_exception", "Expected [script] for script field [%s]", name)
+		}
+		fn, err := compileDocScript(body["script"])
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, scriptField{name: name, fn: fn})
+	}
+	return out, nil
+}
+
+// sortOutVals renders script values as OpenSearch does: whole numbers as
+// longs.
+func sortOutVals(vals []any) []any {
+	out := make([]any, len(vals))
+	for i, v := range vals {
+		if f, ok := v.(float64); ok && f == math.Trunc(f) && math.Abs(f) < 1<<53 {
+			v = int64(f)
+		}
+		out[i] = v
+	}
+	return out
 }

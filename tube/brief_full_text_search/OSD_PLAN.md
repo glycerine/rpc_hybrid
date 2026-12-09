@@ -31,7 +31,7 @@ three ways:
 
 Results, 2026-12-09, OSD 3.10.0 image:
 - **core:** all 7 pages pass (b73dca5a, 91e7f9fa, fb61ebc8).
-- **full:** every page failed on `/api/dataconnections`, now fixed (2f67770d). A rerun is pending.
+- **full:** every page failed on `/api/dataconnections`. After 2f67770d all 7 pages pass.
 
 ## 2. Gaps found by running OSD
 
@@ -51,10 +51,10 @@ against OpenSearch 3.10.1 with security disabled.
 | # | Call | Used by | OpenSearch's answer | Status |
 |---|---|---|---|---|
 | 6 | `POST /_reindex` (with `wait_for_completion=false`, `script`), then `GET /_tasks/{id}` | Core saved-objects migration, converting a concrete `.kibana` index to an alias (`opensearch_index.ts:357`). Also the Index Management plugin's Reindex page. Spec §3.3 claimed it was served, but it is not (405). | task, then completed | **TODO** |
-| 7 | `script_fields` in a search. Brief accepted the key and ignored it. | Discover and saved searches: an index pattern's scripted fields (the logs sample's `hour_of_day`) are sent as `script_fields` by `search_source.ts`. | `fields.<name>` per hit | **TODO** |
-| 8 | `GET /_cat/aliases/{pattern}` | `backend_compatibility` plugin; it catches the error and uses `[]` | `[]` / rows | **TODO** |
-| 9 | `GET /_remote/info` | `query_enhancements` data-source connection routes | `{}` | **TODO** |
-| 10 | `GET /_cluster/state/metadata/{index}` | (sweep; Dev Tools users) | metadata for the index | **TODO** |
+| 7 | `script_fields` in a search. Brief accepted the key and ignored it. | Discover and saved searches: an index pattern's scripted fields (the logs sample's `hour_of_day`) are sent as `script_fields` by `search_source.ts`. | `fields.<name>` per hit | **DONE** 4ef3b88e (test), c0000000. A script that does not compile is a 400 `script_exception`, as Brief's sort scripts are; OpenSearch wraps it in `search_phase_execution_exception` (all shards failed), for every script kind (#22). |
+| 8 | `GET /_cat/aliases/{pattern}` | `backend_compatibility` plugin; it catches the error and uses `[]` | `[]` / rows | **DONE** 1dab6bcc (test), fc4a9c8d |
+| 9 | `GET /_remote/info` | `query_enhancements` data-source connection routes | `{}` | **DONE** 1dab6bcc (test), fc4a9c8d |
+| 10 | `GET /_cluster/state/metadata/{index}` | Not called by OSD: it was in my probe list, not in the sweep. Brief's `_cluster/state` is a stub. | metadata for the index | **NOT NEEDED** by OSD |
 | 11 | `GET /_cluster/state/nodes?local=true&filter_path=nodes.*.attributes.<id>` | Core version check, only with `opensearch.optimizedHealthcheck.id` set | `{}` with no such attribute | **DONE** already (Brief answers `{}` too) |
 | 12 | `GET /_plugins/_security/api/account`, `POST .../api/obo/token` | Security dashboards and the chat plugin, only with security on | 400 no handler (security disabled) | **DONE** already: same as OpenSearch with security off; `brief serve -security` serves account |
 | 13 | `/_plugins/_ml/agents/*`, `/_plugins/_ml/config/*`, `/_plugins/_ml/memory_containers/*` | Chat and query assist (assistantDashboards) | ML agents | **NOT PLANNED** (spec §6: agents and memory out of scope) |
@@ -77,12 +77,13 @@ takes, to be added to the test, and fixed where they fail:
 
 | # | Flow | Status |
 |---|---|---|
-| 15 | Rerun `full` after #4, with the 16 plugins' home pages: Index Management, Alerting, Query Workbench (SQL/PPL), Observability notebooks, Notifications, Reports | **TODO** |
+| 15 | Done: `full` passes after #4. Still to add: the the 16 plugins' home pages: Index Management, Alerting, Query Workbench (SQL/PPL), Observability notebooks, Notifications, Reports | **TODO** |
 | 16 | Discover with a DQL query, a Lucene query, a filter pill, a field's top values, and PPL/SQL (query enhancements) | **TODO** |
 | 17 | Index pattern management: create a pattern, read its fields, a scripted field (needs #7) | **TODO** |
 | 18 | Saved objects management: export, then import (`_bulk_create`, `_bulk_get`) | **TODO** |
 | 19 | Dev Tools console: a proxied search | **TODO** |
 | 20 | OSD restart on persisted Brief data (no re-migration), and a version upgrade migration (needs #6) | **TODO** |
+| 22 | Script compile errors in a search: answer `search_phase_execution_exception` with the `script_exception` as root cause and per-shard failure, as OpenSearch does (sort, script_fields, aggs, runtime fields). | **TODO** |
 | 21 | `search.max_buckets`: answer `too_many_buckets_exception` as OpenSearch does (#5). This also caps a request's memory. | **TODO** |
 
 ## 5. Performance
