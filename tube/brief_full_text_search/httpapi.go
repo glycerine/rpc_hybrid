@@ -362,6 +362,11 @@ type bulkMeta struct {
 }
 
 // parseBulk parses an NDJSON bulk body. A malformed body fails as a whole.
+// parseBulkBytes is not written yet.
+func parseBulkBytes(body []byte, defIndex string) ([]*bulkItem, error) {
+	return parseBulk(bytes.NewReader(body), defIndex)
+}
+
 func parseBulk(body io.Reader, defIndex string) ([]*bulkItem, error) {
 	sc := bufio.NewScanner(body)
 	sc.Buffer(make([]byte, 1<<20), MaxHTTPBody)
