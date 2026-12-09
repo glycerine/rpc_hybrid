@@ -202,8 +202,8 @@ type bleveMapping = mapping.IndexMappingImpl
 
 // defaultBleveMapping is the bleve mapping every index has under its ES
 // mappings: documents are indexed as ES documents (esBleveDoc), so it
-// only names the analyzer a bleve query of a field analyzes its text
-// with (Node.Search), the ES standard analyzer's (esStdAnalyzerName).
+// only names a default analyzer, the ES standard one (esStdAnalyzerName),
+// for anything that analyzes a field through it.
 func defaultBleveMapping() []byte {
 	im := bleve.NewIndexMapping()
 	im.DefaultAnalyzer = esStdAnalyzerName

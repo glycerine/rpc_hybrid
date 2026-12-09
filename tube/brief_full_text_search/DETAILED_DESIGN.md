@@ -594,10 +594,9 @@ Implementation notes (DONE):
   primaries in parallel; on `ErrNotPrimary`/`ErrStaleTerm`/unreachable,
   refresh placement and retry (≤ 5 times with backoff); per-item results.
 - `Get(index, id)`: any in-sync replica, primary first when `realtime`.
-- `Search(index, *bleve.SearchRequest)`: one `remoteShard` per shard
-  (implements the subset of `bleve.Index` that `bleve.MultiSearch`
-  calls: `SearchInContext`, `Name`), so bleve's own merge, sort,
-  pagination and facet fix-up are reused. Replica choice: rendezvous
+- Search: (superseded) a bleve-query search over `remoteShard`
+  adapters and `bleve.MultiSearch` was built first and has been removed;
+  searches are the ES API's (§20). Replica choice: rendezvous
   hash of (shard, node, query-hash) among live in-sync replicas; on
   error, next replica. Then fetch `_source` for the page with `get`
   grouped by the node that answered.
@@ -2172,7 +2171,7 @@ splitting index works as for any index.
 3. Place the target (§22.2). The target is write-blocked **in the catalog**
    from its first record: every ES coordinator refuses client writes with
    403. Its shard configs are not blocked, so the seeder's writes, sent
-   by `Node.Bulk` directly, are admitted.
+   by the node's internal `bulk` step directly, are admitted.
 4. Seed: for each source shard, the coordinator calls `splitseed` on the
    shard's primary (from its view; after a failure it reloads and calls
    the new primary). The seeder (§22.4) copies every document into the

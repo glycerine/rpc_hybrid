@@ -54,7 +54,7 @@ Goals
   delete/CAS on shared keys while a nemesis crashes and restarts nodes,
   fails over primaries, makes zombies, cuts links and drops calls;
   porcupine checks per-document linearizability (invariant 7) and
-  min_seqno searches are checked for read-your-writes. It found three
+  ES searches after a write are checked for read-your-writes. It found three
   bugs (DETAILED_DESIGN §16). The on-disk chaos drive (§13.8) still
   covers file copies.
 - An OpenSearch wire-compatible HTTP API, to the extent that
@@ -489,9 +489,9 @@ selection).
 Partial results: if a shard has no reachable replica before the deadline,
 the result lists it in `_shards.failed` unless `allow_partial=false`.
 
-Read-your-writes: a write response includes `(shard, seqno)`; a search can
-pass `min_seqno` per shard, and a leaf waits (bounded) until its bleve
-indexer has passed that seqno.
+Read-your-writes: a shard answers a search from its bleve index once
+that covers every committed write (the index view pins at the LCP), so
+a search after an acknowledged write sees it.
 
 Deep pagination uses `search_after` with a point-in-time: the leaf pins
 a scorch snapshot (an `IndexReader`) under a PIT id with a TTL. Pinned
