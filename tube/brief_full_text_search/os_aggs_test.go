@@ -408,3 +408,34 @@ func TestOS_AggsScript(t *testing.T) {
 		}
 	}
 }
+
+// TestOS_AggsScriptExpression: in lang expression (Lucene's), a script
+// names its variables bare, as OSD's TSVB math sends them, e.g. a
+// bucket_script with buckets_path {"count": "_count"} and source
+// "count * 1"; and its functions are bare too (abs, sqrt, max, ln, ...).
+func TestOS_AggsScriptExpression(t *testing.T) {
+	params := map[string]any{"count": 6.0, "n": 4.0}
+	for _, c := range []struct {
+		src  string
+		want any
+	}{
+		{"count * 1", 6.0},
+		{"count / n", 1.5},
+		{"max(count, 10) + abs(-n)", 14.0},
+		{"sqrt(n) + ln(1)", 2.0},
+		{"n > 3 ? count : 0", 6.0},
+	} {
+		e, _, err := compileAggScript(map[string]any{"source": c.src, "lang": "expression"})
+		if err != nil {
+			t.Fatalf("%s: %v", c.src, err)
+		}
+		got, err := e(&aggScriptEnv{params: params})
+		if err != nil || fmt.Sprint(got) != fmt.Sprint(c.want) {
+			t.Errorf("%s = %v %v, want %v", c.src, got, err, c.want)
+		}
+	}
+	// bare names stay unknown in painless
+	if _, _, err := compileAggScript(map[string]any{"source": "count * 1"}); err == nil {
+		t.Error("painless compiled a bare variable")
+	}
+}
