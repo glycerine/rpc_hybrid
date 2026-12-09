@@ -1456,3 +1456,44 @@ func (a *esAPI) cancelTask(q *esReq) error {
 	t.cancel()
 	return q.ok(map[string]any{"nodes": map[string]any{}})
 }
+
+// WriteDocs writes docs to index as the ES API's _bulk does: new fields
+// are mapped dynamically first. The index must exist. A doc whose source
+// is not one JSON object fails on its own. Each doc's result is in order;
+// err is for the request as a whole.
+func (n *Node) WriteDocs(ctx context.Context, index string, docs []WriteReq) ([]WriteResult, error) {
+	a := &esAPI{n: n, cfg: ESConfig{MaxBody: MaxHTTPBody}}
+	items := make([]*esWriteItem, len(docs))
+	for i := range docs {
+		d := &docs[i]
+		it := &esWriteItem{op: d.Op, target: index, id: d.ID, ifSeq: d.IfSeq, ifTerm: d.IfTerm, ref: d.Ref}
+		switch d.Op {
+		case OpIndex, OpCreate:
+			if !rawJSONObject(d.Source) {
+				it.err = esErr(400, "document_parsing_exception", "[1:1] the document is not one JSON object")
+			}
+			it.raw = d.Source
+		case OpDelete:
+		default:
+			it.err = esErr(400, "illegal_argument_exception", "WriteDocs does not do %q", d.Op)
+		}
+		items[i] = it
+	}
+	var todo []*esWriteItem
+	for _, it := range items {
+		if it.err == nil {
+			todo = append(todo, it)
+		}
+	}
+	if err := a.writeItems(ctx, todo); err != nil {
+		return nil, err
+	}
+	out := make([]WriteResult, len(items))
+	for i, it := range items {
+		out[i] = it.res
+		if it.err != nil {
+			out[i] = WriteResult{ID: it.id, Result: ResultError, Status: it.err.Status, Error: it.err.Error()}
+		}
+	}
+	return out, nil
+}

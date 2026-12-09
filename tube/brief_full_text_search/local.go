@@ -131,7 +131,7 @@ func (lc *LocalCluster) LoadDocs(ctx context.Context, index string, shards int, 
 		return err
 	}
 	for i := 0; i < len(docs); i += 500 {
-		res, err := n.Bulk(ctx, index, docs[i:min(i+500, len(docs))])
+		res, err := n.WriteDocs(ctx, index, docs[i:min(i+500, len(docs))])
 		if err != nil {
 			return err
 		}

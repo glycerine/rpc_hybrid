@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"log"
 	"sort"
+	"strconv"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -505,6 +506,20 @@ func (n *Node) Search(ctx context.Context, index string, req *bleve.SearchReques
 func (n *Node) CreateIndex(ctx context.Context, spec IndexSpec) error {
 	if spec.Shards == 0 {
 		spec.Shards = 1
+	}
+	if len(spec.ES) == 0 {
+		// every index is an ES index: one asked for without a definition
+		// gets the default, its fields mapped dynamically as they come
+		def := esIndexDef{Mappings: map[string]any{}, Settings: map[string]string{
+			"index.number_of_shards": strconv.Itoa(spec.Shards), "index.number_of_replicas": "1"}}
+		if spec.AllField {
+			def.Settings["index.brief.all_field"] = "true"
+		}
+		b, err := json.Marshal(def)
+		if err != nil {
+			return err
+		}
+		spec.ES = b
 	}
 	if len(spec.Mapping) == 0 {
 		spec.Mapping = DefaultNativeMapping()
