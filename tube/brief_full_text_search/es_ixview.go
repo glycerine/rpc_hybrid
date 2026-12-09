@@ -423,6 +423,15 @@ func (v *esIxView) allDocs(index string, have []*esDoc) []*esDoc {
 			continue
 		}
 		slab[i] = esDoc{index: index, rec: &recs[i], src: v.sh.decodedOf(&recs[i]), ord: i}
+		if v.r != nil && recs[i].Seq <= v.seq {
+			// bleve has this version of it: its number, so its term
+			// statistics are read rather than its text analyzed again
+			if iid, err := v.r.InternalID(recs[i].ID); err == nil && len(iid) == 8 {
+				if num := iid.Value(); num < math.MaxInt32 {
+					slab[i].num = int32(num) + 1
+				}
+			}
+		}
 		out[i] = &slab[i]
 	}
 	return out
