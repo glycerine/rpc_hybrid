@@ -15,8 +15,8 @@ Originally Brief was aimed at being API compatible with the ElasticSearch API. H
 then noticed that ElasticSearch had changed its license back in 2021, and that OpenSearch was the true
 open source Apache2 licensed successor. 
 
-So we now implement the OpenSearch API. The OpenSearch Dashboard (OSD) is the Apache2 licensed fork of elastic's Kibana.
-Our goal is to be able to run OSD.
+Brief implements the OpenSearch API. The OpenSearch Dashboard (OSD) is the Apache2 licensed fork of elastic's Kibana.
+Our brief is now able to run OSD. [See the OSD section below](#osd) and the "brief osd" command.
 
 ## performance: benchmark Brief (Go) versus QuickWit (Rust)
 
@@ -179,4 +179,21 @@ This uses just one process. It does not run tube:
 
 ~~~
 brief webdemo -memonly # loaded with Brief's design documents as a demo
+~~~
+
+# OSD 
+
+OSD is the Apach2 fork of Kibana.
+
+If you have docker installed, you can launch the OpenSearchDashboard (OSD).
+
+Prepare by pulling down the OSD docker image with: 
+
+~~~
+docker pull opensearchproject/opensearch-dashboards:latest
+~~~
+
+and then launch OSD with
+~~~
+brief osd
 ~~~
