@@ -5,27 +5,45 @@ import (
 	"time"
 )
 
-// Read leases keep a backup that has been cut off from its primary from
-// answering reads that miss acknowledged writes.
+// Who may answer reads (proof/, tla/BriefHandoffLease.tla): a replica
+// that answers a read must hold every write acknowledged to a client,
+// whoever acknowledged it. The control plane may name a new primary at
+// any time, while the old one is alive and has not heard of it, so no
+// replica may answer on the strength of its own view of the config.
+//
+// A primary has read authority while every backup it needs (the in-sync
+// set of its view) has answered, in the primary's current term, a frame
+// the primary sent less than ReadLease ago (authorityLocked). A backup
+// that answers a frame has not seen a newer term; once it has, it
+// refuses this primary's frames, and the authority runs out.
 //
 // A backup serves reads only while it holds a lease from its primary
 // (ServesReads). Each answer a backup gives the primary carries a stamp:
 // the backup's monotonic clock when it took the request, in its current
-// incarnation. The primary grants a lease by echoing the latest stamp of
-// an in-sync, synced backup in a later frame; the backup may then serve
-// reads until stamp + ReadLease by its own clock. The stamp was taken
-// before the primary received it, so the lease ends, in real time, by
-// the primary's receipt of the stamp plus ReadLease (plus a margin for
-// clock rate): leaseEnd. A delayed frame can only shorten a lease.
+// incarnation. The primary grants a lease, only while it has read
+// authority itself, by echoing the latest stamp of an in-sync, synced
+// backup in a later frame; the backup may then serve reads until stamp +
+// ReadLease by its own clock. The stamp was taken before the primary
+// received it, so the lease ends, in real time, by the primary's receipt
+// of the stamp plus ReadLease (plus a margin for clock rate): leaseEnd.
+// A delayed frame can only shorten a lease.
 //
-// The primary acknowledges a write only once every peer that may still
-// hold a lease has the write, or that lease has run out (waitInSync).
+// The fence: a primary acknowledges no write until twice the lease bound
+// after the last frame it took itself as a backup (lastAccept), or after
+// it restarted. The primary it took that frame from lost its authority
+// within one bound of it, and any lease that primary granted while it
+// had authority ends within two. A primary that has been one for longer
+// is past its fence, and so is the new primary after a crash failover,
+// which the controller starts only once a membership lease ran out. A
+// planned handoff (a drain's failover, a move's flip) holds writes for
+// up to the two bounds.
+//
+// The primary also acknowledges a write only once every peer it granted
+// a lease itself has the write, or that lease has run out (waitInSync).
 // For in-sync backups this changes nothing: they must ack anyway. It
-// covers backups no longer in sync, whether the primary shrank them
-// (it stops granting them leases first: revoked) or the controller
-// removed them; and, through fenceUntil, leases an earlier primary (or
-// an earlier incarnation of this one) may have granted before this
-// replica became primary.
+// covers backups no longer in sync, whether the primary shrank them (it
+// stops granting them leases first: revoked) or the controller removed
+// them.
 
 type leaseStamp struct {
 	epoch, stamp int64
@@ -49,15 +67,52 @@ func (r *Replica) stampNow() int64 { return int64(time.Since(r.base)) + 1 }
 // before read leases: as a primary it grants none, as a backup it stamps
 // no answer.
 
+// authorityLocked reports whether this replica is a primary with read
+// authority at now: every backup it needs has answered, in its current
+// term, a frame it sent less than ReadLease before. A primary that needs
+// no backup has it always. r.mu held.
+func (r *Replica) authorityLocked(now time.Time) bool {
+	if !r.primary || r.cfg == nil || r.cfg.Primary != r.rc.Self {
+		return false
+	}
+	for _, b := range r.cfg.InSync {
+		if b == r.rc.Self {
+			continue
+		}
+		p := r.pumps[b]
+		if p == nil || p.ackTerm != r.term || !now.Before(p.ackSent.Add(r.t.ReadLease)) {
+			return false
+		}
+	}
+	return true
+}
+
+func (r *Replica) readAuthority() bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.authorityLocked(time.Now())
+}
+
+// fenceLocked is the time before which this replica, as a primary,
+// acknowledges nothing: twice the lease bound after the last frame it
+// took. r.mu held.
+func (r *Replica) fenceLocked() time.Time {
+	if r.lastAccept.IsZero() {
+		return time.Time{}
+	}
+	return r.lastAccept.Add(2 * r.leaseBound())
+}
+
 // grantLocked grants peer a read lease in req if it is an in-sync,
-// synced backup of this primary not being shrunk, and records how long
-// the lease can last. r.mu held; leaseOK is the primary's own
-// membership lease, checked by the caller.
-func (r *Replica) grantLocked(peer NodeID, req *ReplicateReq, leaseOK bool) {
+// synced backup of this primary not being shrunk, and this primary has
+// read authority now; it records how long the lease can last. r.mu
+// held; leaseOK is the primary's own membership lease, checked by the
+// caller.
+func (r *Replica) grantLocked(peer NodeID, req *ReplicateReq, leaseOK bool, now time.Time) {
 	st, ok := r.stamps[peer]
 	p := r.pumps[peer]
 	if r.legacyLeases || !leaseOK || !ok || !r.primary || p == nil || p.syncedTerm != r.term ||
-		r.cfg == nil || !r.cfg.IsInSync(peer) || r.revoked[peer] == r.term {
+		r.cfg == nil || !r.cfg.IsInSync(peer) || r.revoked[peer] == r.term || !r.authorityLocked(now) {
 		return
 	}
 	req.LeaseEpoch, req.LeaseStamp, req.LeaseNanos = st.epoch, st.stamp, int64(r.t.ReadLease)
@@ -66,14 +121,56 @@ func (r *Replica) grantLocked(peer NodeID, req *ReplicateReq, leaseOK bool) {
 	}
 }
 
-// noteStamp records a peer's stamp from its answer.
-func (r *Replica) noteStamp(peer NodeID, resp *ReplicateResp) {
-	if resp.StampEpoch == 0 {
-		return
-	}
+// noteAnswer records that peer answered a frame of term that this
+// primary sent at sent, and the answer's stamp.
+func (r *Replica) noteAnswer(peer NodeID, term int64, sent time.Time, resp *ReplicateResp) {
 	r.mu.Lock()
-	r.stamps[peer] = leaseStamp{resp.StampEpoch, resp.Stamp, time.Now()}
+	defer r.mu.Unlock()
+	if p := r.pumps[peer]; p != nil && r.primary && term == r.term {
+		if p.ackTerm != term || sent.After(p.ackSent) {
+			p.ackTerm, p.ackSent = term, sent
+		}
+		p.callUntil = time.Time{}
+	}
+	if resp.StampEpoch != 0 {
+		r.stamps[peer] = leaseStamp{resp.StampEpoch, resp.Stamp, time.Now()}
+	}
+}
+
+// dropSilent removes from the in-sync set (shrink) every backup that has
+// answered no frame for ReplicaTimeout: without its answers this primary
+// has no read authority and grants no leases, so nothing could read the
+// shard until a write came to shrink it. It runs on the writer
+// goroutine, between batches.
+func (r *Replica) dropSilent() {
+	now := time.Now()
+	var silent []NodeID
+	r.mu.Lock()
+	if r.primary && r.cfg != nil && r.cfg.Primary == r.rc.Self {
+		for _, b := range r.cfg.InSync {
+			p := r.pumps[b]
+			if b == r.rc.Self || p == nil {
+				continue
+			}
+			last := r.termSince
+			if p.since.After(last) {
+				last = p.since
+			}
+			if p.ackTerm == r.term && p.ackSent.After(last) {
+				last = p.ackSent
+			}
+			// a call that carries a large frame has longer to be answered
+			if now.Sub(last) >= r.t.ReplicaTimeout && !now.Before(p.callUntil) {
+				silent = append(silent, b)
+			}
+		}
+	}
 	r.mu.Unlock()
+	for _, b := range silent {
+		if err := r.shrink(b); err != nil {
+			return
+		}
+	}
 }
 
 // takeLease stamps a backup's answer and takes the lease the request
@@ -95,8 +192,9 @@ func (r *Replica) takeLease(req *ReplicateReq, resp *ReplicateResp, stamp int64)
 }
 
 // leaseBlockersLocked reports whether a peer outside the in-sync set
-// may still hold a read lease without having acked through end, and if
-// so the earliest time one such lease runs out. r.mu held.
+// may still hold a read lease without having acked through end, or the
+// fence is not past, and if so the earliest time one of them is.
+// r.mu held.
 func (r *Replica) leaseBlockersLocked(end uint64, now time.Time) (bool, time.Time) {
 	var earliest time.Time
 	blocked := false
@@ -115,10 +213,13 @@ func (r *Replica) leaseBlockersLocked(end uint64, now time.Time) (bool, time.Tim
 	for b, until := range r.leaseEnd {
 		check(b, until)
 	}
-	if now.Before(r.fenceUntil) {
-		for _, b := range r.members {
-			check(b, r.fenceUntil)
+	// the fence: a lease an earlier primary granted, to a peer this one
+	// may not know of, and that primary's own read authority
+	if f := r.fenceLocked(); now.Before(f) {
+		if !blocked || f.Before(earliest) {
+			earliest = f
 		}
+		blocked = true
 	}
 	return blocked, earliest
 }

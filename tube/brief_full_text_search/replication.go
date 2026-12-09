@@ -170,6 +170,13 @@ type pump struct {
 	wake       chan struct{}
 	lastErr    error
 	lastOK     time.Time
+	// read authority (leases.go): when this primary sent the latest
+	// frame the peer answered in ackTerm; when the pump started; and the
+	// deadline of the call to the peer now under way, if any
+	ackSent   time.Time
+	ackTerm   int64
+	since     time.Time
+	callUntil time.Time
 }
 
 type joinReq struct{ peer NodeID }
@@ -214,7 +221,12 @@ type Replica struct {
 	stamps       map[NodeID]leaseStamp
 	leaseEnd     map[NodeID]time.Time // primary: a peer's lease may last until
 	revoked      map[NodeID]int64     // primary: no grants to the peer in this term
-	fenceUntil   time.Time            // primary: earlier grants may last until
+	// lastAccept is when this replica last took a frame from a primary,
+	// or was opened on a store with a history (a restart); zero for a
+	// replica that never did either. A primary acknowledges nothing
+	// until twice the lease bound after it (the fence, leases.go).
+	lastAccept time.Time
+	termSince  time.Time // primary: when it took up its current term
 
 	closed chan struct{}
 	once   sync.Once
@@ -228,8 +240,14 @@ func NewReplica(rc ReplicaConfig) *Replica {
 		epoch: newEpoch(), base: time.Now(), stamps: map[NodeID]leaseStamp{}, leaseEnd: map[NodeID]time.Time{}, revoked: map[NodeID]int64{}}
 	now := time.Now().UnixMilli()
 	r.rec = RecoveryRec{Type: "empty_store", Stage: "done", Start: now, Stop: now}
-	if m := rc.Shard.Meta(); m.LCP > 0 {
+	m := rc.Shard.Meta()
+	if m.LCP > 0 {
 		r.rec.Type = "existing_store"
+	}
+	if m.KnownTerm > 0 {
+		// a store that has seen a config: an earlier incarnation of this
+		// replica may have taken a frame, or granted a lease, just now
+		r.lastAccept = time.Now()
 	}
 	return r
 }
@@ -293,6 +311,9 @@ func (r *Replica) SetConfig(cfg *ShardCfg, members []NodeID) {
 		r.stopPrimaryLocked()
 	}
 	if am {
+		if r.term != cfg.Term {
+			r.termSince = time.Now()
+		}
 		r.term = cfg.Term
 		r.syncPumpsLocked()
 		for _, p := range r.pumps {
@@ -320,9 +341,7 @@ func (r *Replica) isClosed() bool {
 
 func (r *Replica) startPrimaryLocked() {
 	r.primary = true
-	// leases granted before now, by an earlier primary or incarnation,
-	// are unknown here: wait them out (leases.go)
-	r.fenceUntil = time.Now().Add(r.leaseBound())
+	r.termSince = time.Now()
 	r.stop = make(chan struct{})
 	r.queue = make(chan *writeJob, 1024)
 	r.joins = make(chan joinReq, 16)
@@ -356,7 +375,7 @@ func (r *Replica) syncPumpsLocked() {
 	}
 	for id := range want {
 		if r.pumps[id] == nil {
-			p := &pump{peer: id, wake: make(chan struct{}, 1)}
+			p := &pump{peer: id, wake: make(chan struct{}, 1), since: time.Now()}
 			r.pumps[id] = p
 			r.wg.Add(1)
 			go r.pumpLoop(p, r.stop)
@@ -456,6 +475,7 @@ func (r *Replica) writerLoop(stop chan struct{}, q chan *writeJob, joins chan jo
 			r.tryJoin(stop, j.peer)
 		case <-tick.C:
 			r.truncate()
+			r.dropSilent()
 		case j := <-q:
 			jobs := []*writeJob{j}
 			n := len(j.reqs)
@@ -572,6 +592,8 @@ func (r *Replica) processBatch(stop chan struct{}, jobs []*writeJob) {
 // batches: once every op this primary has applied is on every in-sync
 // backup in its term, its document store holds exactly the committed
 // writes, so a read sees no write that a failover could still lose.
+// And only with read authority (leases.go), so it misses no write a
+// newer primary has acknowledged.
 func (r *Replica) serveReads(stop chan struct{}, reads []*writeJob) {
 	if len(reads) == 0 {
 		return
@@ -581,6 +603,10 @@ func (r *Replica) serveReads(stop chan struct{}, reads []*writeJob) {
 		err = ErrNotPrimary{}
 	} else if werr := r.waitInSync(stop, r.rc.Shard.Meta().LCP, 0); werr != nil {
 		err = ErrNotPrimary{} // nothing was applied: retry on the next primary
+	} else if !r.readAuthority() {
+		// the backups have not answered lately: a newer primary may be
+		// acknowledging writes this one never sees (leases.go)
+		err = ErrNotPrimary{}
 	}
 	for _, j := range reads {
 		if err != nil {
@@ -945,17 +971,21 @@ func (r *Replica) callT(peer NodeID, req *ReplicateReq, d time.Duration) (*Repli
 	}
 	req.Shard, req.Primary, req.UUID = r.rc.Key, r.rc.Self, r.rc.Shard.Meta().UUID
 	leaseOK := r.rc.Env.LeaseValid()
-	r.mu.Lock()
-	r.grantLocked(peer, req, leaseOK)
-	r.mu.Unlock()
 	d += transferAllowance(req.Msgsize())
+	sent := time.Now()
+	r.mu.Lock()
+	r.grantLocked(peer, req, leaseOK, sent)
+	if p := r.pumps[peer]; p != nil {
+		p.callUntil = sent.Add(d)
+	}
+	r.mu.Unlock()
 	ctx, cancel := context.WithTimeout(context.Background(), d)
 	defer cancel()
 	var resp ReplicateResp
 	if err := r.rc.Transport.Call(ctx, info, "replicate", req, &resp); err != nil {
 		return nil, err
 	}
-	r.noteStamp(peer, &resp)
+	r.noteAnswer(peer, req.Term, sent, &resp)
 	return &resp, nil
 }
 
@@ -1263,6 +1293,28 @@ func (r *Replica) HandleReplicate(ctx context.Context, req *ReplicateReq) (*Repl
 func (r *Replica) handleReplicate(ctx context.Context, req *ReplicateReq) (*ReplicateResp, error) {
 	r.hmu.Lock()
 	defer r.hmu.Unlock()
+	resp, err := r.handleFrame(ctx, req)
+	if err != nil {
+		return nil, err
+	}
+	// The frame is taken: its sender may count this replica as following
+	// it, for a lease bound from when it sent the frame. So this replica,
+	// should it be the next primary, acknowledges nothing until twice
+	// that after now (the fence, leases.go). A frame that a newer config
+	// overtook while it was handled is refused instead: SetConfig makes
+	// the newer term known before it makes this replica a primary, so
+	// under mu either the term is known here, or the fence starts now.
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if known := r.rc.Shard.Meta().KnownTerm; known > req.Term {
+		return nil, ErrStaleTerm{Known: known}
+	}
+	r.lastAccept = time.Now()
+	return resp, nil
+}
+
+// handleFrame applies one frame. Caller holds hmu.
+func (r *Replica) handleFrame(ctx context.Context, req *ReplicateReq) (*ReplicateResp, error) {
 	sh := r.rc.Shard
 	m := sh.Meta()
 	if req.UUID != "" && req.UUID != m.UUID {
@@ -1436,8 +1488,8 @@ func (r *Replica) Status() ReplicaStatus {
 }
 
 // ServesReads reports whether this replica may answer reads: its latest
-// known config lists it as in sync, and it is the primary holding its
-// membership lease, or a backup holding a read lease (leases.go).
+// known config lists it as in sync, and it is the primary with read
+// authority, or a backup holding a read lease (leases.go).
 func (r *Replica) ServesReads() bool {
 	leaseOK := r.rc.Env.LeaseValid()
 	r.mu.Lock()
@@ -1445,17 +1497,18 @@ func (r *Replica) ServesReads() bool {
 	if r.cfg == nil || !r.cfg.IsInSync(r.rc.Self) {
 		return false
 	}
+	now := time.Now()
 	if r.primary && r.cfg.Primary == r.rc.Self {
-		return leaseOK
+		return leaseOK && r.authorityLocked(now)
 	}
-	return time.Now().Before(r.readUntil)
+	return now.Before(r.readUntil)
 }
 
-// ServesPrimaryReads is nil if this replica may answer a realtime get:
-// it is the primary of its current config and holds a valid membership
-// lease (the fence a new primary's promotion waits out). A deposed
-// primary whose view has not caught up, a zombie cut off from Tube,
-// must not answer with values older than the new primary's writes.
+// ServesPrimaryReads is nil if this replica may take a realtime get: it
+// is the primary of its current config and holds a valid membership
+// lease. That alone does not let it answer: a deposed primary whose view
+// has not caught up passes. ReadCommitted answers only with read
+// authority (serveReads).
 func (r *Replica) ServesPrimaryReads() error {
 	r.mu.Lock()
 	ok := r.primary && r.cfg != nil && r.cfg.Primary == r.rc.Self
