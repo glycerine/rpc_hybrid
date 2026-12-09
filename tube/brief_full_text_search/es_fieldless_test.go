@@ -173,3 +173,20 @@ func TestES_WildcardSearchIsNarrowed(t *testing.T) {
 		"title:nosuchword*": {0, 0},
 	})
 }
+
+// A phrase search reads its words' positions from the index (term
+// vectors) instead of analyzing each candidate's text again, with the
+// same answers: a stop word keeps its place ("about the leader" matches
+// "about the leader election"; "about leader" does not).
+func TestES_PhraseSearchUsesPositions(t *testing.T) {
+	do, ixs := narrowFixture(t)
+	checkNarrowed(t, do, ixs, map[string][2]int{
+		`"leader election"`:             {4, 4},
+		`"about the leader"`:            {4, 4},
+		`"about leader"`:                {0, 4},
+		`"election leader"`:             {0, 4},
+		`"replication and families"`:    {10, 10},
+		`"replication families" leader`: {4, 14}, // "and" keeps its place
+		`body:"the leader election"`:    {4, 4},
+	})
+}
