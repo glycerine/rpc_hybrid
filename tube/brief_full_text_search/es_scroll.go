@@ -87,9 +87,9 @@ func scrollNextShard(n *Node, lr *localReplica, q *ESScanRPC) (*ESScanResp, erro
 	resp := &ESScanResp{}
 	end := min(cur.pos+max(q.Size, 0), len(cur.refs))
 	for _, ref := range cur.refs[cur.pos:end] {
-		rec, _ := view.asOfPit(ref.Doc.ID)
-		if view.err != nil {
-			return nil, view.err
+		rec, err := view.recAsOfPit(ref.Doc.ID)
+		if err != nil {
+			return nil, err
 		}
 		if rec == nil {
 			continue // not in the PIT: cannot happen, it matched there
@@ -112,6 +112,36 @@ func scrollNextShard(n *Node, lr *localReplica, q *ESScanRPC) (*ESScanResp, erro
 	}
 	cur.pos = end
 	return resp, nil
+}
+
+// recAsOfPit is the document id as of the view's PIT, its source read
+// but not decoded (a page sends the stored bytes; decoding, and keeping
+// in the source cache, would only cost); nil if it was absent then.
+func (v *esIxView) recAsOfPit(id string) (*DocRec, error) {
+	if v.before == nil && v.err == nil {
+		v.before, v.err = v.pit.changedSince(v.sh)
+	}
+	if v.err != nil {
+		return nil, v.err
+	}
+	if d, changed := v.before[id]; changed {
+		return d, nil
+	}
+	head, err := v.sh.docHead(id)
+	if err != nil || head == nil {
+		return nil, err
+	}
+	if head.Source == nil {
+		if !v.sh.rlockDB() {
+			return nil, ErrClosed
+		}
+		err := loadSource(v.sh.db, head)
+		v.sh.dbmu.RUnlock()
+		if err != nil {
+			return nil, err
+		}
+	}
+	return head, nil
 }
 
 // ---------------- coordinator ----------------
