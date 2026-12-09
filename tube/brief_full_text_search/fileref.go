@@ -46,6 +46,26 @@ func fileSource(p, rel string, body []byte) []byte {
 	return src
 }
 
+// FilesMappings are the ES mappings of an index of files (brief index,
+// brief copyin): the document fileSource makes, its text english
+// (stemmed, without stop words), its url a keyword, and its path both.
+const FilesMappings = `{"properties":{` +
+	`"title":{"type":"text","analyzer":"english","fields":{"keyword":{"type":"keyword","ignore_above":256}}},` +
+	`"url":{"type":"keyword"},` +
+	`"path":{"type":"text","fields":{"keyword":{"type":"keyword","ignore_above":1024}}},` +
+	`"body":{"type":"text","analyzer":"english"}}}`
+
+// FilesIndexBody is the ES create-index body of an index of files with
+// shards shards (0: the default).
+func FilesIndexBody(shards int) []byte {
+	settings := map[string]any{}
+	if shards > 0 {
+		settings["index.number_of_shards"] = shards
+	}
+	b, _ := json.Marshal(map[string]any{"settings": settings, "mappings": json.RawMessage(FilesMappings)})
+	return b
+}
+
 // FileRefDoc is the write of the file at absolute path p, shown as rel,
 // kept by path: Source is its document, read now, and Ref the file's
 // identity. A file that is not regular, is over MaxFileDocBytes or holds

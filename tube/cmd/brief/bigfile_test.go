@@ -49,7 +49,7 @@ func TestIndex_FilesUpTo100MB(t *testing.T) {
 	if code != 0 || !strings.Contains(out.String(), "indexed 1 files") || !strings.Contains(errb.String(), "over.txt") || !strings.Contains(errb.String(), "100 MB") {
 		t.Fatalf("exit %d\nstdout: %s\nstderr: %s", code, out.String(), errb.String())
 	}
-	if s := mustAdmin(t, base, "search", "big", "needlenear"); !strings.Contains(s, `"total": 1`) {
+	if s := mustAdmin(t, base, "search", "big", "needlenear"); !strings.Contains(s, `"value": 1`) {
 		t.Fatalf("the near-limit file is not found: %.300s", s)
 	}
 }

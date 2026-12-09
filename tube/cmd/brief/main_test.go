@@ -81,7 +81,7 @@ func TestAdmin_IndexDocSearchLifecycle(t *testing.T) {
 		t.Fatalf("get: %s", out)
 	}
 	out = mustAdmin(t, base, "search", "books", "gophers")
-	if !strings.Contains(out, `"total": 2`) {
+	if !strings.Contains(out, `"value": 2`) {
 		t.Fatalf("search: %s", out)
 	}
 	out = mustAdmin(t, base, "search", "books", "consensus", "-size", "1")
@@ -130,7 +130,7 @@ func TestAdmin_BulkAndLoad(t *testing.T) {
 		t.Fatalf("load: %s", out)
 	}
 	out = mustAdmin(t, base, "search", "files", "gamma")
-	if !strings.Contains(out, `"total": 2`) {
+	if !strings.Contains(out, `"value": 2`) {
 		t.Fatalf("search loaded: %s", out)
 	}
 	for _, c := range []string{"health", "nodes", "shards", "copysets"} {
@@ -175,16 +175,16 @@ func TestServeLocal(t *testing.T) {
 	if total := sr["hits"].(map[string]any)["total"].(map[string]any)["value"].(float64); total == 0 {
 		t.Fatal("sample corpus not searchable through the ES API")
 	}
-	// Brief's own API is under /_brief
-	resp, err = http.Get(urls[0] + "/_brief/docs/_search?q=" + url.QueryEscape("replication"))
+	// Brief's own API, under /_brief, says where the node keeps its data
+	resp, err = http.Get(urls[0] + "/_brief/")
 	if err != nil {
 		t.Fatal(err)
 	}
 	sr = nil
 	json.NewDecoder(resp.Body).Decode(&sr)
 	resp.Body.Close()
-	if total, _ := sr["hits"].(map[string]any)["total"].(float64); total == 0 {
-		t.Fatalf("sample corpus not searchable through /_brief: %v", sr)
+	if sr["name"] == nil {
+		t.Fatalf("no node name at /_brief/: %v", sr)
 	}
 	cancel()
 	select {
@@ -315,14 +315,14 @@ func TestIndex_FilesAndDirs(t *testing.T) {
 	if code != 0 || !strings.Contains(out, "indexed 4 files") {
 		t.Fatalf("exit %d\nstdout: %s\nstderr: %s", code, out, errs)
 	}
-	if out := mustAdmin(t, base, "search", "doc", "zebra"); !strings.Contains(out, `"total": 4`) {
+	if out := mustAdmin(t, base, "search", "doc", "zebra"); !strings.Contains(out, `"value": 4`) {
 		t.Fatalf("search: %s", out)
 	}
 	// indexing the same paths again replaces the documents, it does not add copies
 	if code, out, errs := index("doc", named, d1, d2); code != 0 {
 		t.Fatalf("re-index: exit %d\n%s\n%s", code, out, errs)
 	}
-	if out := mustAdmin(t, base, "search", "doc", "zebra"); !strings.Contains(out, `"total": 4`) {
+	if out := mustAdmin(t, base, "search", "doc", "zebra"); !strings.Contains(out, `"value": 4`) {
 		t.Fatalf("search after re-index: %s", out)
 	}
 	// usage errors: the index and at least one path are required
@@ -460,7 +460,7 @@ func TestIndex_ProgressVerboseAndReasons(t *testing.T) {
 		{Op: brief.OpIndex, ID: "good", Source: []byte(`{"t":"ok"}`)},
 		{Op: brief.OpIndex, ID: "bad", Source: []byte(`[1,2]`)},
 	}, &eb)
-	if err == nil || !strings.Contains(eb.String(), "bad") || !strings.Contains(eb.String(), "JSON object") {
+	if err == nil || !strings.Contains(eb.String(), "bad") || !strings.Contains(eb.String(), "document_parsing_exception") {
 		t.Fatalf("item failure without its reason: err %v, stderr %q", err, eb.String())
 	}
 

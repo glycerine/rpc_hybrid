@@ -52,7 +52,7 @@ func TestIngestKeepsOutOfTheNodesStorage(t *testing.T) {
 			t.Fatalf("%v: exit %d, want a refusal naming the storage\nstdout: %s\nstderr: %s", args, code, out, errs)
 		}
 	}
-	if out := mustAdmin(t, base, "search", "doc", "zebra"); !strings.Contains(out, `"total": 1`) {
+	if out := mustAdmin(t, base, "search", "doc", "zebra"); !strings.Contains(out, `"value": 1`) {
 		t.Fatalf("documents from storage got in: %s", out)
 	}
 }

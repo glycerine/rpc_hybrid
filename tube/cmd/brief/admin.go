@@ -23,7 +23,7 @@ cluster:
   health | nodes | indices | shards | copysets
   drain <node> | undrain <node>         replace a live node with a spare, or cancel
 indexes:
-  create <index> [-shards N] [-mapping file.json]
+  create <index> [-shards N] [-mapping mappings.json]   (ES mappings)
   delete <index>
 documents:
   put <index> <id> <json | @file>
@@ -61,7 +61,7 @@ func adminCmd(ctx context.Context, args []string, stdin io.Reader, stdout, stder
 	fs.SetOutput(stderr)
 	base := fs.String("url", envOr("BRIEF_URL", "http://127.0.0.1:9200"), "a node's HTTP API base URL ($BRIEF_URL)")
 	shards := fs.Int("shards", 0, "shards for create/load (power of two)")
-	mappingFile := fs.String("mapping", "", "bleve mapping JSON file for create")
+	mappingFile := fs.String("mapping", "", "create: a JSON file of the index's ES mappings")
 	size := fs.Int("size", 10, "search: hits to return")
 	from := fs.Int("from", 0, "search: offset of the first hit")
 	exts := fs.String("ext", "", "load: comma-separated file extensions (default: common text types)")
@@ -85,13 +85,19 @@ func adminCmd(ctx context.Context, args []string, stdin io.Reader, stdout, stder
 	switch pos[0] {
 	case "health":
 		err = a.show(ctx, "GET", "/_cluster/health", nil)
-	case "nodes", "indices", "shards", "copysets":
-		err = a.show(ctx, "GET", "/_cat/"+pos[0], nil)
+	case "nodes", "indices", "shards":
+		err = a.show(ctx, "GET", "/_cat/"+pos[0]+"?format=json", nil)
+	case "copysets": // Brief's own: no place in the OpenSearch API
+		err = a.show(ctx, "GET", brief.NativePrefix+"/_cat/copysets", nil)
 	case "create":
 		if !need(1) {
 			return 2
 		}
-		body := map[string]any{"settings": map[string]any{"shards": *shards}}
+		settings := map[string]any{}
+		if *shards > 0 {
+			settings["index.number_of_shards"] = *shards
+		}
+		body := map[string]any{"settings": settings}
 		if *mappingFile != "" {
 			m, rerr := os.ReadFile(*mappingFile)
 			if rerr != nil {
@@ -197,10 +203,9 @@ func docPath(index, id string) string {
 }
 
 // do sends a request; a non-2xx status is an error carrying the reply.
+// The commands use the OpenSearch API at the root; Brief's own API, under
+// /_brief, serves only what that has no place for (data_dir, drain).
 func (a *adminClient) do(ctx context.Context, method, path string, body []byte, ctype string) ([]byte, error) {
-	if !strings.HasPrefix(path, brief.NativePrefix+"/") {
-		path = brief.NativePrefix + path // the admin commands use Brief's own API
-	}
 	return a.doRoot(ctx, method, path, body, ctype)
 }
 
@@ -208,7 +213,7 @@ func (a *adminClient) do(ctx context.Context, method, path string, body []byte, 
 // data directory, data_dir at /_brief/), so ingest can keep out of it.
 // A node keeping everything in memory reports none.
 func (a *adminClient) storageDirs(ctx context.Context) ([]string, error) {
-	out, err := a.do(ctx, "GET", "/", nil, "")
+	out, err := a.do(ctx, "GET", brief.NativePrefix+"/", nil, "")
 	if err != nil {
 		return nil, fmt.Errorf("asking the node for its data directory: %w", err)
 	}
@@ -237,8 +242,7 @@ func (a *adminClient) outsideStorage(ctx context.Context, path string) error {
 	return brief.CheckOutside(path, ex)
 }
 
-// doRoot is do without the /_brief prefix: path is taken as given, so a
-// path outside /_brief reaches the OpenSearch API at the root.
+// doRoot sends a request to path as given.
 func (a *adminClient) doRoot(ctx context.Context, method, path string, body []byte, ctype string) ([]byte, error) {
 	req, err := http.NewRequestWithContext(ctx, method, a.base+path, bytes.NewReader(body))
 	if err != nil {
@@ -403,9 +407,10 @@ func (a *adminClient) loadDocs(ctx context.Context, index string, shards int, do
 	return nil
 }
 
-// ensureIndex creates index unless it exists.
+// ensureIndex creates index, an index of files (brief.FilesMappings),
+// unless it exists.
 func (a *adminClient) ensureIndex(ctx context.Context, index string, shards int) error {
-	body, _ := json.Marshal(map[string]any{"settings": map[string]any{"shards": shards}})
+	body := brief.FilesIndexBody(shards)
 	if _, err := a.do(ctx, "PUT", "/"+url.PathEscape(index), body, "application/json"); err != nil && !strings.Contains(err.Error(), "already_exists") {
 		return err
 	}
@@ -413,8 +418,8 @@ func (a *adminClient) ensureIndex(ctx context.Context, index string, shards int)
 }
 
 // docBatcher packs documents into bulk bodies of at most batchDocs
-// documents or about batchBytes bytes, well under the native API's body
-// limit (brief.MaxHTTPBody).
+// documents or about batchBytes bytes, well under the ES API's body
+// limit (ESConfig.MaxBody).
 type docBatcher struct {
 	cur  bytes.Buffer
 	n    int
