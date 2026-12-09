@@ -1,6 +1,7 @@
 .PHONY: all wasm rr replay tla tla-profiles tla-traces
 all:
 	##go generate
+	cd cmd/brief; go install
 	cd cmd/tube; go install
 	cd cmd/tup; go install
 	cd cmd/tubels; go install
@@ -11,7 +12,6 @@ all:
 	cd cmd/zeus; go install
 	cd cmd/zup; go install
 	cd cmd/hermup; go install
-	cd cmd/brief; go install
 
 wasm:
 	GOTRACEBACK=all GOEXPERIMENT=synctest GOOS=wasip1 GOARCH=wasm  goj test -c -o tube.test.wasm -tags goj -tags synctest
