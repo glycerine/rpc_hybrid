@@ -87,12 +87,6 @@ func (r *Replica) authorityLocked(now time.Time) bool {
 	return true
 }
 
-func (r *Replica) readAuthority() bool {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	return r.authorityLocked(time.Now())
-}
-
 // fenceLocked is the time before which this replica, as a primary,
 // acknowledges nothing: twice the lease bound after the last frame it
 // took. r.mu held.
@@ -141,8 +135,8 @@ func (r *Replica) noteAnswer(peer NodeID, term int64, sent time.Time, resp *Repl
 // answered no frame for ReplicaTimeout: without its answers this primary
 // has no read authority and grants no leases, so nothing could read the
 // shard until a write came to shrink it. It runs on the writer
-// goroutine, between batches.
-func (r *Replica) dropSilent() {
+// goroutine. The error is the first shrink's that failed.
+func (r *Replica) dropSilent() error {
 	now := time.Now()
 	var silent []NodeID
 	r.mu.Lock()
@@ -168,9 +162,10 @@ func (r *Replica) dropSilent() {
 	r.mu.Unlock()
 	for _, b := range silent {
 		if err := r.shrink(b); err != nil {
-			return
+			return err
 		}
 	}
+	return nil
 }
 
 // takeLease stamps a backup's answer and takes the lease the request

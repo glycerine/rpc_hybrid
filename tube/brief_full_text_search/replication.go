@@ -574,17 +574,28 @@ func (r *Replica) processBatch(stop chan struct{}, jobs []*writeJob) {
 		finish(jobs, err)
 		return
 	}
-	if len(ops) > 0 {
+	// An item that produced no op (a create of a document that exists,
+	// a delete of one that does not, a failed if_seq_no) is answered from
+	// the documents here: a read. Like a realtime get it waits until all
+	// that is applied here is committed, and for read authority.
+	noop := len(ops) < len(reqs)
+	switch {
+	case len(ops) > 0:
 		end := ops[len(ops)-1].Seq
 		r.wakePumps()
 		bytes := 0
 		for i := range ops {
 			bytes += ops[i].size()
 		}
-		if err := r.waitInSync(stop, end, transferAllowance(bytes)); err != nil {
+		if err := r.waitInSync(stop, end, transferAllowance(bytes), noop); err != nil {
 			// the ops are applied here and may be on a backup that
 			// becomes primary: a retry could apply them twice
 			finish(jobs, fmt.Errorf("%w (%v)", ErrOutcomeUnknown, err))
+			return
+		}
+	case noop:
+		if err := r.waitInSync(stop, r.rc.Shard.Meta().LCP, 0, true); err != nil {
+			finish(jobs, ErrNotPrimary{}) // nothing was applied: retry on the next primary
 			return
 		}
 	}
@@ -610,12 +621,8 @@ func (r *Replica) serveReads(stop chan struct{}, reads []*writeJob) {
 	var err error
 	if !r.rc.Env.LeaseValid() {
 		err = ErrNotPrimary{}
-	} else if werr := r.waitInSync(stop, r.rc.Shard.Meta().LCP, 0); werr != nil {
+	} else if werr := r.waitInSync(stop, r.rc.Shard.Meta().LCP, 0, true); werr != nil {
 		err = ErrNotPrimary{} // nothing was applied: retry on the next primary
-	} else if !r.readAuthority() {
-		// the backups have not answered lately: a newer primary may be
-		// acknowledging writes this one never sees (leases.go)
-		err = ErrNotPrimary{}
 	}
 	for _, j := range reads {
 		if err != nil {
@@ -673,7 +680,10 @@ func (r *Replica) wakePumps() {
 // the time allowed to move a large batch: transferAllowance) is removed
 // from the in-sync set by CAS; only after that CAS succeeds does the wait
 // stop requiring it (PacificA rule; TLA+ PrimaryShrink).
-func (r *Replica) waitInSync(stop chan struct{}, end uint64, extra time.Duration) error {
+//
+// With read, the caller will answer from the documents here: the wait
+// also needs read authority (leases.go) when it returns.
+func (r *Replica) waitInSync(stop chan struct{}, end uint64, extra time.Duration, read bool) error {
 	start := time.Now()
 	timeout := r.t.ReplicaTimeout + extra
 	for {
@@ -696,13 +706,22 @@ func (r *Replica) waitInSync(stop chan struct{}, end uint64, extra time.Duration
 		// write, or its read lease must run out first (leases.go)
 		now := time.Now()
 		leased, leaseOut := r.leaseBlockersLocked(end, now)
+		stale := read && !r.authorityLocked(now)
 		ch := r.progress
 		r.mu.Unlock()
-		if len(lagging) == 0 && !leased {
+		if len(lagging) == 0 && !leased && !stale {
 			return nil
 		}
 		if !r.rc.Env.LeaseValid() {
 			return ErrNotPrimary{}
+		}
+		if stale {
+			// a backup that has answered nothing for ReplicaTimeout is
+			// shrunk; a deposed primary learns here that it is one
+			var np ErrNotPrimary
+			if err := r.dropSilent(); errors.As(err, &np) {
+				return err
+			}
 		}
 		if len(lagging) > 0 && time.Since(start) >= timeout {
 			for _, b := range lagging {
@@ -723,6 +742,9 @@ func (r *Replica) waitInSync(stop chan struct{}, end uint64, extra time.Duration
 		}
 		if leased {
 			wait = min(wait, leaseOut.Sub(now))
+		}
+		if stale {
+			wait = min(wait, r.t.Heartbeat)
 		}
 		timer := time.NewTimer(wait)
 		select {
