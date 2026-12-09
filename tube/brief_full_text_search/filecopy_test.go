@@ -793,3 +793,58 @@ func TestFileCopy_LateEndOfEarlierTryIsRefused(t *testing.T) {
 		t.Fatalf("the late end frame of an earlier try consumed the staging directory of the copy in progress: %v", err)
 	}
 }
+
+// A store whose commits are acknowledged before they are synced (async
+// durability) says, when it is opened after a stop that was not clean,
+// that it may have lost some of them. After a clean close it has not,
+// and neither has a store that syncs every commit.
+func TestShard_KnowsItMayHaveLostOps(t *testing.T) {
+	root := t.TempDir()
+	for _, async := range []bool{true, false} {
+		dir := filepath.Join(root, fmt.Sprintf("live-%v", async))
+		sh := diskShard(t, dir, "u1")
+		sh.SetDurability(async, time.Hour)
+		for i := 0; i < 5; i++ {
+			mustApply(t, sh, 3, WriteReq{Op: OpIndex, ID: fmt.Sprintf("d%d", i), Source: []byte(`{"w":"x"}`)})
+		}
+		// the store as a crash now leaves it: its files, never closed
+		snap := filepath.Join(root, fmt.Sprintf("snap-%v", async))
+		img, err := sh.SnapshotDocs(snap)
+		if err != nil {
+			t.Fatal(err)
+		}
+		crashed := filepath.Join(root, fmt.Sprintf("crashed-%v", async))
+		copyTree(t, snap, filepath.Join(crashed, filepath.Base(sh.docsDir())))
+		if err := img.End(); err != nil {
+			t.Fatal(err)
+		}
+		if err := sh.Close(); err != nil {
+			t.Fatal(err)
+		}
+		reopen := func(dir string, want bool, what string) *Shard {
+			t.Helper()
+			sh := diskShard(t, dir, "u1")
+			if got := sh.MayHaveLostOps(); got != want {
+				sh.Close()
+				t.Fatalf("async %v, %s: MayHaveLostOps = %v, want %v", async, what, got, want)
+			}
+			return sh
+		}
+		reopen(dir, false, "after a clean close").Close()
+		reopen(dir, false, "after a second clean close").Close()
+		reopen(crashed, async, "after a crash").Close()
+		if !async {
+			continue
+		}
+		// a clean close does not undo it: the replica has to (FoundOps)
+		cr := reopen(crashed, true, "after a crash, then a clean close")
+		cr.FoundOps()
+		cr.Close()
+		cr = reopen(crashed, false, "once its replica has dealt with it")
+		// and the store is async still: a crash now loses commits again
+		if !cr.Meta().Async {
+			t.Fatal("the store forgot that its commits are not synced")
+		}
+		cr.Close()
+	}
+}

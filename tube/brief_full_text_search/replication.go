@@ -235,6 +235,11 @@ type Replica struct {
 	// until twice the lease bound after it (the fence, leases.go).
 	lastAccept time.Time
 	termSince  time.Time // primary: when it took up its current term
+	// lost: this replica's store may lack ops it acknowledged before it
+	// last stopped. Until the record has it out of the in-sync set it is
+	// no primary and takes no frame; leaving: it is getting itself out
+	// (lostops.go).
+	lost, leaving bool
 	// want is the backups this primary is joining, by the term it
 	// started to count them in: needed like in-sync ones from before the
 	// join CAS is sent until a newer config is loaded (leases.go)
@@ -262,6 +267,7 @@ func NewReplica(rc ReplicaConfig) *Replica {
 		// replica may have taken a frame, or granted a lease, just now
 		r.lastAccept = time.Now()
 	}
+	r.lost = rc.Shard.MayHaveLostOps()
 	return r
 }
 
@@ -345,9 +351,11 @@ func (r *Replica) SetConfig(cfg *ShardCfg, members []NodeID) {
 	}
 	r.cfg = cfg.clone()
 	r.members = slices.Clone(members)
+	r.lostLocked()
 	// a primary only of the newest term it has seen: once it has taken a
-	// frame of a newer one, an older config cannot make it a primary
-	am := cfg.Primary == r.rc.Self && r.rc.Shard.Meta().KnownTerm == cfg.Term
+	// frame of a newer one, an older config cannot make it a primary; and
+	// not with a store that may lack what it acknowledged (lostops.go)
+	am := cfg.Primary == r.rc.Self && r.rc.Shard.Meta().KnownTerm == cfg.Term && !r.lost
 	switch {
 	case am && !r.primary:
 		r.startPrimaryLocked()
@@ -1455,9 +1463,13 @@ func (r *Replica) handleFrame(ctx context.Context, req *ReplicateReq) (*Replicat
 	}
 	r.mu.Lock()
 	selfPrimary := r.primary && r.term == req.Term
+	lost := r.lost
 	r.mu.Unlock()
 	if selfPrimary {
 		return nil, errors.New("brief: two primaries claim the same term")
+	}
+	if lost {
+		return nil, errLostOps
 	}
 	var err error
 	switch req.Kind {

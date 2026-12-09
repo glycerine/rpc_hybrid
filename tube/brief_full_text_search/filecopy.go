@@ -303,6 +303,7 @@ func (s *Shard) InstallDocStore(staging string, term int64, gcp, wantLCP uint64)
 	}
 	os.RemoveAll(prev)
 	nm := img
+	nm.Clean, nm.Async = false, s.meta.Async // this store's, not the giver's
 	nm.GCP = min(max(gcp, nm.GCP), nm.LCP)
 	if nm.OplogLow > nm.GCP+1 {
 		// resync keeps ops below the floor as committed (TLC FloorIsCommitted)

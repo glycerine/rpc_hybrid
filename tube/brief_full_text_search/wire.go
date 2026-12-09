@@ -118,6 +118,14 @@ type ShardMeta struct {
 	// Format is the store's record format (storeFormat*); 0 in a store
 	// written before formats were recorded (storeFormatInline)
 	Format int `json:"format,omitempty" zid:"8"`
+	// Clean: the store was closed with every commit synced. False while
+	// the store is open (cleared, and synced, when it is opened).
+	Clean bool `json:"clean,omitempty" zid:"9"`
+	// Async: the store's commits are acknowledged before they are synced
+	// (Shard.SetDurability); synced itself before the first such commit.
+	// A store found with Async and without Clean was stopped with
+	// commits unsynced: Shard.MayHaveLostOps.
+	Async bool `json:"async,omitempty" zid:"10"`
 }
 
 // ReplicateReq is a primary-to-replica frame (method "replicate").

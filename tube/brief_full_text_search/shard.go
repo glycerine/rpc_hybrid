@@ -308,6 +308,16 @@ func OpenShard(cfg ShardConfig) (*Shard, error) {
 				return nil, err
 			}
 		}
+		// stopped without a clean close while its commits were not synced:
+		// some of the last may be gone (MayHaveLostOps)
+		s.lostOps.Store(s.meta.Async && !s.meta.Clean)
+		if s.meta.Clean {
+			s.meta.Clean = false // synced: s.async is not set yet
+			if err := s.update(func(tx *storeTx) error { return putMeta(tx, &s.meta) }); err != nil {
+				s.db.Close()
+				return nil, err
+			}
+		}
 	} else {
 		s.meta = ShardMeta{Index: cfg.Key.Index, Shard: cfg.Key.Shard, UUID: cfg.UUID, OplogLow: 1, Format: writeFormat(cfg)}
 		if err := s.update(func(tx *storeTx) error { return putMeta(tx, &s.meta) }); err != nil {
@@ -549,8 +559,14 @@ func (s *Shard) Meta() ShardMeta {
 
 // MayHaveLostOps reports whether this store was opened after a stop that
 // was not clean while its commits were not synced (async durability): it
-// may lack ops it held, and acknowledged, before it stopped.
+// may lack ops it held, and acknowledged, before it stopped. Its replica
+// then leaves the shard's in-sync set before it does anything else
+// (lostops.go), and says so here (FoundOps).
 func (s *Shard) MayHaveLostOps() bool { return s.lostOps.Load() }
+
+// FoundOps: the replica is out of the in-sync set, or is all that is
+// left of it; whatever this store lacks no longer matters.
+func (s *Shard) FoundOps() { s.lostOps.Store(false) }
 
 // Key returns the shard key.
 func (s *Shard) Key() ShardKey { return s.cfg.Key }
@@ -627,11 +643,32 @@ func (s *Shard) update(fn func(tx *storeTx) error) error {
 // acked (async false, the default), or, async, synced together every
 // syncEvery (an acked write then survives R-1 process crashes but not
 // R-1 simultaneous power losses). Close syncs in either case.
+//
+// The store records the mode (ShardMeta.Async), in a synced commit before
+// the first commit that is not: a store opened after a stop that was not
+// clean then knows whether it may have lost commits (MayHaveLostOps).
 func (s *Shard) SetDurability(async bool, syncEvery time.Duration) {
 	if syncEvery <= 0 {
 		syncEvery = DefaultSyncInterval
 	}
 	s.syncEvery.Store(int64(syncEvery))
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.isClosed() {
+		return
+	}
+	if s.meta.Async == async {
+		s.async.Store(async)
+		return
+	}
+	s.async.Store(false) // this commit is synced, and with it all before
+	nm := s.meta
+	nm.Async = async
+	if err := s.commitMeta(&nm, nil); err != nil {
+		log.Printf("brief: shard %v: set durability: %v", s.cfg.Key, err)
+		s.async.Store(s.meta.Async)
+		return
+	}
 	s.async.Store(async)
 }
 
@@ -1373,7 +1410,7 @@ func (s *Shard) ResetForCopy() error {
 		s.mu.Unlock()
 		return err
 	}
-	nm := ShardMeta{Index: s.meta.Index, Shard: s.meta.Shard, UUID: s.meta.UUID, KnownTerm: s.meta.KnownTerm, OplogLow: 1}
+	nm := ShardMeta{Index: s.meta.Index, Shard: s.meta.Shard, UUID: s.meta.UUID, KnownTerm: s.meta.KnownTerm, OplogLow: 1, Async: s.meta.Async}
 	err := s.commitMeta(&nm, nil)
 	s.mu.Unlock()
 	if err != nil {
@@ -1656,6 +1693,9 @@ func (s *Shard) Close() error {
 		theSourceCache.dropShard(s)
 		s.mu.Lock()
 		nm := s.meta
+		// clean, unless it still may lack ops from an earlier stop that
+		// was not: its replica has not dealt with that yet
+		nm.Clean = !s.lostOps.Load()
 		err = s.commitMeta(&nm, nil)
 		close(s.closed)
 		s.mu.Unlock()
