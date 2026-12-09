@@ -77,7 +77,7 @@ takes, to be added to the test, and fixed where they fail:
 
 | # | Flow | Status |
 |---|---|---|
-| 15 | `full` passes after #4. Still to add: the 16 plugins' home pages: Index Management, Alerting, Query Workbench (SQL/PPL), Observability notebooks, Notifications, Reports | **TODO** |
+| 15 | `full`: the pages of the bundled plugins whose server side Brief serves: Index Management (indices, policies), Alerting (dashboard, monitors), Query Workbench, Notebooks, Notifications, Reports | **DONE** 27152a61 |
 | 16 | Discover: PPL and SQL through query enhancements (`/api/enhancements/search/{ppl,sql}`) | **DONE** 7b4a8932 |
 | 16b | Discover in the browser with a DQL query, a Lucene query, a filter pill, a field's top values | **TODO** |
 | 17 | Index pattern management: create a pattern and read its fields | **DONE** 7b4a8932; a scripted field in the browser is still **TODO** |
