@@ -15,6 +15,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"time"
 	"unicode"
@@ -409,18 +410,30 @@ func (e *esEnv) tokens(d *esDoc, path string) []string {
 		d.toks = map[string][]string{}
 	}
 	var t []string
+	a := e.field(path).indexAnalyzer()
 	for _, v := range e.docValues(d, path) {
-		t = append(t, analyze(scalarString(v))...)
+		t = append(t, a.terms(scalarString(v))...)
 		t = append(t, "\x00") // position gap between values
 	}
 	d.toks[path] = t
 	return t
 }
 
+// noGaps is toks without the tokens that are no terms (esGap).
+func noGaps(toks []string) []string {
+	out := make([]string, 0, len(toks))
+	for _, t := range toks {
+		if !esGap(t) {
+			out = append(out, t)
+		}
+	}
+	return out
+}
+
 func realLen(toks []string) int {
 	n := 0
 	for _, t := range toks {
-		if t != "\x00" {
+		if !esGap(t) {
 			n++
 		}
 	}
@@ -608,7 +621,7 @@ func (e *esEnv) prefixTerms(field, p string) []string {
 	if e.stats != nil {
 		for _, d := range e.stats.allDocs() {
 			for _, t := range e.tokens(d, field) {
-				if t != "\x00" && strings.HasPrefix(t, p) {
+				if !esGap(t) && strings.HasPrefix(t, p) {
 					set[t] = true
 				}
 			}
@@ -1472,7 +1485,7 @@ func patternQuery(kind, field, pat string, ci bool, boost float64) (esQuery, err
 		case field == "_index":
 			cands = []string{d.index}
 		case isText(f):
-			cands = e.tokens(d, field)
+			cands = noGaps(e.tokens(d, field))
 		default:
 			for _, v := range e.docValues(d, field) {
 				cands = append(cands, scalarString(v))
@@ -1496,7 +1509,7 @@ func fuzzyQuery(field, val string, boost float64) esQuery {
 		}
 		var cands []string
 		if isText(f) {
-			cands = e.tokens(d, field)
+			cands = noGaps(e.tokens(d, field))
 		} else {
 			for _, v := range e.docValues(d, field) {
 				cands = append(cands, scalarString(v))
@@ -1553,8 +1566,19 @@ func matchQuery(kind string, fields []string, p map[string]any) (esQuery, error)
 	zeroAll := scalarString(p["zero_terms_query"]) == "all"
 	lenient := p["lenient"] == true
 	tie, _ := strconv.ParseFloat(scalarString(p["tie_breaker"]), 64)
-	// the query's terms: the same for every document (only read)
-	qtext := analyze(text)
+	// the query's terms, by each field's search analyzer: the same for
+	// every document (only read)
+	var qcache sync.Map // *esAnalyzer -> [2][]string{terms, phrase terms}
+	qterms := func(f *esField) ([]string, []string) {
+		a := f.searchAnalyzer()
+		if v, ok := qcache.Load(a); ok {
+			t := v.([2][]string)
+			return t[0], t[1]
+		}
+		t := [2][]string{a.queryTerms(text), a.phraseTerms(text)}
+		qcache.Store(a, t)
+		return t[0], t[1]
+	}
 	one := func(field string) qFunc {
 		fboost := 1.0
 		if i := strings.Index(field, "^"); i > 0 {
@@ -1608,11 +1632,15 @@ func matchQuery(kind string, fields []string, p map[string]any) (esQuery, error)
 				}
 				return false, 0
 			}
-			qt := qtext
+			qt, qp := qterms(f)
 			if len(qt) == 0 {
 				return zeroAll, 0
 			}
-			e.hlText(field, kind, qt, slop)
+			if kind == "match_phrase" || kind == "match_phrase_prefix" {
+				e.hlText(field, kind, qp, slop)
+			} else {
+				e.hlText(field, kind, qt, slop)
+			}
 			// the doc's tokens, made only if bleve cannot say (phrases,
 			// prefixes, a doc the view does not hold as stored)
 			var toks []string
@@ -1633,7 +1661,7 @@ func matchQuery(kind string, fields []string, p map[string]any) (esQuery, error)
 			switch kind {
 			case "match_phrase", "match_phrase_prefix":
 				prefix := kind == "match_phrase_prefix"
-				freq := phraseFreq(tokens(), qt, slop, prefix)
+				freq := phraseFreq(tokens(), qp, slop, prefix)
 				if freq == 0 {
 					return false, 0
 				}
@@ -1768,6 +1796,9 @@ func isKeyword(f *esField) bool {
 // for an exact match). Gaps between values end a phrase.
 func phraseFreq(toks, qt []string, slop int, prefix bool) float64 {
 	eq := func(x, t string, last bool) bool {
+		if t == esStopGap { // a stop word's place: any token there
+			return true
+		}
 		if prefix && last {
 			return strings.HasPrefix(x, t)
 		}
@@ -2243,7 +2274,7 @@ func qsWildcard(fields []string, w string, sum bool) (esQuery, error) {
 		case f == nil:
 		case isText(f):
 			e.hlPred(path, lower.MatchString)
-			for _, t := range e.tokens(d, path) {
+			for _, t := range noGaps(e.tokens(d, path)) {
 				if lower.MatchString(t) {
 					return true
 				}

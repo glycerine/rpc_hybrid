@@ -176,6 +176,18 @@ type esField struct {
 	Index       bool // false: index: false
 	Nested      string
 	Raw         map[string]any
+	// a text field's analyzers (es_analyzer.go); nil: standard
+	Analyzer, SearchAnalyzer *esAnalyzer
+}
+
+// setAnalyzers sets f's analyzers from its mapping.
+func (f *esField) setAnalyzers() {
+	if s, ok := f.Raw["analyzer"].(string); ok {
+		f.Analyzer = esAnalyzers[s]
+	}
+	if s, ok := f.Raw["search_analyzer"].(string); ok {
+		f.SearchAnalyzer = esAnalyzers[s]
+	}
 }
 
 // esFieldTable flattens mappings.properties into dotted paths.
@@ -206,6 +218,7 @@ func esFieldTable(mappings map[string]any) map[string]*esField {
 			}
 			f.Normalizer, _ = fm["normalizer"].(string)
 			f.Format, _ = fm["format"].(string)
+			f.setAnalyzers()
 			if typ == "alias" {
 				if target, _ := fm["path"].(string); target != "" {
 					f.Raw = map[string]any{"path": target}
@@ -228,6 +241,7 @@ func esFieldTable(mappings map[string]any) map[string]*esField {
 							sf.IgnoreAbove, _ = strconv.Atoi(scalarString(n))
 						}
 						sf.Normalizer, _ = fmm["normalizer"].(string)
+						sf.setAnalyzers()
 						out[sf.Path] = sf
 					}
 				}
@@ -853,6 +867,9 @@ func (a *esAPI) createIndex(ctx context.Context, name string, def *esIndexDef, a
 		return e
 	}
 	if e := knnPrepareIndex(def); e != nil { // knn_vector mappings, index.knn (os_knn.go)
+		return e
+	}
+	if e := checkAnalyzers(def.Mappings); e != nil { // es_analyzer.go
 		return e
 	}
 	shards := 1

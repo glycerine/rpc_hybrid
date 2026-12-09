@@ -137,7 +137,7 @@ func matchCands(kind, field string, p map[string]any) func(e *esEnv) ([]int32, b
 		if f == nil || !isText(f) {
 			return nil, false
 		}
-		qt := analyze(scalarString(p["query"]))
+		qt := f.searchAnalyzer().queryTerms(scalarString(p["query"]))
 		if len(qt) == 0 {
 			return nil, false
 		}

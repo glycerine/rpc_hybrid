@@ -100,6 +100,8 @@ func TestES_FieldAnalyzers(t *testing.T) {
 		{`{"match":{"en":"camps"}}`, "1,2"},
 		{`{"match":{"en":"the"}}`, ""},
 		{`{"match_phrase":{"en":"family camping"}}`, "2"},
+		{`{"match_phrase":{"en":"camps at the sea"}}`, "2"},
+		{`{"match_phrase":{"en":"camp sea"}}`, ""},
 		{`{"match":{"std":"family"}}`, "2"},
 		{`{"match":{"std":"the"}}`, "2"},
 		{`{"multi_match":{"query":"families","fields":["en","std"]}}`, "1,2"},
@@ -122,6 +124,11 @@ func TestES_FieldAnalyzers(t *testing.T) {
 		if got := foundIDs(t, out); got != c.want {
 			t.Errorf("%s: hits %q, want %q", c.query, got, c.want)
 		}
+	}
+	// the highlighter marks what the field's analyzer matched
+	_, out := do("POST", "/an/_search", `{"query":{"match":{"en":"family"}},"highlight":{"fields":{"en":{}}}}`)
+	if !strings.Contains(string(out), "<em>Families</em> went camping") || !strings.Contains(string(out), "A <em>family</em> camp") {
+		t.Fatalf("highlight: %s", out)
 	}
 	// an analyzer ES does not have is refused when the mapping is made
 	if code, out := do("PUT", "/bad", `{"mappings":{"properties":{"t":{"type":"text","analyzer":"klingon"}}}}`); code != 400 || !strings.Contains(string(out), "klingon") {

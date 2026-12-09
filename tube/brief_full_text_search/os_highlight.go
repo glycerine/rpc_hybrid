@@ -384,7 +384,7 @@ func hlField1(env *esEnv, d *esDoc, path string, ef *esField, ms []hlMatcher, re
 			}
 			continue
 		}
-		toks := analyzeSpans(rs)
+		toks := ef.indexAnalyzer().spans(rs)
 		hit := make([]bool, len(toks))
 		for _, m := range use {
 			if m.phrase != nil {
@@ -392,6 +392,9 @@ func hlField1(env *esEnv, d *esDoc, path string, ef *esField, ms []hlMatcher, re
 				continue
 			}
 			for k, t := range toks {
+				if t.Term == esStopGap {
+					continue
+				}
 				if m.pred != nil && m.pred(t.Term) || m.pred == nil && (t.Term == m.term || m.prefix && strings.HasPrefix(t.Term, m.term)) {
 					hit[k] = true
 				}
@@ -411,6 +414,9 @@ func hlField1(env *esEnv, d *esDoc, path string, ef *esField, ms []hlMatcher, re
 func hlPhraseMark(toks []hlTok, m hlMatcher, hit []bool) {
 	qt := m.phrase
 	eq := func(x, t string, last bool) bool {
+		if t == esStopGap { // a stop word's place: any token there
+			return true
+		}
 		if m.pfx && last {
 			return strings.HasPrefix(x, t)
 		}

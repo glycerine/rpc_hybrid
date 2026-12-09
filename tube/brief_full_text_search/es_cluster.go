@@ -986,6 +986,9 @@ func (a *esAPI) putMapping(q *esReq) error {
 			if err != nil {
 				return err
 			}
+			if e := checkAnalyzers(m); e != nil { // es_analyzer.go
+				return e
+			}
 			if limit := d.Settings["index.mapping.total_fields.limit"]; limit != "" {
 				if l, err := strconv.Atoi(limit); err == nil && len(esFieldTable(m)) > l {
 					return esErr(400, "illegal_argument_exception", "Limit of total fields [%d] has been exceeded", l)

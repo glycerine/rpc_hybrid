@@ -100,7 +100,7 @@ func esBleveDoc(id string, src map[string]any, fields map[string]*esField) *docu
 		}
 		if isText(f) {
 			for _, v := range vals {
-				tf := document.NewTextFieldCustom(p, nil, []byte(scalarString(v)), index.IndexField, esStdAnalyzer)
+				tf := document.NewTextFieldCustom(p, nil, []byte(scalarString(v)), index.IndexField, f.indexAnalyzer().ana)
 				tf.PackLocations()
 				doc.AddField(tf)
 			}
