@@ -28,6 +28,10 @@ var esDateLayouts = []string{
 	"2006-01-02T15:04",
 	"2006-01-02T15Z07:00",
 	"2006-01-02T15",
+	// a 'T' with the time left out (strict_date_optional_time's time is
+	// optional after it): OSD's flights sample data sends "2018-01-02T"
+	"2006-01-02TZ07:00",
+	"2006-01-02T",
 	"2006-01-02Z07:00",
 	"2006-01-02",
 	"2006-01",
