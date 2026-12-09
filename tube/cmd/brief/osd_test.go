@@ -452,6 +452,9 @@ type osdPage struct {
 	name, path, selector string
 	panels               bool
 	hits                 int64 // Discover: the hit count it must show; -1 or 0: not checked
+	// kb: Discover's columns are bytes and the scripted bytes_kb, which
+	// every row must show as bytes/1024
+	kb bool
 }
 
 // browse opens each page in headless Chrome and fails on what goes
@@ -564,6 +567,24 @@ func openPage(t *testing.T, browser *rod.Browser, base string, pg osdPage) {
 		}
 		if strings.ReplaceAll(shown, ",", "") != strconv.FormatInt(pg.hits, 10) {
 			note("Discover shows %q hits, want %d (Brief's own count)", shown, pg.hits)
+		}
+	}
+	if pg.kb {
+		// each row: time, bytes, bytes_kb
+		cells, _ := page.Elements(`td[data-test-subj="docTableField"]`)
+		rows := 0
+		for i := 0; i+2 < len(cells); i += 3 {
+			b, kb := cells[i+1].MustText(), cells[i+2].MustText()
+			bn, err1 := strconv.Atoi(strings.ReplaceAll(strings.TrimSpace(b), ",", ""))
+			kn, err2 := strconv.Atoi(strings.ReplaceAll(strings.TrimSpace(kb), ",", ""))
+			if err1 != nil || err2 != nil || kn != bn/1024 {
+				note("scripted field: row %d shows bytes %q, bytes_kb %q; want bytes/1024", rows, b, kb)
+				break
+			}
+			rows++
+		}
+		if rows == 0 && len(cells) < 3 {
+			note("scripted field: no rows (%d cells)", len(cells))
 		}
 	}
 	res, err := page.Eval(`() => {
@@ -711,7 +732,27 @@ func discoverQueries(t *testing.T, osd *osdAPI, backend string) []osdPage {
 			path: "/app/data-explorer/discover#?_a=(discover:(columns:!(_source),isDirty:!f,sort:!()),metadata:(indexPattern:'" + ip + "',view:discover))" +
 				"&_g=(filters:!(),refreshInterval:(pause:!t,value:0),time:(from:'" + from + "',to:'" + to + "'))&_q=(filters:!(" + filters + ")," + q + ")"}
 	}
+	// a scripted field, stored in the index pattern as OSD's management
+	// page stores it; Discover asks for it as script_fields
+	var so struct {
+		Version    string
+		Attributes struct{ Fields string }
+	}
+	_, body = osd.do("GET", "/api/saved_objects/index-pattern/"+ip, nil)
+	json.Unmarshal([]byte(body), &so)
+	var fields []any
+	json.Unmarshal([]byte(so.Attributes.Fields), &fields)
+	fields = append(fields, map[string]any{"name": "bytes_kb", "type": "number", "count": 0, "scripted": true,
+		"script": "doc['bytes'].value / 1024", "lang": "painless", "searchable": true, "aggregatable": true, "readFromDocValues": false})
+	fb, _ := json.Marshal(fields)
+	if st, body := osd.do("PUT", "/api/saved_objects/index-pattern/"+ip, map[string]any{"attributes": map[string]any{"fields": string(fb)}, "version": so.Version}); st != 200 {
+		t.Errorf("adding a scripted field: %d %s", st, clip(body, 300))
+	}
+	kb := page("discover: scripted field", "query:(language:kuery,query:'')", "", count(map[string]any{"match_all": map[string]any{}}))
+	kb.path = strings.Replace(kb.path, "columns:!(_source)", "columns:!(bytes,bytes_kb)", 1)
+	kb.kb = true
 	return []osdPage{
+		kb,
 		page("discover: DQL", "query:(language:kuery,query:'machine.os:ios')", "",
 			count(map[string]any{"match": map[string]any{"machine.os": "ios"}})),
 		page("discover: Lucene", "query:(language:lucene,query:'response:503')", "",
