@@ -79,7 +79,7 @@ func (d *webDemo) search(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, 400, out)
 		return
 	}
-	u := fmt.Sprintf("%s%s/%s/_search?q=%s&size=%d&from=%d", d.backend, NativePrefix, index, url.QueryEscape(q), DemoPageSize, (page-1)*DemoPageSize)
+	u := fmt.Sprintf("%s/%s/_search?q=%s&size=%d&from=%d&track_total_hits=true", d.backend, index, url.QueryEscape(q), DemoPageSize, (page-1)*DemoPageSize)
 	resp, err := d.client.Get(u)
 	if err != nil {
 		out.Error = "search backend unreachable: " + err.Error()
@@ -113,8 +113,10 @@ func (d *webDemo) search(w http.ResponseWriter, r *http.Request) {
 	var sr struct {
 		Took int64 `json:"took"`
 		Hits struct {
-			Total uint64 `json:"total"`
-			Hits  []struct {
+			Total struct {
+				Value uint64 `json:"value"`
+			} `json:"total"`
+			Hits []struct {
 				ID     string         `json:"_id"`
 				Source map[string]any `json:"_source"`
 			} `json:"hits"`
@@ -125,14 +127,14 @@ func (d *webDemo) search(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, 502, out)
 		return
 	}
-	if sr.Hits.Total == 0 && d.indexIsEmpty(index) {
+	if sr.Hits.Total.Value == 0 && d.indexIsEmpty(index) {
 		out.Error = fmt.Sprintf("no documents in index %q at %s: add some with: brief index %s <path>...", index, d.backend, index)
 		writeJSON(w, 200, out)
 		return
 	}
 	terms := queryTerms(q)
-	out.Total, out.TookMS = sr.Hits.Total, sr.Took
-	out.Pages = int((sr.Hits.Total + DemoPageSize - 1) / DemoPageSize)
+	out.Total, out.TookMS = sr.Hits.Total.Value, sr.Took
+	out.Pages = int((sr.Hits.Total.Value + DemoPageSize - 1) / DemoPageSize)
 	for _, h := range sr.Hits.Hits {
 		res := toResult(index, h.ID, h.Source, terms)
 		res.Doc = docLink(index, h.ID, q, page)
@@ -145,7 +147,7 @@ func (d *webDemo) search(w http.ResponseWriter, r *http.Request) {
 // match-all search counts none), so that a search finding nothing can
 // say why. Any error answers false: the search's own empty result stands.
 func (d *webDemo) indexIsEmpty(index string) bool {
-	resp, err := d.client.Get(fmt.Sprintf("%s%s/%s/_search?size=0", d.backend, NativePrefix, index))
+	resp, err := d.client.Get(fmt.Sprintf("%s/%s/_search?size=0&track_total_hits=true", d.backend, index))
 	if err != nil {
 		return false
 	}
@@ -155,10 +157,12 @@ func (d *webDemo) indexIsEmpty(index string) bool {
 	}
 	var sr struct {
 		Hits struct {
-			Total uint64 `json:"total"`
+			Total struct {
+				Value uint64 `json:"value"`
+			} `json:"total"`
 		} `json:"hits"`
 	}
-	return json.NewDecoder(io.LimitReader(resp.Body, 1<<20)).Decode(&sr) == nil && sr.Hits.Total == 0
+	return json.NewDecoder(io.LimitReader(resp.Body, 1<<20)).Decode(&sr) == nil && sr.Hits.Total.Value == 0
 }
 
 // queryTerms extracts the words of a bleve query string worth

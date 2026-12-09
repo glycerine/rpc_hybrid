@@ -1,6 +1,7 @@
 package brief
 
 import (
+	"bytes"
 	"encoding/json"
 	"io"
 	"net/http"
@@ -9,15 +10,19 @@ import (
 	"testing"
 )
 
-// TestWebDemo_DocViewHighlightsWithIndexAnalyzer: new native indices
-// stem (DefaultNativeMapping, the en analyzer), so a search for "fox"
-// finds "foxes"; the doc view must then mark "foxes" too, analyzing with
-// the index's own analyzer rather than bleve's standard one.
+// TestWebDemo_DocViewHighlightsWithIndexAnalyzer: an index of files
+// (FilesMappings, as brief index makes) stems its body (english), so a
+// search for "fox" finds "foxes"; the doc view must then mark "foxes"
+// too, analyzing with the body field's analyzer, not the standard one.
 func TestWebDemo_DocViewHighlightsWithIndexAnalyzer(t *testing.T) {
 	c := newTestCluster(t, "a", "b", "c")
 	api := httptest.NewServer(NewHTTPHandler(c.any()))
 	defer api.Close()
-	c.createIndex("stem", 1)
+	req, _ := http.NewRequest("PUT", api.URL+"/stem", bytes.NewReader(FilesIndexBody(1)))
+	req.Header.Set("Content-Type", "application/json")
+	if resp, err := http.DefaultClient.Do(req); err != nil || resp.StatusCode != 200 {
+		t.Fatalf("create: %v %v", err, resp)
+	}
 	src, _ := json.Marshal(map[string]any{"title": "t", "body": "Two foxes jumped; a fox ran. Running runs."})
 	c.bulk("stem", WriteReq{Op: OpIndex, ID: "d1", Source: src})
 	demo := httptest.NewServer(NewWebDemoHandler(api.URL, "stem"))

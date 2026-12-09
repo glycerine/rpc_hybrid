@@ -11,63 +11,47 @@ import (
 	"sort"
 	"strconv"
 	"strings"
-	"sync"
 
-	"github.com/glycerine/bleve/v2"
 	"github.com/glycerine/bleve/v2/analysis"
 )
 
 // The web demo's document view: GET /doc?index=I&id=D&q=Q[&page=P]
-// fetches the document through the native get-document endpoint
-// (backend + NativePrefix + /{index}/_doc/{id}), renders its text
-// HTML-escaped with line numbers, wraps every token that matches the query
-// in <mark id="mN">, and scrolls to the first one (#m0).
+// fetches the document through the ES API (backend + /{index}/_doc/{id}),
+// renders its text HTML-escaped with line numbers, wraps every token that
+// matches the query in <mark id="mN">, and scrolls to the first one (#m0).
 //
-// Where the matches come from: the native search reply carries only
-// highlight fragments (marked-up text), no term positions or offsets, so
-// the doc view finds the matches itself. It does this server side with the
-// very analyzer the index uses: the default analyzer of the index's bleve
-// mapping, read from GET /_brief/{index} and built by buildMapping as the
-// shards build it. A new native index has the en analyzer (UAX #29 words,
-// possessives, lower-casing, English stop words, Porter stemming), so
-// "fox" marks "foxes"; an index stored without a mapping keeps bleve's
-// standard analyzer. Running both the document text and the query words
-// through it gives exactly the terms the index matched on (stop words are
-// not highlighted, as they did not match), and bleve's tokens carry byte
-// offsets, so the marks land on the original text unchanged. Per-field
-// analyzers other than the default are not consulted.
+// Where the matches come from: the doc view finds them itself, server
+// side, with the analyzer of the index's body field (its ES mapping, read
+// from GET /{index}/_mapping): an index of files (FilesMappings) is
+// english, so "fox" marks "foxes". Running both the document text and the
+// query words through it gives the terms the index matched on (stop words
+// are not marked, as they did not match), and its tokens carry byte
+// offsets, so the marks land on the original text unchanged.
 
-var (
-	docAnalyzerOnce  sync.Once
-	docAnalyzer      analysis.Analyzer
-	mappingAnalyzers sync.Map // string(mapping JSON) -> analysis.Analyzer
-)
+// demoAnalyzer is the analyzer of an index of files' text (english).
+func demoAnalyzer() analysis.Analyzer { return esOffsetAnalyzer{esAnalyzers["english"]} }
 
-// demoAnalyzer is the analyzer of bleve's default index mapping.
-func demoAnalyzer() analysis.Analyzer {
-	docAnalyzerOnce.Do(func() {
-		im := bleve.NewIndexMapping()
-		docAnalyzer = im.AnalyzerNamed(im.DefaultAnalyzer)
-	})
-	return docAnalyzer
-}
+// esOffsetAnalyzer is an ES analyzer as a bleve analyzer whose tokens
+// carry where they are in the input (byte offsets); stop words are left
+// out.
+type esOffsetAnalyzer struct{ a *esAnalyzer }
 
-// mappingAnalyzer is the default analyzer of a stored bleve mapping (empty:
-// bleve's default mapping), or the standard one if it does not build.
-func mappingAnalyzer(mapping []byte) analysis.Analyzer {
-	if a, ok := mappingAnalyzers.Load(string(mapping)); ok {
-		return a.(analysis.Analyzer)
+func (o esOffsetAnalyzer) Analyze(input []byte) analysis.TokenStream {
+	var rs []rune
+	var offs []int // the byte offset of each rune, and of the end
+	for i, r := range string(input) {
+		rs = append(rs, r)
+		offs = append(offs, i)
 	}
-	im, err := buildMapping(mapping)
-	if err != nil {
-		return demoAnalyzer()
+	offs = append(offs, len(input))
+	var ts analysis.TokenStream
+	for k, t := range o.a.spans(rs) {
+		if t.Term == esStopGap {
+			continue
+		}
+		ts = append(ts, &analysis.Token{Term: []byte(t.Term), Start: offs[t.Start], End: offs[t.End], Position: k + 1, Type: analysis.AlphaNumeric})
 	}
-	a := im.AnalyzerNamed(im.DefaultAnalyzer)
-	if a == nil {
-		return demoAnalyzer()
-	}
-	mappingAnalyzers.Store(string(mapping), a)
-	return a
+	return ts
 }
 
 // termMatcher matches one analyzed query term; prefix is set for a
@@ -248,7 +232,7 @@ func (d *webDemo) doc(w http.ResponseWriter, r *http.Request) {
 		fail(400, "bad index or document id")
 		return
 	}
-	u := fmt.Sprintf("%s%s/%s/_doc/%s", d.backend, NativePrefix, index, url.PathEscape(id))
+	u := fmt.Sprintf("%s/%s/_doc/%s", d.backend, index, url.PathEscape(id))
 	resp, err := d.client.Get(u)
 	if err != nil {
 		fail(502, "search backend unreachable: "+err.Error())
@@ -375,18 +359,27 @@ var docTmpl = template.Must(template.New("doc").Funcs(template.FuncMap{
 </html>
 `))
 
-// indexAnalyzer is the analyzer the index was built with (see the comment
-// above docAnalyzerOnce), from its metadata on the backend; the standard
-// analyzer if that cannot be read.
+// indexAnalyzer is the analyzer of the index's body field (see the
+// comment on demoAnalyzer), from its ES mapping on the backend; english
+// if that cannot be read, standard if the field names none.
 func (d *webDemo) indexAnalyzer(index string) analysis.Analyzer {
-	resp, err := d.client.Get(fmt.Sprintf("%s%s/%s", d.backend, NativePrefix, url.PathEscape(index)))
+	resp, err := d.client.Get(fmt.Sprintf("%s/%s/_mapping", d.backend, url.PathEscape(index)))
 	if err != nil {
 		return demoAnalyzer()
 	}
 	defer resp.Body.Close()
-	var m IndexMeta
+	var m map[string]struct {
+		Mappings struct {
+			Properties map[string]map[string]any `json:"properties"`
+		} `json:"mappings"`
+	}
 	if resp.StatusCode != 200 || json.NewDecoder(io.LimitReader(resp.Body, 16<<20)).Decode(&m) != nil {
 		return demoAnalyzer()
 	}
-	return mappingAnalyzer(m.Mapping)
+	for _, ix := range m {
+		f := &esField{Type: "text", Raw: ix.Mappings.Properties["body"]}
+		f.setAnalyzers()
+		return esOffsetAnalyzer{f.indexAnalyzer()}
+	}
+	return demoAnalyzer()
 }

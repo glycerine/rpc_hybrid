@@ -122,7 +122,15 @@ func (c *testCluster) bulk(index string, reqs ...WriteReq) []WriteResult {
 	c.t.Helper()
 	ctx, cancel := ctx5()
 	defer cancel()
-	res, err := c.any().Bulk(ctx, index, reqs)
+	// as the ES API writes them (fields mapped), unless an op only
+	// Node.Bulk does is among them
+	write := c.any().WriteDocs
+	for _, r := range reqs {
+		if r.Op != OpIndex && r.Op != OpCreate && r.Op != OpDelete {
+			write = c.any().Bulk
+		}
+	}
+	res, err := write(ctx, index, reqs)
 	if err != nil {
 		c.t.Fatal(err)
 	}
