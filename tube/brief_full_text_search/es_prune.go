@@ -129,8 +129,11 @@ func matchCands(kind, field string, p map[string]any) func(e *esEnv) ([]int32, b
 	if i := strings.Index(field, "^"); i > 0 {
 		field = field[:i]
 	}
+	if strings.Contains(field, "*") {
+		return globMatchCands(kind, field, p)
+	}
 	return func(e *esEnv) ([]int32, bool) {
-		if strings.HasPrefix(field, "_") || strings.Contains(field, "*") || e.rt[field] != nil || e.runtime[field] != nil {
+		if strings.HasPrefix(field, "_") || e.rt[field] != nil || e.runtime[field] != nil {
 			return nil, false
 		}
 		f := e.field(field)
@@ -178,6 +181,52 @@ func matchCands(kind, field string, p map[string]any) func(e *esEnv) ([]int32, b
 			return out, true
 		}
 		return nil, false
+	}
+}
+
+// globMatchCands narrows a match on a field pattern ("*", as a search
+// naming no field gets, or "title.*"): a document matches if one of the
+// fields the pattern names does (matchQuery), so its candidates are the
+// union of theirs. A text field's are matchCands'; a keyword field's (no
+// normalizer) those holding the query's text as a value; a field of
+// another type is left out if the text is no value of its type (the
+// match is lenient there and cannot match), and otherwise nothing is
+// narrowed.
+func globMatchCands(kind, pattern string, p map[string]any) func(e *esEnv) ([]int32, bool) {
+	return func(e *esEnv) ([]int32, bool) {
+		text := scalarString(p["query"])
+		var ls [][]int32
+		for path, f := range e.fields {
+			if !esGlob(pattern, path) || !globbable(f) {
+				continue
+			}
+			if e.rt[path] != nil || e.runtime[path] != nil || strings.HasPrefix(path, "_") {
+				return nil, false
+			}
+			switch {
+			case isText(f):
+				c, ok := matchCands(kind, path, p)(e)
+				if !ok {
+					return nil, false
+				}
+				ls = append(ls, c)
+			case f.Type == "keyword" && f.Normalizer == "" && kind != "match_phrase_prefix" && kind != "match_bool_prefix":
+				fx := e.ix.field(e, path, false)
+				if fx == nil {
+					return nil, false
+				}
+				c, exact, ok := fx.postings(text)
+				if !ok || !exact {
+					return nil, false
+				}
+				ls = append(ls, c)
+			default:
+				if _, ok := queryValue(f, text, e.now); ok {
+					return nil, false
+				}
+			}
+		}
+		return union32(ls...), true
 	}
 }
 
