@@ -1,0 +1,498 @@
+package main
+
+import (
+	"bytes"
+	"compress/gzip"
+	"context"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net"
+	"net/http"
+	"net/http/httputil"
+	"net/url"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"sort"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/go-rod/rod"
+	"github.com/go-rod/rod/lib/launcher"
+	"github.com/go-rod/rod/lib/proto"
+
+	brief "github.com/glycerine/rpc_hybrid/tube/brief_full_text_search"
+)
+
+// TestOSDOnBrief runs OpenSearch-Dashboards on a Brief node with brief
+// osd, as a user would, and uses it as a user would: it installs the
+// three sample data sets (flights, logs, ecommerce), searches as Discover
+// does, and opens every sample dashboard, Discover and the visualization
+// list in a headless browser (Chrome), waiting for each to finish
+// rendering. A recording proxy between OSD and Brief logs every call OSD
+// makes. It fails on what a user would see go wrong: a call Brief
+// answers 5xx, an OSD API call from the browser that fails, a panel in
+// error, an error toast, a page that does not finish rendering.
+//
+// It is slow (a minute or two for each OSD), so it runs only when asked:
+//
+//	BRIEF_OSD_TEST=core       OSD without its bundled plugins
+//	BRIEF_OSD_TEST=full       the official image, all its plugins
+//	BRIEF_OSD_TEST=core,full  both
+//
+// It needs docker with the OSD image pulled (BRIEF_OSD_IMAGE, default
+// opensearchproject/opensearch-dashboards:latest: the test does not pull
+// it), or BRIEF_OSD_HOME, a local OSD installation (as brief osd -home);
+// and Chrome (BRIEF_CHROME, default: found on the PATH) for the browser
+// part, skipped without it.
+func TestOSDOnBrief(t *testing.T) {
+	modes := os.Getenv("BRIEF_OSD_TEST")
+	if modes == "" {
+		t.Skip("BRIEF_OSD_TEST=core, full or core,full runs OpenSearch-Dashboards on Brief")
+	}
+	image := os.Getenv("BRIEF_OSD_IMAGE")
+	if image == "" {
+		image = brief.DefaultOSDImage
+	}
+	home := os.Getenv("BRIEF_OSD_HOME")
+	if home == "" {
+		if err := exec.Command("docker", "image", "inspect", image).Run(); err != nil {
+			t.Skipf("no docker image %s (docker pull %s), and no BRIEF_OSD_HOME", image, image)
+		}
+	}
+	for _, mode := range strings.Split(modes, ",") {
+		t.Run(mode, func(t *testing.T) { osdOnBrief(t, mode == "core", home, image) })
+	}
+}
+
+// osdCall is one call OSD made to Brief.
+type osdCall struct {
+	method, path string
+	status       int
+	took         time.Duration
+	req, resp    string // bodies, for a call that failed
+}
+
+// recordingProxy forwards to target and records each call.
+type recordingProxy struct {
+	mu    sync.Mutex
+	calls []osdCall
+}
+
+func (rp *recordingProxy) handler(target *url.URL) http.Handler {
+	px := httputil.NewSingleHostReverseProxy(target)
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var reqBody []byte
+		if r.Body != nil {
+			reqBody, _ = io.ReadAll(r.Body)
+			r.Body = io.NopCloser(bytes.NewReader(reqBody))
+		}
+		rec := &statusRecorder{ResponseWriter: w, status: 200}
+		t0 := time.Now()
+		px.ServeHTTP(rec, r)
+		c := osdCall{method: r.Method, path: r.URL.Path, status: rec.status, took: time.Since(t0)}
+		if rec.status >= 400 {
+			if r.Header.Get("Content-Encoding") == "gzip" {
+				if zr, err := gzip.NewReader(bytes.NewReader(reqBody)); err == nil {
+					if b, err := io.ReadAll(zr); err == nil {
+						reqBody = b
+					}
+				}
+			}
+			c.req, c.resp = fmt.Sprintf("(%d bytes, %s %q) %s", len(reqBody), r.URL.RawQuery, r.Header.Get("Content-Type"), clip(string(reqBody), 3000)), clip(rec.body.String(), 600)
+		}
+		rp.mu.Lock()
+		rp.calls = append(rp.calls, c)
+		rp.mu.Unlock()
+	})
+}
+
+func (rp *recordingProxy) snapshot() []osdCall {
+	rp.mu.Lock()
+	defer rp.mu.Unlock()
+	return append([]osdCall(nil), rp.calls...)
+}
+
+type statusRecorder struct {
+	http.ResponseWriter
+	status int
+	body   bytes.Buffer // of an error response
+}
+
+func (s *statusRecorder) WriteHeader(code int) {
+	s.status = code
+	s.ResponseWriter.WriteHeader(code)
+}
+
+func (s *statusRecorder) Write(b []byte) (int, error) {
+	if s.status >= 400 && s.body.Len() < 4096 {
+		s.body.Write(b)
+	}
+	return s.ResponseWriter.Write(b)
+}
+
+func (s *statusRecorder) Flush() {
+	if f, ok := s.ResponseWriter.(http.Flusher); ok {
+		f.Flush()
+	}
+}
+
+func clip(s string, n int) string {
+	if len(s) > n {
+		return s[:n] + "..."
+	}
+	return s
+}
+
+func freePort(t *testing.T) string {
+	t.Helper()
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer l.Close()
+	return l.Addr().String()
+}
+
+func osdOnBrief(t *testing.T, core bool, home, image string) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+
+	// Brief, on disk, behind the recording proxy
+	lc, err := brief.StartLocalCluster(ctx, brief.LocalClusterConfig{Nodes: 1, DataDir: t.TempDir(), HTTPHost: "127.0.0.1"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer lc.Close()
+	target, _ := url.Parse(lc.URLs[0])
+	rp := &recordingProxy{}
+	pl, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	psrv := &http.Server{Handler: rp.handler(target)}
+	go psrv.Serve(pl)
+	defer psrv.Close()
+	backend := "http://" + pl.Addr().String()
+
+	// OSD, by brief osd
+	listen := freePort(t)
+	args := []string{"-backend", backend, "-listen", listen, "-no-pull", "-image", image, "-log", "-wait", "8m"}
+	if core {
+		args = append(args, "-core")
+	}
+	if home != "" {
+		args = append(args, "-home", home)
+	}
+	var osdLog bytes.Buffer
+	var logMu sync.Mutex
+	logw := writerFunc(func(b []byte) (int, error) { logMu.Lock(); defer logMu.Unlock(); return osdLog.Write(b) })
+	readyc := make(chan string, 1)
+	exited := make(chan int, 1)
+	go func() { exited <- osdCmd(ctx, args, io.Discard, logw, func(u string) { readyc <- u }) }()
+	var osdURL string
+	t0 := time.Now()
+	select {
+	case osdURL = <-readyc:
+	case code := <-exited:
+		logMu.Lock()
+		t.Fatalf("brief osd exited %d before OSD was ready; its log ends:\n%s\n%s", code, tail(osdLog.String(), 40), reportCalls(rp.snapshot()))
+	}
+	t.Logf("OSD ready at %s in %v (%d calls to Brief)", osdURL, time.Since(t0).Round(time.Second), len(rp.snapshot()))
+	defer func() {
+		cancel()
+		select {
+		case <-exited:
+		case <-time.After(time.Minute):
+			t.Error("brief osd did not stop")
+		}
+	}()
+
+	osd := &osdAPI{t: t, base: osdURL}
+
+	// the sample data sets
+	for _, ds := range []string{"flights", "logs", "ecommerce"} {
+		st, body := osd.do("POST", "/api/sample_data/"+ds, nil)
+		if st != 200 {
+			t.Errorf("installing sample data %s: %d %s", ds, st, clip(body, 400))
+		}
+	}
+
+	// Discover's search, through OSD
+	var sr struct {
+		RawResponse struct {
+			Hits struct {
+				Total any
+				Hits  []json.RawMessage
+			}
+			Aggregations map[string]struct{ Buckets []any }
+		}
+	}
+	st, body := osd.do("POST", "/internal/search/opensearch-with-long-numerals", map[string]any{"params": map[string]any{
+		"index": "opensearch_dashboards_sample_data_flights",
+		"body": map[string]any{
+			"size": 500, "version": true, "sort": []any{map[string]any{"timestamp": map[string]any{"order": "desc", "unmapped_type": "boolean"}}},
+			"aggs":             map[string]any{"2": map[string]any{"date_histogram": map[string]any{"field": "timestamp", "fixed_interval": "3h", "time_zone": "UTC", "min_doc_count": 1}}},
+			"stored_fields":    []any{"*"},
+			"docvalue_fields":  []any{map[string]any{"field": "timestamp", "format": "date_time"}},
+			"_source":          map[string]any{"excludes": []any{}},
+			"query":            map[string]any{"bool": map[string]any{"filter": []any{map[string]any{"range": map[string]any{"timestamp": map[string]any{"gte": "now-60d", "lte": "now+60d", "format": "strict_date_optional_time"}}}}, "must": []any{map[string]any{"query_string": map[string]any{"query": "Carrier:\"Logstash Airways\"", "analyze_wildcard": true}}}}},
+			"highlight":        map[string]any{"pre_tags": []any{"@opensearch-dashboards-highlighted-field@"}, "post_tags": []any{"@/opensearch-dashboards-highlighted-field@"}, "fields": map[string]any{"*": map[string]any{}}, "fragment_size": 2147483647},
+		},
+	}})
+	if st != 200 || json.Unmarshal([]byte(body), &sr) != nil || len(sr.RawResponse.Hits.Hits) == 0 || len(sr.RawResponse.Aggregations["2"].Buckets) == 0 {
+		t.Errorf("Discover's search: %d %s", st, clip(body, 600))
+	} else {
+		t.Logf("Discover's search: %v hits, %d buckets", sr.RawResponse.Hits.Total, len(sr.RawResponse.Aggregations["2"].Buckets))
+	}
+
+	// in a browser: every sample dashboard, Discover, the visualizations,
+	// over eight days of the sample data (which spans from ten days back
+	// to fifty ahead): over months, the logs dashboard's hourly TSVB table
+	// asks for more than search.max_buckets, and OpenSearch fails it too.
+	// The window is tall so a dashboard's lower panels render as well.
+	var pages []osdPage
+	var dashes struct {
+		SavedObjects []struct {
+			ID         string
+			Attributes struct{ Title string }
+		} `json:"saved_objects"`
+	}
+	_, body = osd.do("GET", "/api/saved_objects/_find?type=dashboard&per_page=100", nil)
+	json.Unmarshal([]byte(body), &dashes)
+	for _, d := range dashes.SavedObjects {
+		pages = append(pages, osdPage{name: "dashboard " + d.Attributes.Title, path: "/app/dashboards#/view/" + d.ID + "?_g=(time:(from:now-7d,to:now%2B1d))", panels: true})
+	}
+	if len(dashes.SavedObjects) == 0 {
+		t.Errorf("no sample dashboards: %s", clip(body, 400))
+	}
+	pages = append(pages,
+		osdPage{name: "discover", path: "/app/data-explorer/discover#?_g=(time:(from:now-7d,to:now%2B1d))", selector: `[data-test-subj="discoverTable"], [data-test-subj="docTableHeader"], .osdDocTable, [data-test-subj="osdDocTableCellDataField"]`},
+		osdPage{name: "visualize list", path: "/app/visualize#/", selector: `[data-test-subj="visualizationLandingPage"], [data-test-subj="itemsInMemTable"], .euiBasicTable`},
+		osdPage{name: "home", path: "/app/home#/", selector: `[data-test-subj="homeApp"], .homWelcome, .home-app, #opensearch-dashboards-body`},
+	)
+	browse(t, osdURL, pages)
+
+	// what Brief answered
+	calls := rp.snapshot()
+	t.Logf("%d calls to Brief in all\n%s", len(calls), reportCalls(calls))
+	for _, c := range calls {
+		if c.status >= 500 {
+			t.Errorf("Brief answered %s %s with %d: %s\n  request: %s", c.method, c.path, c.status, c.resp, c.req)
+		}
+	}
+}
+
+type writerFunc func([]byte) (int, error)
+
+func (f writerFunc) Write(b []byte) (int, error) { return f(b) }
+
+func tail(s string, n int) string {
+	lines := strings.Split(strings.TrimRight(s, "\n"), "\n")
+	if len(lines) > n {
+		lines = lines[len(lines)-n:]
+	}
+	return strings.Join(lines, "\n")
+}
+
+// reportCalls tabulates the calls: each method and path (ids folded)
+// by status, and every one Brief answered with an error.
+func reportCalls(calls []osdCall) string {
+	type key struct {
+		mp     string
+		status int
+	}
+	n := map[key]int{}
+	for _, c := range calls {
+		n[key{c.method + " " + foldPath(c.path), c.status}]++
+	}
+	keys := make([]key, 0, len(n))
+	for k := range n {
+		keys = append(keys, k)
+	}
+	sort.Slice(keys, func(i, j int) bool {
+		if keys[i].mp != keys[j].mp {
+			return keys[i].mp < keys[j].mp
+		}
+		return keys[i].status < keys[j].status
+	})
+	var b strings.Builder
+	for _, k := range keys {
+		fmt.Fprintf(&b, "  %4d x %d %s\n", n[k], k.status, k.mp)
+	}
+	for _, c := range calls {
+		if c.status >= 400 {
+			fmt.Fprintf(&b, "  error %d %s %s: %s\n    request: %s\n", c.status, c.method, c.path, c.resp, c.req)
+		}
+	}
+	return b.String()
+}
+
+// foldPath folds a path's ids (long, or with digits) into {id}, so like
+// calls tabulate together.
+func foldPath(p string) string {
+	parts := strings.Split(p, "/")
+	for i, s := range parts {
+		if len(s) > 24 || (strings.ContainsAny(s, "0123456789") && len(s) > 8 && !strings.HasPrefix(s, "_")) {
+			parts[i] = "{id}"
+		}
+	}
+	return strings.Join(parts, "/")
+}
+
+// osdAPI calls OSD's HTTP API as its browser code does.
+type osdAPI struct {
+	t    *testing.T
+	base string
+}
+
+func (o *osdAPI) do(method, path string, body any) (int, string) {
+	var rd io.Reader
+	if body != nil {
+		b, _ := json.Marshal(body)
+		rd = bytes.NewReader(b)
+	}
+	req, _ := http.NewRequest(method, o.base+path, rd)
+	req.Header.Set("osd-xsrf", "true")
+	req.Header.Set("Content-Type", "application/json")
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		o.t.Fatalf("%s %s: %v", method, path, err)
+	}
+	defer resp.Body.Close()
+	b, _ := io.ReadAll(resp.Body)
+	return resp.StatusCode, string(b)
+}
+
+// osdPage is a page to open: done when every element marked
+// data-render-complete is "true" (panels: a dashboard's), else when
+// selector matches.
+type osdPage struct {
+	name, path, selector string
+	panels               bool
+}
+
+// browse opens each page in headless Chrome and fails on what goes
+// wrong: OSD API calls that fail, JavaScript exceptions, error toasts,
+// panels in error, pages that do not finish rendering.
+func browse(t *testing.T, base string, pages []osdPage) {
+	bin := os.Getenv("BRIEF_CHROME")
+	if bin == "" {
+		var ok bool
+		if bin, ok = launcher.LookPath(); !ok {
+			t.Log("no Chrome: the browser part is skipped (BRIEF_CHROME)")
+			return
+		}
+	}
+	// a time zone: without one (TZ unset, no /etc/localtime) Chrome
+	// reports "Etc/Unknown", which OSD's moment-timezone rejects
+	u, err := launcher.New().Bin(bin).Headless(true).UserDataDir(filepath.Join(t.TempDir(), "chrome")).
+		Env(append(os.Environ(), "TZ=UTC")...).
+		Set("no-sandbox").Set("window-size", "1600,6000").Launch()
+	if err != nil {
+		t.Fatalf("starting Chrome %s: %v", bin, err)
+	}
+	browser := rod.New().ControlURL(u)
+	if err := browser.Connect(); err != nil {
+		t.Fatal(err)
+	}
+	defer browser.Close()
+	for _, pg := range pages {
+		t.Run(strings.ReplaceAll(pg.name, "/", "_"), func(t *testing.T) { openPage(t, browser, base, pg) })
+	}
+}
+
+func openPage(t *testing.T, browser *rod.Browser, base string, pg osdPage) {
+	page, err := browser.Page(proto.TargetCreateTarget{URL: "about:blank"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer page.Close()
+	var mu sync.Mutex
+	var problems []string
+	note := func(f string, a ...any) {
+		mu.Lock()
+		problems = append(problems, fmt.Sprintf(f, a...))
+		mu.Unlock()
+	}
+	proto.EmulationSetTimezoneOverride{TimezoneID: "UTC"}.Call(page)
+	proto.NetworkEnable{}.Call(page)
+	proto.RuntimeEnable{}.Call(page)
+	urls := map[proto.NetworkRequestID]string{}
+	go page.EachEvent(func(e *proto.NetworkRequestWillBeSent) {
+		mu.Lock()
+		urls[e.RequestID] = e.Request.Method + " " + e.Request.URL
+		mu.Unlock()
+	}, func(e *proto.NetworkResponseReceived) {
+		if e.Response.Status >= 500 || (e.Response.Status >= 400 && (strings.Contains(e.Response.URL, "/api/") || strings.Contains(e.Response.URL, "/internal/"))) {
+			mu.Lock()
+			u := urls[e.RequestID]
+			mu.Unlock()
+			note("HTTP %d: %s", e.Response.Status, u)
+		}
+	}, func(e *proto.RuntimeExceptionThrown) {
+		note("exception: %s", clip(e.ExceptionDetails.Text+" "+exceptionText(e), 400))
+	})()
+
+	t0 := time.Now()
+	if err := page.Timeout(time.Minute).Navigate(base + pg.path); err != nil {
+		t.Fatalf("%s: %v", pg.path, err)
+	}
+	page.Timeout(time.Minute).WaitLoad()
+	// wait until it has rendered: up to 90s
+	done := false
+	var state string
+	for time.Since(t0) < 90*time.Second {
+		if pg.panels {
+			res, err := page.Eval(`() => { const els = [...document.querySelectorAll('[data-render-complete]')];
+				return els.length + ' ' + els.filter(e => e.getAttribute('data-render-complete') === 'true').length }`)
+			if err == nil {
+				state = res.Value.String()
+				var all, ok int
+				fmt.Sscan(state, &all, &ok)
+				if all > 0 && all == ok {
+					done = true
+					break
+				}
+			}
+		} else if has, _, _ := page.Has(pg.selector); has {
+			done = true
+			break
+		}
+		time.Sleep(500 * time.Millisecond)
+	}
+	time.Sleep(time.Second) // late toasts and calls
+	if !done {
+		note("did not finish rendering in 90s (rendered elements, of all marked: %s)", state)
+	}
+	res, err := page.Eval(`() => {
+		const panelOf = e => { const p = e.closest('[data-test-subj="dashboardPanel"], .embPanel');
+			const t = p && p.querySelector('[data-test-subj="dashboardPanelTitle"], .embPanel__titleText, [data-test-embeddable-id]');
+			const id = p && (p.getAttribute('data-test-embeddable-id') || (p.querySelector('[data-test-embeddable-id]')||{getAttribute:()=>''}).getAttribute('data-test-embeddable-id'));
+			return p ? '[' + ((t && t.innerText) || '') + (id ? ' ' + id : '') + '] ' : '' };
+		const out = [];
+		for (const e of document.querySelectorAll('.euiToast--danger, [data-test-subj="embeddableStackError"], [data-test-subj="embeddableErrorLabel"], .visError, [data-test-subj="visualization-error"]'))
+			out.push(panelOf(e) + e.innerText.replace(/\s+/g, ' ').slice(0, 300));
+		for (const e of document.querySelectorAll('[data-render-complete="false"]'))
+			out.push(panelOf(e) + 'not rendered');
+		return out.join(' | ') }`)
+	if err == nil && res.Value.String() != "" {
+		note("errors shown: %s", res.Value.String())
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	t.Logf("%s: %v", pg.name, time.Since(t0).Round(100*time.Millisecond))
+	for _, p := range problems {
+		t.Errorf("%s: %s", pg.name, p)
+	}
+}
+
+func exceptionText(e *proto.RuntimeExceptionThrown) string {
+	if e.ExceptionDetails.Exception != nil {
+		return e.ExceptionDetails.Exception.Description
+	}
+	return ""
+}

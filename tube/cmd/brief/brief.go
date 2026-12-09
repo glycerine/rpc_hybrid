@@ -4,6 +4,7 @@
 //	brief serve    run a node (Tube-backed), or one in memory (-memonly)
 //	brief admin    administer a cluster over its HTTP API
 //	brief webdemo  serve a search-engine style demo page
+//	brief osd      run OpenSearch-Dashboards on a Brief node
 //	brief wipe     delete a cluster's records in Tube and this host's data
 package main
 
@@ -27,6 +28,7 @@ usage:
   brief copyto  [flags] <index> <path>...   the same as copyin
   brief deindex [flags] <index> <path>...   remove what brief index made for them
   brief webdemo [flags]          serve a web search page for the node at localhost:9200 (-memonly: an in-memory demo node)
+  brief osd     [flags]          run OpenSearch-Dashboards (docker, or -home a local install) on the node at localhost:9200 (-memonly: an in-memory node)
   brief wipe    [flags]          delete every brief record in Tube and this host's brief data (stop brief serve first)
   brief help
 
@@ -64,6 +66,8 @@ func run(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.
 		return deindexCmd(ctx, args[1:], stdout, stderr)
 	case "webdemo":
 		return webdemo(ctx, args[1:], stderr, nil)
+	case "osd":
+		return osdCmd(ctx, args[1:], stdout, stderr, nil)
 	case "wipe":
 		return wipeCmd(ctx, args[1:], stdin, stdout, stderr)
 	case "help", "-h", "--help":
