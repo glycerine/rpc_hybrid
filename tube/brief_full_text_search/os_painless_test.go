@@ -177,10 +177,20 @@ func TestPainless_UpdateContext(t *testing.T) {
 			t.Fatalf("%q: %v %+v", bad, ok, e)
 		}
 	}
+	// arithmetic: + - * / % with precedence; / and % of whole numbers
+	// truncate as long arithmetic; + with a string concatenates
+	{
+		s, _ := parseScript(osScript(`ctx._source.a = params.x * 2 + 1; ctx._source.b = 7 / 2; ctx._source.c = params.x / 2.5; ctx._source.d = 'n' + params.x; ctx._source.e = -params.x % 2`, map[string]any{"x": 3}))
+		out, _, ok, e := painlessUpdateScript(s, map[string]any{}, "index")
+		got, _ := json.Marshal(out)
+		if !ok || e != nil || string(got) != `{"a":7,"b":3,"c":1.2,"d":"n3","e":-1}` {
+			t.Fatalf("arithmetic: %v %v %s", ok, e, got)
+		}
+	}
 	// outside the subset: not handled (the caller reports a compile error)
-	s, _ := parseScript(osScript(`ctx._source.a = params.x * 2`, nil))
+	s, _ := parseScript(osScript(`ctx._source.a = params.x ^ 2`, nil))
 	if _, _, ok, _ := painlessUpdateScript(s, map[string]any{}, "index"); ok {
-		t.Fatal("arithmetic parsed")
+		t.Fatal("xor parsed")
 	}
 }
 

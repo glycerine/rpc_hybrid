@@ -29,7 +29,8 @@ func TestPainless_Subset(t *testing.T) {
 		{"def v = params._source['a']['t']; emit(Instant.parse(v).toEpochMilli());", "[1796119200000]"},
 		{"emit(doc['k'].size() > 0 ? doc['k'].value : 'none')", `["v"]`},
 		{"emit(doc.containsKey('k') && !doc.containsKey('zz'))", "[true]"},
-		{"return params.p * 2;", ""},                                       // arithmetic is outside the subset
+		{"emit(params._source['a']['b'].size() * 2 + 1)", "[7]"},           // arithmetic
+		{"return params.p ^ 2;", ""},                                       // xor is outside the subset
 		{"emit(Math.random())", ""},                                        // unknown class
 		{"if (params._source instanceof Map) emit(1);", ""},                // instanceof
 		{"emit(params._source['a']['n'].size())", "null"},                  // null dereference: no value

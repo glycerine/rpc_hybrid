@@ -108,7 +108,7 @@ func plLex(src string) ([]plTok, error) {
 				i += 2
 				continue
 			}
-			if !strings.ContainsRune("(){}[];,.!<>=?:-", rune(c)) {
+			if !strings.ContainsRune("(){}[];,.!<>=?:-+*/%", rune(c)) {
 				return nil, fmt.Errorf("unsupported character %q", c)
 			}
 			out = append(out, plTok{'p', string(c)})
@@ -383,7 +383,7 @@ func (p *plParser) and() plExpr {
 }
 
 func (p *plParser) cmp() plExpr {
-	l := p.unary()
+	l := p.add()
 	for {
 		t := p.peek()
 		if t.kind != 'p' {
@@ -392,12 +392,57 @@ func (p *plParser) cmp() plExpr {
 		switch t.s {
 		case "==", "!=", "<", "<=", ">", ">=":
 			p.pos++
-			l0, r, op := l, p.unary(), t.s
+			l0, r, op := l, p.add(), t.s
 			l = func(env *plEnv) any { return plCompare(op, l0(env), r(env)) }
 		default:
 			return l
 		}
 	}
+}
+
+// add is + and -: numbers add, + with a string concatenates.
+func (p *plParser) add() plExpr {
+	l := p.mul()
+	for p.is("+") || p.is("-") {
+		op := p.peek().s
+		p.pos++
+		l0, r := l, p.mul()
+		l = func(env *plEnv) any { return plAddAssign(op+"=", l0(env), r(env)) }
+	}
+	return l
+}
+
+// mul is *, / and %. The interpreter keeps numbers as float64, so / and
+// % of two whole numbers truncate as Painless' long arithmetic does (a
+// double that happens to be whole truncates too: an approximation).
+func (p *plParser) mul() plExpr {
+	l := p.unary()
+	for p.is("*") || p.is("/") || p.is("%") {
+		op := p.peek().s
+		p.pos++
+		l0, r := l, p.unary()
+		l = func(env *plEnv) any {
+			a, b := plNum(plNorm(l0(env))), plNum(plNorm(r(env)))
+			whole := a == math.Trunc(a) && b == math.Trunc(b)
+			switch op {
+			case "*":
+				return a * b
+			case "/":
+				if whole {
+					if b == 0 {
+						panic(fmt.Errorf("/ by zero"))
+					}
+					return math.Trunc(a / b)
+				}
+				return a / b
+			}
+			if whole && b == 0 {
+				panic(fmt.Errorf("/ by zero"))
+			}
+			return math.Mod(a, b)
+		}
+	}
+	return l
 }
 
 func (p *plParser) unary() plExpr {
@@ -642,6 +687,10 @@ func plNum(v any) float64 {
 		}
 		return f
 	case plInstant:
+		return float64(x)
+	case int:
+		return float64(x)
+	case int64:
 		return float64(x)
 	case bool, string, nil:
 	}
