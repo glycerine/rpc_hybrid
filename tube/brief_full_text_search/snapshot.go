@@ -90,8 +90,10 @@ func handleSnapShard(ctx context.Context, n *Node, from NodeID, req []byte) ([]b
 	}
 	switch q.Op {
 	case SnapOpen:
+		// only a primary with read authority (leases.go): a deposed one
+		// that has not heard of it lacks what the new primary acknowledged
 		term, prim := lr.rep.currentTerm()
-		if !prim {
+		if !prim || !lr.rep.ServesReads() {
 			return nil, ErrNotPrimary{}
 		}
 		id := "snap-" + randomHex(12)
