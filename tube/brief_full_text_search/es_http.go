@@ -410,14 +410,18 @@ func readESBody(r *http.Request, limit int64) ([]byte, error) {
 		return nil, nil
 	}
 	var rd io.Reader = io.LimitReader(r.Body, limit+1)
+	size := r.ContentLength // what is read: one buffer of it (readAllSized)
 	if strings.EqualFold(r.Header.Get("Content-Encoding"), "gzip") {
 		gz, err := gzip.NewReader(rd)
 		if err != nil {
 			return nil, esErr(400, "illegal_argument_exception", "bad gzip body: %v", err)
 		}
-		rd = io.LimitReader(gz, limit+1)
+		rd, size = io.LimitReader(gz, limit+1), -1
 	}
-	b, err := io.ReadAll(rd)
+	b, err := readAllSized(rd, size, limit)
+	if errors.Is(err, errBodyTooLarge) {
+		return nil, esErr(413, "content_too_long_exception", "request body is too large")
+	}
 	if err != nil {
 		return nil, esErr(400, "illegal_argument_exception", "reading body: %v", err)
 	}

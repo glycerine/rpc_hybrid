@@ -1,7 +1,6 @@
 package brief
 
 import (
-	"bufio"
 	"bytes"
 	"context"
 	"encoding/json"
@@ -136,11 +135,48 @@ func writeFailure(w http.ResponseWriter, err error) {
 }
 
 func readBody(r *http.Request) ([]byte, error) {
-	b, err := io.ReadAll(io.LimitReader(r.Body, MaxHTTPBody+1))
-	if err == nil && len(b) > MaxHTTPBody {
-		return nil, fmt.Errorf("request body over %d MB", MaxHTTPBody>>20)
+	b, err := readAllSized(r.Body, r.ContentLength, MaxHTTPBody)
+	if errors.Is(err, errBodyTooLarge) {
+		return nil, fmt.Errorf("%w: over %d MB", errBodyTooLarge, MaxHTTPBody>>20)
 	}
 	return b, err
+}
+
+// errBodyTooLarge: a request body over its limit.
+var errBodyTooLarge = errors.New("request body too large")
+
+// readAllSized reads rd to its end, at most limit bytes (more is
+// errBodyTooLarge). With n, the length the request declared
+// (Content-Length; -1 unknown), it reads into one buffer of that size
+// rather than growing one by doubling, as io.ReadAll does.
+func readAllSized(rd io.Reader, n, limit int64) ([]byte, error) {
+	if n > limit {
+		return nil, errBodyTooLarge
+	}
+	if n < 0 {
+		b, err := io.ReadAll(io.LimitReader(rd, limit+1))
+		if err == nil && int64(len(b)) > limit {
+			return nil, errBodyTooLarge
+		}
+		return b, err
+	}
+	b := make([]byte, n)
+	if _, err := io.ReadFull(rd, b); err != nil {
+		return nil, err
+	}
+	// a body longer than declared (net/http's server ends it there)
+	var one [1]byte
+	if k, _ := rd.Read(one[:]); k > 0 {
+		more, err := io.ReadAll(io.LimitReader(rd, limit-n))
+		if err != nil {
+			return nil, err
+		}
+		b = append(append(b, one[0]), more...)
+		if int64(len(b)) > limit {
+			return nil, errBodyTooLarge
+		}
+	}
+	return b, nil
 }
 
 func (h *httpAPI) root(w http.ResponseWriter, r *http.Request) {
@@ -362,22 +398,24 @@ type bulkMeta struct {
 }
 
 // parseBulk parses an NDJSON bulk body. A malformed body fails as a whole.
-// parseBulkBytes is not written yet.
+// parseBulkBytes parses an NDJSON bulk body. A malformed body fails as a
+// whole. Its lines are not copied: each document's source is a slice of
+// body, which nothing changes after.
 func parseBulkBytes(body []byte, defIndex string) ([]*bulkItem, error) {
-	return parseBulk(bytes.NewReader(body), defIndex)
-}
-
-func parseBulk(body io.Reader, defIndex string) ([]*bulkItem, error) {
-	sc := bufio.NewScanner(body)
-	sc.Buffer(make([]byte, 1<<20), MaxHTTPBody)
 	var items []*bulkItem
 	line := 0
+	rest := body
 	next := func() ([]byte, bool) {
-		for sc.Scan() {
+		for len(rest) > 0 {
+			l := rest
+			if i := bytes.IndexByte(rest, '\n'); i >= 0 {
+				l, rest = rest[:i], rest[i+1:]
+			} else {
+				rest = nil
+			}
 			line++
-			b := bytes.TrimSpace(sc.Bytes())
-			if len(b) > 0 {
-				return append([]byte(nil), b...), true
+			if b := bytes.TrimSpace(l); len(b) > 0 {
+				return b, true
 			}
 		}
 		return nil, false
@@ -426,15 +464,21 @@ func parseBulk(body io.Reader, defIndex string) ([]*bulkItem, error) {
 		}
 		items = append(items, it)
 	}
-	if err := sc.Err(); err != nil {
-		return nil, err
-	}
 	return items, nil
 }
 
 func (h *httpAPI) bulk(w http.ResponseWriter, r *http.Request) {
 	t0 := time.Now()
-	items, err := parseBulk(io.LimitReader(r.Body, MaxHTTPBody), r.PathValue("index"))
+	body, err := readBody(r)
+	if errors.Is(err, errBodyTooLarge) {
+		writeErr(w, 413, "content_too_long_exception", err.Error())
+		return
+	}
+	if err != nil {
+		writeErr(w, 400, "parse_exception", err.Error())
+		return
+	}
+	items, err := parseBulkBytes(body, r.PathValue("index"))
 	if err != nil {
 		writeErr(w, 400, "parse_exception", err.Error())
 		return
