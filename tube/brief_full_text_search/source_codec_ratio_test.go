@@ -15,22 +15,12 @@ import (
 // files brief would index, each compressed as putSource compresses it,
 // by each codec in BRIEF_SOURCE_CODECS (default "s2,zstd:07"). For each
 // it logs the bytes after, the ratio (overall and by source size), and
-// the time to compress and decompress them. Run it on any directory:
+// the time to compress and decompress them. Run it on any directory, or
+// .tar.gz of one:
 //
-//	BRIEF_S2_RATIO=~/rpc_hybrid go test -run TestSourceCompressionRatio -v
+//	BRIEF_S2_RATIO=test_vectors/corpus.tar.gz go test -run TestSourceCompressionRatio -v
 func TestSourceCompressionRatio(t *testing.T) {
-	dir := os.Getenv("BRIEF_S2_RATIO")
-	if dir == "" {
-		t.Skip("BRIEF_S2_RATIO=dir measures the source codecs' compression of the sources brief stores for dir")
-	}
-	if strings.HasPrefix(dir, "~/") {
-		home, _ := os.UserHomeDir()
-		dir = filepath.Join(home, dir[2:])
-	}
-	dir, err := filepath.Abs(dir)
-	if err != nil {
-		t.Fatal(err)
-	}
+	dir := testCorpus(t, "BRIEF_S2_RATIO", "measures the source codecs' compression of the sources brief stores for it")
 	names := strings.Split(os.Getenv("BRIEF_SOURCE_CODECS"), ",")
 	if names[0] == "" {
 		names = []string{"s2", "zstd:07"}
@@ -38,7 +28,7 @@ func TestSourceCompressionRatio(t *testing.T) {
 	var srcs [][]byte
 	var fileBytes, raw int64
 	skipped := 0
-	err = walkDirDocs(dir, nil, nil, FileRefSpec, func(d WriteReq, p string) error {
+	err := walkDirDocs(dir, nil, nil, FileRefSpec, func(d WriteReq, p string) error {
 		rel, _ := filepath.Rel(dir, p)
 		b, err := os.ReadFile(p)
 		if err != nil {

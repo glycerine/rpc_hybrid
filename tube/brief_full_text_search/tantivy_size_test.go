@@ -29,26 +29,17 @@ import (
 // image (BRIEF_QUICKWIT_IMAGE, default quickwit/quickwit:latest, pulled
 // beforehand) it indexes the documents with Quickwit too, and logs its
 // split, documents and index, beside brief's documents and index. tantivy's is merged into one segment;
-// brief's is as its merges left it (one, for a small directory). Run it on any directory:
+// brief's is as its merges left it (one, for a small directory). Run it on any directory,
+// or .tar.gz of one:
 //
 //	BRIEF_COMPARE_TANTIVY=~/rpc_hybrid go test -run TestTantivySizeComparison -v
+//	BRIEF_COMPARE_TANTIVY=test_vectors/corpus.tar.gz go test -run TestTantivySizeComparison -v
 //
 // It needs cargo and tantivy's crates in cargo's cache (it builds
 // offline). BRIEF_TANTIVY_TARGET names a cargo target directory to keep
 // the build between runs; else it is a temporary one.
 func TestTantivySizeComparison(t *testing.T) {
-	corpus := os.Getenv("BRIEF_COMPARE_TANTIVY")
-	if corpus == "" {
-		t.Skip("BRIEF_COMPARE_TANTIVY=dir compares brief's index of dir with tantivy's")
-	}
-	if strings.HasPrefix(corpus, "~/") {
-		home, _ := os.UserHomeDir()
-		corpus = filepath.Join(home, corpus[2:])
-	}
-	corpus, err := filepath.Abs(corpus)
-	if err != nil {
-		t.Fatal(err)
-	}
+	corpus := testCorpus(t, "BRIEF_COMPARE_TANTIVY", "compares brief's index of it with tantivy's and Quickwit's")
 	cargo, err := exec.LookPath("cargo")
 	if err != nil {
 		t.Skip("no cargo")

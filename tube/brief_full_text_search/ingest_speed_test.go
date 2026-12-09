@@ -6,9 +6,11 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"io/fs"
 	"net/http"
 	"os"
 	"path/filepath"
+	"sort"
 	"strconv"
 	"strings"
 	"sync"
@@ -28,22 +30,13 @@ import (
 // through its Elasticsearch-compatible _bulk, the last request forcing a
 // commit (refresh=true), as its documents are searchable only once
 // committed. Documents Quickwit turns away as rate limited are sent
-// again, as a client of it must (bulk). Run it on any directory:
+// again, as a client of it must (bulk). Then it logs each one's data
+// directory on disk: the space allocated (as du counts it) and the
+// files' sizes, by part. Run it on any directory, or .tar.gz of one:
 //
-//	BRIEF_COMPARE_INGEST=~/rpc_hybrid go test -run TestIngestSpeed -v
+//	BRIEF_COMPARE_INGEST=test_vectors/corpus.tar.gz go test -run TestIngestSpeed -v
 func TestIngestSpeed(t *testing.T) {
-	corpus := os.Getenv("BRIEF_COMPARE_INGEST")
-	if corpus == "" {
-		t.Skip("BRIEF_COMPARE_INGEST=dir times ingesting dir into brief and Quickwit")
-	}
-	if strings.HasPrefix(corpus, "~/") {
-		home, _ := os.UserHomeDir()
-		corpus = filepath.Join(home, corpus[2:])
-	}
-	corpus, err := filepath.Abs(corpus)
-	if err != nil {
-		t.Fatal(err)
-	}
+	corpus := testCorpus(t, "BRIEF_COMPARE_INGEST", "times ingesting it into brief and Quickwit")
 	inflight := 4
 	if v, err := strconv.Atoi(os.Getenv("BRIEF_INGEST_INFLIGHT")); err == nil && v > 0 {
 		inflight = v
@@ -64,7 +57,7 @@ func TestIngestSpeed(t *testing.T) {
 	}
 	var fc, fi, qw bodies
 	var srcBytes int64
-	err = walkDirDocs(corpus, nil, nil, FileRefSpec, func(d WriteReq, p string) error {
+	err := walkDirDocs(corpus, nil, nil, FileRefSpec, func(d WriteReq, p string) error {
 		rel, _ := filepath.Rel(corpus, p)
 		b, err := os.ReadFile(p)
 		if err != nil {
@@ -180,7 +173,12 @@ func TestIngestSpeed(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer lc.Close()
+	closed := false
+	defer func() {
+		if !closed {
+			lc.Close()
+		}
+	}()
 	base := lc.URLs[0]
 	for _, ix := range []struct {
 		name, q, label string
@@ -205,6 +203,34 @@ func TestIngestSpeed(t *testing.T) {
 			t.Fatalf("brief %s: %d documents searchable, want %d", ix.name, c.Count, n)
 		}
 		report(ix.label, d, rest, acked)
+	}
+	// on disk: each index's shard directories once persisting and
+	// merging settle (the segments on disk hold the n documents,
+	// unchanged a moment), and the store is flushed (the cluster closes)
+	for _, ix := range []string{"fc", "fi"} {
+		var size int64
+		var segs int
+		var docs uint64
+		for k, stable := 0, 0; stable < 2; k++ {
+			if k == 600 {
+				t.Fatalf("brief %s: segments on disk hold %d documents of %d", ix, docs, n)
+			}
+			time.Sleep(100 * time.Millisecond)
+			s2, g2, d2, _ := briefIndexSize(t, data, ix)
+			if d2 == uint64(n) && s2 == size && g2 == segs {
+				stable++
+			} else {
+				stable = 0
+			}
+			size, segs, docs = s2, g2, d2
+		}
+		t.Logf("brief %s: %d segment(s) on disk", ix, segs)
+	}
+	lc.Close()
+	closed = true
+	for _, ix := range []string{"fc", "fi"} {
+		shards, _ := filepath.Glob(filepath.Join(data, "*", ix+"-*"))
+		t.Logf("brief %s on disk: %s", ix, treeSizes(shards, 2))
 	}
 
 	// Quickwit
@@ -240,4 +266,59 @@ func TestIngestSpeed(t *testing.T) {
 		time.Sleep(100 * time.Millisecond)
 	}
 	report("quickwit", time.Since(t0), rest, acked)
+	// on disk, as the import left it: splits and metastore (indexes),
+	// write-ahead log (queues), and the rest
+	splits, _ := filepath.Glob(filepath.Join(qwdata, "indexes", "brief", "*.split"))
+	t.Logf("quickwit on disk, %d split(s): %s", len(splits), treeSizes([]string{qwdata}, 1))
+}
+
+// treeSizes describes the files under roots on disk: the space they
+// take (allocated, as du counts it) and their sizes, in all and by their
+// first depth path levels below a root (e.g. 2: "0/docs.yoga" in a
+// shard directory), most space first.
+func treeSizes(roots []string, depth int) string {
+	type sz struct{ alloc, size int64 }
+	by := map[string]*sz{}
+	var total sz
+	for _, root := range roots {
+		filepath.WalkDir(root, func(p string, e fs.DirEntry, err error) error {
+			if err != nil || !e.Type().IsRegular() {
+				return nil
+			}
+			fi, err := e.Info()
+			if err != nil {
+				return nil
+			}
+			rel, _ := filepath.Rel(root, p)
+			parts := strings.Split(rel, string(filepath.Separator))
+			key := strings.Join(parts[:min(depth, len(parts)-1)], "/")
+			if key == "" {
+				key = "(top)"
+			}
+			if by[key] == nil {
+				by[key] = &sz{}
+			}
+			a := allocBytes(fi)
+			by[key].alloc += a
+			by[key].size += fi.Size()
+			total.alloc += a
+			total.size += fi.Size()
+			return nil
+		})
+	}
+	keys := make([]string, 0, len(by))
+	for k := range by {
+		keys = append(keys, k)
+	}
+	sort.Slice(keys, func(i, j int) bool { return by[keys[i]].alloc > by[keys[j]].alloc })
+	mb := func(b int64) string { return fmt.Sprintf("%.2f MB", float64(b)/1e6) }
+	var b strings.Builder
+	fmt.Fprintf(&b, "%s allocated, files %s:", mb(total.alloc), mb(total.size))
+	for i, k := range keys {
+		if i > 0 {
+			b.WriteString(",")
+		}
+		fmt.Fprintf(&b, " %s %s (files %s)", k, mb(by[k].alloc), mb(by[k].size))
+	}
+	return b.String()
 }
