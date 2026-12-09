@@ -4,6 +4,7 @@ import (
 	"context"
 	"io"
 	"net/http"
+	"reflect"
 	"strings"
 	"testing"
 )
@@ -99,5 +100,24 @@ func TestESOnly_NativeAPIHasNoIndexes(t *testing.T) {
 		if code, body := do("GET", p, ""); code != 200 {
 			t.Errorf("GET %s: %d %s", p, code, body)
 		}
+	}
+}
+
+// A node has one way to write documents and one to search them: WriteDocs
+// writes as the ES API does (fields mapped first), and searches are the
+// ES API's. Node.Bulk (a write that skips mapping) and Node.Search (bleve
+// queries, a second query language) are not part of its API.
+func TestESOnly_NodeHasOneWriteAndNoBleveSearch(t *testing.T) {
+	nt := reflect.TypeOf(&Node{})
+	for _, m := range []string{"Bulk", "Search"} {
+		if _, ok := nt.MethodByName(m); ok {
+			t.Errorf("Node.%s is exported", m)
+		}
+	}
+	if _, ok := nt.MethodByName("WriteDocs"); !ok {
+		t.Error("no Node.WriteDocs")
+	}
+	if _, ok := reflect.TypeOf(&Shard{}).MethodByName("Search"); ok {
+		t.Error("Shard.Search (bleve queries) is exported")
 	}
 }
