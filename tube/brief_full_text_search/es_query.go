@@ -1602,6 +1602,21 @@ func matchQuery(kind string, fields []string, p map[string]any) (esQuery, error)
 		qcache.Store(a, t)
 		return t[0], t[1]
 	}
+	// perPath is the query on one field a pattern names, compiled once
+	// (not for every document)
+	var perPathQ sync.Map // path -> esQuery
+	perPath := func(path string) esQuery {
+		if q, ok := perPathQ.Load(path); ok {
+			return q.(esQuery)
+		}
+		p2 := map[string]any{}
+		for k, v := range p {
+			p2[k] = v
+		}
+		q, _ := matchQuery(kind, []string{path}, p2)
+		perPathQ.Store(path, q)
+		return q
+	}
 	one := func(field string) qFunc {
 		fboost := 1.0
 		if i := strings.Index(field, "^"); i > 0 {
@@ -1614,11 +1629,7 @@ func matchQuery(kind string, fields []string, p map[string]any) (esQuery, error)
 				best, sum, hit := 0.0, 0.0, false
 				for path, pf := range e.fields {
 					if esGlob(field, path) && globbable(pf) {
-						p2 := map[string]any{}
-						for k, v := range p {
-							p2[k] = v
-						}
-						q, _ := matchQuery(kind, []string{path}, p2)
+						q := perPath(path)
 						if ok, s := q.match(e, d); ok {
 							hit = true
 							best = math.Max(best, s)
