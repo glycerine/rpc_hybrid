@@ -295,16 +295,9 @@ search_settings:
 // "total"; or nil and why it was not run.
 func runQuickwit(t *testing.T, tmp string, docs []byte, n int) (map[string]int64, string) {
 	t.Helper()
-	image := os.Getenv("BRIEF_QUICKWIT_IMAGE")
-	if image == "" {
-		image = "quickwit/quickwit:latest"
-	}
-	docker, err := exec.LookPath("docker")
-	if err != nil {
-		return nil, "no docker"
-	}
-	if out, err := exec.Command(docker, "image", "inspect", image).CombinedOutput(); err != nil {
-		return nil, fmt.Sprintf("no image %s (docker pull %s): %.200s", image, image, out)
+	docker, image, why := quickwitImage()
+	if why != "" {
+		return nil, why
 	}
 	dir := filepath.Join(tmp, "quickwit")
 	qwdata, in := filepath.Join(dir, "qwdata"), filepath.Join(dir, "in")
@@ -331,45 +324,11 @@ func runQuickwit(t *testing.T, tmp string, docs []byte, n int) (map[string]int64
 	}
 
 	// creating an index needs a running node: start one, create, stop
-	l, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
-	}
-	port := l.Addr().(*net.TCPAddr).Port
-	l.Close()
-	name := "brief-quickwit-" + randomHex(6)
-	run := append(append([]string{"run", "-d", "--name", name, "-p", fmt.Sprintf("127.0.0.1:%d:7280", port)}, base...), image, "run")
-	if out, err := exec.Command(docker, run...).CombinedOutput(); err != nil {
-		t.Fatalf("starting quickwit: %v\n%s", err, out)
-	}
-	stop := func() { exec.Command(docker, "rm", "-f", name).Run() }
-	defer stop()
-	url := fmt.Sprintf("http://127.0.0.1:%d", port)
-	for k := 0; ; k++ {
-		if resp, err := http.Get(url + "/health/readyz"); err == nil {
-			resp.Body.Close()
-			if resp.StatusCode == 200 {
-				break
-			}
-		}
-		if k == 600 {
-			t.Fatal("quickwit did not become ready")
-		}
-		time.Sleep(100 * time.Millisecond)
-	}
-	resp, err := http.Post(url+"/api/v1/indexes", "application/yaml", strings.NewReader(quickwitIndexConfig))
-	if err != nil {
-		t.Fatal(err)
-	}
-	out, _ := io.ReadAll(resp.Body)
-	resp.Body.Close()
-	if resp.StatusCode != 200 {
-		t.Fatalf("quickwit: creating the index: %d %s", resp.StatusCode, out)
-	}
+	_, stop := startQuickwit(t, docker, image, qwdata)
 	stop()
 
 	// ingest locally: one pipeline, one split for a small directory
-	out = qw("tool", "local-ingest", "--index", "brief", "--input-path", "/in/docs.ndjson")
+	out := qw("tool", "local-ingest", "--index", "brief", "--input-path", "/in/docs.ndjson")
 	if !bytes.Contains(out, []byte(fmt.Sprintf("Indexed %d documents", n))) {
 		t.Fatalf("quickwit did not index the %d documents:\n%s", n, out)
 	}
@@ -420,4 +379,67 @@ func briefIndexSize(t *testing.T, data, ix string) (size int64, segs int, docs, 
 		s.Close()
 	}
 	return size, segs, docs, positions
+}
+
+// quickwitImage: the docker command and Quickwit's image,
+// BRIEF_QUICKWIT_IMAGE (default quickwit/quickwit:latest), which must
+// already be pulled (tests do not fetch it); or why there are none.
+func quickwitImage() (docker, image, why string) {
+	image = os.Getenv("BRIEF_QUICKWIT_IMAGE")
+	if image == "" {
+		image = "quickwit/quickwit:latest"
+	}
+	docker, err := exec.LookPath("docker")
+	if err != nil {
+		return "", "", "no docker"
+	}
+	if out, err := exec.Command(docker, "image", "inspect", image).CombinedOutput(); err != nil {
+		return "", "", fmt.Sprintf("no image %s (docker pull %s): %.200s", image, image, out)
+	}
+	return docker, image, ""
+}
+
+// startQuickwit runs a Quickwit node in docker (as this user, its data
+// in qwdata), waits for it to be ready, and creates the index "brief"
+// (quickwitIndexConfig). It returns the node's URL and how to stop it
+// (also done when the test ends).
+func startQuickwit(t *testing.T, docker, image, qwdata string) (url string, stop func()) {
+	t.Helper()
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	port := l.Addr().(*net.TCPAddr).Port
+	l.Close()
+	name := "brief-quickwit-" + randomHex(6)
+	run := []string{"run", "-d", "--name", name, "-p", fmt.Sprintf("127.0.0.1:%d:7280", port),
+		"--user", fmt.Sprintf("%d:%d", os.Getuid(), os.Getgid()), "-v", qwdata + ":/quickwit/qwdata", image, "run"}
+	if out, err := exec.Command(docker, run...).CombinedOutput(); err != nil {
+		t.Fatalf("starting quickwit: %v\n%s", err, out)
+	}
+	stop = func() { exec.Command(docker, "rm", "-f", name).Run() }
+	t.Cleanup(stop)
+	url = fmt.Sprintf("http://127.0.0.1:%d", port)
+	for k := 0; ; k++ {
+		if resp, err := http.Get(url + "/health/readyz"); err == nil {
+			resp.Body.Close()
+			if resp.StatusCode == 200 {
+				break
+			}
+		}
+		if k == 600 {
+			t.Fatal("quickwit did not become ready")
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
+	resp, err := http.Post(url+"/api/v1/indexes", "application/yaml", strings.NewReader(quickwitIndexConfig))
+	if err != nil {
+		t.Fatal(err)
+	}
+	out, _ := io.ReadAll(resp.Body)
+	resp.Body.Close()
+	if resp.StatusCode != 200 {
+		t.Fatalf("quickwit: creating the index: %d %s", resp.StatusCode, out)
+	}
+	return url, stop
 }
