@@ -133,6 +133,10 @@ type ReplicateReq struct {
 	CopyLCP uint64   `json:"copy_lcp,omitempty" zid:"8"`
 	UUID    string   `json:"uuid,omitempty" zid:"9"`  // index incarnation; replicas reject a mismatch
 	File    string   `json:"file,omitempty" zid:"10"` // KindFileBegin: the giver's jsync service name
+	// CopyID names one try at a copy by pages, in each of its frames: the
+	// id the taker offered in its last Hello answer (ReplicateResp.Copy).
+	// A frame of another try is no part of the copy.
+	CopyID uint64 `json:"copy_id,omitempty" zid:"14"`
 	// A read lease for the backup: LeaseStamp is a Stamp the backup sent
 	// (in the incarnation LeaseEpoch), and the backup may serve reads
 	// until LeaseNanos after it, by its own clock. 0: no grant.
@@ -157,6 +161,9 @@ type ReplicateResp struct {
 	// KindFileBegin: the newest store format the taker reads; 0 from a
 	// taker from before store formats (storeFormatInline)
 	MaxFormat int `json:"max_format,omitempty" zid:"6"`
+	// KindHello: the taker's offer of one copy by pages, the id its giver
+	// puts in that copy's frames (ReplicateReq.CopyID)
+	Copy uint64 `json:"copy,omitempty" zid:"7"`
 }
 
 // WireErr carries an error across the wire, keeping the typed errors the

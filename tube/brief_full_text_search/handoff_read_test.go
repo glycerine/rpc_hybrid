@@ -273,8 +273,12 @@ func TestHandoff_BackupDropsLeaseBeforePageCopy(t *testing.T) {
 	h.setStale("c", true) // c does not hear that it was taken out for the copy
 	h.net.Partition("a", "c")
 	h.setCfg(func(c *ShardCfg) *ShardCfg { n, _ := c.WithInSyncRemoved("c"); return n })
-	// the frame that begins the copy (fullCopy), as c takes it
-	req := &ReplicateReq{Shard: h.key, Primary: "a", Term: h.cfg().Term, Kind: KindCopyBegin, CopyLCP: 1}
+	// the frames that begin the copy (syncPeer, fullCopy), as c takes them
+	hello, err := h.reps["c"].HandleReplicate(bg, &ReplicateReq{Shard: h.key, Primary: "a", Term: h.cfg().Term, Kind: KindHello})
+	if err != nil {
+		t.Fatal(err)
+	}
+	req := &ReplicateReq{Shard: h.key, Primary: "a", Term: h.cfg().Term, Kind: KindCopyBegin, CopyLCP: 1, CopyID: hello.Copy}
 	if _, err := h.reps["c"].HandleReplicate(bg, req); err != nil {
 		t.Fatal(err)
 	}
@@ -433,11 +437,10 @@ func TestHandoff_PageCopySurvivesStaleBegin(t *testing.T) {
 		if giver != "a" || page != 3 || late.Swap(true) {
 			return
 		}
+		// taken or refused, it must not cost c the pages it holds
 		m := h.shards["a"].Meta()
-		req := &ReplicateReq{Shard: h.key, Primary: "a", Term: h.cfg().Term, GCP: m.GCP, Kind: KindCopyBegin, CopyLCP: m.LCP}
-		if _, err := h.reps["c"].HandleReplicate(bg, req); err != nil {
-			t.Error(err)
-		}
+		h.reps["c"].HandleReplicate(bg, &ReplicateReq{Shard: h.key, Primary: "a", Term: h.cfg().Term, GCP: m.GCP,
+			Kind: KindCopyBegin, CopyLCP: m.LCP, CopyID: 7})
 	})
 	t.Cleanup(pageCopyHook.Clear)
 	h.net.Heal()

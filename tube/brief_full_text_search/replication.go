@@ -2,6 +2,8 @@ package brief
 
 import (
 	"context"
+	crand "crypto/rand"
+	"encoding/binary"
 	"errors"
 	"fmt"
 	"os"
@@ -202,6 +204,12 @@ type Replica struct {
 	hmu     sync.Mutex // serializes HandleReplicate
 	copyTo  int64      // term of an in-progress incoming full copy
 	copyLCP uint64
+	// An incoming copy by pages empties the store when it begins, so the
+	// frame that begins one must be the one this replica is waiting for,
+	// not a late frame of an earlier try. Each Hello answer offers an id,
+	// good for one copy (copyOffer); the copy's frames carry it (copyID).
+	copyOffer uint64
+	copyID    uint64
 
 	fileStaging string // incoming file copy: staging directory
 	fileGiver   string // the giver it admits (KindFileStatus)
@@ -1102,7 +1110,7 @@ func (r *Replica) syncPeer(p *pump, term int64) error {
 		from = 1
 	}
 	if from < m.OplogLow {
-		return r.fullCopy(p, term)
+		return r.fullCopy(p, term, resp.Copy)
 	}
 	// The frame must reach min(peer LCP, our LCP) so that the peer never
 	// loses an op without its replacement.
@@ -1111,7 +1119,7 @@ func (r *Replica) syncPeer(p *pump, term int64) error {
 	if from <= m.LCP {
 		ops, err = r.rc.Shard.opsFrom(from, int(m.LCP-from+1), 1<<62, false)
 		if errors.Is(err, ErrOpsTruncated) {
-			return r.fullCopy(p, term)
+			return r.fullCopy(p, term, resp.Copy)
 		}
 		if err != nil {
 			return err
@@ -1161,13 +1169,21 @@ func (r *Replica) appendTo(p *pump, term int64, from uint64) error {
 	return nil
 }
 
+// newCopyID is an id for one copy by pages (ReplicateResp.Copy); never 0.
+func newCopyID() uint64 {
+	var b [8]byte
+	crand.Read(b[:])
+	return binary.LittleEndian.Uint64(b[:]) | 1
+}
+
 // pageCopyHook runs on the giver of a copy by pages before it reads each
 // page (tests).
 var pageCopyHook testHook[func(giver, taker NodeID, page int)]
 
 // fullCopy ships every document to a peer that is too far behind. The peer
-// is first removed from the in-sync set: a copy is not atomic.
-func (r *Replica) fullCopy(p *pump, term int64) error {
+// is first removed from the in-sync set: a copy is not atomic. copyID is
+// the peer's offer of a copy by pages, from its Hello answer.
+func (r *Replica) fullCopy(p *pump, term int64, copyID uint64) error {
 	r.mu.Lock()
 	inSync := r.cfg.IsInSync(p.peer)
 	r.mu.Unlock()
@@ -1216,7 +1232,7 @@ func (r *Replica) fullCopy(p *pump, term int64) error {
 	// Its store is then exactly ours at S, and what of it is above the
 	// GCP can be rolled back (TestHandoff_PageCopyKeepsNoUncommittedWrite).
 	r.pageCopies.Add(1)
-	if _, err := r.call(p.peer, &ReplicateReq{Term: term, GCP: gcp, Kind: KindCopyBegin, CopyLCP: m.LCP}); err != nil {
+	if _, err := r.call(p.peer, &ReplicateReq{Term: term, GCP: gcp, Kind: KindCopyBegin, CopyLCP: m.LCP, CopyID: copyID}); err != nil {
 		return err
 	}
 	after := ""
@@ -1229,7 +1245,7 @@ func (r *Replica) fullCopy(p *pump, term int64) error {
 			return err
 		}
 		if len(docs) > 0 {
-			if _, err := r.call(p.peer, &ReplicateReq{Term: term, Kind: KindCopyDocs, Docs: docs}); err != nil {
+			if _, err := r.call(p.peer, &ReplicateReq{Term: term, Kind: KindCopyDocs, Docs: docs, CopyID: copyID}); err != nil {
 				return err
 			}
 			after = docs[len(docs)-1].ID
@@ -1251,7 +1267,7 @@ func (r *Replica) fullCopy(p *pump, term int64) error {
 	if r.rc.Shard.Gen() != gen || r.rc.Shard.Meta().KnownTerm != term {
 		return errStaleView
 	}
-	resp, err := r.callT(p.peer, &ReplicateReq{Term: term, GCP: gcp, Kind: KindCopyEnd, CopyLCP: S, Ops: above}, copyFrameTimeout)
+	resp, err := r.callT(p.peer, &ReplicateReq{Term: term, GCP: gcp, Kind: KindCopyEnd, CopyLCP: S, Ops: above, CopyID: copyID}, copyFrameTimeout)
 	if err != nil {
 		return err
 	}
@@ -1457,8 +1473,12 @@ func (r *Replica) handleFrame(ctx context.Context, req *ReplicateReq) (*Replicat
 			// already in sync (a new index's replica): nothing to recover
 			r.recNote(func(rec *RecoveryRec) { rec.Stage, rec.Stop = "done", time.Now().UnixMilli() })
 		}
-		return &ReplicateResp{LCP: m.LCP, NeedFrom: sh.ResyncPoint(req.GCP) + 1}, nil
+		// The sender starts over with this replica: a copy by pages it
+		// was taking is over, and the next one carries a new id.
+		r.copyTo, r.copyOffer = 0, newCopyID()
+		return &ReplicateResp{LCP: m.LCP, NeedFrom: sh.ResyncPoint(req.GCP) + 1, Copy: r.copyOffer}, nil
 	case KindResync:
+		r.copyTo, r.copyOffer = 0, 0 // no copy goes on, or begins, past a resync
 		r.recNote(func(rec *RecoveryRec) { rec.Ops += int64(len(req.Ops)); rec.OpsDone += int64(len(req.Ops)) })
 		if req.Term == sh.Meta().SyncedTerm {
 			err = sh.ApplyReplica(req.Term, req.Ops, req.GCP)
@@ -1529,15 +1549,23 @@ func (r *Replica) handleFrame(ctx context.Context, req *ReplicateReq) (*Replicat
 		r.dropFileCopyLocked()
 		return &ReplicateResp{LCP: m.LCP}, nil
 	case KindCopyBegin:
+		// Only the copy this replica offered in its last Hello answer: a
+		// late frame of an earlier try would empty the store under a
+		// later copy, or under one that is done and counted
+		// (TestHandoff_PageCopySurvivesStaleBegin).
+		if req.CopyID == 0 || req.CopyID != r.copyOffer {
+			return nil, errors.New("brief: copy begin without this replica's offer")
+		}
+		r.copyOffer = 0
 		// the store is emptied, then filled page by page: no reads from
 		// it, whatever lease this replica still holds (leases.go)
 		r.dropLease()
 		if err = sh.ResetForCopy(); err == nil {
-			r.copyTo, r.copyLCP = req.Term, req.CopyLCP
+			r.copyTo, r.copyLCP, r.copyID = req.Term, req.CopyLCP, req.CopyID
 			r.recPeer(req.Primary, "index")
 		}
 	case KindCopyDocs:
-		if r.copyTo != req.Term {
+		if r.copyTo != req.Term || r.copyID != req.CopyID {
 			return nil, errors.New("brief: copy pages without a copy in progress")
 		}
 		err = sh.InstallDocs(req.Docs)
@@ -1551,7 +1579,7 @@ func (r *Replica) handleFrame(ctx context.Context, req *ReplicateReq) (*Replicat
 	case KindCopyEnd:
 		// the copy ends at the giver's LCP after its last page, at or
 		// above the one it began at
-		if r.copyTo != req.Term || req.CopyLCP < r.copyLCP {
+		if r.copyTo != req.Term || r.copyID != req.CopyID || req.CopyLCP < r.copyLCP {
 			return nil, errors.New("brief: copy end without a matching copy")
 		}
 		err = sh.FinishCopy(req.CopyLCP, req.GCP, req.Term, req.Ops)

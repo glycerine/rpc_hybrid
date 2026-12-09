@@ -1017,6 +1017,11 @@ func (s *Shard) ResyncPoint(primaryGCP uint64) uint64 {
 // primary's suffix starting at from). There is never a moment at which
 // this replica lacks an op it held unless the primary's suffix replaces it.
 func (s *Shard) Resync(term int64, from uint64, ops []OpRec, gcp uint64) error {
+	if from == 1 {
+		if err := s.dropPartialCopy(); err != nil {
+			return err
+		}
+	}
 	affected := map[string]bool{}
 	r, err := s.resyncLocked(term, from, ops, gcp, affected)
 	if err != nil {
@@ -1329,6 +1334,22 @@ func (s *Shard) DocPage(after string, maxBytes int) (docs []DocRec, more bool, e
 	})
 	s.dbmu.RUnlock()
 	return
+}
+
+// dropPartialCopy empties a store that holds documents but no op: what a
+// copy by pages that stopped half way leaves (ResetForCopy, then some
+// pages). Those documents are of no log, and some may be writes their
+// giver never committed: a resync from the first op must not build on
+// them (TestHandoff_PageCopyStoppedHalfWayLeavesNothing).
+func (s *Shard) dropPartialCopy() error {
+	if s.Meta().LCP != 0 {
+		return nil
+	}
+	docs, _, err := s.DocPage("", 1)
+	if err != nil || len(docs) == 0 {
+		return err
+	}
+	return s.ResetForCopy()
 }
 
 // ResetForCopy empties the replica before a full copy.
