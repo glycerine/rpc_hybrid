@@ -45,19 +45,22 @@ type esSearchReq struct {
 	docvalueFields    []any
 	scriptFields      []scriptField
 	maxBuckets        int // search.max_buckets, read when the search aggregates
-	seqNoPrimaryTerm  bool
-	version           bool
-	trackScores       bool
-	minScore          *float64
-	totalAsInt        bool
-	terminateAfter    int
-	collapse          string
-	highlight         any
-	hl                *hlSpec
-	now               int64
-	os                bool   // the OpenSearch dialect (OPENSEARCH_DASH_SPEC §0.2)
-	phaseTook         bool   // OpenSearch's ?phase_took=true
-	sp                *spReq // the search pipeline (os_search_pipeline.go)
+	// scrollAll: a scroll's first search, which takes every hit (past
+	// the result window) for the scroll's snapshot
+	scrollAll        bool
+	seqNoPrimaryTerm bool
+	version          bool
+	trackScores      bool
+	minScore         *float64
+	totalAsInt       bool
+	terminateAfter   int
+	collapse         string
+	highlight        any
+	hl               *hlSpec
+	now              int64
+	os               bool   // the OpenSearch dialect (OPENSEARCH_DASH_SPEC §0.2)
+	phaseTook        bool   // OpenSearch's ?phase_took=true
+	sp               *spReq // the search pipeline (os_search_pipeline.go)
 }
 
 const esMaxResultWindow = 10000
@@ -484,7 +487,7 @@ func (a *esAPI) runSearch(ctx context.Context, expr string, o resolveOpts, r *es
 	}, targets)
 	needAll := len(r.aggs) > 0 && !r.shardAggs || r.postFilter != nil || r.collapse != "" || r.minScore != nil || osTerminate
 	size := r.from + r.size
-	if needAll {
+	if needAll || r.scrollAll {
 		size = -1
 	}
 	results, err := a.fanOut(ctx, st, targets, r, size)
@@ -1344,7 +1347,8 @@ func (a *esAPI) startScroll(q *esReq, r *esSearchReq, keep string) error {
 		return esErr(400, "illegal_argument_exception", "failed to parse [scroll] with value [%s]", keep)
 	}
 	size := r.size
-	r.from, r.size = 0, esMaxResultWindow
+	// every hit: a scroll pages through all of them, however many
+	r.from, r.size, r.scrollAll = 0, math.MaxInt32, true
 	if r.trackTotal != false {
 		r.trackTotal = true
 	}
