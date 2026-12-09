@@ -305,6 +305,23 @@ func osdOnBrief(t *testing.T, core bool, home, image string) {
 		osdPage{name: "discover", path: "/app/data-explorer/discover#?_g=(time:(from:now-7d,to:now%2B1d))", selector: `[data-test-subj="discoverTable"], [data-test-subj="docTableHeader"], .osdDocTable, [data-test-subj="osdDocTableCellDataField"]`},
 		osdPage{name: "visualize list", path: "/app/visualize#/", selector: `[data-test-subj="visualizationLandingPage"], [data-test-subj="itemsInMemTable"], .euiBasicTable`},
 	)
+	if !core {
+		// the bundled plugins whose OpenSearch side Brief serves
+		const any = `.euiPageBody, .euiPage, [class*="euiPageTemplate"], .euiPanel, .euiTitle`
+		for _, pg := range []osdPage{
+			{name: "index management: indices", path: "/app/opensearch_index_management_dashboards#/indices"},
+			{name: "index management: policies", path: "/app/opensearch_index_management_dashboards#/index-policies"},
+			{name: "alerting", path: "/app/alerting#/dashboard"},
+			{name: "alerting: monitors", path: "/app/alerting#/monitors"},
+			{name: "query workbench", path: "/app/opensearch-query-workbench#/"},
+			{name: "notebooks", path: "/app/observability-notebooks#/"},
+			{name: "notifications: channels", path: "/app/notifications-dashboards#/channels"},
+			{name: "reports", path: "/app/reports-dashboards#/"},
+		} {
+			pg.selector = any
+			pages = append(pages, pg)
+		}
+	}
 	browse(t, osdURL, pages)
 
 	osdFlows(t, osd)
@@ -486,6 +503,11 @@ func openPage(t *testing.T, browser *rod.Browser, base string, pg osdPage) {
 		urls[e.RequestID] = e.Request.Method + " " + e.Request.URL
 		mu.Unlock()
 	}, func(e *proto.NetworkResponseReceived) {
+		// the security dashboards plugin is off (brief osd disables it, as
+		// Brief's security is off), so OSD itself has no such route
+		if strings.Contains(e.Response.URL, "/api/v1/auth/resource_sharing_enabled") {
+			return
+		}
 		if e.Response.Status >= 500 || (e.Response.Status >= 400 && (strings.Contains(e.Response.URL, "/api/") || strings.Contains(e.Response.URL, "/internal/"))) {
 			mu.Lock()
 			u := urls[e.RequestID]
