@@ -50,7 +50,7 @@ against OpenSearch 3.10.1 with security disabled.
 
 | # | Call | Used by | OpenSearch's answer | Status |
 |---|---|---|---|---|
-| 6 | `POST /_reindex` (with `wait_for_completion=false`, `script`), then `GET /_tasks/{id}` | Core saved-objects migration, converting a concrete `.kibana` index to an alias (`opensearch_index.ts:357`). Also the Index Management plugin's Reindex page. Spec §3.3 claimed it was served, but it is not (405). | task, then completed | **TODO** |
+| 6 | `POST /_reindex` (with `wait_for_completion=false`, `script`), then `GET /_tasks/{id}` | Core saved-objects migration, converting a concrete `.kibana` index to an alias (`opensearch_index.ts:357`). Also the Index Management plugin's Reindex page. Spec §3.3 claimed it was served, but it was not (405). | task, then completed | **DONE** e6b36d98 (test), e2cb259e (Painless `+ - * / %`, which reindex scripts need), b5cf3379. Remote reindex, slices and throttling are not served. |
 | 7 | `script_fields` in a search. Brief accepted the key and ignored it. | Discover and saved searches: an index pattern's scripted fields (the logs sample's `hour_of_day`) are sent as `script_fields` by `search_source.ts`. | `fields.<name>` per hit | **DONE** 4ef3b88e (test), 1388fbb4. A script that does not compile is a 400 `script_exception`, as Brief's sort scripts are; OpenSearch wraps it in `search_phase_execution_exception` (all shards failed), for every script kind (#22). |
 | 8 | `GET /_cat/aliases/{pattern}` | `backend_compatibility` plugin; it catches the error and uses `[]` | `[]` / rows | **DONE** 1dab6bcc (test), fc4a9c8d |
 | 9 | `GET /_remote/info` | `query_enhancements` data-source connection routes | `{}` | **DONE** 1dab6bcc (test), fc4a9c8d |
@@ -77,16 +77,22 @@ takes, to be added to the test, and fixed where they fail:
 
 | # | Flow | Status |
 |---|---|---|
-| 15 | Done: `full` passes after #4. Still to add: the the 16 plugins' home pages: Index Management, Alerting, Query Workbench (SQL/PPL), Observability notebooks, Notifications, Reports | **TODO** |
-| 16 | Discover with a DQL query, a Lucene query, a filter pill, a field's top values, and PPL/SQL (query enhancements) | **TODO** |
-| 17 | Index pattern management: create a pattern, read its fields, a scripted field (needs #7) | **TODO** |
-| 18 | Saved objects management: export, then import (`_bulk_create`, `_bulk_get`) | **TODO** |
-| 19 | Dev Tools console: a proxied search | **TODO** |
-| 20 | OSD restart on persisted Brief data (no re-migration), and a version upgrade migration (needs #6) | **TODO** |
+| 15 | `full` passes after #4. Still to add: the 16 plugins' home pages: Index Management, Alerting, Query Workbench (SQL/PPL), Observability notebooks, Notifications, Reports | **TODO** |
+| 16 | Discover: PPL and SQL through query enhancements (`/api/enhancements/search/{ppl,sql}`) | **DONE** 7b4a8932 |
+| 16b | Discover in the browser with a DQL query, a Lucene query, a filter pill, a field's top values | **TODO** |
+| 17 | Index pattern management: create a pattern and read its fields | **DONE** 7b4a8932; a scripted field in the browser is still **TODO** |
+| 18 | Saved objects management: export, then import with overwrite (67 objects) | **DONE** 7b4a8932 |
+| 19 | Dev Tools console: a proxied `_count`; filter value suggestions too | **DONE** 7b4a8932 |
+| 20 | OSD and Brief restart on persisted Brief data: all dashboards still there, no re-migration, Web Traffic and Discover render | **DONE** 7b4a8932 |
+| 20b | A version upgrade migration (an older OSD's `.kibana`, migrated by a newer OSD). This needs two OSD versions locally. | **TODO** |
 | 22 | Script compile errors in a search: answer `search_phase_execution_exception` with the `script_exception` as root cause and per-shard failure, as OpenSearch does (sort, script_fields, aggs, runtime fields). | **TODO** |
 | 21 | `search.max_buckets`: answer `too_many_buckets_exception` as OpenSearch does (#5). This also caps a request's memory. | **TODO** |
 
-## 5. Performance
+## 5. Cosmetic differences seen
+
+- Brief's JSON objects have sorted keys; OpenSearch keeps its own order (for example `_count` puts `count` first). Clients do not depend on it, but the Dev Tools console shows the response as-is.
+
+## 6. Performance
 
 The fixes above add nothing to indexing or to stored size:
 - Alias resolution is one walk of the request JSON per search, and only when a searched index has an alias.
