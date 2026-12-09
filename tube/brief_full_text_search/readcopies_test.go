@@ -40,8 +40,9 @@ func mustApplyOps(t *testing.T, s *Shard, reqs ...WriteReq) []OpRec {
 	return ops
 }
 
-// Reading a live doc costs the store's own copy of it and no more:
-// decoding the record does not copy the source out again.
+// Reading a live doc costs the store's own (S2-compressed) copy of it
+// and the one decompressed source, no more: decoding the record does
+// not copy the source out again.
 func TestGetLive_DoesNotCopyTheSource(t *testing.T) {
 	const n = 8 << 20
 	s := bigDocShard(t, n)
@@ -57,8 +58,8 @@ func TestGetLive_DoesNotCopyTheSource(t *testing.T) {
 		}
 	})
 	t.Logf("store Get %d MB, getLive %d MB", store>>20, got>>20)
-	if got > store+n/2 {
-		t.Fatalf("getLive allocated %d bytes over the store's %d: the source was copied", got-store, store)
+	if got > store+n+n/2 {
+		t.Fatalf("getLive allocated %d bytes over the store's %d: the source was copied again", got-store, store)
 	}
 	if len(d.Source) < n {
 		t.Fatalf("source is %d bytes, want over %d", len(d.Source), n)

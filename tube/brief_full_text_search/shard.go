@@ -24,6 +24,7 @@ import (
 	"github.com/glycerine/bleve/v2/mapping"
 	"github.com/glycerine/greenpack/msgp"
 	"github.com/glycerine/yogadb"
+	"github.com/klauspost/compress/s2"
 )
 
 // Write operation types (WriteReq.Op).
@@ -406,7 +407,8 @@ func getDocHead(g getter, id string) (*DocRec, error) {
 }
 
 // loadSource fills an out-of-line Source from its version record: the
-// bytes in v/<Seq>, or the file a FileRef in f/<Seq> names (fileref.go).
+// bytes in v/<Seq> (S2-compressed, block format), or the file a FileRef
+// in f/<Seq> names (fileref.go).
 func loadSource(g getter, d *DocRec) error {
 	if d == nil || d.Source != nil {
 		return nil
@@ -416,7 +418,11 @@ func loadSource(g getter, d *DocRec) error {
 		return err
 	}
 	if found {
-		d.Source = v
+		src, err := s2.Decode(nil, v)
+		if err != nil {
+			return fmt.Errorf("brief: source of doc %q version %d (seq %d): %w", d.ID, d.Version, d.Seq, err)
+		}
+		d.Source = src
 		return nil
 	}
 	v, found, _, _, err = g.Get(refKey(d.Seq))
@@ -431,7 +437,7 @@ func loadSource(g getter, d *DocRec) error {
 
 // putSource stores the source d carries in its version record, unless
 // getDoc read it from there: its FileRef, for a version kept by path,
-// else its bytes.
+// else its bytes, S2-compressed (block format).
 func putSource(tx *storeTx, d *DocRec) error {
 	if d == nil || d.Source == nil || d.stored {
 		return nil
@@ -439,7 +445,7 @@ func putSource(tx *storeTx, d *DocRec) error {
 	if d.Ref != nil {
 		return putMsg(tx, refKey(d.Seq), d.Ref)
 	}
-	_, err := tx.Put(verKey(d.Seq), d.Source, 0)
+	_, err := tx.Put(verKey(d.Seq), s2.Encode(nil, d.Source), 0)
 	return err
 }
 
