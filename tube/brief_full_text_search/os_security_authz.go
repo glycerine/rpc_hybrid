@@ -50,6 +50,8 @@ GET /_cluster/settings C cluster:monitor/state
 PUT /_cluster/settings C cluster:admin/settings/update
 GET,POST /_cluster/allocation/explain C cluster:monitor/allocation/explain
 GET /_cat/aliases I indices:admin/aliases/get
+GET /_cat/aliases/{name} I indices:admin/aliases/get
+GET /_remote/info C cluster:monitor/remote/info
 GET /_cat/cluster_manager C cluster:monitor/state
 GET /_cat/master C cluster:monitor/state
 GET /_cat/health C cluster:monitor/health
@@ -267,6 +269,9 @@ DELETE /_plugins/_asynchronous_search/{id} C cluster:admin/opendistro/asynchrono
 POST /_plugins/_async_query C cluster:admin/opensearch/ql/async_query/create
 GET,POST,PUT,PATCH /_plugins/_async_query/{queryId} C cluster:admin/opensearch/ql/async_query/result
 DELETE /_plugins/_async_query/{queryId} C cluster:admin/opensearch/ql/async_query/delete
+GET /_plugins/_query/_datasources C cluster:admin/opensearch/ql/datasources/read
+GET /_plugins/_query/_datasources/{name} C cluster:admin/opensearch/ql/datasources/read
+DELETE /_plugins/_query/_datasources/{name} C cluster:admin/opensearch/ql/datasources/delete
 GET /_plugins/_knn/stats C cluster:admin/knn_stats_action
 GET /_plugins/_knn/stats/{stat} C cluster:admin/knn_stats_action
 GET /_plugins/_knn/{nodeId}/stats C cluster:admin/knn_stats_action

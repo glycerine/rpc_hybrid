@@ -51,6 +51,9 @@ func (a *esAPI) register() {
 	a.route("GET", "/_cat/indices", "format h s v bytes health pri expand_wildcards help local time cluster_manager_timeout include_unloaded_segments", a.catIndices)
 	a.route("GET", "/_cat/indices/{index}", "format h s v bytes health pri expand_wildcards help local time cluster_manager_timeout include_unloaded_segments", a.catIndices)
 	a.route("GET", "/_cat/aliases", "format h s v", a.catAliases)
+	a.route("GET", "/_cat/aliases/{name}", "format h s v", a.catAliases)
+	// no remote clusters: OSD's query_enhancements asks
+	a.route("GET", "/_remote/info", "", func(q *esReq) error { return q.ok(map[string]any{}) })
 	a.route("GET", "/_cat/health", "format h s v ts", a.catHealth)
 	a.route("GET", "/_cat/nodes", "format h s v full_id", a.catNodes)
 	a.route("GET", "/_cat/shards", "format h s v bytes help local time cluster_manager_timeout", a.catShards)
@@ -687,8 +690,15 @@ func (a *esAPI) catAliases(q *esReq) error {
 	if err != nil {
 		return err
 	}
+	var pats []string // _cat/aliases/{name}: comma-separated globs
+	if n := q.vars["name"]; n != "" {
+		pats = strings.Split(n, ",")
+	}
 	var rows []map[string]any
 	for _, al := range sortedKeys(set) {
+		if pats != nil && !matchAny(pats, al) {
+			continue
+		}
 		for _, idx := range sortedKeys(set[al]) {
 			w := "-"
 			if set[al][idx]["is_write_index"] == true {
