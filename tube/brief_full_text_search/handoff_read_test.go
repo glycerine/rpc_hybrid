@@ -506,3 +506,33 @@ func (h *replHarness) ackedEverywhere(before ...string) {
 		}
 	}
 }
+
+// A split's seeder copies a write-blocked shard's documents into the
+// children, from the shard's primary. A deposed primary that has not
+// heard of it, and that last saw the shard blocked, must not answer:
+// writes acknowledged since, while the block was off, are not in its
+// store, and the children would be seeded without them.
+func TestHandoff_DeposedPrimarySeedsNoSplit(t *testing.T) {
+	h := newReplHarness(t, fastTiming())
+	h.setCfg(func(c *ShardCfg) *ShardCfg { n, _ := c.WithBlocked(true); return n })
+	eventually(t, "a sees the block", func() bool {
+		_, err := h.reps["a"].WaitBlocked(bg, h.cfg().Term, false)
+		return err == nil
+	})
+	h.setStale("a", true) // a hears of nothing from here on
+	h.net.Partition("a", "b")
+	h.net.Partition("a", "c")
+	h.setCfg(func(c *ShardCfg) *ShardCfg { n, _ := c.WithPrimary("b"); return n })
+	h.setCfg(func(c *ShardCfg) *ShardCfg { n, _ := c.WithBlocked(false); return n })
+	h.mustWrite("b", idx("after"))
+	h.setCfg(func(c *ShardCfg) *ShardCfg { n, _ := c.WithBlocked(true); return n }) // a new split begins
+	n := &Node{reps: map[ShardKey]*localReplica{h.key: {rep: h.reps["a"], sh: h.shards["a"], uuid: "u1"}}}
+	ctx, cancel := context.WithTimeout(bg, 2*time.Second)
+	defer cancel()
+	resp, err := n.splitSeedShard(ctx, &SplitSeedRPC{Index: h.key.Index, Shard: h.key.Shard, SourceUUID: "u1",
+		Target: "t", SourceShards: 1, TargetShards: 2})
+	if err == nil {
+		t.Fatalf("the deposed primary answered the seed (%d docs at LCP %d); the shard's primary holds %d ops",
+			resp.Docs, resp.LCP, h.shards["b"].Meta().LCP)
+	}
+}
