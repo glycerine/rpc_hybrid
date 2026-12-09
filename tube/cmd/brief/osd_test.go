@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"mime/multipart"
 	"net"
 	"net/http"
 	"net/http/httputil"
@@ -76,15 +77,29 @@ type osdCall struct {
 	req, resp    string // bodies, for a call that failed
 }
 
-// recordingProxy forwards to target and records each call.
+// recordingProxy forwards to its target (a Brief node, which may restart
+// on another port) and records each call.
 type recordingProxy struct {
-	mu    sync.Mutex
-	calls []osdCall
+	mu     sync.Mutex
+	calls  []osdCall
+	target *httputil.ReverseProxy
 }
 
-func (rp *recordingProxy) handler(target *url.URL) http.Handler {
-	px := httputil.NewSingleHostReverseProxy(target)
+func (rp *recordingProxy) setTarget(u string) {
+	tu, err := url.Parse(u)
+	if err != nil {
+		panic(err)
+	}
+	rp.mu.Lock()
+	rp.target = httputil.NewSingleHostReverseProxy(tu)
+	rp.mu.Unlock()
+}
+
+func (rp *recordingProxy) handler() http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		rp.mu.Lock()
+		px := rp.target
+		rp.mu.Unlock()
 		var reqBody []byte
 		if r.Body != nil {
 			reqBody, _ = io.ReadAll(r.Body)
@@ -162,18 +177,23 @@ func osdOnBrief(t *testing.T, core bool, home, image string) {
 	defer cancel()
 
 	// Brief, on disk, behind the recording proxy
-	lc, err := brief.StartLocalCluster(ctx, brief.LocalClusterConfig{Nodes: 1, DataDir: t.TempDir(), HTTPHost: "127.0.0.1"})
-	if err != nil {
-		t.Fatal(err)
+	dataDir := t.TempDir()
+	startBrief := func() *brief.LocalCluster {
+		lc, err := brief.StartLocalCluster(ctx, brief.LocalClusterConfig{Nodes: 1, DataDir: dataDir, HTTPHost: "127.0.0.1"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return lc
 	}
-	defer lc.Close()
-	target, _ := url.Parse(lc.URLs[0])
+	lc := startBrief()
+	defer func() { lc.Close() }()
 	rp := &recordingProxy{}
+	rp.setTarget(lc.URLs[0])
 	pl, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
 	}
-	psrv := &http.Server{Handler: rp.handler(target)}
+	psrv := &http.Server{Handler: rp.handler()}
 	go psrv.Serve(pl)
 	defer psrv.Close()
 	backend := "http://" + pl.Addr().String()
@@ -187,27 +207,38 @@ func osdOnBrief(t *testing.T, core bool, home, image string) {
 	if home != "" {
 		args = append(args, "-home", home)
 	}
-	var osdLog bytes.Buffer
-	var logMu sync.Mutex
-	logw := writerFunc(func(b []byte) (int, error) { logMu.Lock(); defer logMu.Unlock(); return osdLog.Write(b) })
-	readyc := make(chan string, 1)
-	exited := make(chan int, 1)
-	go func() { exited <- osdCmd(ctx, args, io.Discard, logw, func(u string) { readyc <- u }) }()
-	var osdURL string
-	t0 := time.Now()
-	select {
-	case osdURL = <-readyc:
-	case code := <-exited:
-		logMu.Lock()
-		t.Fatalf("brief osd exited %d before OSD was ready; its log ends:\n%s\n%s", code, tail(osdLog.String(), 40), reportCalls(rp.snapshot()))
-	}
-	t.Logf("OSD ready at %s in %v (%d calls to Brief)", osdURL, time.Since(t0).Round(time.Second), len(rp.snapshot()))
-	defer func() {
-		cancel()
+	launch := func() (string, func()) {
+		octx, ocancel := context.WithCancel(ctx)
+		var osdLog bytes.Buffer
+		var logMu sync.Mutex
+		logw := writerFunc(func(b []byte) (int, error) { logMu.Lock(); defer logMu.Unlock(); return osdLog.Write(b) })
+		readyc := make(chan string, 1)
+		exited := make(chan int, 1)
+		go func() { exited <- osdCmd(octx, args, io.Discard, logw, func(u string) { readyc <- u }) }()
+		t0, n0 := time.Now(), len(rp.snapshot())
 		select {
-		case <-exited:
-		case <-time.After(time.Minute):
-			t.Error("brief osd did not stop")
+		case u := <-readyc:
+			t.Logf("OSD ready at %s in %v (%d calls to Brief)", u, time.Since(t0).Round(time.Second), len(rp.snapshot())-n0)
+			return u, func() {
+				ocancel()
+				select {
+				case <-exited:
+				case <-time.After(time.Minute):
+					t.Error("brief osd did not stop")
+				}
+			}
+		case code := <-exited:
+			ocancel()
+			logMu.Lock()
+			t.Fatalf("brief osd exited %d before OSD was ready; its log ends:\n%s\n%s", code, tail(osdLog.String(), 40), reportCalls(rp.snapshot()))
+		}
+		return "", nil
+	}
+	osdURL, stopOSD := launch()
+	stopped := false
+	defer func() {
+		if !stopped {
+			stopOSD()
 		}
 	}()
 
@@ -254,7 +285,8 @@ func osdOnBrief(t *testing.T, core bool, home, image string) {
 	// to fifty ahead): over months, the logs dashboard's hourly TSVB table
 	// asks for more than search.max_buckets, and OpenSearch fails it too.
 	// The window is tall so a dashboard's lower panels render as well.
-	var pages []osdPage
+	// home first: the browser's first page loads OSD's bundles
+	pages := []osdPage{{name: "home", path: "/app/home#/", selector: `[data-test-subj="homeApp"], .homWelcome, .home-app, #opensearch-dashboards-body`}}
 	var dashes struct {
 		SavedObjects []struct {
 			ID         string
@@ -272,9 +304,36 @@ func osdOnBrief(t *testing.T, core bool, home, image string) {
 	pages = append(pages,
 		osdPage{name: "discover", path: "/app/data-explorer/discover#?_g=(time:(from:now-7d,to:now%2B1d))", selector: `[data-test-subj="discoverTable"], [data-test-subj="docTableHeader"], .osdDocTable, [data-test-subj="osdDocTableCellDataField"]`},
 		osdPage{name: "visualize list", path: "/app/visualize#/", selector: `[data-test-subj="visualizationLandingPage"], [data-test-subj="itemsInMemTable"], .euiBasicTable`},
-		osdPage{name: "home", path: "/app/home#/", selector: `[data-test-subj="homeApp"], .homWelcome, .home-app, #opensearch-dashboards-body`},
 	)
 	browse(t, osdURL, pages)
+
+	osdFlows(t, osd)
+
+	// OSD again, on the same Brief data after Brief restarts: the saved
+	// objects are all there, with no migration, and a dashboard renders
+	stopOSD()
+	stopped = true
+	nDash := len(dashes.SavedObjects)
+	lc.Close()
+	lc = startBrief()
+	rp.setTarget(lc.URLs[0])
+	osdURL, stopOSD = launch()
+	stopped = false
+	osd = &osdAPI{t: t, base: osdURL}
+	_, body = osd.do("GET", "/api/saved_objects/_find?type=dashboard&per_page=100", nil)
+	dashes.SavedObjects = nil
+	json.Unmarshal([]byte(body), &dashes)
+	if len(dashes.SavedObjects) != nDash {
+		t.Errorf("after restarts: %d dashboards, want %d: %s", len(dashes.SavedObjects), nDash, clip(body, 300))
+	}
+	var again []osdPage
+	for _, pg := range pages {
+		if strings.Contains(pg.name, "Web Traffic") || pg.name == "discover" {
+			pg.name += " after restarts"
+			again = append(again, pg)
+		}
+	}
+	browse(t, osdURL, again)
 
 	// what Brief answered
 	calls := rp.snapshot()
@@ -495,4 +554,74 @@ func exceptionText(e *proto.RuntimeExceptionThrown) string {
 		return e.ExceptionDetails.Exception.Description
 	}
 	return ""
+}
+
+// osdFlows drives OSD's server APIs a user reaches from the UI, each
+// answered by Brief: PPL and SQL in Discover (query enhancements), the
+// Dev Tools console, filter value suggestions, saved objects export and
+// import, and an index pattern's creation and fields.
+func osdFlows(t *testing.T, osd *osdAPI) {
+	const logs = "opensearch_dashboards_sample_data_logs"
+	ds := map[string]any{"id": logs, "title": logs, "type": "INDEXES"}
+	var frame struct {
+		Body struct {
+			Fields []struct {
+				Name   string
+				Values []any
+			}
+		}
+	}
+	for lang, q := range map[string]string{"ppl": "source=" + logs + " | stats count()", "sql": "SELECT count(*) FROM " + logs} {
+		st, body := osd.do("POST", "/api/enhancements/search/"+lang, map[string]any{
+			"query": map[string]any{"query": q, "language": strings.ToUpper(lang), "format": "jdbc", "dataset": ds}, "aggConfig": nil})
+		frame.Body.Fields = nil
+		if st != 200 || json.Unmarshal([]byte(body), &frame) != nil || len(frame.Body.Fields) != 1 ||
+			len(frame.Body.Fields[0].Values) != 1 || fmt.Sprint(frame.Body.Fields[0].Values[0]) != "14074" {
+			t.Errorf("%s in Discover: %d %s", lang, st, clip(body, 400))
+		}
+	}
+	st, body := osd.do("POST", "/api/console/proxy?path="+logs+"/_count&method=POST", map[string]any{"query": map[string]any{"match_all": map[string]any{}}})
+	if st != 200 || !strings.Contains(body, `"count":14074`) {
+		t.Errorf("console: %d %s", st, clip(body, 300))
+	}
+	st, body = osd.do("POST", "/api/opensearch-dashboards/suggestions/values/"+logs, map[string]any{"field": "machine.os.keyword", "query": "wi", "boolFilter": []any{}})
+	if st != 200 || body != `["win xp","win 7","win 8"]` {
+		t.Errorf("value suggestions: %d %s", st, clip(body, 300))
+	}
+	st, export := osd.do("POST", "/api/saved_objects/_export", map[string]any{"type": []string{"dashboard", "visualization", "index-pattern", "search"}, "includeReferencesDeep": true})
+	n := strings.Count(strings.TrimSpace(export), "\n") // the last line is the export summary
+	if st != 200 || n < 60 {
+		t.Errorf("export: %d, %d objects: %s", st, n, clip(export, 300))
+	} else {
+		var mp bytes.Buffer
+		w := multipart.NewWriter(&mp)
+		fw, _ := w.CreateFormFile("file", "export.ndjson")
+		fw.Write([]byte(export))
+		w.Close()
+		req, _ := http.NewRequest("POST", osd.base+"/api/saved_objects/_import?overwrite=true", &mp)
+		req.Header.Set("osd-xsrf", "true")
+		req.Header.Set("Content-Type", w.FormDataContentType())
+		var imp struct {
+			Success      bool
+			SuccessCount int
+		}
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		b, _ := io.ReadAll(resp.Body)
+		resp.Body.Close()
+		if json.Unmarshal(b, &imp) != nil || !imp.Success || imp.SuccessCount != n {
+			t.Errorf("import: %d %s (exported %d)", resp.StatusCode, clip(string(b), 400), n)
+		}
+	}
+	st, body = osd.do("POST", "/api/saved_objects/index-pattern", map[string]any{"attributes": map[string]any{"title": "opensearch_dashboards_sample_data_*", "timeFieldName": "timestamp"}})
+	if st != 200 {
+		t.Errorf("index pattern: %d %s", st, clip(body, 300))
+	}
+	var fields struct{ Fields []any }
+	st, body = osd.do("GET", "/api/index_patterns/_fields_for_wildcard?pattern=opensearch_dashboards_sample_data_*&meta_fields=_source&meta_fields=_id&meta_fields=_index&meta_fields=_score", nil)
+	if st != 200 || json.Unmarshal([]byte(body), &fields) != nil || len(fields.Fields) < 30 {
+		t.Errorf("index pattern fields: %d %s", st, clip(body, 300))
+	}
 }
