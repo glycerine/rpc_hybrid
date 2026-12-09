@@ -1,6 +1,19 @@
 rpc_hybrid: post-quantum hybrid (ML-DSA-87 + P-521) RPC for Go/golang
 ==========
 
+* 2026 Dec 09: the brief distributed full-text-search system is available.
+
+For benchmarks (hint: smaller and faster than Rust's QuickWit) and how 
+to run a demo of brief for distributed full text search, see
+
+https://github.com/glycerine/rpc_hybrid/blob/master/tube/brief_full_text_search/README.md
+
+Brief uses Copyset replication (Cidon 2013; [1]) rather than random placement like ElasticSearch.
+This greatly reduces the probability of data loss when multiple disks or servers fail.
+
+[1] https://www.scs.stanford.edu/~rumble/papers/cidon_copysets.pdf
+
+
 * 2026 Dec 05: hermes and zeusdb available
 
 ~~~
