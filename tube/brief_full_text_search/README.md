@@ -139,7 +139,9 @@ BRIEF_COMPARE_INGEST=test_vectors/corpus.tar.gz go test -run TestIngestSpeed -v 
 * It logs both the space allocated (what du counts) and file 
   sizes for each part, for brief and Quickwit.
 
-## a simple demo (web search like Google)
+## a simple demo (a web search interface, like Google)
+
+![image](brief_web_search.png)
 
 ~~~
 # install brief:
