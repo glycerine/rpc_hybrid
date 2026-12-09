@@ -304,16 +304,39 @@ func esTokens[T string | []byte](s T, buf []byte, bounds []int32) ([]byte, []int
 		runes++
 	}
 	var prev rune // the last rune of the current token
-	letter := func(r rune) bool { return unicode.IsLetter(r) && !ideographic(r) }
+	letter := func(r rune) bool {
+		if r < utf8.RuneSelf {
+			return 'a' <= r && r <= 'z' || 'A' <= r && r <= 'Z'
+		}
+		return unicode.IsLetter(r) && !ideographic(r)
+	}
 	for i := 0; i < len(s); {
+		if c := s[i]; c < utf8.RuneSelf {
+			// ASCII: a letter, digit or _ extends the token; anything
+			// else is punctuation, handled below
+			lc := c
+			if 'A' <= c && c <= 'Z' {
+				lc = c + ('a' - 'A')
+			}
+			if 'a' <= lc && lc <= 'z' || '0' <= c && c <= '9' || c == '_' {
+				i++
+				if runes == maxTokenLength {
+					flush()
+				}
+				prev = rune(lc)
+				buf = append(buf, lc)
+				runes++
+				continue
+			}
+		}
 		r, w := esDecodeRune(s, i)
 		i += w
 		switch {
-		case ideographic(r):
+		case r >= utf8.RuneSelf && ideographic(r):
 			flush()
 			add(r)
 			flush()
-		case unicode.IsLetter(r) || unicode.IsDigit(r) || unicode.Is(unicode.Mn, r) && runes > 0 || r == '_':
+		case r >= utf8.RuneSelf && (unicode.IsLetter(r) || unicode.IsDigit(r) || unicode.Is(unicode.Mn, r) && runes > 0):
 			if runes == maxTokenLength {
 				flush()
 			}

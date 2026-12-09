@@ -128,7 +128,13 @@ type esAnaScratch struct {
 	buf, out []byte
 	bounds   []int32
 	runes    []rune
+	// stems: each word's Porter stem, once stemmed (words repeat: text,
+	// and code most of all, uses few distinct words), up to esStemMemo
+	stems map[string]string
 }
+
+// esStemMemo bounds a scratch's stems.
+const esStemMemo = 1 << 16
 
 var esAnaScratchPool = sync.Pool{New: func() any { return new(esAnaScratch) }}
 
@@ -165,12 +171,22 @@ func analyzeInto[T string | []byte](a *esAnalyzer, s T, sc *esAnaScratch, buf []
 			continue
 		}
 		if a.stem && utf8.RuneCount(t) > 2 {
-			sc.runes = sc.runes[:0]
-			for _, r := range string(t) {
-				sc.runes = append(sc.runes, r)
-			}
-			for _, r := range porterstemmer.StemWithoutLowerCasing(sc.runes) {
-				out = utf8.AppendRune(out, r)
+			if st, ok := sc.stems[string(t)]; ok {
+				out = append(out, st...)
+			} else {
+				sc.runes = sc.runes[:0]
+				for _, r := range string(t) {
+					sc.runes = append(sc.runes, r)
+				}
+				for _, r := range porterstemmer.StemWithoutLowerCasing(sc.runes) {
+					out = utf8.AppendRune(out, r)
+				}
+				if sc.stems == nil {
+					sc.stems = map[string]string{}
+				}
+				if len(sc.stems) < esStemMemo {
+					sc.stems[string(t)] = string(out[start:])
+				}
 			}
 		} else {
 			out = append(out, t...)
