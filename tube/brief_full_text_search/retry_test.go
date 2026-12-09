@@ -137,3 +137,112 @@ func TestRetry_CreateWhosePrimaryDiedBeforeAnswering(t *testing.T) {
 		t.Fatalf("the create is on every in-sync replica, its primary died before answering, and the next primary answers %+v; want created (201) at version 1", res[0])
 	}
 }
+
+// The primary applies a write and is deposed before any backup has it:
+// it cannot say whether the write will stand. The coordinator sends the
+// write to the next primary, which does not hold it and applies it: the
+// client gets an answer, and the document was made once.
+func TestRetry_WriteThePrimaryCouldNotCommit(t *testing.T) {
+	c := newTestCluster(t, "a", "b", "c", "d") // three hold the shard; the fourth coordinates
+	c.createIndex("t", 1)
+	c.bulk("t", WriteReq{Op: OpIndex, ID: "warm", Source: docSrc(0)})
+	_, cfg := c.any().curView().shardCfg(ShardKey{"t", 0})
+	if cfg == nil || len(cfg.InSync) != 3 {
+		t.Fatalf("premise: the shard should be on three nodes: %+v", cfg)
+	}
+	var co *Node
+	for _, id := range []string{"a", "b", "c", "d"} {
+		if !cfg.IsInSync(id) {
+			co = c.node(id)
+		}
+	}
+	p := cfg.Primary
+	for _, b := range cfg.InSync {
+		if b != p {
+			c.net.Partition(p, b)
+		}
+	}
+	type answer struct {
+		res []WriteResult
+		err error
+	}
+	done := make(chan answer, 1)
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	go func() {
+		res, err := co.bulk(ctx, "t", []WriteReq{{Op: OpCreate, ID: "d", Source: docSrc(1)}})
+		done <- answer{res, err}
+	}()
+	eventually(t, "the write applied on the primary", func() bool {
+		d, _ := c.node(p).getLocal("t", "d")
+		return d != nil
+	})
+	c.mem.SetLive(p, false) // deposed while it waits for its backups
+	a := <-done
+	if a.err != nil {
+		t.Fatalf("the primary applied the write and was deposed before it could commit it; the coordinator gave up with: %v", a.err)
+	}
+	if a.res[0].Status != 201 || a.res[0].Version != 1 {
+		t.Fatalf("answer %+v; want created (201) at version 1", a.res[0])
+	}
+	d, err := co.Get(ctx, "t", "d")
+	if err != nil || d == nil || d.Version != 1 {
+		t.Fatalf("the document: %+v, %v; want version 1", d, err)
+	}
+}
+
+// A coordinator's token is from before the shard forgot the clients
+// that stopped: the primary cannot tell whether the write was applied
+// and refuses it, with a token of now. No try of the write can have
+// been applied, so the coordinator names it anew, and it is applied
+// once.
+func TestRetry_RefusedForAnOldTokenIsNamedAnew(t *testing.T) {
+	c := newTestCluster(t)
+	c.tweak = func(cfg *NodeConfig) { cfg.KeepWriterOps = 2 }
+	for i, id := range []string{"a", "b", "c"} {
+		c.add(NodeInfo{ID: id, Domain: fmt.Sprintf("rack%d", i)})
+	}
+	c.createIndex("t", 1)
+	k := ShardKey{"t", 0}
+	p, err := primaryOf(c.any().curView(), k)
+	if err != nil {
+		t.Fatal(err)
+	}
+	prim := c.node(p)
+	var co *Node
+	for _, id := range []string{"a", "b", "c"} {
+		if id != p {
+			co = c.node(id)
+		}
+	}
+	ctx, cancel := ctx5()
+	defer cancel()
+	// the primary writes, as its own coordinator; co has no token yet
+	eventually(t, "the shard forgot under a seq above 1", func() bool {
+		if _, err := prim.bulk(ctx, "t", []WriteReq{{Op: OpIndex, ID: "w", Source: docSrc(0)}}); err != nil {
+			t.Fatal(err)
+		}
+		return prim.local(k).sh.Meta().ReqLow > 1
+	})
+	var tries atomic.Int32
+	c.net.SetAfterCall(func(from, to NodeID, method string) bool {
+		if method == "write" && from == co.ID() {
+			tries.Add(1)
+		}
+		return false
+	})
+	res, err := co.bulk(ctx, "t", []WriteReq{{Op: OpCreate, ID: "d", Source: docSrc(1)}})
+	if err != nil {
+		t.Fatalf("a write whose token was too old: %v", err)
+	}
+	if res[0].Status != 201 || res[0].Version != 1 {
+		t.Fatalf("answer %+v; want created (201) at version 1", res[0])
+	}
+	if n := tries.Load(); n != 2 {
+		t.Fatalf("the coordinator sent the write %d times; want 2: refused for its token, then under a new name", n)
+	}
+	// with the token it has now, the next write goes through at once
+	if _, err := co.bulk(ctx, "t", []WriteReq{{Op: OpCreate, ID: "e", Source: docSrc(1)}}); err != nil || tries.Load() != 3 {
+		t.Fatalf("the next write: %v, after %d tries in all; want 3", err, tries.Load())
+	}
+}

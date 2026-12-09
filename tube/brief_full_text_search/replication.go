@@ -24,8 +24,12 @@ var ErrNeedSync = errors.New("brief: replica needs resync for this term")
 // ErrOutcomeUnknown: the primary applied the write but could not commit
 // it (it lost its lease or primaryship, or closed, while waiting for its
 // backups). A backup may hold it and become primary, so the write may or
-// may not survive. Not retryable: a retry could apply it twice.
-var ErrOutcomeUnknown = errors.New("brief: write applied on the primary but not committed; outcome unknown")
+// may not survive. A write with no name must not be sent again: it
+// could be applied twice. A coordinator's writes have names, and it
+// sends them again: the next primary holds the write and answers for
+// it, or does not and applies it (requests.go). The coordinator answers
+// with this error itself when no primary can tell it which.
+var ErrOutcomeUnknown = errors.New("brief: the write may or may not have been applied; outcome unknown")
 
 // Replication frame kinds (ReplicateReq.Kind).
 const (
@@ -153,9 +157,16 @@ type writeJob struct {
 	// every op applied here is on every in-sync backup (ReadCommitted)
 	read func()
 	reqs []WriteReq
+	// name: the request reqs came in, if its coordinator named them
+	// (requests.go)
+	name *WriteRPC
 	res  []WriteResult
-	err  error
-	done chan struct{}
+	// point, uuid: a committed seq of this shard incarnation, for the
+	// coordinator's next token
+	point uint64
+	uuid  string
+	err   error
+	done  chan struct{}
 }
 
 type pump struct {
@@ -440,6 +451,31 @@ func (r *Replica) syncPumpsLocked() {
 // Write submits client writes; it returns when they are committed (on every
 // in-sync replica) or failed.
 func (r *Replica) Write(ctx context.Context, reqs []WriteReq) ([]WriteResult, error) {
+	job := &writeJob{reqs: reqs, done: make(chan struct{})}
+	if err := r.submit(ctx, job); err != nil {
+		return nil, err
+	}
+	return job.res, nil
+}
+
+// WriteNamed is Write for one request of a coordinator: if it named its
+// writes (q.Client), a write this replica has applied before is not
+// applied again and gets the answer it got then, and the request is
+// refused whole (ErrStaleRequest) if this replica cannot tell for one
+// of them (requests.go).
+func (r *Replica) WriteNamed(ctx context.Context, q *WriteRPC) (*WriteRPCResp, error) {
+	job := &writeJob{reqs: q.Reqs, done: make(chan struct{})}
+	if q.Client != "" {
+		job.name = q
+	}
+	if err := r.submit(ctx, job); err != nil {
+		return nil, err
+	}
+	return &WriteRPCResp{Results: job.res, Point: job.point, UUID: job.uuid}, nil
+}
+
+// submit hands job to the writer and waits for it.
+func (r *Replica) submit(ctx context.Context, job *writeJob) error {
 	r.mu.Lock()
 	if !r.primary {
 		hint := ""
@@ -447,23 +483,22 @@ func (r *Replica) Write(ctx context.Context, reqs []WriteReq) ([]WriteResult, er
 			hint = r.cfg.Primary
 		}
 		r.mu.Unlock()
-		return nil, ErrNotPrimary{Primary: hint}
+		return ErrNotPrimary{Primary: hint}
 	}
 	q, stop := r.queue, r.stop
 	r.mu.Unlock()
-	job := &writeJob{reqs: reqs, done: make(chan struct{})}
 	select {
 	case q <- job:
 	case <-stop:
-		return nil, ErrNotPrimary{}
+		return ErrNotPrimary{}
 	case <-ctx.Done():
-		return nil, ctx.Err()
+		return ctx.Err()
 	}
 	select {
 	case <-job.done:
-		return job.res, job.err
+		return job.err
 	case <-ctx.Done():
-		return nil, ctx.Err()
+		return ctx.Err()
 	}
 }
 
@@ -605,11 +640,15 @@ func (r *Replica) processBatch(stop chan struct{}, jobs []*writeJob) {
 	if len(jobs) == 0 {
 		return
 	}
-	var reqs []WriteReq
-	for _, j := range jobs {
-		reqs = append(reqs, j.reqs...)
+	bs := make([]*writeBatch, len(jobs))
+	for i, j := range jobs {
+		b := &writeBatch{reqs: j.reqs}
+		if q := j.name; q != nil {
+			b.client, b.floor, b.since, b.uuid = q.Client, q.Floor, q.Since, q.UUID
+		}
+		bs[i] = b
 	}
-	ops, res, err := r.rc.Shard.ApplyPrimary(term, reqs)
+	ops, err := r.rc.Shard.ApplyBatches(term, bs)
 	if err != nil {
 		var st ErrStaleTerm
 		if errors.As(err, &st) {
@@ -619,11 +658,34 @@ func (r *Replica) processBatch(stop chan struct{}, jobs []*writeJob) {
 		finish(jobs, err)
 		return
 	}
+	// A request this replica cannot vouch for is refused now: none of
+	// its writes was applied, whatever becomes of the others'. The GCP
+	// is its coordinator's next token: it is committed, and at or above
+	// all this replica has forgotten under (ReqLow <= GCP+1), so a write
+	// named after it is not refused for its token here.
+	total := 0
+	writes, kept := jobs[:0], bs[:0]
+	for i, j := range jobs {
+		if bs[i].stale {
+			m := r.rc.Shard.Meta()
+			j.err = ErrStaleRequest{UUID: m.UUID, Point: m.GCP}
+			close(j.done)
+			continue
+		}
+		writes, kept = append(writes, j), append(kept, bs[i])
+		total += len(j.reqs)
+	}
+	jobs, bs = writes, kept
+	if len(jobs) == 0 {
+		return
+	}
 	// An item that produced no op (a create of a document that exists,
 	// a delete of one that does not, a failed if_seq_no) is answered from
 	// the documents here: a read. Like a realtime get it waits until all
-	// that is applied here is committed, and for read authority.
-	noop := len(ops) < len(reqs)
+	// that is applied here is committed, and for read authority. So is
+	// a write this replica applied before, answered from its kept name
+	// (requests.go).
+	noop := len(ops) < total
 	switch {
 	case len(ops) > 0:
 		end := ops[len(ops)-1].Seq
@@ -634,8 +696,9 @@ func (r *Replica) processBatch(stop chan struct{}, jobs []*writeJob) {
 		}
 		if err := r.waitInSync(stop, end, transferAllowance(bytes), noop); err != nil {
 			// the ops are applied here and may be on a backup that
-			// becomes primary: a retry could apply them twice
-			finish(jobs, fmt.Errorf("%w (%v)", ErrOutcomeUnknown, err))
+			// becomes primary: a second try with no name could apply
+			// them twice
+			finish(jobs, fmt.Errorf("%w: applied on the primary, not committed (%v)", ErrOutcomeUnknown, err))
 			return
 		}
 	case noop:
@@ -645,10 +708,9 @@ func (r *Replica) processBatch(stop chan struct{}, jobs []*writeJob) {
 		}
 	}
 	r.advanceGCP()
-	i := 0
-	for _, j := range jobs {
-		j.res = res[i : i+len(j.reqs)]
-		i += len(j.reqs)
+	m := r.rc.Shard.Meta()
+	for i, j := range jobs {
+		j.res, j.point, j.uuid = bs[i].res, m.GCP, m.UUID
 		close(j.done)
 	}
 }

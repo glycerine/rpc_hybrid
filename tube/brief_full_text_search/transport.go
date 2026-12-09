@@ -72,7 +72,10 @@ func toWire(err error) *WireErr {
 	var rp ErrResyncPoint
 	var np ErrNotPrimary
 	var nr ErrNoReplica
+	var sr ErrStaleRequest
 	switch {
+	case errors.As(err, &sr):
+		return &WireErr{Code: "stale_request", NeedFrom: sr.Point, Hint: sr.UUID, Msg: err.Error()}
 	case errors.As(err, &st):
 		return &WireErr{Code: "stale_term", Known: st.Known, Msg: err.Error()}
 	case errors.As(err, &gap):
@@ -117,6 +120,8 @@ func (w *WireErr) toErr() error {
 		return ErrNotPrimary{Primary: w.Hint}
 	case "no_replica":
 		return ErrNoReplica{Shard: w.Hint}
+	case "stale_request":
+		return ErrStaleRequest{UUID: w.Hint, Point: w.NeedFrom}
 	case "ops_truncated":
 		return ErrOpsTruncated
 	case "outcome_unknown":

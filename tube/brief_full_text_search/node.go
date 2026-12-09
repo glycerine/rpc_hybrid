@@ -43,6 +43,8 @@ type NodeConfig struct {
 	ClockDrift time.Duration
 	// KeepOps is the per-shard op-log retention once all replicas match.
 	KeepOps int
+	// KeepWriterOps: see ShardConfig (0 = the default).
+	KeepWriterOps int
 	// StoreFormat is the record format the node's shards write: 0 the
 	// newest; 1 records that binaries from before store-once read (each
 	// source in its doc and op records), while a rolling upgrade may yet
@@ -204,6 +206,10 @@ type Node struct {
 	rr      uint64 // read-replica rotation
 
 	pits esLocalPits // points in time opened on this node's replicas
+
+	// names: how this node, as a coordinator, names the writes it sends
+	// so that one sent twice is applied once (requests.go)
+	names *writeNames
 }
 
 // StartNode registers the node in the control plane and starts its loops.
@@ -219,7 +225,7 @@ func StartNode(ctx context.Context, cfg NodeConfig) (*Node, error) {
 		return nil, errors.New("brief: NodeConfig with a DataDir needs Files: on-disk shards are copied as files")
 	}
 	n := &Node{cfg: cfg, view: emptyView(), reps: map[ShardKey]*localReplica{},
-		refresh: make(chan struct{}, 1), done: make(chan struct{})}
+		refresh: make(chan struct{}, 1), done: make(chan struct{}), names: newWriteNames()}
 	n.env = &nodeEnv{n: n}
 	n.ctl = newController(n)
 	rec := &NodeRec{Info: cfg.Info, Started: time.Now()}
@@ -396,7 +402,7 @@ func (n *Node) reconcile(v *view) {
 		lr := n.reps[k]
 		n.mu.Unlock()
 		if lr == nil {
-			sh, err := OpenShard(ShardConfig{Key: k, UUID: w.meta.UUID, Dir: n.shardDir(k, w.meta.UUID), Mapping: w.meta.Mapping, KeepOps: n.cfg.KeepOps, StoreFormat: n.cfg.StoreFormat, SourceCodec: n.cfg.SourceCodec, ES: w.meta.ES})
+			sh, err := OpenShard(ShardConfig{Key: k, UUID: w.meta.UUID, Dir: n.shardDir(k, w.meta.UUID), Mapping: w.meta.Mapping, KeepOps: n.cfg.KeepOps, KeepWriterOps: n.cfg.KeepWriterOps, StoreFormat: n.cfg.StoreFormat, SourceCodec: n.cfg.SourceCodec, ES: w.meta.ES})
 			if err != nil {
 				log.Printf("brief %s: open %s: %v", self, k, err)
 				continue
@@ -494,11 +500,11 @@ func (n *Node) handle(ctx context.Context, from NodeID, method string, req []byt
 		if lr == nil {
 			return nil, ErrNoReplica{Shard: q.Shard.String()}
 		}
-		res, err := lr.rep.Write(ctx, q.Reqs)
+		resp, err := lr.rep.WriteNamed(ctx, &q)
 		if err != nil {
 			return nil, err
 		}
-		return encode(&WriteRPCResp{Results: res})
+		return encode(resp)
 	case "blockwait":
 		var q BlockWaitRPC
 		if err := decode(req, &q); err != nil {
@@ -625,11 +631,11 @@ func (n *Node) call(ctx context.Context, to NodeID, method string, req Msg, resp
 				if lr == nil {
 					return ErrNoReplica{Shard: q.Shard.String()}
 				}
-				res, err := lr.rep.Write(ctx, q.Reqs)
+				resp, err := lr.rep.WriteNamed(ctx, q)
 				if err != nil {
 					return err
 				}
-				*out = WriteRPCResp{Results: res}
+				*out = *resp
 				return nil
 			}
 		}

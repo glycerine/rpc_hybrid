@@ -25,6 +25,10 @@ type WriteReq struct {
 	// document read from the file, sent so the write can index it; the
 	// store keeps only Ref (f/<seq>), and reads the file again for it.
 	Ref *FileRef `json:"ref,omitempty" zid:"6"`
+	// Serial names the write among those of its coordinator
+	// (WriteRPC.Client), which sends the same serial with every try of
+	// it (requests.go). 0: the write has no name.
+	Serial uint64 `json:"-" zid:"7"`
 }
 
 // FileRef is a document version kept by path: the file the operator
@@ -103,6 +107,13 @@ type OpRec struct {
 	// Ref: the version this op wrote is kept by path (f/<Seq>). Shipped
 	// with Source so a replica indexes the body and stores the path.
 	Ref *FileRef `json:"ref,omitempty" zid:"8"`
+	// Client and Serial name the write this op applied, and Floor is the
+	// client's floor that came with it (requests.go). Every replica that
+	// applies the op keeps the name, and drops the client's names under
+	// the floor.
+	Client string `json:"client,omitempty" zid:"9"`
+	Serial uint64 `json:"serial,omitempty" zid:"10"`
+	Floor  uint64 `json:"floor,omitempty" zid:"11"`
 }
 
 // ShardMeta is the persistent replication state of one replica (m/meta).
@@ -126,6 +137,11 @@ type ShardMeta struct {
 	// A store found with Async and without Clean was stopped with
 	// commits unsynced: Shard.MayHaveLostOps.
 	Async bool `json:"async,omitempty" zid:"10"`
+	// ReqLow: the names this replica has forgotten, other than under a
+	// client's floor, were of ops below ReqLow. A named write with no
+	// name here whose token (WriteRPC.Since) is under ReqLow-1 is
+	// refused: it may be one of them (requests.go).
+	ReqLow uint64 `json:"req_low,omitempty" zid:"11"`
 }
 
 // ReplicateReq is a primary-to-replica frame (method "replicate").
@@ -194,10 +210,27 @@ type Envelope struct {
 type WriteRPC struct {
 	Shard ShardKey   `json:"shard" zid:"0"`
 	Reqs  []WriteReq `json:"reqs" zid:"1"`
+	// Client is the coordinator's id, long and random and new each time
+	// it starts; with each write's Serial it names the write, the same
+	// on every try (requests.go). "" names nothing: the writes are
+	// applied as often as they arrive.
+	Client string `json:"client,omitempty" zid:"2"`
+	// Floor: Client is done with every serial under it that it sent to
+	// this shard; it will not send one of them again.
+	Floor uint64 `json:"floor,omitempty" zid:"3"`
+	// Since is the writes' token: a seq of the shard incarnation UUID
+	// that Client knew to be committed when it gave the writes their
+	// serials. If one of them is ever applied, its seq is above it.
+	Since uint64 `json:"since,omitempty" zid:"4"`
+	UUID  string `json:"uuid,omitempty" zid:"5"`
 }
 
 type WriteRPCResp struct {
 	Results []WriteResult `json:"results" zid:"0"`
+	// Point is a committed seq of the shard incarnation UUID: a token
+	// for the client's next writes.
+	Point uint64 `json:"point,omitempty" zid:"1"`
+	UUID  string `json:"uuid,omitempty" zid:"2"`
 }
 
 // BlockWaitRPC asks a shard primary to confirm the write block: it answers
@@ -393,4 +426,23 @@ type BriefSearchHit struct {
 	Title   string  `zid:"3"`
 	URL     string  `zid:"4"`
 	Snippet string  `zid:"5"`
+}
+
+// WriteNameRec is what a replica keeps of a named write it applied
+// (q/<client>/<serial>): the op's answer, for a later try of the write.
+type WriteNameRec struct {
+	Seq     uint64 `json:"seq" zid:"0"`
+	Term    int64  `json:"term" zid:"1"`
+	Version int64  `json:"version" zid:"2"`
+	Kind    int    `json:"kind" zid:"3"`
+	Created bool   `json:"created,omitempty" zid:"4"` // the op made the document
+}
+
+// WriterRec is what a replica keeps of a coordinator that names its
+// writes (c/<client>): its floor, the seq of its last op here (or
+// more), and the highest serial of its ops here (or more).
+type WriterRec struct {
+	Floor uint64 `json:"floor" zid:"0"`
+	Last  uint64 `json:"last" zid:"1"`
+	High  uint64 `json:"high" zid:"2"`
 }

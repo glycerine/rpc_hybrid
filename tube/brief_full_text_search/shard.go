@@ -52,7 +52,9 @@ var (
 	ErrClosed       = errors.New("brief: shard closed")
 )
 
-func (o *OpRec) size() int { return max(len(o.Source), int(o.Size)) + len(o.DocID) + 64 }
+func (o *OpRec) size() int {
+	return max(len(o.Source), int(o.Size)) + len(o.DocID) + len(o.Client) + 64
+}
 
 // ErrStaleTerm is returned to a sender whose term is older than one this
 // replica has already seen: it fences deposed primaries.
@@ -84,12 +86,15 @@ const (
 
 // ShardConfig configures one replica. Dir == "" keeps it in memory.
 type ShardConfig struct {
-	Key        ShardKey
-	UUID       string
-	Dir        string
-	Mapping    []byte // bleve IndexMapping JSON
-	KeepOps    int    // ops kept below the truncation floor (default 10000)
-	IndexBatch int    // ops per bleve batch (default 2000)
+	Key     ShardKey
+	UUID    string
+	Dir     string
+	Mapping []byte // bleve IndexMapping JSON
+	KeepOps int    // ops kept below the truncation floor (default 10000)
+	// KeepWriterOps: a coordinator's names and floor are forgotten once
+	// its last op is this far behind the GCP (requests.go; default 1<<24)
+	KeepWriterOps int
+	IndexBatch    int // ops per bleve batch (default 2000)
 	// StoreFormat is the record format to write (storeFormat*; 0: the
 	// newest). storeFormatInline keeps a store readable by binaries from
 	// before store-once, for a cluster that may yet be downgraded.
@@ -251,6 +256,9 @@ func OpenShard(cfg ShardConfig) (*Shard, error) {
 	}
 	if cfg.KeepOps <= 0 {
 		cfg.KeepOps = 10000
+	}
+	if cfg.KeepWriterOps <= 0 {
+		cfg.KeepWriterOps = defaultKeepWriterOps
 	}
 	if cfg.IndexBatch <= 0 {
 		cfg.IndexBatch = 2000
@@ -743,40 +751,12 @@ func (s *Shard) ObserveTerm(t int64) error {
 // transaction, and returns the ops to replicate plus per-item results.
 // Items that fail validation or preconditions produce no op.
 func (s *Shard) ApplyPrimary(term int64, reqs []WriteReq) ([]OpRec, []WriteResult, error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if term < s.meta.KnownTerm {
-		return nil, nil, ErrStaleTerm{Known: s.meta.KnownTerm}
-	}
-	var ops []OpRec
-	results := make([]WriteResult, len(reqs))
-	nm := s.meta
-	err := s.commitMeta(&nm, func(tx *storeTx) error {
-		seq := s.meta.LCP
-		ops = ops[:0]
-		for i, r := range reqs {
-			res, op, err := s.applyOne(tx, term, seq+1, r)
-			if err != nil {
-				return err
-			}
-			results[i] = res
-			if op != nil {
-				seq++
-				ops = append(ops, *op)
-			}
-		}
-		nm.LCP = seq
-		if term > nm.KnownTerm {
-			nm.KnownTerm = term
-		}
-		nm.SyncedTerm = term
-		return nil
-	})
+	b := &writeBatch{reqs: reqs}
+	ops, err := s.ApplyBatches(term, []*writeBatch{b})
 	if err != nil {
 		return nil, nil, err
 	}
-	s.kick()
-	return ops, results, nil
+	return ops, b.res, nil
 }
 
 func badReq(id, msg string) WriteResult {
@@ -792,7 +772,9 @@ func isJSONObject(b []byte) bool {
 
 // applyOne evaluates one request against the current (in-transaction) doc
 // state; on success it writes d/ and o/ and returns the op.
-func (s *Shard) applyOne(tx *storeTx, term int64, seq uint64, r WriteReq) (WriteResult, *OpRec, error) {
+// name, if not nil, is the batch whose client and floor, with r.Serial,
+// name the write (requests.go).
+func (s *Shard) applyOne(tx *storeTx, term int64, seq uint64, r WriteReq, name *writeBatch) (WriteResult, *OpRec, error) {
 	if r.ID == "" || len(r.ID) > MaxDocIDBytes {
 		return badReq(r.ID, "document id must be 1..512 bytes"), nil, nil
 	}
@@ -871,6 +853,9 @@ func (s *Shard) applyOne(tx *storeTx, term int64, seq uint64, r WriteReq) (Write
 	default:
 		return badReq(r.ID, "unknown op "+r.Op), nil, nil
 	}
+	if name != nil {
+		op.Client, op.Serial, op.Floor = name.client, r.Serial, name.floor
+	}
 	if err := writeOp(tx, op); err != nil {
 		return WriteResult{}, nil, err
 	}
@@ -878,8 +863,12 @@ func (s *Shard) applyOne(tx *storeTx, term int64, seq uint64, r WriteReq) (Write
 }
 
 // writeOp applies op to d/ and appends it to o/; its source is stored
-// once, in v/<seq> (or, in storeFormatInline, in both records).
+// once, in v/<seq> (or, in storeFormatInline, in both records). A named
+// op's name is kept with it (requests.go).
 func writeOp(tx *storeTx, op *OpRec) error {
+	if err := keepName(tx, op); err != nil {
+		return err
+	}
 	var d *DocRec
 	if op.Kind == KindIndex {
 		d = &DocRec{ID: op.DocID, Term: op.Term, Seq: op.Seq, Version: op.Version, Source: op.Source, Ref: op.Ref}
@@ -1142,6 +1131,9 @@ func rollbackAbove(tx *storeTx, r, lcp uint64, affected map[string]bool) error {
 		if err := setDoc(tx, op.DocID, op.Prev); err != nil {
 			return err
 		}
+		if err := dropName(tx, &op); err != nil {
+			return err
+		}
 		if err := tx.Delete(opKey(seq)); err != nil {
 			return err
 		}
@@ -1274,6 +1266,9 @@ func (s *Shard) SetGCP(g uint64) {
 func (s *Shard) Truncate(target uint64) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if err := s.trimWriters(); err != nil {
+		return err
+	}
 	floor := min(target, s.meta.GCP, s.indexed.Load())
 	for _, pin := range s.pins {
 		floor = min(floor, pin) // a point in time needs the ops above its seq
@@ -1471,6 +1466,10 @@ func (s *Shard) FinishCopy(lcp, gcp uint64, term int64, above []OpRec) error {
 	s.mu.Lock()
 	nm := s.meta
 	nm.LCP, nm.GCP, nm.OplogLow = lcp, gcp, gcp+1
+	// the pages brought documents, not the names of the writes that made
+	// them: this replica has no name of an op at or below the GCP, and
+	// cannot vouch for a write whose token is below it (requests.go)
+	nm.ReqLow = gcp + 1
 	nm.KnownTerm, nm.SyncedTerm = max(nm.KnownTerm, term), term
 	err := s.commitMeta(&nm, func(tx *storeTx) error {
 		for i := range above {

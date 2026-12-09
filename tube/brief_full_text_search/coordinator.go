@@ -65,12 +65,17 @@ func (n *Node) withRetry(ctx context.Context, f func(v *view) error) error {
 // (restarted under another name, or never coming back) would otherwise
 // hold a request with no deadline of its own forever.
 func (n *Node) retryFor(ctx context.Context, wait time.Duration, f func(v *view) error) error {
+	return n.retryIf(ctx, wait, retryable, f)
+}
+
+// retryIf is retryFor with its own test of which errors to try again on.
+func (n *Node) retryIf(ctx context.Context, wait time.Duration, again func(error) bool, f func(v *view) error) error {
 	backoff := n.cfg.Timing.Retry
 	start := time.Now()
 	warned := false
 	for {
 		err := f(n.curView())
-		if err == nil || !retryable(err) {
+		if err == nil || !again(err) {
 			return err
 		}
 		var gone *goneNodeErr
@@ -271,19 +276,12 @@ func (n *Node) bulk(ctx context.Context, index string, reqs []WriteReq) ([]Write
 		go func(s int, idxs []int) {
 			defer wg.Done()
 			k := ShardKey{index, s}
-			rpc := &WriteRPC{Shard: k}
-			for _, i := range idxs {
-				rpc.Reqs = append(rpc.Reqs, reqs[i])
+			mine := make([]WriteReq, len(idxs))
+			for j, i := range idxs {
+				mine[j] = reqs[i]
 			}
-			var out WriteRPCResp
-			err := n.withRetry(ctx, func(v *view) error {
-				p, err := primaryOf(v, k)
-				if err != nil {
-					return err
-				}
-				out = WriteRPCResp{}
-				return n.onNode(k, p, n.call(ctx, p, "write", rpc, &out))
-			})
+			results, err := n.writeShard(ctx, k, mine)
+			out := WriteRPCResp{Results: results}
 			if err == nil && len(out.Results) != len(idxs) {
 				err = fmt.Errorf("brief: shard %s returned %d results for %d writes", k, len(out.Results), len(idxs))
 			}
@@ -309,6 +307,85 @@ func (n *Node) bulk(ctx context.Context, index string, reqs []WriteReq) ([]Write
 		return res, firstErr
 	}
 	return res, nil
+}
+
+// writeShard sends writes to their shard's primary until it answers,
+// under names that let a primary tell a write it has applied before
+// (requests.go): every try carries the same client id, serials and
+// token, so a try whose answer was lost, or whose primary applied it
+// and could not commit it, is sent again and applied once.
+//
+// A primary that cannot tell whether it applied the writes refuses them
+// all (ErrStaleRequest) and gives a fresh token. If no earlier try can
+// have been applied, the writes get new serials and that token, and are
+// sent again; otherwise nobody here can know, and the answer is
+// ErrOutcomeUnknown.
+func (n *Node) writeShard(ctx context.Context, k ShardKey, reqs []WriteReq) ([]WriteResult, error) {
+	w := n.names
+	// maybe: a try of these writes, under any name they have had, may
+	// have been applied
+	maybe := false
+	for issue := 0; ; issue++ {
+		uuid := ""
+		if _, cfg := n.curView().shardCfg(k); cfg != nil {
+			uuid = cfg.UUID
+		}
+		first, tokenUUID, since := w.begin(k, uuid, len(reqs))
+		// a request, once sent, is not changed: a primary on this node is
+		// given it as it is, and may still hold it after its try is over
+		named := make([]WriteReq, len(reqs))
+		for i := range reqs {
+			named[i] = reqs[i]
+			named[i].Serial = first + uint64(i)
+		}
+		var out WriteRPCResp
+		err := n.retryIf(ctx, n.cfg.Timing.WriteWait, retryableWrite, func(v *view) error {
+			p, err := primaryOf(v, k)
+			if err != nil {
+				return err
+			}
+			rpc := &WriteRPC{Shard: k, Reqs: named, Client: w.id, Floor: w.floor(k), Since: since, UUID: tokenUUID}
+			out = WriteRPCResp{}
+			err = n.onNode(k, p, n.call(ctx, p, "write", rpc, &out))
+			if err != nil && !notApplied(err) {
+				maybe = true
+			}
+			return err
+		})
+		w.end(k, first)
+		var stale ErrStaleRequest
+		switch {
+		case err == nil:
+			w.learn(k, out.UUID, out.Point)
+			return out.Results, nil
+		case !errors.As(err, &stale):
+			return nil, err
+		}
+		w.learn(k, stale.UUID, stale.Point)
+		if maybe {
+			return nil, fmt.Errorf("%w: an earlier try may have been applied, and the primary cannot tell (%v)", ErrOutcomeUnknown, err)
+		}
+		if issue >= 3 {
+			return nil, fmt.Errorf("%w: %v", ErrUnavailable, err)
+		}
+	}
+}
+
+// retryableWrite: a named write is also sent again when its primary
+// applied it and could not commit it: the next primary has it and
+// answers for it, or does not and applies it.
+func retryableWrite(err error) bool {
+	return retryable(err) || errors.Is(err, ErrOutcomeUnknown)
+}
+
+// notApplied reports whether err, from a primary, says that it applied
+// none of the writes sent to it. Any other error may hide that it did.
+func notApplied(err error) bool {
+	var np ErrNotPrimary
+	var nr ErrNoReplica
+	var st ErrStaleTerm
+	var sr ErrStaleRequest
+	return errors.As(err, &np) || errors.As(err, &nr) || errors.As(err, &st) || errors.As(err, &sr) || errors.Is(err, ErrNeedSync)
 }
 
 // Get returns a document, or nil if it does not exist. It reads the
