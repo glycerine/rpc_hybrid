@@ -11,7 +11,7 @@ require (
 	github.com/cristalhq/base64 v0.1.2
 	github.com/glycerine/base58 v0.24.2
 	github.com/glycerine/blake3 v1.5.4
-	github.com/glycerine/bleve/v2 v2.6.4-jea-08
+	github.com/glycerine/bleve/v2 v2.6.4-jea-09
 	github.com/glycerine/cryrand v0.9.0
 	github.com/glycerine/fisherexact v0.3.6
 	github.com/glycerine/goconvey v0.0.0-20190410193231-58a59202ab31
@@ -26,7 +26,7 @@ require (
 	github.com/glycerine/restic-chunker-mod v0.5.0
 	github.com/glycerine/vfs v0.4.2
 	github.com/glycerine/yogadb v0.22.0
-	github.com/glycerine/zapx/v17 v17.2.6-jea-08
+	github.com/glycerine/zapx/v17 v17.2.6-jea-09
 	github.com/glycerine/zygomys/v9 v9.6.4
 	github.com/klauspost/compress v1.18.4
 	github.com/klauspost/cpuid/v2 v2.0.9
