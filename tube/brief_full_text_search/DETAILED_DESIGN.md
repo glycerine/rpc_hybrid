@@ -432,49 +432,119 @@ node's membership lease is valid:
 - Lease check before every batch: `membership.LeaseValid(now)`; if not,
   the batch fails `ErrNotPrimary` (fencing, TLA `alive`).
 
-### 7.3a Backup read leases (`leases.go`)
+### 7.3a Read authority and read leases (`leases.go`)
 
-A backup shrunk or removed from the in-sync set may not learn it for a
-while (a stale view), and searches routed to it (`readAny`) would miss
-acknowledged writes. So a backup serves reads only under a read lease
-from its primary, and the primary never acknowledges a write that a
-replica still able to serve reads lacks.
+A replica may answer a read only if it holds every acknowledged write.
+Neither a backup nor a primary can tell that from its own view of the
+record, which may be stale: a backup may have been shrunk, a primary
+deposed (a failover of a live primary: a drain, a move), without hearing
+of it. So reads are answered under authority that runs out on its own,
+and no write is acknowledged while an older authority may still run.
+The rules are proved in Lean (`proof/`, theorem `no_stale_read`) and
+model-checked (`tla/BriefHandoffLease.tla`).
 
-- Every `ReplicateResp` carries the backup's `Stamp`: its monotonic
-  clock when it took the request, in its incarnation `StampEpoch`.
-- The primary grants a lease by echoing the latest stamp of an in-sync,
-  synced backup in the next frame (`LeaseStamp`, `LeaseNanos`); not
-  without its own membership lease, nor to a backup it is shrinking
-  (`revoked`). The backup serves reads until `stamp + ReadLease` by its
-  own clock. The stamp predates the primary's receipt of it, so the
-  lease ends by that receipt plus `ReadLease` plus a 10% clock-rate
-  margin (`leaseEnd`); a delayed frame only shortens it.
-- `waitInSync` also waits for every peer outside the in-sync set that
-  may still hold a lease: it must have acked through the batch, or its
-  lease must run out. On promotion a primary waits out the leases an
-  earlier primary may have granted (`fenceUntil`, one `leaseBound`).
-- `ServesReads`: in sync in its latest config, and the primary holding
-  its membership lease, or a backup holding a read lease.
-- `ReadLease` defaults to min(1 s, ReplicaTimeout/2): a backup silent
-  long enough to be shrunk has already lost its lease, so a dead backup
-  adds no delay. A live backup the primary shrinks (too slow) delays
-  that ack by at most one `leaseBound`; so does the first write after a
-  failover whose old primary is gone (the fence).
-- Tests: `TestReplication_ShrunkBackupStopsServingReads`,
-  `TestReplication_RemovedBackupStopsServingReads` (stale backup view;
-  failed before the change).
-- TLA+: `tla/BriefReadLease.tla` models one primary and its backups
-  over a network that delays, reorders and loses frames, with backup
-  clocks running anywhere within the margin (a lease of `ReadLease`
-  lasts up to `LeaseBound` real time) and shrinks the backup is not told
-  of. Invariants `NoStaleRead` (a backup serving reads has every
-  acknowledged write) and `LeaseBounded` (the primary's `leaseEnd`
-  bounds every lease it granted). `BriefReadLease_TRUE.cfg` (2 backups,
-  1 write, 1 frame in flight; 2.5M states, 6 s) and `_TRUE_big.cfg`
-  (2 writes, lease 2 of bound 3; 33M states, 1 min) pass;
-  `_FALSE.cfg` acknowledges without waiting out the leases of backups
-  out of sync, and TLC finds the stale read. The failover fence
-  (`fenceUntil`) is not modeled.
+- **Read authority.** A primary answers reads (searches, realtime gets,
+  opening a point in time or a snapshot, and the results of writes that
+  change nothing: a 409, a 404, a noop) only while every backup it needs
+  has answered, in its current term, a frame it sent less than
+  `ReadLease` ago (`authorityLocked`). It needs the in-sync set of its
+  view and any backup it is joining. A primary with no backup to need
+  always has it.
+- **Read leases.** Every `ReplicateResp` carries the backup's `Stamp`:
+  its monotonic clock when it took the request, in its incarnation
+  `StampEpoch`. The primary grants a lease by echoing the latest stamp of
+  an in-sync, synced backup in the next frame (`LeaseStamp`,
+  `LeaseNanos`): only while it has read authority and its membership
+  lease, and not to a backup it is shrinking (`revoked`). The backup
+  serves searches until `stamp + ReadLease` by its own clock. The stamp
+  predates the primary's receipt of it, so the lease ends by that receipt
+  plus `ReadLease` plus a 10% clock-rate margin (`leaseEnd`,
+  `leaseBound`); a delayed frame only shortens it. A backup gives its
+  lease up before its store is replaced by a copy.
+- **Waiting out what this primary granted.** `waitInSync` waits for
+  every peer outside the in-sync set that may still hold a lease from
+  this primary: it must have acked through the batch, or its lease must
+  have run out.
+- **The fence.** A primary acknowledges nothing until `2 x leaseBound`
+  after this replica last took a replication frame (`lastAccept`; for a
+  store reopened after a restart, after the restart). By then every
+  authority and lease that an earlier primary held or granted without
+  it has run out: the earlier primary needed this replica (it was in
+  sync), so it had authority only for `ReadLease` after a frame this
+  replica answered, and its leases end a `leaseBound` after they were
+  granted. A replica that has never taken a frame (a new shard) has no
+  fence.
+- **Stepping down.** A primary that takes a frame of a newer term stops
+  at once (`leadsLocked`: primary of its config and of the newest term
+  its store knows), and a config makes a replica primary only in the
+  newest term its store knows.
+- **Joining a backup.** The CAS that adds a backup to the in-sync set
+  can take effect long after it is sent, or without its answer coming
+  back, and the backup may be made primary from that moment. So the
+  primary needs the backup, for acknowledgements and for its read
+  authority, from before it sends the CAS until it loads a newer config
+  (`want`), and starts to need it only if the backup answered a frame of
+  its term within `ReadLease`. Shrinking a backup that is still being
+  joined writes a new term, which voids a join still on its way.
+- **A silent backup.** An in-sync backup that answers nothing for
+  `ReplicaTimeout` is shrunk even with no write waiting (`dropSilent`):
+  otherwise an idle shard with a dead backup could not be read.
+- `ServesReads`: in sync in its latest config, and the primary with read
+  authority and its membership lease, or a backup holding a read lease.
+- **What it costs.** `ReadLease` defaults to min(1 s, ReplicaTimeout/2).
+  A dead or cut-off backup stalls reads of its shard from about
+  `ReadLease` after its last answer until it is shrunk (at most
+  `ReplicaTimeout`); coordinators retry (`ErrNotPrimary`, `ErrNeedSync`)
+  and other in-sync replicas with a lease go on serving searches until
+  theirs runs out. A planned handoff (drain, move) stalls writes and
+  realtime gets for up to `2 x leaseBound` (about 2.2 s at the
+  defaults). A live backup the primary shrinks (too slow) delays that
+  ack by at most one `leaseBound`.
+- Tests: `handoff_read_test.go` (`TestHandoff_*`, each failed before
+  its fix), `TestReplication_ShrunkBackupStopsServingReads`,
+  `TestReplication_RemovedBackupStopsServingReads`.
+- Proof and models: `proof/` (Lean 4; `no_stale_read`,
+  `acked_in_sync`, `primary_complete`, `primary_read`, and a witness
+  that both replicas do serve reads after an acknowledged write).
+  `tla/BriefHandoffLease.tla` is the same design over a record changed
+  by CAS, stale views, lost CAS answers, restarts and drifting clocks:
+  the `Fixed*` configs pass `NoStaleRead` and `AckedOnInSync`, the
+  `AsBuilt*` configs (the design before these rules) and one config per
+  rule left out (`NoPrimaryLease`, `NoGrantLease`, `FenceOnce`,
+  `NoFreshJoin`, `NoJoinPending`) each violate one of them.
+  `tla/BriefReadLease.tla` models the lease alone (one primary, frames
+  delayed, reordered and lost, backup clocks within the margin):
+  `BriefReadLease_TRUE.cfg` and `_TRUE_big.cfg` pass `NoStaleRead` and
+  `LeaseBounded`, `_FALSE.cfg` acknowledges without waiting out the
+  leases of backups out of sync and TLC finds the stale read.
+
+### 7.3b Copies and restarts that could leave a replica wrong
+
+- **A copy by pages is exact.** The pages are read while the giver goes
+  on writing, so the copy ends at the giver's LCP read after the last
+  page, and the taker applies the ops above the GCP over the pages, each
+  with the before-image the giver recorded (`FinishCopy`). The taker's
+  store is then the giver's at that LCP, and its uncommitted tail can be
+  rolled back. A giver whose log a newer primary replaced during the
+  copy gives the copy up.
+- **A copy is one try.** A copy by pages begins only with the id the
+  taker offered in its last Hello answer (`ReplicateResp.Copy`,
+  `ReplicateReq.CopyID`), and its pages and end carry it; a copy by
+  files is named by its giver's service name in every frame. A frame of
+  an earlier try, arriving late, is refused. A Hello or a resync ends a
+  copy by pages in progress, and a resync from the first op first
+  empties a store that holds documents but no op (a copy that stopped
+  half way).
+- **A replica that may have lost ops leaves the in-sync set**
+  (`lostops.go`). With async durability a crash loses the commits that
+  were not synced. The store records that its commits may be unsynced
+  (`ShardMeta.Async`, synced before the first such commit) and whether
+  it was closed cleanly (`ShardMeta.Clean`), so a store opened after an
+  unclean stop knows (`MayHaveLostOps`). Its replica then is no primary
+  and takes no frame until the record has it out of the in-sync set, and
+  gets itself out by CAS: as the primary it hands the shard to another
+  in-sync member, as a backup it removes itself. Only the last in-sync
+  member goes on, with the loss logged.
 
 **Rolling upgrade.** Leases need no upgrade in lockstep. The new fields
 (ReplicateReq 11–13, ReplicateResp 4–5) are skipped by older decoders

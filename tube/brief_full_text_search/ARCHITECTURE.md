@@ -380,9 +380,13 @@ client --bulk--> coordinator --(per shard sub-batch, Circuit)--> primary P
 - Durability mode per index:
   - `durable` (default): each replica fsyncs (yogadb `Sync`, group commit
     over a few ms) before acking. An acked write survives any R-1 crashes.
-  - `async`: replicas ack after applying in memory; acked writes survive
-    R-1 process crashes but not R-1 simultaneous power losses. For bulk
-    reindexing.
+  - `async`: replicas ack after applying in memory, and sync every
+    `sync_interval`; a crash loses a replica's unsynced commits. An acked
+    write survives as long as one in-sync replica does not crash before
+    it syncs: a replica that restarts after a crash leaves the in-sync
+    set before it does anything else, so it is never the copy the others
+    are made to match (DETAILED_DESIGN §7.3b). Lost when every in-sync
+    replica crashes within one sync interval. For bulk reindexing.
 - Writes are acked to the client only when **every** replica in `InSync`
   has acked. `wait_for_active_shards` (default: majority of R) is a
   precondition checked before accepting the write: a primary whose in-sync
