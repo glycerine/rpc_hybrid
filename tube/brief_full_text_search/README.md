@@ -225,3 +225,32 @@ You have two other options:
    try; use brief serve for anything you want to keep.
                          
  The flags -memonly and -backend cannot both be used at once.
+
+## Q: which version of OSD is run?
+
+By default, "brief osd" uses the docker image opensearchproject/opensearch-dashboards:latest, 
+set as DefaultOSDImage in tube/brief_full_text_search/osd_launch.go:28.
+
+You can choose another with -image, for example 
+~~~
+brief osd -image opensearchproject/opensearch-dashboards:3.10.0
+~~~
+    
+When the image is missing, it pulls it: brief osd runs docker image inspect <image>, 
+and if docker doesn't have it, it runs docker pull <image> before starting.
+        
+ * With -no-pull it doesn't pull. It stops with: "docker has no image ... (docker pull ...)".
+ 
+ * When the image is already there, it uses that copy and never checks 
+   for a newer one. So :latest means whatever version you last
+   pulled, which on this machine is OSD 3.10.0, the version all 
+   the tests ran against. Running 
+   
+~~~   
+docker pull opensearchproject/opensearch-dashboards:latest
+~~~
+
+yourself would move it to a newer OSD that brief hasn't been tested with.
+
+ * With -home <dir>, docker isn't used at all; it runs a local 
+   OpenSearch-Dashboards installation instead.
