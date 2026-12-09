@@ -74,7 +74,7 @@ func TestBulk_UnplacedIndexFailsFastAndSaysWhy(t *testing.T) {
 		t.Fatal("an index no copyset can hold was created")
 	}
 	t0 := time.Now()
-	_, err = n.Bulk(ctx, "doc", []WriteReq{{Op: OpIndex, ID: "a", Source: []byte(`{"t":"x"}`)}})
+	_, err = n.WriteDocs(ctx, "doc", []WriteReq{{Op: OpIndex, ID: "a", Source: []byte(`{"t":"x"}`)}})
 	if took := time.Since(t0); took > 20*time.Second {
 		t.Fatalf("took %v to refuse the write", took)
 	}

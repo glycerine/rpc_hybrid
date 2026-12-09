@@ -1252,7 +1252,7 @@ func (a *esAPI) restoreIndex(ctx context.Context, r *snapRestoreReq, dir string,
 		if len(batch) == 0 {
 			return nil
 		}
-		res, err := a.n.Bulk(ctx, p.target, batch)
+		res, err := a.n.bulk(ctx, p.target, batch)
 		if err != nil {
 			return err
 		}

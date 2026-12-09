@@ -7,8 +7,6 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
-
-	"github.com/glycerine/bleve/v2"
 )
 
 // Cluster-level shard moves (DETAILED_DESIGN §19.6, tests 6-8): real
@@ -41,7 +39,7 @@ func startWriter(c *testCluster, index string) *ackingWriter {
 			}
 			id := fmt.Sprintf("w%d", i)
 			ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
-			res, err := w.c.any().Bulk(ctx, index, []WriteReq{{Op: OpIndex, ID: id, Source: docSrc(i)}})
+			res, err := w.c.any().WriteDocs(ctx, index, []WriteReq{{Op: OpIndex, ID: id, Source: docSrc(i)}})
 			cancel()
 			if err == nil && len(res) == 1 && res[0].Status < 300 {
 				w.mu.Lock()
@@ -78,7 +76,7 @@ func (c *testCluster) requireAllAcked(index string, acked []string, maybe int64)
 			c.t.Fatalf("acked %s lost: %v", id, err)
 		}
 	}
-	sr := c.search(index, bleve.NewSearchRequest(bleve.NewMatchAllQuery()))
+	sr := c.search(index, `{"query":{"match_all":{}},"size":0}`)
 	if int(sr.Total) < len(acked) || int64(sr.Total) > int64(len(acked))+maybe {
 		c.t.Fatalf("search total %d, acked %d, failed %d", sr.Total, len(acked), maybe)
 	}

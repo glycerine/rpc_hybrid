@@ -43,22 +43,6 @@ func mustApply(t *testing.T, s *Shard, term int64, reqs ...WriteReq) ([]OpRec, [
 	return ops, res
 }
 
-func search(t *testing.T, s *Shard, q string) []string {
-	t.Helper()
-	req := bleve.NewSearchRequest(bleve.NewQueryStringQuery(q))
-	req.Size = 100
-	req.SortBy([]string{"_id"})
-	res, err := s.Search(context.Background(), req)
-	if err != nil {
-		t.Fatal(err)
-	}
-	var ids []string
-	for _, h := range res.Hits {
-		ids = append(ids, h.ID)
-	}
-	return ids
-}
-
 func waitIdx(t *testing.T, s *Shard) {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
@@ -505,20 +489,18 @@ func TestShard_ReopenRecoversDocsOplogAndMeta(t *testing.T) {
 }
 
 func TestShard_CustomMapping(t *testing.T) {
-	m := bleve.NewIndexMapping()
-	m.DefaultAnalyzer = "keyword"
-	mb, _ := json.Marshal(m)
-	s, err := OpenShard(ShardConfig{Key: ShardKey{"idx", 0}, UUID: "u", Mapping: mb})
+	s, err := OpenShard(ShardConfig{Key: ShardKey{"idx", 0}, UUID: "u"})
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer s.Close()
+	s.SetESDef([]byte(`{"mappings":{"properties":{"t":{"type":"text","analyzer":"keyword"}}}}`))
 	mustApply(t, s, 1, idx("a", "t", "Hello World"))
 	waitIdx(t, s)
 	// keyword analyzer: the whole value is one term
-	req := bleve.NewSearchRequest(bleve.NewTermQuery("Hello World"))
-	res, _ := s.Search(context.Background(), req)
-	if res.Total != 1 {
+	q := bleve.NewTermQuery("Hello World")
+	q.SetField("t")
+	if res := shardIndexSearch(t, s, bleve.NewSearchRequest(q)); res.Total != 1 {
 		t.Fatalf("keyword mapping not applied: %d", res.Total)
 	}
 	if _, err := OpenShard(ShardConfig{Key: ShardKey{"idx", 0}, UUID: "u", Mapping: json.RawMessage(`{bad`)}); err == nil {

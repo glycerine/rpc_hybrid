@@ -596,7 +596,7 @@ func (n *Node) splitSeedShard(ctx context.Context, q *SplitSeedRPC) (*SplitSeedR
 			}
 			reqs[i] = WriteReq{Op: OpCreate, ID: d.ID, Source: d.Source}
 		}
-		res, err := n.Bulk(ctx, q.Target, reqs)
+		res, err := n.bulk(ctx, q.Target, reqs)
 		if err != nil {
 			return nil, err
 		}

@@ -31,7 +31,7 @@ func TestLocalCluster_OnDiskCopyIsFileCopy(t *testing.T) {
 			reqs = append(reqs, idx(fmt.Sprintf("d%05d", i), "body", "local file copy words"))
 		}
 		for i := 0; i < len(reqs); i += 100 {
-			if _, err := lc.Nodes[0].Bulk(ctx, "lf", reqs[i:min(i+100, len(reqs))]); err != nil {
+			if _, err := lc.Nodes[0].WriteDocs(ctx, "lf", reqs[i:min(i+100, len(reqs))]); err != nil {
 				t.Fatal(err)
 			}
 		}

@@ -421,7 +421,7 @@ func (a *esAPI) writeBatch(ctx context.Context, st *esState, batch []*esWriteIte
 			if len(reqs) == 0 {
 				return
 			}
-			res, err := a.n.Bulk(ctx, index, reqs)
+			res, err := a.n.bulk(ctx, index, reqs)
 			for i, it := range live {
 				if res != nil && i < len(res) && res[i].Status != 0 {
 					it.res = res[i]
@@ -1458,10 +1458,14 @@ func (a *esAPI) cancelTask(q *esReq) error {
 }
 
 // WriteDocs writes docs to index as the ES API's _bulk does: new fields
-// are mapped dynamically first. The index must exist. A doc whose source
+// are mapped dynamically first, then the writes are replicated (bulk).
+// It is a node's one write. The index must exist. A doc whose source
 // is not one JSON object fails on its own. Each doc's result is in order;
 // err is for the request as a whole.
 func (n *Node) WriteDocs(ctx context.Context, index string, docs []WriteReq) ([]WriteResult, error) {
+	if _, err := n.indexMeta(ctx, index); err != nil {
+		return nil, err // not made here: the ES API's auto-create is its own
+	}
 	a := &esAPI{n: n, cfg: ESConfig{MaxBody: MaxHTTPBody}}
 	items := make([]*esWriteItem, len(docs))
 	for i := range docs {

@@ -10,7 +10,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/glycerine/bleve/v2"
 	bsearch "github.com/glycerine/bleve/v2/search"
 )
 
@@ -123,11 +122,11 @@ func (c *testCluster) bulk(index string, reqs ...WriteReq) []WriteResult {
 	ctx, cancel := ctx5()
 	defer cancel()
 	// as the ES API writes them (fields mapped), unless an op only
-	// Node.Bulk does is among them
+	// bulk does (an update) is among them
 	write := c.any().WriteDocs
 	for _, r := range reqs {
 		if r.Op != OpIndex && r.Op != OpCreate && r.Op != OpDelete {
-			write = c.any().Bulk
+			write = c.any().bulk
 		}
 	}
 	res, err := write(ctx, index, reqs)
@@ -138,17 +137,6 @@ func (c *testCluster) bulk(index string, reqs ...WriteReq) []WriteResult {
 		if r.Status >= 300 {
 			c.t.Fatalf("item %d: %+v", i, r)
 		}
-	}
-	return res
-}
-
-func (c *testCluster) search(index string, req *bleve.SearchRequest) *SearchResponse {
-	c.t.Helper()
-	ctx, cancel := ctx5()
-	defer cancel()
-	res, err := c.any().Search(ctx, index, req, SearchOptions{WaitIndexed: true})
-	if err != nil {
-		c.t.Fatal(err)
 	}
 	return res
 }
@@ -178,15 +166,15 @@ func TestCluster_CreateIndexBulkSearchGet(t *testing.T) {
 			t.Fatalf("get via %s: %+v %v", id, d, err)
 		}
 	}
-	sr := c.search("books", bleve.NewSearchRequest(bleve.NewMatchQuery("common")))
+	sr := c.search("books", `{"query":{"match":{"body":"common"}}}`)
 	if sr.Total != 100 || len(sr.Hits) != 10 {
 		t.Fatalf("total %d hits %d", sr.Total, len(sr.Hits))
 	}
-	if sr.Hits[0].Source == nil {
+	if sr.Hits[0]["_source"] == nil {
 		t.Fatal("fetch phase did not attach _source")
 	}
-	if sr.Shards.Total != 4 || sr.Shards.Successful != 4 {
-		t.Fatalf("shards %+v", sr.Shards)
+	if num(m2(sr.Raw, "_shards", "total")) != 4 || num(m2(sr.Raw, "_shards", "successful")) != 4 {
+		t.Fatalf("shards %v", sr.Raw["_shards"])
 	}
 	// every shard has three replicas, one per copyset member
 	st := c.any().Status(context.Background())
@@ -210,7 +198,7 @@ func TestCluster_IndexLifecycleErrors(t *testing.T) {
 	if err := n.CreateIndex(ctx, IndexSpec{Name: "x", Shards: 2}); err == nil {
 		t.Fatal("duplicate accepted")
 	}
-	if _, err := n.Bulk(ctx, "nope", []WriteReq{idx("a")}); err == nil {
+	if _, err := n.WriteDocs(ctx, "nope", []WriteReq{idx("a")}); err == nil {
 		t.Fatal("write to missing index accepted")
 	}
 	if err := n.DeleteIndex(ctx, "x"); err != nil {
@@ -248,7 +236,7 @@ func TestCluster_NodeFailureFailoverNoAckedLoss(t *testing.T) {
 			t.Fatalf("acked %s lost: %v", id, err)
 		}
 	}
-	sr := c.search("logs", bleve.NewSearchRequest(bleve.NewMatchAllQuery()))
+	sr := c.search("logs", `{"query":{"match_all":{}},"size":0}`)
 	if sr.Total != 60 {
 		t.Fatalf("search total %d", sr.Total)
 	}
@@ -397,13 +385,13 @@ func TestCluster_DeleteDocAndRealtimeGet(t *testing.T) {
 	}
 }
 
-// Read-your-writes: a search with the write's seqnos sees the write.
+// Read-your-writes: a search after a write sees it.
 func TestCluster_SearchSeesOwnWrites(t *testing.T) {
 	c := newTestCluster(t, "a", "b", "c")
 	c.createIndex("r", 2)
 	for i := 0; i < 20; i++ {
 		c.bulk("r", WriteReq{Op: OpIndex, ID: fmt.Sprintf("d%d", i), Source: []byte(fmt.Sprintf(`{"t":"fresh%d"}`, i))})
-		sr := c.search("r", bleve.NewSearchRequest(bleve.NewMatchQuery(fmt.Sprintf("fresh%d", i))))
+		sr := c.search("r", fmt.Sprintf(`{"query":{"match":{"t":"fresh%d"}}}`, i))
 		if sr.Total != 1 {
 			t.Fatalf("write %d not visible to a following search", i)
 		}

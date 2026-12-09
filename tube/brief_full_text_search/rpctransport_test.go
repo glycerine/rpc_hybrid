@@ -7,7 +7,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/glycerine/bleve/v2"
 	rpc "github.com/glycerine/rpc_hybrid"
 )
 
@@ -130,7 +129,7 @@ func TestRPCTransport_ClusterOverTCP(t *testing.T) {
 	for i := 0; i < 50; i++ {
 		reqs = append(reqs, WriteReq{Op: OpIndex, ID: fmt.Sprintf("d%d", i), Source: docSrc(i)})
 	}
-	res, err := nodes[1].Bulk(ctx, "net", reqs)
+	res, err := nodes[1].WriteDocs(ctx, "net", reqs)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -139,7 +138,7 @@ func TestRPCTransport_ClusterOverTCP(t *testing.T) {
 			t.Fatalf("%+v", r)
 		}
 	}
-	sr, err := nodes[2].Search(ctx, "net", bleve.NewSearchRequest(bleve.NewMatchQuery("common")), SearchOptions{WaitIndexed: true})
+	sr, err := esSearchOn(ctx, nodes[2], "net", `{"query":{"match":{"body":"common"}},"size":0}`)
 	if err != nil || sr.Total != 50 {
 		t.Fatalf("search: %v %+v", err, sr)
 	}

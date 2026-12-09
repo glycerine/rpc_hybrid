@@ -3,7 +3,6 @@ package brief
 import (
 	"bytes"
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"log"
@@ -15,8 +14,6 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
-
-	"github.com/glycerine/bleve/v2"
 )
 
 // NodeConfig configures one Brief node.
@@ -581,37 +578,6 @@ func (n *Node) handle(ctx context.Context, from NodeID, method string, req []byt
 			return nil, gerr
 		}
 		return encode(&out)
-	case "search":
-		var q SearchRPC
-		if err := decode(req, &q); err != nil {
-			return nil, err
-		}
-		lr := n.local(q.Shard)
-		if lr == nil {
-			return nil, ErrNoReplica{Shard: q.Shard.String()}
-		}
-		if !lr.rep.ServesReads() {
-			return nil, ErrNeedSync
-		}
-		var sreq bleve.SearchRequest
-		if err := json.Unmarshal(q.Request, &sreq); err != nil {
-			return nil, fmt.Errorf("brief: bad search request: %w", err)
-		}
-		if q.WaitIndexed || q.MinSeq > 0 {
-			seq := max(q.MinSeq, lr.sh.Meta().LCP)
-			if err := lr.sh.WaitIndexed(ctx, seq); err != nil {
-				return nil, err
-			}
-		}
-		res, err := lr.sh.Search(ctx, &sreq)
-		if err != nil {
-			return nil, err
-		}
-		b, err := json.Marshal(res)
-		if err != nil {
-			return nil, err
-		}
-		return encode(&SearchRPCResp{Result: b})
 	case "status":
 		return encode(&StatusRPCResp{Node: n.ID(), Replicas: n.LocalStatus()})
 	}

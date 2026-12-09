@@ -2,12 +2,9 @@ package brief
 
 import (
 	"context"
-	"errors"
 	"strings"
 	"testing"
 	"time"
-
-	"github.com/glycerine/bleve/v2"
 )
 
 // A shard whose only copy was on a node that is gone for good (a node
@@ -54,14 +51,14 @@ func TestLostShardFailsRatherThanHangs(t *testing.T) {
 		return result{}
 	}
 	r := within("search", func() result {
-		_, err := n.Search(context.Background(), "lost", bleve.NewSearchRequest(bleve.NewMatchAllQuery()), SearchOptions{})
+		_, err := esSearchOn(context.Background(), n, "lost", `{"query":{"match_all":{}}}`)
 		return result{err: err}
 	})
-	if !errors.Is(r.err, ErrUnavailable) || !strings.Contains(r.err.Error(), holder) {
-		t.Fatalf("search: %v; want unavailable, naming node %s", r.err, holder)
+	if r.err == nil || !strings.Contains(r.err.Error(), ": 503 ") || !strings.Contains(r.err.Error(), holder) {
+		t.Fatalf("search: %v; want 503 unavailable, naming node %s", r.err, holder)
 	}
 	r = within("write", func() result {
-		res, err := n.Bulk(context.Background(), "lost", []WriteReq{{Op: OpIndex, ID: "d2", Source: docSrc(2)}})
+		res, err := n.WriteDocs(context.Background(), "lost", []WriteReq{{Op: OpIndex, ID: "d2", Source: docSrc(2)}})
 		return result{err: err, res: res}
 	})
 	msg := ""

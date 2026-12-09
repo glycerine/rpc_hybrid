@@ -10,8 +10,6 @@ import (
 	"strings"
 	"testing"
 	"time"
-
-	"github.com/glycerine/bleve/v2"
 )
 
 func TestSampleDocs_SplitsDesignDocsIntoSections(t *testing.T) {
@@ -130,16 +128,8 @@ func TestLocalCluster_OnDiskSurvivesRestart(t *testing.T) {
 	if err != nil || d == nil {
 		t.Fatalf("doc lost across restart: %v", err)
 	}
-	sr, err := lc2.Nodes[0].Search(ctx, "keep", newMatch("t", "persisted"), SearchOptions{WaitIndexed: true})
+	sr, err := esSearchOn(ctx, lc2.Nodes[0], "keep", `{"query":{"match":{"t":"persisted"}}}`)
 	if err != nil || sr.Total != 1 {
 		t.Fatalf("index lost across restart: %v %+v", err, sr)
 	}
-}
-
-// newMatch is a search of field for s (an ES index has no _all field
-// unless asked for).
-func newMatch(field, s string) *bleve.SearchRequest {
-	q := bleve.NewMatchQuery(s)
-	q.SetField(field)
-	return bleve.NewSearchRequest(q)
 }

@@ -7,8 +7,6 @@ import (
 	"strings"
 	"testing"
 	"time"
-
-	"github.com/glycerine/bleve/v2"
 )
 
 // bigDocOverTCP indexes one document of about size bytes into a
@@ -49,14 +47,14 @@ func bigDocOverTCP(t *testing.T, size int) {
 	}
 	b.WriteString("needlexyz")
 	src, _ := json.Marshal(map[string]string{"title": "big", "body": b.String()})
-	res, err := nodes[1].Bulk(ctx, "big", []WriteReq{{Op: OpIndex, ID: "big1", Source: src}})
+	res, err := nodes[1].WriteDocs(ctx, "big", []WriteReq{{Op: OpIndex, ID: "big1", Source: src}})
 	if err != nil {
 		t.Fatalf("bulk of a %d-byte document: %v", len(src), err)
 	}
 	if res[0].Status >= 300 {
 		t.Fatalf("bulk of a %d-byte document: %+v", len(src), res[0])
 	}
-	sr, err := nodes[2].Search(ctx, "big", bleve.NewSearchRequest(bleve.NewMatchQuery("needlexyz")), SearchOptions{WaitIndexed: true})
+	sr, err := esSearchOn(ctx, nodes[2], "big", `{"query":{"query_string":{"query":"needlexyz"}},"size":0}`)
 	if err != nil || sr.Total != 1 {
 		for _, n := range nodes {
 			for _, st := range n.LocalStatus() {

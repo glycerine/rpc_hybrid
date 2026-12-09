@@ -8,7 +8,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/glycerine/bleve/v2"
 	"github.com/glycerine/yogadb"
 )
 
@@ -49,11 +48,7 @@ func byRefShard(t *testing.T, uuid string) *Shard {
 
 func searchCount(t *testing.T, s *Shard, word string) uint64 {
 	t.Helper()
-	r, err := s.Search(context.Background(), bleve.NewSearchRequest(bleve.NewMatchQuery(word)))
-	if err != nil {
-		t.Fatal(err)
-	}
-	return r.Total
+	return uint64(len(search(t, s, word)))
 }
 
 func waitIndexed(t *testing.T, s *Shard, seq uint64) {

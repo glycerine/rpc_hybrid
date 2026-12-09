@@ -325,7 +325,7 @@ func (c *tcpCluster) tryBulk(n *Node, index string, from, to int, body string) e
 	ctx, cancel := context.WithTimeout(bg, 30*time.Second)
 	defer cancel()
 	for i := 0; i < len(reqs); i += 500 {
-		res, err := n.Bulk(ctx, index, reqs[i:min(i+500, len(reqs))])
+		res, err := n.WriteDocs(ctx, index, reqs[i:min(i+500, len(reqs))])
 		if err != nil {
 			return err
 		}

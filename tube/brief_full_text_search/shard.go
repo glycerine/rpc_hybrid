@@ -1591,30 +1591,6 @@ func (s *Shard) WaitIndexed(ctx context.Context, seq uint64) error {
 	}
 }
 
-// Search runs a bleve search on this replica.
-func (s *Shard) Search(ctx context.Context, req *bleve.SearchRequest) (*bleve.SearchResult, error) {
-	s.imu.Lock()
-	idx := s.idx
-	s.imu.Unlock()
-	if s.isClosed() {
-		return nil, ErrClosed
-	}
-	if allFieldOff(s.im) && req.Query != nil {
-		fs, err := idx.Fields()
-		if err != nil {
-			return nil, err
-		}
-		q, err := allFieldless(req.Query, searchFields(fs))
-		if err != nil {
-			return nil, err
-		}
-		r := *req
-		r.Query = q
-		req = &r
-	}
-	return idx.SearchInContext(ctx, req)
-}
-
 // DocCount is the number of documents in the index.
 func (s *Shard) DocCount() (uint64, error) {
 	s.imu.Lock()

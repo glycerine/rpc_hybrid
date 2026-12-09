@@ -12,8 +12,6 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/glycerine/bleve/v2"
-	bsearch "github.com/glycerine/bleve/v2/search"
 )
 
 // IndexSpec describes an index to create.
@@ -26,50 +24,6 @@ type IndexSpec struct {
 	Durability string `json:"durability,omitempty"`
 	// AllField gives documents the composite _all field (allfield.go).
 	AllField bool `json:"all_field,omitempty"`
-}
-
-// SearchOptions tune a distributed search.
-type SearchOptions struct {
-	// WaitIndexed makes every shard wait until its index covers every
-	// write committed before the search started (read-your-writes).
-	WaitIndexed bool
-	// NoSource skips the fetch phase.
-	NoSource bool
-	// MinSeqNo maps a shard number to a seqno its index must have passed
-	// before that shard answers (read-your-writes for given writes, whose
-	// responses name their shard and seqno). Bounded by ctx.
-	MinSeqNo map[int]uint64
-}
-
-// SearchHit is one merged hit.
-type SearchHit struct {
-	ID        string              `json:"_id"`
-	Score     float64             `json:"_score"`
-	Sort      []string            `json:"sort,omitempty"`
-	Fragments map[string][]string `json:"highlight,omitempty"`
-	// Locations are the matched terms' positions (with IncludeLocations),
-	// from which the native API cuts its highlight fragments.
-	Locations bsearch.FieldTermLocationMap `json:"-"`
-	Fields    map[string]any      `json:"fields,omitempty"`
-	Source    json.RawMessage     `json:"_source,omitempty"`
-}
-
-// ShardsInfo counts shard outcomes of a search.
-type ShardsInfo struct {
-	Total      int               `json:"total"`
-	Successful int               `json:"successful"`
-	Failed     int               `json:"failed"`
-	Errors     map[string]string `json:"errors,omitempty"`
-}
-
-// SearchResponse is the merged result of a distributed search.
-type SearchResponse struct {
-	Total    uint64               `json:"total"`
-	MaxScore float64              `json:"max_score"`
-	Took     time.Duration        `json:"took"`
-	Hits     []SearchHit          `json:"hits"`
-	Facets   bsearch.FacetResults `json:"facets,omitempty"`
-	Shards   ShardsInfo           `json:"_shards"`
 }
 
 // ClusterStatus is a fresh read of placement, for admin and tests.
@@ -279,9 +233,17 @@ func (n *Node) readCall(ctx context.Context, k ShardKey, mode readMode, method s
 	})
 }
 
-// Bulk applies writes to an index. Results are in request order; per-item
-// failures are in the results, the error is for whole-request failures.
-func (n *Node) Bulk(ctx context.Context, index string, reqs []WriteReq) ([]WriteResult, error) {
+// bulk replicates writes to an index's shards: each group of requests to
+// its shard's primary, which applies them and replicates them to its
+// backups. Results are in request order; per-item failures are in the
+// results, the error is for whole-request failures.
+//
+// bulk is only one step of a write, not an API to call on its own: it
+// does not map the documents' new fields into the index's ES mappings,
+// which the write path does first (esAPI.writeBatch, behind the ES API
+// and Node.WriteDocs). A document written by bulk alone is stored, but
+// its unmapped fields are not in the index's mapping.
+func (n *Node) bulk(ctx context.Context, index string, reqs []WriteReq) ([]WriteResult, error) {
 	meta, err := n.indexMeta(ctx, index)
 	if err != nil {
 		return nil, err
@@ -380,126 +342,6 @@ func (n *Node) getLocal(index, id string) (*DocRec, error) {
 	return lr.sh.Get(id)
 }
 
-// remoteShard adapts one shard to bleve.Index so bleve.MultiSearch can do
-// the merge (sort, paging, facets) exactly as it would for local indexes.
-// MultiSearch calls only Name and SearchInContext.
-type bleveIndex = bleve.Index
-
-type remoteShard struct {
-	bleveIndex
-	n    *Node
-	k    ShardKey
-	opts SearchOptions
-}
-
-func (r *remoteShard) Name() string { return r.k.String() }
-
-func (r *remoteShard) SearchInContext(ctx context.Context, req *bleve.SearchRequest) (*bleve.SearchResult, error) {
-	if len(req.Facets) > 0 {
-		// Ask each shard for more terms than needed so the merged top
-		// terms are exact unless a term is rare on every shard.
-		fs := bleve.FacetsRequest{}
-		for name, f := range req.Facets {
-			g := *f
-			g.Size = f.Size*3/2 + 10
-			fs[name] = &g
-		}
-		cp := *req
-		cp.Facets = fs
-		req = &cp
-	}
-	b, err := json.Marshal(req)
-	if err != nil {
-		return nil, err
-	}
-	var out SearchRPCResp
-	if err := r.n.readCall(ctx, r.k, readAny, "search", &SearchRPC{Shard: r.k, Request: b, WaitIndexed: r.opts.WaitIndexed, MinSeq: r.opts.MinSeqNo[r.k.Shard]}, &out); err != nil {
-		return nil, err
-	}
-	var sr bleve.SearchResult
-	if err := json.Unmarshal(out.Result, &sr); err != nil {
-		return nil, err
-	}
-	if sr.Facets == nil {
-		sr.Facets = bsearch.FacetResults{}
-	}
-	return &sr, nil
-}
-
-// Search runs a query on every shard of an index and merges the results,
-// then fetches _source for the returned page from the shards' doc stores.
-func (n *Node) Search(ctx context.Context, index string, req *bleve.SearchRequest, opts SearchOptions) (*SearchResponse, error) {
-	t0 := time.Now()
-	meta, err := n.indexMeta(ctx, index)
-	if err != nil {
-		return nil, err
-	}
-	if req.Size == 0 && req.From == 0 {
-		req.Size = 10
-	}
-	idxs := make([]bleve.Index, meta.Shards)
-	for s := range idxs {
-		idxs[s] = &remoteShard{n: n, k: ShardKey{index, s}, opts: opts}
-	}
-	sr, err := bleve.MultiSearch(ctx, req, nil, idxs...)
-	if err != nil {
-		return nil, err
-	}
-	resp := &SearchResponse{Total: sr.Total, MaxScore: sr.MaxScore, Facets: sr.Facets,
-		Shards: ShardsInfo{Total: meta.Shards, Successful: meta.Shards}}
-	if sr.Status != nil && len(sr.Status.Errors) > 0 {
-		resp.Shards.Failed = len(sr.Status.Errors)
-		resp.Shards.Successful = meta.Shards - resp.Shards.Failed
-		resp.Shards.Errors = map[string]string{}
-		for k, e := range sr.Status.Errors {
-			resp.Shards.Errors[k] = e.Error()
-		}
-		if resp.Shards.Successful == 0 {
-			unavailable := true
-			for _, e := range sr.Status.Errors {
-				unavailable = unavailable && retryable(e)
-			}
-			if unavailable {
-				return nil, fmt.Errorf("%w: search failed on every shard: %v", ErrUnavailable, resp.Shards.Errors)
-			}
-			return nil, fmt.Errorf("brief: search failed on every shard: %v", resp.Shards.Errors)
-		}
-	}
-	byShard := map[int][]int{}
-	for i, h := range sr.Hits {
-		resp.Hits = append(resp.Hits, SearchHit{ID: h.ID, Score: h.Score, Sort: h.Sort, Fragments: h.Fragments, Fields: h.Fields, Locations: h.Locations})
-		s := ShardOf(h.ID, meta.Shards)
-		byShard[s] = append(byShard[s], i)
-	}
-	if !opts.NoSource && len(resp.Hits) > 0 {
-		var wg sync.WaitGroup
-		for s, hs := range byShard {
-			wg.Add(1)
-			go func(s int, hs []int) {
-				defer wg.Done()
-				k := ShardKey{index, s}
-				q := &GetRPC{Shard: k}
-				for _, i := range hs {
-					q.IDs = append(q.IDs, resp.Hits[i].ID)
-				}
-				var out GetRPCResp
-				if err := n.readCall(ctx, k, readPrimary, "get", q, &out); err != nil {
-					return
-				}
-				src := map[string][]byte{}
-				for _, d := range out.Docs {
-					src[d.ID] = d.Source
-				}
-				for _, i := range hs {
-					resp.Hits[i].Source = src[resp.Hits[i].ID]
-				}
-			}(s, hs)
-		}
-		wg.Wait()
-	}
-	resp.Took = time.Since(t0)
-	return resp, nil
-}
 
 // CreateIndex records a new index and waits until the controller has
 // placed its shards.

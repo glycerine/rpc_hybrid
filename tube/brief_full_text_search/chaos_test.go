@@ -12,8 +12,6 @@ import (
 	"sync"
 	"testing"
 	"time"
-
-	"github.com/glycerine/bleve/v2"
 )
 
 // Cluster chaos test drive (DETAILED_DESIGN §13.8).
@@ -183,7 +181,7 @@ func TestChaos_NoAckedWriteLost(t *testing.T) {
 					L.mu.Unlock()
 				}
 				ctx, cancel := context.WithTimeout(context.Background(), time.Second)
-				res, err := n.Bulk(ctx, "chaos", reqs)
+				res, err := n.WriteDocs(ctx, "chaos", reqs)
 				cancel()
 				L.mu.Lock()
 				for j, r := range res {
@@ -386,9 +384,7 @@ func TestChaos_NoAckedWriteLost(t *testing.T) {
 		}
 	}
 	// 4. search sees exactly the primaries' documents
-	req := bleve.NewSearchRequest(bleve.NewMatchAllQuery())
-	req.Size = 0
-	res, err := coord.Search(ctx, "chaos", req, SearchOptions{WaitIndexed: true})
+	res, err := esSearchOn(ctx, coord, "chaos", `{"query":{"match_all":{}},"size":0}`)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -292,7 +292,7 @@ func TestSnapshot_ConcurrentWritesConsistentAtPoint(t *testing.T) {
 	write := func(reqs []WriteReq) {
 		ctx, cancel := ctx5()
 		defer cancel()
-		res, err := c.node("b").Bulk(ctx, "snap-cw", reqs)
+		res, err := c.node("b").WriteDocs(ctx, "snap-cw", reqs)
 		if err != nil {
 			t.Error(err)
 			return
@@ -686,7 +686,7 @@ func TestSnapshot_ShardPageAsOf(t *testing.T) {
 	loose := func(reqs ...WriteReq) {
 		ctx, cancel := ctx5()
 		defer cancel()
-		res, err := c.any().Bulk(ctx, "snap-p", reqs)
+		res, err := c.any().WriteDocs(ctx, "snap-p", reqs)
 		if err != nil {
 			t.Error(err)
 			return

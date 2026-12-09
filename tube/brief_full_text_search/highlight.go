@@ -1,14 +1,11 @@
 package brief
 
 import (
-	"encoding/json"
 	"math"
-	"slices"
 	"sort"
 	"strconv"
 	"strings"
 	"unicode"
-	"unicode/utf8"
 )
 
 // The passage engine of Lucene's UnifiedHighlighter as OpenSearch 3.x
@@ -545,77 +542,4 @@ func analyzeSpans(rs []rune) []hlTok {
 	}
 	flush(len(rs))
 	return out
-}
-
-// nativeHighlight fills each hit's Fragments from its _source and the
-// term locations bleve returned: <mark> tags, sentences up to 100 chars,
-// at most 5 fragments, as the OpenSearch API cuts them. fields limits
-// the highlighted fields (all matched fields when empty).
-func nativeHighlight(res *SearchResponse, fields []string) {
-	for i := range res.Hits {
-		h := &res.Hits[i]
-		if len(h.Locations) == 0 || len(h.Source) == 0 {
-			continue
-		}
-		var src map[string]any
-		if json.Unmarshal(h.Source, &src) != nil {
-			continue
-		}
-		for field, terms := range h.Locations {
-			if len(fields) > 0 && !slices.Contains(fields, field) {
-				continue
-			}
-			var vals []string
-			for _, v := range fieldValues(src, field) {
-				if s, ok := v.(string); ok {
-					vals = append(vals, s)
-				} else {
-					vals = append(vals, "")
-				}
-			}
-			if len(vals) == 0 {
-				continue
-			}
-			// content: the values joined by U+2029; byte offsets of each
-			// value become rune offsets of the content
-			var content []rune
-			bases := make([]int, len(vals))
-			for k, v := range vals {
-				if k > 0 {
-					content = append(content, hlSep)
-				}
-				bases[k] = len(content)
-				content = append(content, []rune(v)...)
-			}
-			var spans []hlSpan
-			for term, locs := range terms {
-				for _, l := range locs {
-					k := 0
-					if len(l.ArrayPositions) > 0 {
-						k = int(l.ArrayPositions[0])
-					}
-					if k >= len(vals) || int(l.End) > len(vals[k]) || l.Start >= l.End {
-						continue
-					}
-					v := vals[k]
-					s := bases[k] + utf8.RuneCountInString(v[:l.Start])
-					e := bases[k] + utf8.RuneCountInString(v[:l.End])
-					spans = append(spans, hlSpan{s, e, term})
-				}
-			}
-			sort.Slice(spans, func(a, b int) bool {
-				if spans[a].Start != spans[b].Start {
-					return spans[a].Start < spans[b].Start
-				}
-				return spans[a].End < spans[b].End
-			})
-			frags := hlFragments(content, spans, hlOpts{Pre: "<mark>", Post: "</mark>", FragmentSize: 100, Fragments: 5})
-			if len(frags) > 0 {
-				if h.Fragments == nil {
-					h.Fragments = map[string][]string{}
-				}
-				h.Fragments[field] = frags
-			}
-		}
-	}
 }

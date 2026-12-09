@@ -79,7 +79,7 @@ func TestStrandedWriteWarnsAtOnceThenWaits(t *testing.T) {
 	start := time.Now()
 	done := make(chan struct{})
 	go func() {
-		n.Bulk(context.Background(), "lost", []WriteReq{{Op: OpIndex, ID: "d2", Source: docSrc(2)}})
+		n.WriteDocs(context.Background(), "lost", []WriteReq{{Op: OpIndex, ID: "d2", Source: docSrc(2)}})
 		close(done)
 	}()
 	select {

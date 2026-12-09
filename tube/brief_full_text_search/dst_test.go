@@ -16,7 +16,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/glycerine/bleve/v2"
 	porc "github.com/glycerine/porcupine"
 )
 
@@ -488,7 +487,9 @@ func runDST(t *testing.T, seed int64, dur time.Duration) {
 			d := cl.seen[in.Key]
 			req.Op, req.IfSeq, req.IfTerm = OpIndex, &d.Seq, &d.Term
 		}
-		res, err := n.Bulk(ctx, dstIndex, []WriteReq{req})
+		// the replication layer itself (update included): bulk, the
+		// step of a write that this test is about
+		res, err := n.bulk(ctx, dstIndex, []WriteReq{req})
 		ret := H.tick()
 		if err != nil || len(res) != 1 || res[0].Status >= 500 || res[0].Status == 0 {
 			out.Unknown = true
@@ -750,30 +751,24 @@ func dstCut(ops []porc.Operation, x int64) []porc.Operation {
 	return out
 }
 
-// dstReadYourWrites writes the client's private key, then searches with
-// min_seqno = the write's seqno: the search must find the value written.
+// dstReadYourWrites writes the client's private key, then searches for
+// it: the search must find the value written.
 func dstReadYourWrites(cl *dstClient, n *Node, val string) {
 	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
 	defer cancel()
 	key := fmt.Sprintf("p%d", cl.id)
-	res, err := n.Bulk(ctx, dstIndex, []WriteReq{{Op: OpIndex, ID: key, Source: dstSource(val)}})
+	res, err := n.WriteDocs(ctx, dstIndex, []WriteReq{{Op: OpIndex, ID: key, Source: dstSource(val)}})
 	if err != nil || len(res) != 1 || res[0].Status >= 300 {
 		cl.ryw.skipped++
 		return
 	}
-	q := bleve.NewMatchQuery(val)
-	q.SetField("v")
-	req := bleve.NewSearchRequest(q)
-	sr, err := n.Search(ctx, dstIndex, req, SearchOptions{NoSource: true, MinSeqNo: map[int]uint64{res[0].Shard: res[0].Seq}})
-	if err != nil || sr.Shards.Failed > 0 {
+	sr, err := esSearchOn(ctx, n, dstIndex, fmt.Sprintf(`{"query":{"match":{"v":%q}},"_source":false}`, val))
+	if err != nil || num(m2(sr.Raw, "_shards", "failed")) > 0 {
 		cl.ryw.skipped++
 		return
 	}
-	if len(sr.Hits) != 1 || sr.Hits[0].ID != key {
-		var hits []string
-		for _, h := range sr.Hits {
-			hits = append(hits, h.ID)
-		}
+	if len(sr.IDs) != 1 || sr.IDs[0] != key {
+		hits := sr.IDs
 		panic(fmt.Sprintf("dst: read-your-writes: search for %s (written to %s, shard %d seq %d) found %v",
 			val, key, res[0].Shard, res[0].Seq, hits))
 	}
@@ -830,7 +825,7 @@ func TestDST_DeposedPrimaryRefusesRealtimeGet(t *testing.T) {
 			t.Fatal(err)
 		}
 		eventuallyFor(t, 10*time.Second, "in sync", func() bool { return c.healthy(dstIndex, 1) })
-		if res, err := c.node("a").Bulk(ctx, dstIndex, []WriteReq{{Op: OpIndex, ID: "k", Source: dstSource("old")}}); err != nil || res[0].Status >= 300 {
+		if res, err := c.node("a").WriteDocs(ctx, dstIndex, []WriteReq{{Op: OpIndex, ID: "k", Source: dstSource("old")}}); err != nil || res[0].Status >= 300 {
 			t.Fatalf("%v %+v", err, res)
 		}
 		p := c.primaryOfShard(dstIndex, 0)
@@ -841,7 +836,7 @@ func TestDST_DeposedPrimaryRefusesRealtimeGet(t *testing.T) {
 				other = c.node(id)
 			}
 		}
-		if res, err := other.Bulk(ctx, dstIndex, []WriteReq{{Op: OpIndex, ID: "k", Source: dstSource("new")}}); err != nil || res[0].Status >= 300 {
+		if res, err := other.WriteDocs(ctx, dstIndex, []WriteReq{{Op: OpIndex, ID: "k", Source: dstSource("new")}}); err != nil || res[0].Status >= 300 {
 			t.Fatalf("write after failover: %v %+v", err, res)
 		}
 		gctx, gcancel := context.WithTimeout(context.Background(), 300*time.Millisecond)

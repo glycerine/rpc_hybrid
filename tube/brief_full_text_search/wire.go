@@ -273,19 +273,6 @@ type GetRPCResp struct {
 	Docs []DocRec `json:"docs" zid:"0"` // found docs only
 }
 
-// SearchRPC runs a bleve search on one replica (method "search").
-// Request is the bleve SearchRequest in its JSON form.
-type SearchRPC struct {
-	Shard       ShardKey `json:"shard" zid:"0"`
-	Request     []byte   `json:"request" zid:"1"`
-	WaitIndexed bool     `json:"wait_indexed" zid:"2"`
-	MinSeq      uint64   `json:"min_seq" zid:"3"`
-}
-
-type SearchRPCResp struct {
-	Result []byte `json:"result" zid:"0"` // bleve SearchResult JSON
-}
-
 // StatusRPC asks a node for its local replicas (method "status").
 type StatusRPC struct {
 	Verbose bool `json:"verbose" zid:"0"`

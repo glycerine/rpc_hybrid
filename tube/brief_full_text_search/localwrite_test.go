@@ -22,7 +22,7 @@ func TestBulk_LocalPrimaryIsCalledDirectly(t *testing.T) {
 	n := lc.Nodes[0]
 	before := selfCallEncodes.Load()
 	big := []byte(`{"t":"` + strings.Repeat("w ", 1<<20) + `"}`)
-	res, err := n.Bulk(ctx, "x", []WriteReq{{Op: OpIndex, ID: "b", Source: big}})
+	res, err := n.WriteDocs(ctx, "x", []WriteReq{{Op: OpIndex, ID: "b", Source: big}})
 	if err != nil || len(res) != 1 || res[0].Status >= 300 {
 		t.Fatalf("bulk: %v %+v", err, res)
 	}

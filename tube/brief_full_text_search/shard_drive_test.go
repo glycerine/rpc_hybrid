@@ -4,15 +4,12 @@ package brief
 // tests and edge cases beyond the behavioral specification.
 
 import (
-	"context"
 	"encoding/json"
 	"fmt"
 	"math/rand"
 	"sort"
 	"strings"
 	"testing"
-
-	"github.com/glycerine/bleve/v2"
 )
 
 // randomReq draws a write against a small id space so ops collide.
@@ -263,9 +260,6 @@ func TestShardDrive_UseAfterClose(t *testing.T) {
 	}
 	if _, err := s.Get("a"); err == nil {
 		t.Fatal("get after close")
-	}
-	if _, err := s.Search(context.Background(), bleve.NewSearchRequest(bleve.NewMatchAllQuery())); err == nil {
-		t.Fatal("search after close")
 	}
 }
 
