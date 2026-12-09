@@ -24,7 +24,44 @@ func init() {
 		a.route("GET", "/_plugins/_async_query/{queryId}", "", osAsyncQueryByID)
 		a.route("DELETE", "/_plugins/_async_query/{queryId}", "", osAsyncQueryByID)
 		a.route("POST,PUT,PATCH", "/_plugins/_async_query/{queryId}", "", osMethodNotAllowed("DELETE", "GET"))
+		a.route("GET", "/_plugins/_query/_datasources", "", osDatasourcesList)
+		a.route("GET", "/_plugins/_query/_datasources/{name}", "", osDatasourceByName)
+		a.route("DELETE", "/_plugins/_query/_datasources/{name}", "", osDatasourceByName)
 	})
+}
+
+// The data source API (/_plugins/_query/_datasources) with none
+// configured: the list is empty, a name is not found, and the built-in
+// @opensearch may be neither fetched nor deleted. Creating one (an S3,
+// Glue or Prometheus connector) is not served.
+func osDatasourcesList(q *esReq) error {
+	if err := osParamCheck(q); err != nil {
+		return err
+	}
+	q.w.Header().Set("Content-Type", "application/json; charset=UTF-8")
+	_, err := q.w.Write([]byte("[]"))
+	return err
+}
+
+func osDatasourceByName(q *esReq) error {
+	if err := osParamCheck(q); err != nil {
+		return err
+	}
+	name := q.vars["name"]
+	get := q.r.Method == "GET"
+	if name == "@opensearch" {
+		verb := "delete"
+		if get {
+			verb = "fetch"
+		}
+		return osSQLError(q, 400, "ActionRequestValidationException", "Invalid Request",
+			"Validation Failed: 1: Not allowed to "+verb+" datasource with name : @opensearch;")
+	}
+	details := "Datasource with name: " + name + " doesn't exist"
+	if get {
+		details = "DataSource with name " + name + " doesn't exist."
+	}
+	return osSQLError(q, 404, "DataSourceNotFoundException", "There was internal problem at backend", details)
 }
 
 // osSQLError writes the SQL plugin's error response.
