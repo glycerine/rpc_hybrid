@@ -346,3 +346,30 @@ type CPSnapshot struct {
 	Ver     int64     `json:"ver" zid:"0"`
 	Entries []CPEntry `json:"entries" zid:"1"`
 }
+
+// BriefSearchContentType: a _search request accepting it (Accept) is
+// answered as a BriefSearchResp, greenpack, instead of OpenSearch JSON:
+// brief's own clients (the web demo) get each hit's title, url and
+// snippet, not its whole source. Any other client gets OpenSearch JSON.
+const BriefSearchContentType = "application/x-greenpack"
+
+// BriefSearchResp is a search's answer to brief's own clients.
+type BriefSearchResp struct {
+	TookMS        int64            `zid:"0"`
+	Total         int64            `zid:"1"`
+	TotalRelation string           `zid:"2"` // "eq" or "gte", as hits.total.relation
+	Hits          []BriefSearchHit `zid:"3"`
+}
+
+// BriefSearchHit is one hit: its document's title and url (with the web
+// demo's fallbacks: other fields, then the id and a brief:// url) and a
+// snippet of its text around the query's first term, HTML-escaped with
+// the query's terms in <b>.
+type BriefSearchHit struct {
+	Index   string  `zid:"0"`
+	ID      string  `zid:"1"`
+	Score   float64 `zid:"2"`
+	Title   string  `zid:"3"`
+	URL     string  `zid:"4"`
+	Snippet string  `zid:"5"`
+}
