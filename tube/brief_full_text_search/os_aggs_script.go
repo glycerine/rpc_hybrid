@@ -46,6 +46,7 @@ var errAggScriptNull = fmt.Errorf("null value")
 // compileAggScript parses source; a script object's params are returned too.
 func compileAggScript(v any) (aggExpr, map[string]any, error) {
 	var src string
+	bare := false // lang expression: variables and functions are bare names
 	params := map[string]any{}
 	switch x := v.(type) {
 	case string:
@@ -58,13 +59,14 @@ func compileAggScript(v any) (aggExpr, map[string]any, error) {
 		if lang, _ := x["lang"].(string); lang != "" && lang != "painless" && lang != "expression" {
 			return nil, nil, fmt.Errorf("unsupported script language [%s]", lang)
 		}
+		bare = x["lang"] == "expression"
 		if p, ok := x["params"].(map[string]any); ok {
 			params = p
 		}
 	default:
 		return nil, nil, fmt.Errorf("bad script")
 	}
-	p := &aggScriptParser{src: strings.TrimSpace(src)}
+	p := &aggScriptParser{src: strings.TrimSpace(src), bare: bare}
 	p.lex()
 	if p.err != nil {
 		return nil, nil, p.err
@@ -117,6 +119,7 @@ type aggTok struct {
 }
 
 type aggScriptParser struct {
+	bare bool // Lucene expression: count, not params.count; abs(x), not Math.abs(x)
 	src  string
 	toks []aggTok
 	pos  int
@@ -506,6 +509,40 @@ func (p *aggScriptParser) primary() aggExpr {
 					av[i] = v
 				}
 				return fn(name, av)
+			}
+		}
+		if p.bare && p.accept("(") {
+			var args []aggExpr
+			for !p.accept(")") && p.err == nil {
+				args = append(args, p.expr())
+				if !p.peekIs(")") {
+					p.expect(",")
+				}
+			}
+			name := t.s
+			if name == "ln" {
+				name = "log"
+			}
+			return func(env *aggScriptEnv) (any, error) {
+				av := make([]any, len(args))
+				for i, a := range args {
+					v, err := a(env)
+					if err != nil {
+						return nil, err
+					}
+					av[i] = v
+				}
+				return aggCall(aggMathNS{}, name, av)
+			}
+		}
+		if p.bare {
+			name := t.s
+			return func(env *aggScriptEnv) (any, error) {
+				v, ok := env.params[name]
+				if !ok {
+					return nil, fmt.Errorf("unknown variable [%s]", name)
+				}
+				return v, nil
 			}
 		}
 		p.err = fmt.Errorf("unknown variable [%s]", t.s)
