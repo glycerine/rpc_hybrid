@@ -444,8 +444,9 @@ The rules are proved in Lean (`proof/`, theorem `no_stale_read`) and
 model-checked (`tla/BriefHandoffLease.tla`).
 
 - **Read authority.** A primary answers reads (searches, realtime gets,
-  opening a point in time or a snapshot, and the results of writes that
-  change nothing: a 409, a 404, a noop) only while every backup it needs
+  opening a point in time or a snapshot, seeding a split's children, and
+  the results of writes that change nothing: a 409, a 404, a noop) only
+  while every backup it needs
   has answered, in its current term, a frame it sent less than
   `ReadLease` ago (`authorityLocked`). It needs the in-sync set of its
   view and any backup it is joining. A primary with no backup to need
