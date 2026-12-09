@@ -6,6 +6,7 @@ package brief
 // See the header of es_http.go.
 
 import (
+	"sync/atomic"
 	"context"
 	"math"
 	"reflect"
@@ -469,11 +470,20 @@ func (c *esCompiled) evalView(index string, v *esIxView, shardIx int) []scoredDo
 		if cand, ok := candsOf(c.query, c.env); ok {
 			sub := v.candDocs(index, cand)
 			if pos && !v.rank(sub) {
-				return c.evalOn(v.allDocs(index, nil), shardIx)
+				docs := v.allDocs(index, nil)
+				docsExamined.Add(int64(len(docs)))
+				return c.evalOn(docs, shardIx)
 			}
+			docsExamined.Add(int64(len(sub)))
 			c.env.useDocsLazy(v.n, func() []*esDoc { return v.allDocs(index, sub) })
 			return c.evalOn1(sub, shardIx)
 		}
 	}
-	return c.evalOn(v.allDocs(index, nil), shardIx)
+	docs := v.allDocs(index, nil)
+	docsExamined.Add(int64(len(docs)))
+	return c.evalOn(docs, shardIx)
 }
+
+// docsExamined counts the documents searches evaluate their query on:
+// those bleve narrowed them to, or every one of the view.
+var docsExamined atomic.Int64

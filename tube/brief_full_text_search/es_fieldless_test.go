@@ -2,6 +2,7 @@ package brief
 
 import (
 	"fmt"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -78,4 +79,81 @@ func writeTempFileLine(t *testing.T, body string) []byte {
 		t.Fatalf("FileRefSpec %s", p)
 	}
 	return FileRefLine(w.Ref)
+}
+
+// narrowFixture makes, in both index modes, 40 file documents: ten
+// about replication and families (i%4 == 0), four about leader election
+// (i%10 == 3), the rest about replicas.
+func narrowFixture(t *testing.T) (func(method, path, body string) (int, []byte), []string) {
+	do := esTestServer(t)
+	var ixs []string
+	for _, mode := range []string{"index", "copyin"} {
+		ix := "nr" + mode
+		ixs = append(ixs, ix)
+		if code, out := do("PUT", "/"+ix, string(FilesIndexBody(1))); code != 200 {
+			t.Fatalf("create: %d %s", code, out)
+		}
+		var b strings.Builder
+		for i := 0; i < 40; i++ {
+			body := fmt.Sprintf("file %d about replicas", i)
+			switch {
+			case i%4 == 0:
+				body = fmt.Sprintf("file %d about replication and families", i)
+			case i%10 == 3:
+				body = fmt.Sprintf("file %d about the leader election", i)
+			}
+			fmt.Fprintf(&b, "{\"index\":{\"_id\":\"d%02d\"}}\n", i)
+			if mode == "index" {
+				b.Write(writeTempFileLine(t, body))
+			} else {
+				b.Write(fileSource("/x/f.txt", "f.txt", []byte(body)))
+			}
+			b.WriteString("\n")
+		}
+		q := "?refresh=true"
+		if mode == "index" {
+			q += "&brief_files=true"
+		}
+		if code, out := do("POST", "/"+ix+"/_bulk"+q, b.String()); code != 200 || strings.Contains(string(out), `"errors":true`) {
+			t.Fatalf("bulk: %d %s", code, out)
+		}
+	}
+	return do, ixs
+}
+
+// checkNarrowed runs q= searches and checks each finds its count of
+// documents (want[0]), examines only its candidates (want[1]: those
+// bleve narrowed the search to) and analyzes no document's text again.
+func checkNarrowed(t *testing.T, do func(method, path, body string) (int, []byte), ixs []string, cases map[string][2]int) {
+	t.Helper()
+	for _, ix := range ixs {
+		for q, w := range cases {
+			want, cands := w[0], w[1]
+			ex, tok := docsExamined.Load(), docTokenizations.Load()
+			code, out := do("GET", "/"+ix+"/_search?track_total_hits=true&q="+url.QueryEscape(q), "")
+			if code != 200 || !strings.Contains(string(out), fmt.Sprintf(`"value":%d`, want)) {
+				t.Fatalf("%s q=%s: want %d hits: %d %s", ix, q, want, code, out)
+			}
+			if n := docsExamined.Load() - ex; n != int64(cands) {
+				t.Errorf("%s q=%s: %d documents examined, want %d", ix, q, n, cands)
+			}
+			if n := docTokenizations.Load() - tok; n != 0 {
+				t.Errorf("%s q=%s: %d document fields analyzed again", ix, q, n)
+			}
+		}
+	}
+}
+
+// A search of several words (the web demo's q=leader election, each
+// word a match over every field, any of them matching) is narrowed by
+// bleve to the documents holding one of the words, as a bool query of
+// should clauses is.
+func TestES_SeveralWordSearchIsNarrowed(t *testing.T) {
+	do, ixs := narrowFixture(t)
+	checkNarrowed(t, do, ixs, map[string][2]int{
+		"replication leader":  {14, 14},
+		"replication +leader": {4, 4},
+		"leader -election":    {0, 4}, // leader's candidates, all excluded
+		"leader OR families":  {14, 14},
+	})
 }
