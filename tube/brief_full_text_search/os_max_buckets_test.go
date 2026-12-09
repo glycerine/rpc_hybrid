@@ -26,8 +26,13 @@ func TestOS_MaxBuckets(t *testing.T) {
 	}
 	tooMany := func(body string, max int) {
 		t.Helper()
-		b := e.mustErr(503, "search_phase_execution_exception", "POST", "/mb/_search", body)
-		c, _ := b["error"].(map[string]any)["caused_by"].(map[string]any)
+		// OpenSearch's root_cause is empty here, so not mustErr
+		r := e.do("POST", "/mb/_search", body)
+		er, _ := r.body["error"].(map[string]any)
+		if r.status != 503 || er == nil || er["type"] != "search_phase_execution_exception" {
+			t.Fatalf("%s: %d %s", body, r.status, r.raw)
+		}
+		c, _ := er["caused_by"].(map[string]any)
 		want := fmt.Sprintf("Trying to create too many buckets. Must be less than or equal to: [%d] but was [%d]. This limit can be set by changing the [search.max_buckets] cluster level setting.", max, max+1)
 		if c == nil || c["type"] != "too_many_buckets_exception" || c["reason"] != want || fmt.Sprint(c["max_buckets"]) != fmt.Sprint(max) {
 			t.Errorf("%s: caused_by %v", body, c)
@@ -41,8 +46,8 @@ func TestOS_MaxBuckets(t *testing.T) {
 
 	e.must(200, "PUT", "/_cluster/settings", `{"persistent":{"search.max_buckets":10}}`)
 	tooMany(`{"size":0,"aggs":{"k":{"terms":{"field":"k","size":20}}}}`, 10)
-	// buckets of sub-aggregations count too
-	tooMany(`{"size":0,"aggs":{"k":{"terms":{"field":"k","size":5},"aggs":{"h":{"date_histogram":{"field":"t","fixed_interval":"1h"}}}}}}`, 10)
+	// buckets of sub-aggregations count too: 6 terms + 6 hours
+	tooMany(`{"size":0,"aggs":{"k":{"terms":{"field":"k","size":6},"aggs":{"h":{"date_histogram":{"field":"t","fixed_interval":"1h"}}}}}}`, 10)
 	e.must(200, "POST", "/mb/_search", `{"size":0,"aggs":{"k":{"terms":{"field":"k","size":5}},"f":{"filter":{"match_all":{}}}}}`)
 	e.must(200, "PUT", "/_cluster/settings", `{"persistent":{"search.max_buckets":null}}`)
 }

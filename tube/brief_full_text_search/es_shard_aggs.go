@@ -145,5 +145,5 @@ func (a *esAPI) docAggs(ctx context.Context, st *esState, targets []shardTarget,
 		}
 		return docsOf(hs), nil
 	}
-	return runAggs(r.aggs, docsOf(hits), r.now, all)
+	return runAggs(r.aggs, docsOf(hits), r.now, all, r.maxBuckets)
 }

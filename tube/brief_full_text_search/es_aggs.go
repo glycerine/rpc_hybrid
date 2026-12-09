@@ -39,10 +39,14 @@ type aggCtx struct {
 	// fieldDef, rendering shards' parts, is a field as the search's
 	// mappings have it
 	fieldDef func(field string) *esField
+	// maxBuckets is search.max_buckets, where the search's coordinator
+	// renders; 0 elsewhere (a histogram then refuses past
+	// aggSafetyBuckets)
+	maxBuckets int
 }
 
-func runAggs(spec map[string]any, docs []aggDoc, now int64, all func() ([]aggDoc, error)) (map[string]any, error) {
-	c := &aggCtx{now: now, all: all}
+func runAggs(spec map[string]any, docs []aggDoc, now int64, all func() ([]aggDoc, error), maxBuckets int) (map[string]any, error) {
+	c := &aggCtx{now: now, all: all, maxBuckets: maxBuckets}
 	return c.aggs(spec, docs)
 }
 

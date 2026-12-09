@@ -44,6 +44,7 @@ type esSearchReq struct {
 	fields            []any
 	docvalueFields    []any
 	scriptFields      []scriptField
+	maxBuckets        int // search.max_buckets, read when the search aggregates
 	seqNoPrimaryTerm  bool
 	version           bool
 	trackScores       bool
@@ -564,6 +565,7 @@ func (a *esAPI) runSearch(ctx context.Context, expr string, o resolveOpts, r *es
 	}
 	var aggs map[string]any
 	if len(r.aggs) > 0 {
+		r.maxBuckets = a.searchMaxBuckets(ctx)
 		var parts map[string]*aggPart
 		merged := false
 		if r.shardAggs {
@@ -571,7 +573,7 @@ func (a *esAPI) runSearch(ctx context.Context, expr string, o resolveOpts, r *es
 		}
 		if merged {
 			// the shards' parts, merged; the fields as the targets map them
-			ac := &aggCtx{now: r.now, fieldDef: func(field string) *esField {
+			ac := &aggCtx{now: r.now, maxBuckets: r.maxBuckets, fieldDef: func(field string) *esField {
 				for _, t := range targets {
 					if f := compiledFor(t.index).env.field(field); f != nil {
 						return f
@@ -758,6 +760,9 @@ func (a *esAPI) runSearch(ctx context.Context, expr string, o resolveOpts, r *es
 		resp["phase_took"] = osPhaseTook{Query: resp["took"].(int64)}
 	}
 	if aggs != nil {
+		if n := countBuckets(aggs); n > r.maxBuckets {
+			return nil, tooManyBuckets(r.maxBuckets)
+		}
 		resp["aggregations"] = aggs
 	}
 	if r.pitID != "" {

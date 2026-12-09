@@ -716,6 +716,9 @@ func (c *aggCtx) renderHistogram(body, sub map[string]any, p *aggPart) (map[stri
 	}
 	var buckets []any
 	if len(keys) > 0 {
+		if n := (keys[len(keys)-1]-keys[0])/interval + 1; n > float64(c.bucketLimit()) {
+			return nil, tooManyBuckets(c.bucketLimit())
+		}
 		for k := keys[0]; k <= keys[len(keys)-1]+interval/2; k += interval {
 			in := groups[k]
 			n := in.count()
@@ -901,7 +904,11 @@ func (c *aggCtx) renderDateHistogram(body, sub map[string]any, p *aggPart, auto 
 	}
 	var buckets []any
 	if have {
-		for k, n := lo, 0; k <= hi && n < 100000; k, n = nextBucket(k, unit, fixed, loc), n+1 {
+		limit := c.bucketLimit()
+		for k, n := lo, 0; k <= hi; k, n = nextBucket(k, unit, fixed, loc), n+1 {
+			if n >= limit {
+				return nil, tooManyBuckets(limit)
+			}
 			in := groups[k]
 			if minCount > 0 && in.count() < minCount {
 				continue

@@ -401,7 +401,7 @@ func (a *esAPI) clusterSettings(q *esReq) error {
 	if q.boolParam("include_defaults", false) {
 		out["defaults"] = shape(map[string]string{"action.auto_create_index": "true", "action.destructive_requires_name": "true",
 			"cluster.routing.allocation.enable": "all", "cluster.name": a.cfg.ClusterName,
-			"cluster.max_shards_per_node": "1000", "search.max_buckets": "65536", "http.max_content_length": "100mb"})
+			"cluster.max_shards_per_node": "1000", "search.max_buckets": strconv.Itoa(esDefaultMaxBuckets), "http.max_content_length": "100mb"})
 	}
 	return q.ok(out)
 }
