@@ -197,3 +197,31 @@ and then launch OSD with
 ~~~
 brief osd
 ~~~
+
+## notes on the "brief osd" command
+
+By default you start "brief serve" separately from "brief osd". "brief osd" 
+does not start a backend; it connects to a Brief node that's already
+running:
+
+~~~
+brief serve   # terminal 1: listens on localhost:9200, data kept on disk
+
+brief osd     # terminal 2: OSD UI at http://127.0.0.1:5601
+~~~
+
+If nothing answers at the backend address, brief osd stops right 
+away with: "no Brief node answers at http://localhost:9200 ...
+start one with brief serve, or give -backend, or use -memonly".
+           
+You have two other options:
+           
+ * brief osd -backend URL uses a node at another address.
+ 
+ * brief osd -memonly starts a Brief node inside the brief osd
+   process, so you need only one command. That node lives in memory
+   only, so everything you index or create in OSD (sample data, 
+   dashboards) is gone when brief osd exits. It's good for a quick
+   try; use brief serve for anything you want to keep.
+                         
+ The flags -memonly and -backend cannot both be used at once.
