@@ -105,14 +105,24 @@ as long as clock rates differ by less than a few percent.
 - **The oplog.** Writes here are a set, and a frame copies the primary's
   whole set. Sequence numbers, resync and rollback, truncation, the page
   and file copies are the subject of `../tla/BriefReplication.tla`, which
-  TLC checks on small instances.
+  TLC checks on small instances. What the proof takes from them is that
+  a replica that took a frame holds what the frame's sender held. The
+  code keeps that true of a copy by pages, which is read while the giver
+  writes, by ending it at an exact log position and by refusing frames
+  of another try (`../DETAILED_DESIGN.md` §7.3b, `TestHandoff_PageCopy*`,
+  `TestFileCopy_LateEndOfEarlierTryIsRefused`).
 - **A frame is one atomic call.** A frame delivered late carries an older,
   smaller set of the same primary's writes; the primary records the time
   it *sent* a frame, which is no later than when the backup took it, so
   the code is more careful than the model.
 - **Stores are durable.** A node keeps its store and the newest term it
   saw across a restart. An in-memory node that restarts empty is a
-  different node as far as this proof goes.
+  different node as far as this proof goes. With async durability a
+  crash loses the commits a store had not synced; the code then takes
+  the replica out of the in-sync set before it acts as a member of it
+  (`../lostops.go`, `TestHandoff_*RestartsWithoutItsLastWrites`), so the
+  record never counts on a store that lost ops, unless it is the last
+  one in sync.
 - **One shard**, and no index blocks, snapshots or splits.
 - **Liveness.** Nothing here says a write is ever acknowledged or a read
   ever served.
