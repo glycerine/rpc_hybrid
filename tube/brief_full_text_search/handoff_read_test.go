@@ -59,3 +59,29 @@ func TestHandoff_DeposedLivePrimaryStopsServingReads(t *testing.T) {
 	h.mustWrite("b", idx("after"))
 	h.mustNotReadWithout("after")
 }
+
+// A move's flip (records.go WithMoveFlipped) names a destination node
+// primary and leaves the source's backups out of the shard's members:
+// the new primary never streams to them. A source backup that has not
+// heard of the flip still holds the read lease the old primary gave it.
+// The new primary must not acknowledge a write before that lease has
+// run out.
+func TestHandoff_MoveFlipWaitsOutSourceBackupLeases(t *testing.T) {
+	h := newReplHarness(t, fastTiming())
+	h.mustWrite("a", idx("before"))
+	eventually(t, "c holds a read lease", func() bool { return h.reps["c"].ServesReads() })
+	h.setStale("c", true) // c never hears of the flip
+	// the flip: b is the destination, a and c are not members any more
+	if _, err := UpdateRecord(bg, h.cp, TableCopysets, "cs1", func(old *CopysetRec) (*CopysetRec, error) {
+		cs := old.Clone()
+		cfg := cs.Shards[h.key.String()]
+		cs.Members = []NodeID{"b"}
+		cs.Shards[h.key.String()] = &ShardCfg{Term: cfg.Term + 1, Primary: "b", InSync: []NodeID{"b"}}
+		return cs, nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	h.propagate()
+	h.mustWrite("b", idx("after"))
+	h.mustNotReadWithout("after")
+}
