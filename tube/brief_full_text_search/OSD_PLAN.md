@@ -80,7 +80,7 @@ takes, to be added to the test, and fixed where they fail:
 | 15 | `full`: the pages of the bundled plugins whose server side Brief serves: Index Management (indices, policies), Alerting (dashboard, monitors), Query Workbench, Notebooks, Notifications, Reports | **DONE** 27152a61 |
 | 16 | Discover: PPL and SQL through query enhancements (`/api/enhancements/search/{ppl,sql}`) | **DONE** 7b4a8932 |
 | 16b | Discover in the browser with a DQL query, a Lucene query and a filter pill, each showing the hit count Brief gives the same query directly | **DONE** d91fe045; a field's top values (computed in the browser from the sample hits) is not checked |
-| 17 | Index pattern management: create a pattern and read its fields | **DONE** 7b4a8932; a scripted field in the browser is still **TODO** |
+| 17 | Index pattern management: create a pattern and read its fields | **DONE** 7b4a8932; a scripted field (Painless) in Discover: **DONE** 58d97365 |
 | 18 | Saved objects management: export, then import with overwrite (67 objects) | **DONE** 7b4a8932 |
 | 19 | Dev Tools console: a proxied `_count`; filter value suggestions too | **DONE** 7b4a8932 |
 | 20 | OSD and Brief restart on persisted Brief data: all dashboards still there, no re-migration, Web Traffic and Discover render | **DONE** 7b4a8932 |
