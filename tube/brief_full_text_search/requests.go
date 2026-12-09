@@ -7,7 +7,6 @@ import (
 	"errors"
 	"fmt"
 	"sync"
-	"sync/atomic"
 
 	"github.com/glycerine/yogadb"
 )
@@ -645,10 +644,13 @@ func (s *Shard) trimWriters() error {
 // for each shard it writes to, the token for its next writes and the
 // requests it is still sending.
 type writeNames struct {
-	id     string
-	serial atomic.Uint64
+	id string
 
-	mu     sync.Mutex
+	mu sync.Mutex
+	// serial: the last serial given out. A request gets its serials and
+	// is noted as being sent in one step, under mu: a floor computed in
+	// between would pass it.
+	serial uint64
 	shards map[ShardKey]*writeShard
 }
 
@@ -682,9 +684,10 @@ func (w *writeNames) shard(k ShardKey) *writeShard {
 // log. While it names the same one, a token a primary gave stands,
 // also of another incarnation: this node's placement may be behind.
 func (w *writeNames) begin(k ShardKey, placed string, n int) (first uint64, tokenUUID string, since uint64) {
-	first = w.serial.Add(uint64(n)) - uint64(n) + 1
 	w.mu.Lock()
 	defer w.mu.Unlock()
+	first = w.serial + 1
+	w.serial += uint64(n)
 	sh := w.shard(k)
 	if placed != "" && sh.placed != placed {
 		sh.placed = placed
@@ -701,7 +704,7 @@ func (w *writeNames) begin(k ShardKey, placed string, n int) (first uint64, toke
 func (w *writeNames) floor(k ShardKey) uint64 {
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	f := w.serial.Load() + 1
+	f := w.serial + 1
 	for first := range w.shard(k).open {
 		f = min(f, first)
 	}
