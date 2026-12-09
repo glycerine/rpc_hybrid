@@ -67,9 +67,79 @@ BRIEF_COMPARE_INGEST=/path/to/corpus go test -run TestIngestSpeed -v ./tube/brie
  * Quickwit runs only if Docker and its docker image are present. 
    The test never pulls the image; pull it first with
    docker pull quickwit/quickwit:latest.
-											  
+								
+disk space used
+---------------
 
-## a simple web search demo
+After importing the 20k corpus, Quickwit's data directory takes 138 MB on disk. Brief takes 74 MB copied in and 50 MB by path. Most of Quickwit's space is not the index itself:
+
+~~~
+┌─────────────────────────────────────────────────────────────────────┬───────────────────┐
+│                    Quickwit after the 20k import                    │ allocated on disk │
+├─────────────────────────────────────────────────────────────────────┼───────────────────┤
+│ write-ahead log (wal)                                               │ 63.6 MB           │
+├─────────────────────────────────────────────────────────────────────┼───────────────────┤
+│ the split: documents and index (indexes)                            │ 37.3 MB           │
+├─────────────────────────────────────────────────────────────────────┼───────────────────┤
+│ a second copy of the split in its local cache (indexer-split-cache) │ 37.3 MB           │
+├─────────────────────────────────────────────────────────────────────┼───────────────────┤
+│ queues                                                              │ ~0                │
+├─────────────────────────────────────────────────────────────────────┼───────────────────┤
+│ total                                                               │ 138 MB            │
+└─────────────────────────────────────────────────────────────────────┴───────────────────┘
+~~~
+
+The file sizes add up to 343 MB, but the two 134 MB write-ahead-log files are 
+preallocated and mostly unwritten, so they use far less disk. The log still
+holds the raw documents just ingested. It is trimmed later,
+and the cache copy can be capped in Quickwit's configuration, so a 
+quiet node would settle nearer the 37 MB split.
+
+~~~
+┌──────────────────────────────────────────────────────────────┬───────────────────┐
+│                 brief after the same import                  │ allocated on disk │
+├──────────────────────────────────────────────────────────────┼───────────────────┤
+│ copied in: documents docs.yoga 44.2 MB + bleve index 29.5 MB │ 73.8 MB           │
+└──────────────────────────────────────────────────────────────┴───────────────────┘
+~~~
+
+The import timings were the same as before, this time read from your archive: 
+brief 1.43 s copied in and 0.76 s by path, Quickwit 4.13 s.
+										  
+The real gap is with Quickwit's 37 MB split. Brief's 
+settled data is larger, for three reasons:
+
+* Unmerged index segments: brief's index sits in 12 segments, 
+   about 30 MB. In one merged segment it should be closer to 
+   tantivy's 20 MB. Brief has no forcemerge yet.
+   
+* Records per document: by-path mode stores only small file 
+   references, yet docs.yoga is 20.2 MB. That's about 1 KB of 
+   document record, op-log record and file reference per 
+   document. It's worth looking into, and it would shrink
+   copied-in mode by the same amount.
+
+* Per-document compression: copied in, the documents compress 
+   to about 28.6 MB on their own with zstd:07, while Quickwit 
+   compresses many documents together in its doc store.
+														  
+Test changes (commit bc6f9479):
+
+* TestIngestSpeed, TestTantivySizeComparison and 
+   TestSourceCompressionRatio now take a directory or a .tar.gz, which 
+   they unpack into the test's temp directory. For example:
+ 
+~~~
+BRIEF_COMPARE_INGEST=test_vectors/corpus.tar.gz go test -run TestIngestSpeed -v ./tube/brief_full_text_search/
+~~~
+
+* The ingest test now waits for brief's segments to settle 
+  before measuring. Without that wait, the first disk figures for brief were understated.
+
+* It logs both the space allocated (what du counts) and file 
+  sizes for each part, for brief and Quickwit.
+
+## a simple demo (web search like Google)
 
 ~~~
 # install brief:
