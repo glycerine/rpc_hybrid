@@ -1296,8 +1296,9 @@ Brief: core OSD and the full docker image with its 16 bundled plugins.
 OPENSEARCH_DASH_SPEC.md (the spec) says, call by call, what OSD sends and
 what it needs back. This section is how Brief does it.
 
-Brief speaks the OpenSearch REST API at `/`, and its own API (§12)
-under `/_brief/`.
+Brief speaks the OpenSearch REST API at `/`, and every index is an
+OpenSearch index. Its own API, under `/_brief/`, keeps only what that
+API has no place for (`data_dir`, `_cat/copysets`, drain).
 
 **History.** This work began as Elasticsearch compatibility for Kibana
 9.5.0, specified in KIBANA_SPEC.md. Current Kibana is no longer Apache-2
@@ -1483,8 +1484,8 @@ mostly keyword-typed corpus) as well as over user data. Each kind of field must 
 - dates go through date math;
 - an unmapped field matches nothing.
 
-Brief's native API searches bleve with bleve mappings, not OpenSearch
-ones. So the API layer has its **own exact evaluator**: a pure Go
+bleve's own query DSL does not mean what OpenSearch's does. So the API
+layer has its **own exact evaluator**: a pure Go
 function of (document `_source`, ES mapping, query). The same code runs
 on the shard (filtering, aggregating) and the coordinator (sorting,
 merging). Steps:

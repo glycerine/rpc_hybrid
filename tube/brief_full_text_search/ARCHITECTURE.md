@@ -726,22 +726,21 @@ GET    /_cluster/health | /_cat/copysets | /_cat/shards | /_cat/recovery
 POST   /_snapshot/<repo>/<name>
 ```
 
-Built (native API, under `/_brief/`): index create/delete, `_doc`,
-`_create`, `_update`, `_bulk`, `_search` (query string and bleve DSL,
-from/size, sort, facets), `if_seq_no`/`if_primary_term`,
-`/_cluster/health`, `/_cat/copysets`, `/_cat/shards`. Built in the
-OpenSearch-compatible API: `_split`, `_snapshot`/restore,
+Every index is an ES (OpenSearch) index, made, written and searched
+through the OpenSearch-compatible API at `/` alone; text fields are
+analyzed by their mapping's ES analyzer (standard, simple, whitespace,
+keyword, stop, english: es_analyzer.go). `brief index` and `brief
+copyin` make an index of files whose text is english (FilesMappings).
+Brief's own API, under `/_brief/`, keeps only what that API has no place
+for: the node's root (`data_dir`), `/_cluster/health`, the `_cat` views
+of nodes, indexes, shards and copysets, and drain. (It once had its own
+indexes, with bleve mappings and the bleve query DSL; they are gone.)
+Built in the OpenSearch-compatible API: `_split`, `_snapshot`/restore,
 `search_after` and point in time, and the full aggregation set
-(DETAILED_DESIGN §20, §21). Also built: `_cat/recovery`, per-shard
-`min_seqno`, the `durability` setting (request or async), and
-highlighting (`<mark>` fragments cut from `_source` with bleve's term
-locations, since bleve stores no fields).
+(DETAILED_DESIGN §20, §21). Also built: `_cat/recovery`,
+`index.translog.durability` (request or async), and highlighting.
 The OpenSearch-compatible API (`OPENSEARCH_DASH_SPEC.md`, served at
-`/`, with this native API under `/_brief/`) supersedes this sketch where
-they overlap.
-
-Query syntax is bleve's query DSL (query strings, match, phrase, bool,
-range, prefix, fuzzy, geo, numeric), so we do not invent a parser.
+`/`) supersedes this sketch where they overlap.
 
 ---
 
@@ -767,7 +766,7 @@ tube/brief_full_text_search/
   controller.go        controller lease, CAS appliers
   node.go              node: placement view, replica lifecycle, RPC handlers
   coordinator.go       routing, bulk, get, scatter-gather search
-  httpapi.go           native JSON HTTP API (under /_brief/)
+  httpapi.go           Brief's own HTTP API (under /_brief/): data_dir, _cat, drain
   es_*.go, os_*.go     OpenSearch wire-compatible API (served at /): indices,
                        mappings, query DSL evaluator, aggregations (os_aggs*),
                        ISM, point in time, cat/cluster endpoints
