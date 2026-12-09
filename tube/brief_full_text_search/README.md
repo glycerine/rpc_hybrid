@@ -235,9 +235,10 @@ The version is pinned: it is the OSD that brief is tested with
 so a new OSD release cannot change what "brief osd" runs. Moving to a 
 newer OSD is a change to DefaultOSDImage, made once those tests pass on it.
 
-You can choose another with -image, for example 
+You can choose another with -image, for example if 3.11.0 gets published in the future
+and you want to try it/see what it breaks, you could do:
 ~~~
-brief osd -image opensearchproject/opensearch-dashboards:latest
+brief osd -image opensearchproject/opensearch-dashboards:3.11.0
 ~~~
 though brief may not have been tested with that version.
     
