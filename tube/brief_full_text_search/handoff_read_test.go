@@ -362,3 +362,89 @@ func TestHandoff_PageCopyKeepsNoUncommittedWrite(t *testing.T) {
 			want.Source, want.Seq, got, err)
 	}
 }
+
+// A copy by pages that stops half way leaves the taker with documents of
+// no log, some of them writes the giver never committed. A resync from
+// the first op, by a next primary that still holds its whole log, must
+// not build on them.
+func TestHandoff_PageCopyStoppedHalfWayLeavesNothing(t *testing.T) {
+	timing := fastTiming()
+	timing.MaxRetainOps, timing.CopyPageBytes = 1, 1 // one document a page
+	h := newReplHarness(t, timing)
+	h.shards["b"].PinOps("test", 0) // b keeps its whole op log, as under an open point in time
+	h.mustWrite("a", idx("d1"))
+	h.net.Partition("a", "c")
+	for i := 2; i <= 5; i++ {
+		h.mustWrite("a", idx(fmt.Sprintf("d%d", i)))
+	}
+	eventually(t, "a truncates its op log", func() bool { return h.shards["a"].Meta().OplogLow > 2 })
+	var wrote, cut atomic.Bool
+	pageCopyHook.Set(func(giver, taker NodeID, page int) {
+		switch {
+		case giver != "a":
+		case page == 0 && !wrote.Swap(true):
+			// a write that a applies and b never gets
+			h.envs["a"].leaseOK.Store(false) // a changes no config from here on
+			h.net.Partition("a", "b")
+			if _, _, err := h.shards["a"].ApplyPrimary(h.cfg().Term, []WriteReq{idx("a0")}); err != nil {
+				t.Error(err)
+			}
+		case page == 1 && !cut.Swap(true):
+			h.net.Isolate("a") // a dies after its first page, the one with a0
+		}
+	})
+	t.Cleanup(pageCopyHook.Clear)
+	h.net.Heal()
+	eventually(t, "the copy stops after its first page", cut.Load)
+	if !h.has("c", "a0") {
+		t.Fatal("test premise: c took the page with a0")
+	}
+	h.setStale("a", true)
+	h.setCfg(func(c *ShardCfg) *ShardCfg { n, _ := c.WithPrimary("b"); return n })
+	eventually(t, "c is in sync under b", func() bool { c := h.cfg(); return c.Primary == "b" && c.IsInSync("c") })
+	if n := h.reps["b"].Status().PageCopies; n != 0 {
+		t.Fatalf("test premise: b brings c in by resync, not by %d copies", n)
+	}
+	for i := 1; i <= 5; i++ {
+		if id := fmt.Sprintf("d%d", i); !h.has("c", id) {
+			t.Fatalf("c lacks %s", id)
+		}
+	}
+	if h.has("c", "a0") {
+		t.Fatal("c, in sync under b, holds a0: a write that was never committed, and that b does not have")
+	}
+}
+
+// A frame can arrive long after its sender gave up on it. The frame that
+// began an earlier try at a copy by pages, arriving during a later try,
+// must not leave the taker without the pages it had taken by then.
+func TestHandoff_PageCopySurvivesStaleBegin(t *testing.T) {
+	timing := fastTiming()
+	timing.MaxRetainOps, timing.CopyPageBytes = 5, 1 // one document a page
+	h := newReplHarness(t, timing)
+	h.mustWrite("a", idx("old"))
+	h.net.Partition("a", "c")
+	for i := 0; i < 40; i++ {
+		h.mustWrite("a", idx(fmt.Sprintf("d%02d", i)))
+	}
+	eventually(t, "a truncates its op log", func() bool { return h.shards["a"].Meta().OplogLow >= 10 })
+	var late atomic.Bool
+	pageCopyHook.Set(func(giver, taker NodeID, page int) {
+		if giver != "a" || page != 3 || late.Swap(true) {
+			return
+		}
+		m := h.shards["a"].Meta()
+		req := &ReplicateReq{Shard: h.key, Primary: "a", Term: h.cfg().Term, GCP: m.GCP, Kind: KindCopyBegin, CopyLCP: m.LCP}
+		if _, err := h.reps["c"].HandleReplicate(bg, req); err != nil {
+			t.Error(err)
+		}
+	})
+	t.Cleanup(pageCopyHook.Clear)
+	h.net.Heal()
+	eventually(t, "c rejoins after the copy", func() bool { return late.Load() && h.cfg().IsInSync("c") })
+	for i := 0; i < 40; i++ {
+		if id := fmt.Sprintf("d%02d", i); !h.has("c", id) {
+			t.Fatalf("c, in sync, lacks %s: a late copy-begin frame emptied its store during the copy", id)
+		}
+	}
+}
