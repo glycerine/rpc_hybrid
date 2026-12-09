@@ -118,9 +118,11 @@ func TestStore_ReadsInlineSources(t *testing.T) {
 }
 
 // Writing a large, already compact document copies its source not at
-// all: it is stored as given, handed to the store rather than copied
-// into its batch or a write buffer. (On disk: an in-memory store's file
-// is heap memory and would count the stored bytes themselves.)
+// all: its S2-compressed form is all a write allocates (the compressor's
+// worst-case scratch is pooled, so warmed by a first large write), handed
+// to the store rather than copied into its batch or a write buffer. (On
+// disk: an in-memory store's file is heap memory and would count the
+// stored bytes themselves.)
 func TestStore_WriteCostsOneCopy(t *testing.T) {
 	const n = 8 << 20
 	s, err := OpenShard(ShardConfig{Key: ShardKey{"idx", 0}, UUID: "u1", Dir: t.TempDir()})
@@ -128,8 +130,13 @@ func TestStore_WriteCostsOneCopy(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { s.Close() })
-	mustApply(t, s, 1, idx("warm", "w", "x"))
 	src := bigSource('w', n)
+	warm, _ := mustApply(t, s, 1, WriteReq{Op: OpIndex, ID: "warm", Source: src})
+	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+	defer cancel()
+	if err := s.WaitIndexed(ctx, warm[len(warm)-1].Seq); err != nil { // (it reads the source)
+		t.Fatal(err)
+	}
 	s.imu.Lock() // keep the indexer (bleve analysis) out of the count
 	got := allocOf(func() { mustApply(t, s, 1, WriteReq{Op: OpIndex, ID: "big", Source: src}) })
 	s.imu.Unlock()

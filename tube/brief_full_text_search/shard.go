@@ -143,6 +143,7 @@ type Shard struct {
 	syncEvery atomic.Int64 // time.Duration
 	meta      ShardMeta
 	db        *yogadb.FlexDB
+	s2buf     []byte // compressor scratch for sources written (compressSource), under mu
 	// dbmu guards the db handle itself: readers outside mu hold it shared;
 	// InstallDocStore holds it exclusively while it swaps the store.
 	// Lock order: imu, mu, dbmu.
@@ -445,8 +446,36 @@ func putSource(tx *storeTx, d *DocRec) error {
 	if d.Ref != nil {
 		return putMsg(tx, refKey(d.Seq), d.Ref)
 	}
-	_, err := tx.Put(verKey(d.Seq), s2.Encode(nil, d.Source), 0)
+	_, err := tx.Put(verKey(d.Seq), compressSource(d.Source, tx.s2buf), 0)
 	return err
+}
+
+// maxS2Scratch: the largest compressor scratch a shard keeps between
+// writes (s2buf).
+const maxS2Scratch = 32 << 20
+
+// compressSource is src in S2 block format, in a buffer of its own just
+// the compressed size. s2.Encode wants room for the worst case, more
+// than src, so it writes into *scratch first (the shard's s2buf: writes
+// run one at a time, under s.mu), which keeps the buffer for the next
+// write unless it is over maxS2Scratch.
+func compressSource(src []byte, scratch *[]byte) []byte {
+	need := s2.MaxEncodedLen(len(src))
+	if need < 0 {
+		need = len(src) + len(src)/4 + 64
+	}
+	var own []byte
+	if scratch == nil {
+		scratch = &own
+	}
+	if cap(*scratch) < need {
+		*scratch = make([]byte, need)
+	}
+	out := append([]byte(nil), s2.Encode((*scratch)[:need], src)...)
+	if cap(*scratch) > maxS2Scratch {
+		*scratch = nil
+	}
+	return out
 }
 
 // dropVersion deletes the version record of seq, v/ or f/.
@@ -592,6 +621,7 @@ func (s *Shard) isClosed() bool {
 func (s *Shard) update(fn func(tx *storeTx) error) error {
 	tx := newStoreTx(s.db)
 	tx.inline = s.cfg.StoreFormat == storeFormatInline
+	tx.s2buf = &s.s2buf
 	if err := fn(tx); err != nil {
 		return err
 	}
