@@ -6,6 +6,7 @@ package brief
 // See the header of es_http.go.
 
 import (
+	"regexp"
 	"sync/atomic"
 	"context"
 	"math"
@@ -75,6 +76,8 @@ type esFieldIx struct {
 	docCount int
 	total    int
 	post     map[string]*esPostings
+	// pat: the documents holding a term a pattern matches (matching)
+	pat map[string][]int32
 }
 
 // esPostings is a term's postings: bleve document numbers, ascending,
@@ -356,6 +359,64 @@ func (fx *esFieldIx) prefixed(p string) ([]string, bool) {
 		out = append(out, de.Term)
 	}
 	return out, true
+}
+
+// matching lists the documents (ascending bleve numbers) holding a
+// term of the field that re matches, looking through the terms that
+// begin with prefix (re's literal start), once a search. False if it
+// cannot tell: a non-text field holding a value too long to be a term.
+func (fx *esFieldIx) matching(prefix string, re *regexp.Regexp) ([]int32, bool) {
+	key := prefix + "\x00" + re.String()
+	if l, ok := fx.pat[key]; ok {
+		return l, true
+	}
+	var fd index.FieldDict
+	var err error
+	if prefix == "" {
+		fd, err = fx.v.r.FieldDict(fx.path)
+	} else {
+		fd, err = fx.v.r.FieldDictPrefix(fx.path, []byte(prefix))
+	}
+	if err != nil {
+		return nil, false
+	}
+	defer fd.Close()
+	var ls [][]int32
+	for {
+		de, err := fd.Next()
+		if err != nil {
+			return nil, false
+		}
+		if de == nil {
+			break
+		}
+		if de.Term == esStopGap {
+			continue
+		}
+		if !fx.text && de.Term == esLongValue {
+			return nil, false
+		}
+		if !re.MatchString(de.Term) {
+			continue
+		}
+		p := fx.read(de.Term)
+		if p == nil {
+			return nil, false
+		}
+		ls = append(ls, p.docs)
+	}
+	out := union32(ls...)
+	if fx.pat == nil {
+		fx.pat = map[string][]int32{}
+	}
+	fx.pat[key] = out
+	return out, true
+}
+
+// has32 reports whether the ascending list l holds x.
+func has32(l []int32, x int32) bool {
+	i := sort.Search(len(l), func(i int) bool { return l[i] >= x })
+	return i < len(l) && l[i] == x
 }
 
 // candDocs reads the candidates' documents (bleve document numbers,

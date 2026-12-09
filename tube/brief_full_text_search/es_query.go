@@ -2281,7 +2281,40 @@ func qsWildcard(fields []string, w string, sum bool) (esQuery, error) {
 		return nil, esErr(400, "illegal_argument_exception", "invalid wildcard [%s]: %v", w, err)
 	}
 	lower, _ := wildcardRegexp(strings.ToLower(w), false)
+	rawPre, lowerPre := wildcardPrefix(w), wildcardPrefix(strings.ToLower(w))
+	// dict: the documents of the view holding a term of path the
+	// pattern matches, from the field's term dictionary (false: unknown)
+	dict := func(e *esEnv, path string, f *esField) ([]int32, bool) {
+		switch {
+		case path == "_id" || path == "_index" || strings.HasPrefix(path, "_"):
+			return nil, false
+		case f == nil:
+			return nil, true
+		case isText(f):
+			if fx := e.ix.field(e, path, true); fx != nil {
+				return fx.matching(lowerPre, lower)
+			}
+		case f.Type == "keyword" && f.Normalizer == "":
+			if fx := e.ix.field(e, path, false); fx != nil {
+				return fx.matching(rawPre, raw)
+			}
+		case isKeyword(f) || f.Type == "wildcard":
+		default:
+			return nil, true // one matches no other type
+		}
+		return nil, false
+	}
 	one := func(e *esEnv, d *esDoc, path string, f *esField) bool {
+		if d.num > 0 && (isText(f) || isKeyword(f)) {
+			if l, ok := dict(e, path, f); ok {
+				if isText(f) {
+					e.hlPred(path, lower.MatchString)
+				} else {
+					e.hlPred(path, raw.MatchString)
+				}
+				return has32(l, d.num-1)
+			}
+		}
 		switch {
 		case path == "_id" || path == "_index":
 			ok, _ := patternQuery("wildcard", path, w, false, 1)
@@ -2322,7 +2355,7 @@ func qsWildcard(fields []string, w string, sum bool) (esQuery, error) {
 		}
 		fbs = append(fbs, fb)
 	}
-	return qFunc(func(e *esEnv, d *esDoc) (bool, float64) {
+	return qPruned{qFunc(func(e *esEnv, d *esDoc) (bool, float64) {
 		hit, best, total := false, 0.0, 0.0
 		add := func(b float64) {
 			hit = true
@@ -2346,7 +2379,41 @@ func qsWildcard(fields []string, w string, sum bool) (esQuery, error) {
 			return hit, total
 		}
 		return hit, best
-	}), nil
+	}), func(e *esEnv) ([]int32, bool) {
+		// a document matches if a field does: the union of the fields'
+		var ls [][]int32
+		add := func(path string, f *esField) bool {
+			if e.rt[path] != nil || e.runtime[path] != nil {
+				return false
+			}
+			l, ok := dict(e, path, f)
+			ls = append(ls, l)
+			return ok
+		}
+		for _, fb := range fbs {
+			if !strings.Contains(fb.name, "*") {
+				if !add(fb.name, e.field(fb.name)) {
+					return nil, false
+				}
+				continue
+			}
+			for path, f := range e.fields {
+				if esGlob(fb.name, path) && globbable(f) && !add(path, f) {
+					return nil, false
+				}
+			}
+		}
+		return union32(ls...), true
+	}}, nil
+}
+
+// wildcardPrefix is the literal start of a wildcard pattern: what every
+// term it matches begins with.
+func wildcardPrefix(w string) string {
+	if i := strings.IndexAny(w, `*?\`); i >= 0 {
+		return w[:i]
+	}
+	return w
 }
 
 func anyOf(qs []esQuery) esQuery {
