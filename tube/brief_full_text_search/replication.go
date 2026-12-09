@@ -1489,6 +1489,7 @@ func (r *Replica) handleFrame(ctx context.Context, req *ReplicateReq) (*Replicat
 		staging := r.fileStaging
 		r.fileStaging = ""
 		r.dropFileCopyLocked() // closes the gate; staging is now ours
+		r.dropLease()
 		files, size := dirStats(staging)
 		lcp, err := sh.InstallDocStore(staging, req.Term, req.GCP, req.CopyLCP)
 		if err == nil {
@@ -1507,6 +1508,9 @@ func (r *Replica) handleFrame(ctx context.Context, req *ReplicateReq) (*Replicat
 		r.dropFileCopyLocked()
 		return &ReplicateResp{LCP: m.LCP}, nil
 	case KindCopyBegin:
+		// the store is emptied, then filled page by page: no reads from
+		// it, whatever lease this replica still holds (leases.go)
+		r.dropLease()
 		if err = sh.ResetForCopy(); err == nil {
 			r.copyTo, r.copyLCP = req.Term, req.CopyLCP
 			r.recPeer(req.Primary, "index")

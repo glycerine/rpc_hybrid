@@ -184,6 +184,15 @@ func (r *Replica) takeLease(req *ReplicateReq, resp *ReplicateResp, stamp int64)
 	r.mu.Unlock()
 }
 
+// dropLease gives up this backup's read lease: its store is about to be
+// replaced by a copy, and is no place to read from until its primary
+// has it in sync again and grants a new one.
+func (r *Replica) dropLease() {
+	r.mu.Lock()
+	r.readUntil = time.Time{}
+	r.mu.Unlock()
+}
+
 // leaseBlockersLocked reports whether a peer outside the in-sync set
 // may still hold a read lease without having acked through end, or the
 // fence is not past, and if so the earliest time one of them is.
