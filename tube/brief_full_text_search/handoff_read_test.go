@@ -85,3 +85,50 @@ func TestHandoff_MoveFlipWaitsOutSourceBackupLeases(t *testing.T) {
 	h.mustWrite("b", idx("after"))
 	h.mustNotReadWithout("after")
 }
+
+// A primary that takes a frame of a newer term has been deposed, and its
+// own unacknowledged writes may have been replaced by the new primary's.
+// It must not go on as a primary on its old view: here it is made
+// primary again later, never having loaded the configs in between, and
+// the write it was waiting on must not then be acknowledged, since the
+// log no longer holds it.
+func TestHandoff_PrimaryStepsDownOnNewerTermFrame(t *testing.T) {
+	timing := fastTiming()
+	timing.ReplicaTimeout = 20 * time.Second // nobody is shrunk for silence here
+	timing.ReadLease = 40 * time.Millisecond
+	h := newReplHarness(t, timing)
+	h.mustWrite("a", idx("base"))
+	h.setStale("a", true) // a loads no config until the end
+	h.net.Partition("a", "b")
+	h.net.Partition("a", "c")
+	// a applies "lost" at seq 2 and waits for its backups
+	var lostErr error
+	lost := make(chan struct{})
+	go func() {
+		defer close(lost)
+		_, lostErr = h.write("a", 15*time.Second, idx("lost"))
+	}()
+	eventually(t, "a applied the write", func() bool { return h.has("a", "lost") })
+	// b takes over and writes another op at seq 2
+	h.setCfg(func(c *ShardCfg) *ShardCfg { n, _ := c.WithPrimary("b"); return n })
+	h.mustWrite("b", idx("other"))
+	// a, still a primary on its old view, is resynced by b and joined
+	h.net.Heal()
+	eventually(t, "b joined a", func() bool { return h.cfg().IsInSync("a") })
+	if h.has("a", "lost") {
+		t.Fatal("a was not resynced")
+	}
+	// and a is made primary again: only now does it load a config
+	h.setCfg(func(c *ShardCfg) *ShardCfg { n, _ := c.WithPrimary("a"); return n })
+	h.setStale("a", false)
+	h.push("a")
+	h.mustWrite("a", idx("later"))
+	select {
+	case <-lost:
+	case <-time.After(10 * time.Second):
+		t.Fatal("the write of the old term never ended")
+	}
+	if lostErr == nil {
+		t.Fatal("a acknowledged a write that its log no longer holds")
+	}
+}
