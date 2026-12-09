@@ -79,14 +79,14 @@ takes, to be added to the test, and fixed where they fail:
 |---|---|---|
 | 15 | `full`: the pages of the bundled plugins whose server side Brief serves: Index Management (indices, policies), Alerting (dashboard, monitors), Query Workbench, Notebooks, Notifications, Reports | **DONE** 27152a61 |
 | 16 | Discover: PPL and SQL through query enhancements (`/api/enhancements/search/{ppl,sql}`) | **DONE** 7b4a8932 |
-| 16b | Discover in the browser with a DQL query, a Lucene query, a filter pill, a field's top values | **TODO** |
+| 16b | Discover in the browser with a DQL query, a Lucene query and a filter pill, each showing the hit count Brief gives the same query directly | **DONE** d91fe045; a field's top values (computed in the browser from the sample hits) is not checked |
 | 17 | Index pattern management: create a pattern and read its fields | **DONE** 7b4a8932; a scripted field in the browser is still **TODO** |
 | 18 | Saved objects management: export, then import with overwrite (67 objects) | **DONE** 7b4a8932 |
 | 19 | Dev Tools console: a proxied `_count`; filter value suggestions too | **DONE** 7b4a8932 |
 | 20 | OSD and Brief restart on persisted Brief data: all dashboards still there, no re-migration, Web Traffic and Discover render | **DONE** 7b4a8932 |
 | 20b | A version upgrade migration (an older OSD's `.kibana`, migrated by a newer OSD). This needs two OSD versions locally. | **TODO** |
 | 22 | Script compile errors in a search: answer `search_phase_execution_exception` with the `script_exception` as root cause and per-shard failure, as OpenSearch does (sort, script_fields, aggs, runtime fields). | **TODO** |
-| 21 | `search.max_buckets`: answer `too_many_buckets_exception` as OpenSearch does (#5). This also caps a request's memory. | **TODO** |
+| 21 | `search.max_buckets` (default 65535): over it, the search fails with OpenSearch's 503 `too_many_buckets_exception`. A histogram's fill of empty buckets stops at the limit, so the cap also bounds a request's memory. OpenSearch also counts on each shard while collecting, so it refuses some requests whose response would fit; Brief refuses every response over the limit. | **DONE** c718cb7d (test), 908af851 |
 
 ## 5. Cosmetic differences seen
 
