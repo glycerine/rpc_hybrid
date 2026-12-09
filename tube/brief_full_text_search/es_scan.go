@@ -87,8 +87,10 @@ func esPitShard(ctx context.Context, n *Node, lr *localReplica, q *ESPitRPC) (*E
 		// (TestES_PitAfterFailoverSeesAckedWrite; BriefSnapshot
 		// OpenAtGCP). Ops above the GCP survive until a resync or a full
 		// copy, and either moves the shard generation, which pitDocs checks.
-		_, prim := lr.rep.currentTerm()
-		if !prim {
+		// and only a primary with read authority (leases.go) opens
+		// one: a deposed primary that has not heard of it lacks what
+		// the new primary has acknowledged
+		if _, prim := lr.rep.currentTerm(); !prim || !lr.rep.ServesReads() {
 			return nil, ErrNotPrimary{}
 		}
 		m := lr.sh.Meta()

@@ -41,7 +41,10 @@ func TestES_PitAfterFailoverSeesAckedWrite(t *testing.T) {
 	h.mustWrite("a", idx("first"))
 	h.mustWrite("a", idx("last"))
 	h.setCfg(func(c *ShardCfg) *ShardCfg { n, _ := c.WithPrimary("b"); return n })
-	eventually(t, "b is primary", func() bool { _, p := h.reps["b"].currentTerm(); return p })
+	eventually(t, "b is primary, with read authority", func() bool {
+		_, p := h.reps["b"].currentTerm()
+		return p && h.reps["b"].ServesReads()
+	})
 	n := &Node{}
 	lr := &localReplica{rep: h.reps["b"], sh: h.shards["b"], uuid: "u1"}
 	r, err := esPitShard(context.Background(), n, lr, &ESPitRPC{Shard: h.key, Open: true, TTLms: 60000})
