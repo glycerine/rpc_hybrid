@@ -2,6 +2,8 @@ package brief
 
 import (
 	"context"
+	"fmt"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -310,4 +312,53 @@ func TestHandoff_DeposedPrimaryOpensNoSnapshot(t *testing.T) {
 	}
 	t.Fatalf("the deposed primary opened a snapshot at seq %d; the new primary has acknowledged through %d",
 		open.Seq, h.shards["b"].Meta().LCP)
+}
+
+// A copy by pages reads the giver's store while the giver goes on
+// writing, so a page can hold a document as a write above the copy's
+// point left it. When that write is never committed (the giver dies with
+// it), the taker must not keep it: once it has joined the next primary,
+// it holds that primary's documents.
+func TestHandoff_PageCopyKeepsNoUncommittedWrite(t *testing.T) {
+	timing := fastTiming()
+	timing.MaxRetainOps = 5
+	h := newReplHarness(t, timing)
+	h.mustWrite("a", idx("d", "v", "1"))
+	h.net.Partition("a", "c")
+	for i := 0; i < 40; i++ {
+		h.mustWrite("a", idx(fmt.Sprintf("f%d", i)))
+	}
+	eventually(t, "primary truncates its op log", func() bool { return h.shards["a"].Meta().OplogLow >= 10 })
+	// as the copy to c begins, a applies a write that b never gets
+	var wrote atomic.Bool
+	pageCopyHook.Set(func(giver, taker NodeID, page int) {
+		if giver != "a" || page != 0 || wrote.Load() {
+			return
+		}
+		h.envs["a"].leaseOK.Store(false) // a changes no config from here on
+		h.net.Partition("a", "b")
+		if _, _, err := h.shards["a"].ApplyPrimary(h.cfg().Term, []WriteReq{idx("d", "v", "2")}); err != nil {
+			t.Error(err)
+		}
+		wrote.Store(true)
+	})
+	t.Cleanup(pageCopyHook.Clear)
+	h.net.Heal()
+	eventually(t, "c has taken the copy and a's last write", func() bool {
+		return wrote.Load() && h.shards["c"].Meta().LCP == h.shards["a"].Meta().LCP
+	})
+	// a dies with the write; b takes over and brings c in
+	h.net.Isolate("a")
+	h.setStale("a", true)
+	h.setCfg(func(c *ShardCfg) *ShardCfg { n, _ := c.WithPrimary("b"); return n })
+	eventually(t, "c is in sync under b", func() bool { c := h.cfg(); return c.Primary == "b" && c.IsInSync("c") })
+	want, err := h.shards["b"].Get("d")
+	if err != nil || want == nil {
+		t.Fatal(want, err)
+	}
+	got, err := h.shards["c"].Get("d")
+	if err != nil || got == nil || string(got.Source) != string(want.Source) || got.Seq != want.Seq {
+		t.Fatalf("c, in sync under b, does not hold b's document d (%s, seq %d): it kept a write that was never committed: %+v, %v",
+			want.Source, want.Seq, got, err)
+	}
 }

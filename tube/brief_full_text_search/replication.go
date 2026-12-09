@@ -1161,6 +1161,10 @@ func (r *Replica) appendTo(p *pump, term int64, from uint64) error {
 	return nil
 }
 
+// pageCopyHook runs on the giver of a copy by pages before it reads each
+// page (tests).
+var pageCopyHook testHook[func(giver, taker NodeID, page int)]
+
 // fullCopy ships every document to a peer that is too far behind. The peer
 // is first removed from the in-sync set: a copy is not atomic.
 func (r *Replica) fullCopy(p *pump, term int64) error {
@@ -1208,7 +1212,10 @@ func (r *Replica) fullCopy(p *pump, term int64) error {
 		return err
 	}
 	after := ""
-	for {
+	for page := 0; ; page++ {
+		if h, ok := pageCopyHook.Get(); ok {
+			h(r.rc.Self, p.peer, page)
+		}
 		docs, more, err := r.rc.Shard.DocPage(after, r.t.CopyPageBytes)
 		if err != nil {
 			return err
