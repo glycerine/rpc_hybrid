@@ -81,6 +81,37 @@ func (h *replHarness) start(n NodeID) {
 	if err != nil {
 		h.t.Fatal(err)
 	}
+	h.startWith(n, sh)
+}
+
+// crashLosing restarts n as after a crash, under async durability, that
+// lost its store's commits above keep: with a store that holds the ops
+// through keep, and that was not closed cleanly.
+func (h *replHarness) crashLosing(n NodeID, keep uint64) {
+	h.t.Helper()
+	h.mu.Lock()
+	r, old := h.reps[n], h.shards[n]
+	h.mu.Unlock()
+	m := old.Meta()
+	ops, err := old.OpsFrom(1, int(keep), 1<<62)
+	if err != nil || uint64(len(ops)) != keep {
+		h.t.Fatalf("crashLosing: %d ops, %v", len(ops), err)
+	}
+	r.Close()
+	old.Close()
+	sh, err := OpenShard(ShardConfig{Key: h.key, UUID: "u", KeepOps: 2})
+	if err != nil {
+		h.t.Fatal(err)
+	}
+	if err := sh.Resync(m.KnownTerm, 1, ops, keep); err != nil {
+		h.t.Fatal(err)
+	}
+	sh.lostOps.Store(true)
+	h.startWith(n, sh)
+	h.push(n)
+}
+
+func (h *replHarness) startWith(n NodeID, sh *Shard) {
 	env := &testEnv{h: h, self: n}
 	env.leaseOK.Store(true)
 	tr := h.net.Endpoint(n)

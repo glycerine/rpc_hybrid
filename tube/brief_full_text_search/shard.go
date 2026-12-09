@@ -128,6 +128,8 @@ var testTakerMaxFormat atomic.Int64
 // Shard is one replica: yogadb (documents, op log, meta) plus bleve.
 type Shard struct {
 	cfg ShardConfig
+	// lostOps: see MayHaveLostOps
+	lostOps atomic.Bool
 	// esMap: the index's ES mappings, when it has an ES definition (its
 	// documents are then indexed by esBleveDoc)
 	esMap atomic.Pointer[esShardMap]
@@ -544,6 +546,11 @@ func (s *Shard) Meta() ShardMeta {
 	defer s.mu.Unlock()
 	return s.meta
 }
+
+// MayHaveLostOps reports whether this store was opened after a stop that
+// was not clean while its commits were not synced (async durability): it
+// may lack ops it held, and acknowledged, before it stopped.
+func (s *Shard) MayHaveLostOps() bool { return s.lostOps.Load() }
 
 // Key returns the shard key.
 func (s *Shard) Key() ShardKey { return s.cfg.Key }

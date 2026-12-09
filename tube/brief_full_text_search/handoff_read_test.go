@@ -451,3 +451,58 @@ func TestHandoff_PageCopySurvivesStaleBegin(t *testing.T) {
 		}
 	}
 }
+
+// With async durability a replica acknowledges a write before its store
+// is synced, and a crash loses what was not. A primary that is back
+// within the time its failure would take to be seen is still the primary
+// of the record, in the same term, without writes it acknowledged and
+// its backups hold. It must not go on as their primary: every
+// acknowledged write stays on every in-sync replica.
+func TestHandoff_PrimaryRestartsWithoutItsLastWrites(t *testing.T) {
+	h := newReplHarness(t, fastTiming())
+	h.mustWrite("a", idx("x"))
+	h.mustWrite("a", idx("y"))
+	h.crashLosing("a", 1) // a is back without y
+	h.ackedEverywhere("x", "y")
+}
+
+// The same for a backup: back without a write it acknowledged, it is
+// still in sync in the record, and may be made primary when the primary
+// fails next. The third replica holds the write.
+func TestHandoff_BackupRestartsWithoutItsLastWrites(t *testing.T) {
+	h := newReplHarness(t, fastTiming())
+	h.mustWrite("a", idx("x"))
+	h.mustWrite("a", idx("y"))
+	h.net.Isolate("a") // a fails
+	h.setStale("a", true)
+	h.crashLosing("b", 1) // b is back without y
+	// the controller makes an in-sync replica of the record the primary
+	h.setCfg(func(c *ShardCfg) *ShardCfg {
+		to := NodeID("c")
+		if c.IsInSync("b") {
+			to = "b"
+		}
+		n, _ := c.WithPrimary(to)
+		return n
+	})
+	h.ackedEverywhere("x", "y")
+}
+
+// ackedEverywhere waits for the shard's primary to acknowledge one more
+// write, then checks that every in-sync replica of the record holds it
+// and the writes acknowledged before.
+func (h *replHarness) ackedEverywhere(before ...string) {
+	h.t.Helper()
+	eventually(h.t, "a primary acknowledges a write", func() bool {
+		_, err := h.write(h.cfg().Primary, 300*time.Millisecond, idx("last"))
+		return err == nil
+	})
+	c := h.cfg()
+	for _, n := range c.InSync {
+		for _, id := range append(before, "last") {
+			if !h.has(n, id) {
+				h.t.Fatalf("in-sync replica %s lacks acknowledged write %s (term %d, primary %s, in sync %v)", n, id, c.Term, c.Primary, c.InSync)
+			}
+		}
+	}
+}
