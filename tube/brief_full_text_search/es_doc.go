@@ -1355,6 +1355,7 @@ func (a *esAPI) deleteByQuery(q *esReq) error { return a.byQueryHandler(q, true)
 type esTask struct {
 	id     string
 	action string
+	desc   string // the task's description, as _tasks shows it
 	start  time.Time
 	done   chan struct{}
 	res    map[string]any
@@ -1372,11 +1373,16 @@ type esTaskStore struct {
 func newESTaskStore(n *Node) *esTaskStore { return &esTaskStore{n: n, m: map[string]*esTask{}} }
 
 func (s *esTaskStore) start(action string, run func(ctx context.Context) (map[string]any, error)) string {
+	return s.startDesc(action, "", run)
+}
+
+// startDesc starts a task with a description.
+func (s *esTaskStore) startDesc(action, desc string, run func(ctx context.Context) (map[string]any, error)) string {
 	ctx, cancel := context.WithCancel(context.Background())
 	s.mu.Lock()
 	s.next++
 	id := fmt.Sprintf("%s:%d", esNodeID(s.n.ID()), s.next)
-	t := &esTask{id: id, action: action, start: time.Now(), done: make(chan struct{}), cancel: cancel}
+	t := &esTask{id: id, action: action, desc: desc, start: time.Now(), done: make(chan struct{}), cancel: cancel}
 	s.m[id] = t
 	s.mu.Unlock()
 	go func() {
@@ -1396,10 +1402,23 @@ func (s *esTaskStore) get(id string) *esTask {
 func (t *esTask) info(node string) map[string]any {
 	parts := strings.SplitN(t.id, ":", 2)
 	num, _ := strconv.ParseInt(parts[1], 10, 64)
-	return map[string]any{"node": parts[0], "id": num, "type": "transport", "action": t.action,
+	status := map[string]any{"total": 0, "updated": 0, "created": 0, "deleted": 0, "batches": 0, "version_conflicts": 0, "noops": 0}
+	select {
+	case <-t.done: // a finished task's status is its result's counts
+		for k := range status {
+			if v, ok := t.res[k]; ok {
+				status[k] = v
+			}
+		}
+	default:
+	}
+	m := map[string]any{"node": parts[0], "id": num, "type": "transport", "action": t.action,
 		"start_time_in_millis": t.start.UnixMilli(), "running_time_in_nanos": time.Since(t.start).Nanoseconds(),
-		"cancellable": true, "cancelled": false, "headers": map[string]any{},
-		"status": map[string]any{"total": 0, "updated": 0, "created": 0, "deleted": 0, "batches": 0, "version_conflicts": 0, "noops": 0}}
+		"cancellable": true, "cancelled": false, "headers": map[string]any{}, "status": status}
+	if t.desc != "" {
+		m["description"] = t.desc
+	}
+	return m
 }
 
 func (a *esAPI) getTask(q *esReq) error {

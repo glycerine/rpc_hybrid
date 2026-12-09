@@ -126,6 +126,7 @@ func (a *esAPI) register() {
 	byq := "conflicts refresh wait_for_completion scroll_size max_docs requests_per_second slices scroll search_timeout search_type q df default_operator analyzer analyze_wildcard lenient from routing preference stats terminate_after sort version wait_for_active_shards pipeline _source _source_includes _source_excludes " + resolveParams
 	a.route("POST", "/{index}/_update_by_query", byq, a.updateByQuery)
 	a.route("POST", "/{index}/_delete_by_query", byq, a.deleteByQuery)
+	a.route("POST", "/_reindex", "refresh wait_for_completion requests_per_second slices max_docs timeout wait_for_active_shards scroll require_alias", a.reindexHandler)
 	a.route("GET", "/_tasks/{task}", "wait_for_completion", a.getTask)
 	a.route("GET", "/_tasks", "actions detailed group_by nodes parent_task_id wait_for_completion", a.listTasks)
 	a.route("POST", "/_tasks/{task}/_cancel", "actions nodes parent_task_id wait_for_completion", a.cancelTask)
