@@ -9,6 +9,7 @@ import (
 
 	"github.com/blevesearch/go-porterstemmer"
 	"github.com/glycerine/bleve/v2/analysis"
+	"github.com/glycerine/bleve/v2/registry"
 )
 
 // esAnalyzer is one of ES's built-in analyzers, the ones a text field's
@@ -379,4 +380,14 @@ func esTokenizeInto(a *esAnalyzer, input []byte, slab []analysis.Token, ts analy
 		esAnaScratchPool.Put(sc)
 	}
 	return slab, ts
+}
+
+// esStdAnalyzerName names the ES standard analyzer in bleve's registry,
+// for the bleve mapping every index has (defaultBleveMapping).
+const esStdAnalyzerName = "es_standard"
+
+func init() {
+	registry.RegisterAnalyzer(esStdAnalyzerName, func(map[string]interface{}, *registry.Cache) (analysis.Analyzer, error) {
+		return esStdAnalyzer, nil
+	})
 }

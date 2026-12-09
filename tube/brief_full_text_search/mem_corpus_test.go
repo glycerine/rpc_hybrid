@@ -53,18 +53,17 @@ func TestMemCorpus(t *testing.T) {
 // esCorpusIndex creates TestMemCorpus's index: an ES one, its body text.
 const esCorpusIndex = `PUT /corpus {"settings":{"number_of_shards":1},"mappings":{"properties":{"body":{"type":"text"},"n":{"type":"long"}}}}`
 
-// nativeCorpusIndex creates the index as brief index and brief copyin do:
-// a native one (DefaultNativeMapping).
-const nativeCorpusIndex = `PUT /_brief/corpus {"settings":{"shards":1}}`
+// filesCorpusIndex creates the index as brief index and brief copyin do:
+// an index of files (FilesMappings, its text english).
+var filesCorpusIndex = `PUT /corpus ` + string(FilesIndexBody(1))
 
 // TestMemCorpusFiles is TestMemCorpus over files: the same documents,
 // each written to a file (outside the node's data directory), indexed by
 // path as brief index does (BRIEF_MEM_MODE=index, the default) or with
 // their text copied in as brief copyin does (BRIEF_MEM_MODE=copyin).
 // The documents are alike either way (title, url, path, body). As the
-// two commands do, by default it creates a native index and writes
-// through the native _bulk, in batches of at most 200 documents and 16
-// MB of text; BRIEF_MEM_API=es uses an ES index and the ES _bulk.
+// two commands do, it creates an index of files (FilesMappings) and
+// writes in batches of at most 200 documents and 16 MB of text.
 //
 //	BRIEF_MEM_CORPUS=/path/to/english.txt BRIEF_MEM_MODE=index go test -run TestMemCorpusFiles -v .
 func TestMemCorpusFiles(t *testing.T) {
@@ -76,20 +75,8 @@ func TestMemCorpusFiles(t *testing.T) {
 	if mode == "" {
 		mode = "index"
 	}
-	api := os.Getenv("BRIEF_MEM_API")
-	if api == "" {
-		api = "native"
-	}
-	create, bulk := nativeCorpusIndex, "/_brief/corpus/_bulk"
+	create, bulk := filesCorpusIndex, "/corpus/_bulk"
 	maxDocs, maxText := 200, 16<<20 // brief index's batches (cmd/brief docBatcher)
-	switch api {
-	case "native":
-	case "es":
-		create, bulk = esCorpusIndex, "/corpus/_bulk"
-		maxDocs, maxText = 1<<30, 4<<20
-	default:
-		t.Fatalf("BRIEF_MEM_API %q: want native or es", api)
-	}
 	docs := memCorpusDocs(t, path)
 	dir := t.TempDir()
 	var bodies [][]byte
@@ -131,7 +118,7 @@ func TestMemCorpusFiles(t *testing.T) {
 	if mode == "index" {
 		bulk += "?brief_files=true"
 	}
-	t.Logf("brief %s, %s API: %d files in %d requests", mode, api, len(docs), len(bodies))
+	t.Logf("brief %s: %d files in %d requests", mode, len(docs), len(bodies))
 	memCorpusMeasure(t, create, bulk, bodies, len(docs))
 }
 

@@ -12,20 +12,13 @@ import (
 
 // decodeForIndex decodes a stored source for the indexer in one pass,
 // its strings aliasing the source's bytes where they have no escapes. It
-// must give exactly what the decoders it replaces give: json.Unmarshal
-// for a native index (numbers float64), decodeSource for an ES index
-// (numbers json.Number), and fail where they fail.
+// must give exactly what decodeSource gives (numbers json.Number), and
+// fail where it fails.
 
 func checkDecodeForIndex(t testing.TB, name string, raw []byte) {
 	t.Helper()
-	var want map[string]any
-	werr := json.Unmarshal(raw, &want)
-	got, gerr := decodeForIndex(raw, true)
-	if (werr != nil) != (gerr != nil) || werr == nil && !reflect.DeepEqual(got, want) {
-		t.Fatalf("%s native: %s\ngot %#v (%v)\nwant %#v (%v)", name, raw, got, gerr, want, werr)
-	}
 	wantES, werr := decodeSource(raw)
-	got, gerr = decodeForIndex(raw, false)
+	got, gerr := decodeForIndex(raw)
 	if (werr != nil) != (gerr != nil) || werr == nil && !reflect.DeepEqual(got, wantES) {
 		t.Fatalf("%s es: %s\ngot %#v (%v)\nwant %#v (%v)", name, raw, got, gerr, wantES, werr)
 	}

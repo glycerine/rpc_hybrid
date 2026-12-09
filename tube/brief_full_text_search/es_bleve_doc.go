@@ -136,18 +136,14 @@ type esShardMap struct {
 }
 
 // SetESDef gives the shard its index's Elasticsearch definition
-// (esIndexDef JSON; empty: none, documents indexed natively). Documents
+// (esIndexDef JSON; empty: no mappings, every field dynamic). Documents
 // indexed after are indexed under its mappings.
 //
 // As in OpenSearch, a change applies to documents indexed after it:
 // those already indexed are not re-indexed (_update_by_query does that).
 func (s *Shard) SetESDef(es []byte) {
-	if len(es) == 0 {
-		s.esMap.Store(nil)
-		return
-	}
 	var def esIndexDef
-	if decodeJSONNumber(es, &def) != nil {
+	if len(es) > 0 && decodeJSONNumber(es, &def) != nil {
 		return
 	}
 	if def.Mappings == nil {

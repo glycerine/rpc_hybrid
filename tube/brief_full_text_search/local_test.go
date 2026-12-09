@@ -79,19 +79,21 @@ func TestLocalCluster_ServesHTTPAndSearchesSample(t *testing.T) {
 	if err := lc.LoadSample(ctx, "docs", 2); err != nil {
 		t.Fatal(err)
 	}
-	resp, err := http.Get(lc.URLs[2] + NativePrefix + "/docs/_search?q=" + url.QueryEscape("copyset"))
+	resp, err := http.Get(lc.URLs[2] + "/docs/_search?track_total_hits=true&q=" + url.QueryEscape("copyset"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer resp.Body.Close()
 	var sr struct {
 		Hits struct {
-			Total int `json:"total"`
+			Total struct {
+				Value int `json:"value"`
+			} `json:"total"`
 		} `json:"hits"`
 	}
 	json.NewDecoder(resp.Body).Decode(&sr)
-	if resp.StatusCode != 200 || sr.Hits.Total == 0 {
-		t.Fatalf("status %d total %d", resp.StatusCode, sr.Hits.Total)
+	if resp.StatusCode != 200 || sr.Hits.Total.Value == 0 {
+		t.Fatalf("status %d total %d", resp.StatusCode, sr.Hits.Total.Value)
 	}
 	// a single-node local cluster works too (R=1)
 	lc1, err := StartLocalCluster(ctx, LocalClusterConfig{Nodes: 1, HTTPHost: "127.0.0.1"})
@@ -115,7 +117,7 @@ func TestLocalCluster_OnDiskSurvivesRestart(t *testing.T) {
 	if err := lc.Nodes[0].CreateIndex(ctx, IndexSpec{Name: "keep", Shards: 1}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := lc.Nodes[0].Bulk(ctx, "keep", []WriteReq{{Op: OpIndex, ID: "x", Source: []byte(`{"t":"persisted words"}`)}}); err != nil {
+	if _, err := lc.Nodes[0].WriteDocs(ctx, "keep", []WriteReq{{Op: OpIndex, ID: "x", Source: []byte(`{"t":"persisted words"}`)}}); err != nil {
 		t.Fatal(err)
 	}
 	lc.Close()
@@ -128,10 +130,16 @@ func TestLocalCluster_OnDiskSurvivesRestart(t *testing.T) {
 	if err != nil || d == nil {
 		t.Fatalf("doc lost across restart: %v", err)
 	}
-	sr, err := lc2.Nodes[0].Search(ctx, "keep", newMatch("persisted"), SearchOptions{WaitIndexed: true})
+	sr, err := lc2.Nodes[0].Search(ctx, "keep", newMatch("t", "persisted"), SearchOptions{WaitIndexed: true})
 	if err != nil || sr.Total != 1 {
 		t.Fatalf("index lost across restart: %v %+v", err, sr)
 	}
 }
 
-func newMatch(s string) *bleve.SearchRequest { return bleve.NewSearchRequest(bleve.NewMatchQuery(s)) }
+// newMatch is a search of field for s (an ES index has no _all field
+// unless asked for).
+func newMatch(field, s string) *bleve.SearchRequest {
+	q := bleve.NewMatchQuery(s)
+	q.SetField(field)
+	return bleve.NewSearchRequest(q)
+}

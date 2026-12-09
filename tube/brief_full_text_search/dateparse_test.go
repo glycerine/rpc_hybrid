@@ -24,7 +24,7 @@ func mustTime(t *testing.T, s string) time.Time {
 // every failure copies the whole string into its error, six layouts over
 // for each large field. Short strings are still detected as dates.
 func TestIndexing_LargeStringIsNotDateParsed(t *testing.T) {
-	im, err := buildMapping(DefaultNativeMapping())
+	im, err := buildMapping(defaultBleveMapping())
 	if err != nil {
 		t.Fatal(err)
 	}

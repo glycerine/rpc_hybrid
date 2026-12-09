@@ -200,17 +200,13 @@ func randomHex(n int) string {
 // bleveMapping is the bleve index mapping type.
 type bleveMapping = mapping.IndexMappingImpl
 
-// DefaultNativeMapping is the bleve mapping a native index gets when it
-// is created without one: bleve's English analyzer (lowercase, English
-// stop words, possessive removal, Porter stemming), so that "families"
-// finds "family" (STEMMING.md), its tokens cut at 255 characters
-// (en255AnalyzerName). It is recorded in the index's metadata, so the
-// analyzer an index was built with never changes under it: one stored
-// naming "en" (created before the cut) keeps it, and one stored with an
-// empty mapping (created before this default) bleve's standard analyzer.
-func DefaultNativeMapping() []byte {
+// defaultBleveMapping is the bleve mapping every index has under its ES
+// mappings: documents are indexed as ES documents (esBleveDoc), so it
+// only names the analyzer a bleve query of a field analyzes its text
+// with (Node.Search), the ES standard analyzer's (esStdAnalyzerName).
+func defaultBleveMapping() []byte {
 	im := bleve.NewIndexMapping()
-	im.DefaultAnalyzer = en255AnalyzerName
+	im.DefaultAnalyzer = esStdAnalyzerName
 	im.StoreDynamic = false // _source lives in yogadb
 	b, err := json.Marshal(im)
 	if err != nil {
@@ -1446,29 +1442,23 @@ func (s *Shard) indexDoc(b *bleve.Batch, d *DocRec) error {
 	if d.fileBody != nil {
 		file = fileFields(d.Ref.Path, d.Ref.Rel, d.fileBody)
 	}
-	if em := s.esMap.Load(); em != nil {
-		src := file
-		if src == nil {
-			var err error
-			if src, err = decodeForIndex(d.Source, false); err != nil {
-				return err
-			}
-		}
-		doc := esBleveDoc(d.ID, src, em.fieldsFor(src))
-		if !allFieldOff(s.im) {
-			// the index asked for _all (index.brief.all_field)
-			doc.AddField(document.NewCompositeFieldWithIndexingOptions("_all", true, nil, nil, index.IndexField))
-		}
-		return b.IndexAdvanced(doc)
+	em := s.esMap.Load()
+	if em == nil {
+		em = &esShardMap{mappings: map[string]any{}, fields: map[string]*esField{}}
 	}
-	m := file
-	if m == nil {
+	src := file
+	if src == nil {
 		var err error
-		if m, err = decodeForIndex(d.Source, true); err != nil {
+		if src, err = decodeForIndex(d.Source); err != nil {
 			return err
 		}
 	}
-	return b.Index(d.ID, m)
+	doc := esBleveDoc(d.ID, src, em.fieldsFor(src))
+	if !allFieldOff(s.im) {
+		// the index asked for _all (index.brief.all_field)
+		doc.AddField(document.NewCompositeFieldWithIndexingOptions("_all", true, nil, nil, index.IndexField))
+	}
+	return b.IndexAdvanced(doc)
 }
 
 // reindexAfterRewrite brings bleve in line after a rollback: the ids whose

@@ -5,14 +5,12 @@ import (
 	"encoding/json"
 	"encoding/json/jsontext"
 	"path/filepath"
-	"strconv"
 	"unicode/utf8"
 	"unsafe"
 )
 
 // decodeForIndex decodes a stored source for the indexer, in one pass:
-// what json.Unmarshal gives for a native index (native: numbers
-// float64), or decodeSource for an ES one (numbers json.Number). A
+// what decodeSource gives (numbers json.Number). A
 // string without escapes aliases raw rather than being copied, and one
 // with escapes is unquoted once, so raw must not change while the map
 // is in use: the indexer's sources are its own (a fresh copy from the
@@ -22,22 +20,17 @@ import (
 // A source the one-pass walk does not read as they would (not one JSON
 // object; invalid UTF-8; duplicate names; anything after it; a number
 // float64 cannot hold) is given to them instead.
-func decodeForIndex(raw []byte, native bool) (map[string]any, error) {
+func decodeForIndex(raw []byte) (map[string]any, error) {
 	if rawJSONObject(raw) {
 		var m map[string]any
 		err := scanJSON(raw, func(dec *jsontext.Decoder) error {
-			v, err := decodeIndexValue(dec, raw, native)
+			v, err := decodeIndexValue(dec, raw)
 			m, _ = v.(map[string]any)
 			return err
 		})
 		if err == nil {
 			return m, nil
 		}
-	}
-	if native {
-		var m map[string]any
-		err := json.Unmarshal(raw, &m)
-		return m, err
 	}
 	return decodeSource(raw)
 }
@@ -68,7 +61,7 @@ func indexString(v []byte) (string, error) {
 	return aliasString(u), nil
 }
 
-func decodeIndexValue(dec *jsontext.Decoder, raw []byte, native bool) (any, error) {
+func decodeIndexValue(dec *jsontext.Decoder, raw []byte) (any, error) {
 	switch dec.PeekKind() {
 	case '{':
 		if _, err := dec.ReadToken(); err != nil {
@@ -85,7 +78,7 @@ func decodeIndexValue(dec *jsontext.Decoder, raw []byte, native bool) (any, erro
 			if err != nil {
 				return nil, err
 			}
-			v, err := decodeIndexValue(dec, raw, native)
+			v, err := decodeIndexValue(dec, raw)
 			if err != nil {
 				return nil, err
 			}
@@ -99,7 +92,7 @@ func decodeIndexValue(dec *jsontext.Decoder, raw []byte, native bool) (any, erro
 		}
 		a := []any{}
 		for dec.PeekKind() != ']' {
-			v, err := decodeIndexValue(dec, raw, native)
+			v, err := decodeIndexValue(dec, raw)
 			if err != nil {
 				return nil, err
 			}
@@ -124,14 +117,7 @@ func decodeIndexValue(dec *jsontext.Decoder, raw []byte, native bool) (any, erro
 	case 'n':
 		return nil, nil
 	}
-	if !native {
-		return json.Number(aliasString(v)), nil
-	}
-	f, err := strconv.ParseFloat(aliasString(v), 64)
-	if err != nil {
-		return nil, errIndexDecode{} // out of range: json.Unmarshal's error
-	}
-	return f, nil
+	return json.Number(aliasString(v)), nil
 }
 
 // fileFields is the document of the file at absolute path p, shown as

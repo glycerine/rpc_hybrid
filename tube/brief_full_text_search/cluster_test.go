@@ -311,10 +311,13 @@ func TestCluster_NewNodesFormNewCopyset(t *testing.T) {
 	c.bulk("two", idx("x", "t", "v"))
 }
 
-// Ingest must not write to the control plane (Tube) at all.
+// Ingest must not write to the control plane (Tube) at all, once its
+// fields are mapped.
 func TestCluster_ControlPlaneQuietUnderIngest(t *testing.T) {
 	c := newTestCluster(t, "a", "b", "c")
 	c.createIndex("logs", 4)
+	// the first document maps the fields (an ES mapping update, once)
+	c.bulk("logs", WriteReq{Op: OpIndex, ID: "first", Source: docSrc(0)})
 	time.Sleep(100 * time.Millisecond) // let placement settle
 	before := c.cp.Writes() - c.leaseWrites()
 	var reqs []WriteReq
@@ -332,75 +335,49 @@ func TestCluster_ControlPlaneQuietUnderIngest(t *testing.T) {
 
 func (c *testCluster) leaseWrites() int64 { return c.cp.KeyWrites(TableCtl, KeyLeader) }
 
-// Distributed search results (pagination, sort, facets) equal those of one
-// local bleve index holding the same documents.
+// Distributed search results (pagination, sort, aggregations) equal
+// those of one shard holding the same documents.
 func TestCluster_SearchMatchesSingleIndexOracle(t *testing.T) {
-	c := newTestCluster(t, "a", "b", "c")
-	c.createIndex("o", 8)
-	oracle, err := bleve.NewUsing("", mustMapping(t), "scorch", "scorch", nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer oracle.Close()
-	var reqs []WriteReq
+	e := newOS(t, "a", "b", "c")
+	e.must(200, "PUT", "/o", `{"settings":{"number_of_shards":8}}`)
+	e.must(200, "PUT", "/oracle", `{"settings":{"number_of_shards":1}}`)
+	var b strings.Builder
 	for i := 0; i < 200; i++ {
-		src := docSrc(i)
-		reqs = append(reqs, WriteReq{Op: OpIndex, ID: fmt.Sprintf("d%03d", i), Source: src})
-		var m map[string]any
-		json.Unmarshal(src, &m)
-		oracle.Index(fmt.Sprintf("d%03d", i), m)
+		fmt.Fprintf(&b, "{\"index\":{\"_id\":\"d%03d\"}}\n%s\n", i, docSrc(i))
 	}
-	c.bulk("o", reqs...)
-	check := func(name string, mk func() *bleve.SearchRequest) {
-		got := c.search("o", mk())
-		want, err := oracle.Search(mk())
-		if err != nil {
-			t.Fatal(err)
+	for _, ix := range []string{"o", "oracle"} {
+		e.must(200, "POST", "/"+ix+"/_bulk?refresh=true", b.String())
+	}
+	check := func(name, body string) {
+		t.Helper()
+		got := e.must(200, "POST", "/o/_search", body)
+		want := e.must(200, "POST", "/oracle/_search", body)
+		ids := func(m map[string]any) string {
+			var out []string
+			for _, h := range m["hits"].(map[string]any)["hits"].([]any) {
+				out = append(out, h.(map[string]any)["_id"].(string))
+			}
+			return strings.Join(out, ",")
 		}
-		if got.Total != want.Total {
-			t.Fatalf("%s: total %d want %d", name, got.Total, want.Total)
+		if g, w := fmt.Sprint(m2(got, "hits", "total")), fmt.Sprint(m2(want, "hits", "total")); g != w {
+			t.Fatalf("%s: total %s want %s", name, g, w)
 		}
-		var g, w []string
-		for _, h := range got.Hits {
-			g = append(g, h.ID)
-		}
-		for _, h := range want.Hits {
-			w = append(w, h.ID)
-		}
-		if fmt.Sprint(g) != fmt.Sprint(w) {
+		if g, w := ids(got), ids(want); g != w {
 			t.Fatalf("%s:\n got %v\nwant %v", name, g, w)
 		}
-		for fname, wf := range want.Facets {
-			gf := got.Facets[fname]
-			if gf == nil || gf.Total != wf.Total || facetTerms(gf) != facetTerms(wf) {
-				t.Fatalf("%s facet %s: got %+v want %+v", name, fname, gf, wf)
-			}
+		if g, w := fmt.Sprint(got["aggregations"]), fmt.Sprint(want["aggregations"]); g != w {
+			t.Fatalf("%s aggregations:\n got %s\nwant %s", name, g, w)
 		}
 	}
-	check("sort by n desc, page 3", func() *bleve.SearchRequest {
-		r := bleve.NewSearchRequestOptions(bleve.NewMatchQuery("common"), 7, 14, false)
-		r.SortBy([]string{"-n"})
-		return r
-	})
-	check("sort by id, facets", func() *bleve.SearchRequest {
-		r := bleve.NewSearchRequestOptions(bleve.NewMatchAllQuery(), 20, 0, false)
-		r.SortBy([]string{"_id"})
-		r.AddFacet("words", bleve.NewFacetRequest("body", 5))
-		return r
-	})
-	check("query string, sort title", func() *bleve.SearchRequest {
-		r := bleve.NewSearchRequestOptions(bleve.NewQueryStringQuery("body:w3 body:w4"), 50, 0, false)
-		r.SortBy([]string{"title", "_id"})
-		return r
-	})
+	check("sort by n desc, page 3", `{"query":{"match":{"body":"common"}},"from":14,"size":7,"sort":[{"n":"desc"}]}`)
+	check("sort by id, aggregations", `{"query":{"match_all":{}},"size":20,"sort":["_id"],"aggs":{"words":{"terms":{"field":"body.keyword","size":5}},"n":{"stats":{"field":"n"}}}}`)
+	check("query string, sort title", `{"query":{"query_string":{"query":"body:w3 body:w4"}},"size":50,"sort":[{"title.keyword":"asc"},"_id"]}`)
 }
 
-func mustMapping(t *testing.T) *bleveMapping {
-	m, err := buildMapping(nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return m
+// m2 is m[a][b].
+func m2(m map[string]any, a, b string) any {
+	x, _ := m[a].(map[string]any)
+	return x[b]
 }
 
 func TestCluster_DeleteDocAndRealtimeGet(t *testing.T) {

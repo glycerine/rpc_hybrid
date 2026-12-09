@@ -522,7 +522,7 @@ func (n *Node) CreateIndex(ctx context.Context, spec IndexSpec) error {
 		spec.ES = b
 	}
 	if len(spec.Mapping) == 0 {
-		spec.Mapping = DefaultNativeMapping()
+		spec.Mapping = defaultBleveMapping()
 	}
 	if m, err := withAllField(spec.Mapping, spec.AllField); err != nil {
 		return fmt.Errorf("%w: mapping: %v", ErrInvalid, err)
