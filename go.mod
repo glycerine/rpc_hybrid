@@ -26,6 +26,7 @@ require (
 	github.com/glycerine/restic-chunker-mod v0.5.0
 	github.com/glycerine/vfs v0.4.2
 	github.com/glycerine/yogadb v0.22.0
+	github.com/glycerine/zapx/v17 v17.2.6-jea-08
 	github.com/glycerine/zygomys/v9 v9.6.4
 	github.com/klauspost/compress v1.18.4
 	github.com/klauspost/cpuid/v2 v2.0.9
@@ -64,7 +65,6 @@ require (
 	github.com/glycerine/liner v0.0.0-20160121172638-72909af234e0 // indirect
 	github.com/glycerine/one_tree_rwmut v1.0.0 // indirect
 	github.com/glycerine/vellum v1.2.1-jea-01 // indirect
-	github.com/glycerine/zapx/v17 v17.2.6-jea-08 // indirect
 	github.com/golang/snappy v1.0.0 // indirect
 	github.com/gopherjs/gopherjs v1.17.2 // indirect
 	github.com/json-iterator/go v0.0.0-20171115153421-f7279a603ede // indirect
