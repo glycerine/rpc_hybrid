@@ -16,8 +16,61 @@ then noticed that ElasticSearch had changed its license back in 2021, and that O
 open source Apache2 licensed successor. 
 
 So we now implement the OpenSearch API. The OpenSearch Dashboard (OSD) is the Apache2 licensed fork of elastic's Kibana.
+Our goal is to be able to run OSD.
 
-a simple web search demo:
+## performance: benchmark Brief (Go) versus QuickWit (Rust)
+
+Brief ingested the 20,869-file corpus (tube/brief_full_text_search/test_vectors/corpus.tar.gz but uncompressed) 
+in 1.44 s copied in and 0.71 s by path. 
+
+Quickwit took 4.11 s until all documents were searchable. On the 869-file corpus Quickwit took about 4.0 s, against brief's 0.27 s.
+  
+Single runs each, using the same pre-built bulk requests (200 documents, 4 in flight), timed until a search finds every document:
+
+~~~
+┌──────────────────────┬────────────────────┬─────────────────────────────────┐
+│                      │ 869 files, 14.2 MB │      20,869 files, 63.2 MB      │
+├──────────────────────┼────────────────────┼─────────────────────────────────┤
+│ brief copied in (fc) │ 0.27 s (53 MB/s)   │ 1.44 s (14,500 docs/s, 44 MB/s) │
+├──────────────────────┼────────────────────┼─────────────────────────────────┤
+│ brief by path (fi)   │ 0.14 s (101 MB/s)  │ 0.71 s (29,500 docs/s, 89 MB/s) │
+├──────────────────────┼────────────────────┼─────────────────────────────────┤
+│ Quickwit 0.9.3       │ 4.03 s (3.5 MB/s)  │ 4.11 s (5,100 docs/s, 15 MB/s)  │
+└──────────────────────┴────────────────────┴─────────────────────────────────┘
+~~~
+
+Where Quickwit's time goes:
+
+* Taking the documents in: on the 20k corpus, all but the last 
+  request were answered by 1.9 s. That included resending 1,368 rate-limited
+  documents, since Quickwit throttles per ingest shard when it's busy.
+
+* Becoming searchable: documents are searchable only after a commit.
+  Forcing one on the last request took another 2.2 s, and about 3.9 sec 
+  on the small corpus. So Quickwit has a fixed few-second wait before 
+  new data shows up, while brief's refresh takes milliseconds.
+										
+   Without the forced commit, Quickwit's default is to commit every 60 s, so documents could take up to a minute to appear.
+										  
+The test is TestIngestSpeed in tube/brief_full_text_search/ingest_speed_test.go, 
+committed as f6484e2e. Run it on any directory:
+
+~~~
+BRIEF_COMPARE_INGEST=/path/to/corpus go test -run TestIngestSpeed -v ./tube/brief_full_text_search/
+~~~
+
+ * It builds the requests before the clock starts, so file reading isn't timed.
+ * It times brief both copied in and by path.
+ * It logs when the requests were answered separately from when the documents became searchable.
+ * It resends rate-limited documents, as a client of Quickwit has to.
+ * BRIEF_INGEST_INFLIGHT sets how many requests are in flight.
+ * Quickwit runs only if Docker and its docker image are present. 
+   The test never pulls the image; pull it first with
+   docker pull quickwit/quickwit:latest.
+											  
+
+## a simple web search demo
+
 ~~~
 # install brief:
 git clone https://github.com/glycerine/rpc_hybrid
