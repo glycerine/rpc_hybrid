@@ -246,9 +246,8 @@ and if docker doesn't have it, it runs docker pull <image> before starting.
         
  * With -no-pull it doesn't pull. It stops with: "docker has no image ... (docker pull ...)".
  
- * When the image is already there, it uses that copy and never checks 
-   for a newer one. With the pinned 3.10.0 tag that copy is always 
-   OSD 3.10.0.
+ * When the OSD 3.10.0 default image is already among the local docker images,
+   brief osd uses that copy and never checks for a newer one.
 
  * With -home <dir>, docker isn't used at all; it runs a local 
    OpenSearch-Dashboards installation instead.
