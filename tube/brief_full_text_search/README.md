@@ -249,5 +249,5 @@ and if docker doesn't have it, it runs docker pull <image> before starting.
  * When the OSD 3.10.0 default image is already among the local docker images,
    brief osd uses that copy and never checks for a newer one.
 
- * With -home <dir>, docker isn't used at all; it runs a local 
+ * With -home {localOSDdir}, docker isn't used at all; it runs a local 
    OpenSearch-Dashboards installation instead.
