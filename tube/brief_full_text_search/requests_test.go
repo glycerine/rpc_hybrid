@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"path/filepath"
 	"reflect"
+	"sync"
+	"sync/atomic"
 	"testing"
 
 	"github.com/glycerine/yogadb"
@@ -571,5 +573,41 @@ func TestNames_CoordinatorSerialsFloorAndToken(t *testing.T) {
 	}
 	if _, uuid, since := w.begin(k, "u3", 1); uuid != "u3" || since != 9 {
 		t.Fatalf("token %s/%d once the placement caught up; want u3/9", uuid, since)
+	}
+}
+
+// A floor says the coordinator is done with every serial below it. So
+// no floor may pass a serial that has been given to a request and not
+// yet ended, even for the moment between the two: a replica that got
+// such a floor would refuse the request.
+func TestNames_NoFloorPassesARequestBeingBegun(t *testing.T) {
+	w := newWriteNames()
+	k := ShardKey{"i", 0}
+	var highest atomic.Uint64 // the highest floor anyone has computed
+	var bad, badFloor atomic.Uint64
+	var wg sync.WaitGroup
+	for g := 0; g < 8; g++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for i := 0; i < 20000 && bad.Load() == 0; i++ {
+				first, _, _ := w.begin(k, "u1", 3)
+				if h := highest.Load(); h > first && bad.CompareAndSwap(0, first) {
+					badFloor.Store(h)
+				}
+				f := w.floor(k)
+				for {
+					h := highest.Load()
+					if f <= h || highest.CompareAndSwap(h, f) {
+						break
+					}
+				}
+				w.end(k, first)
+			}
+		}()
+	}
+	wg.Wait()
+	if first := bad.Load(); first != 0 {
+		t.Fatalf("a floor of %d was computed while the request at serial %d was being begun", badFloor.Load(), first)
 	}
 }
