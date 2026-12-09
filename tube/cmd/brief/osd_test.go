@@ -784,3 +784,203 @@ func discoverQueries(t *testing.T, osd *osdAPI, backend string) []osdPage {
 			count(map[string]any{"match_phrase": map[string]any{"geo.src": "US"}})),
 	}
 }
+
+// TestOSDUpgradeMigration starts OSD on saved objects an older version
+// wrote (test_vectors/osd_migrate), as on an upgrade: OSD migrates them
+// to a new .kibana_N index and moves the .kibana alias to it. kibana7 is
+// a .kibana_1 at Kibana 7.3-7.8 migration versions; legacy10k a legacy
+// .kibana index (not an alias) of 10000 objects, which OSD first
+// reindexes to .kibana_1 and replaces by an alias, then migrates on (it
+// reads each by scroll: past the 10000-hit window). Every object must
+// come through, at a migration version no older than it had, and the
+// saved objects page must list them (kibana7). BRIEF_OSD_TEST (any mode) runs it,
+// on OSD without its plugins.
+func TestOSDUpgradeMigration(t *testing.T) {
+	if os.Getenv("BRIEF_OSD_TEST") == "" {
+		t.Skip("BRIEF_OSD_TEST runs OpenSearch-Dashboards on Brief")
+	}
+	image := os.Getenv("BRIEF_OSD_IMAGE")
+	if image == "" {
+		image = brief.DefaultOSDImage
+	}
+	home := os.Getenv("BRIEF_OSD_HOME")
+	if home == "" {
+		if err := exec.Command("docker", "image", "inspect", image).Run(); err != nil {
+			t.Skipf("no docker image %s (docker pull %s), and no BRIEF_OSD_HOME", image, image)
+		}
+	}
+	for _, name := range []string{"kibana7", "legacy10k"} {
+		t.Run(name, func(t *testing.T) {
+			ctx, cancel := context.WithCancel(context.Background())
+			defer cancel()
+			rig := newOSDRig(t, ctx, true, home, image)
+			docs := loadArchive(t, rig.lc.URLs[0], filepath.Join("test_vectors", "osd_migrate", name), name == "legacy10k")
+			osdURL, stop := rig.launch()
+			defer stop()
+			osd := &osdAPI{t: t, base: osdURL}
+
+			// the alias moved to the migrated index; the legacy index is gone
+			var al map[string]any
+			_, body := httpDo(t, "GET", rig.lc.URLs[0]+"/_alias/.kibana", "")
+			json.Unmarshal([]byte(body), &al)
+			if len(al) != 1 || al[".kibana_1"] != nil || al[".kibana"] != nil {
+				t.Errorf(".kibana is an alias of %v, want one migrated index past .kibana_1", body)
+			}
+
+			// every object, at a migration version no older than before
+			for typ, before := range docs {
+				st, body := osd.do("GET", "/api/saved_objects/_find?per_page=10000&type="+typ, nil)
+				var found struct {
+					Total        int
+					SavedObjects []struct {
+						ID               string
+						MigrationVersion map[string]string `json:"migrationVersion"`
+					} `json:"saved_objects"`
+				}
+				json.Unmarshal([]byte(body), &found)
+				if st != 200 || found.Total != len(before) {
+					t.Errorf("%s: %d objects after the migration, want %d (%d %s)", typ, found.Total, len(before), st, clip(body, 300))
+					continue
+				}
+				for _, o := range found.SavedObjects {
+					was, ok := before[o.ID]
+					now := o.MigrationVersion[typ]
+					if !ok {
+						t.Errorf("%s %s: not in the archive", typ, o.ID)
+					} else if was != "" && (now == "" || versionLess(now, was)) {
+						t.Errorf("%s %s: migration version %q, was %q", typ, o.ID, now, was)
+						break
+					}
+				}
+			}
+			if name == "kibana7" {
+				// not legacy10k: OSD's saved objects page pages through
+				// the objects by from and size, past the 10000-hit window
+				// once a browser's visit adds the config object, and fails
+				// on OpenSearch the same way
+				browse(t, osdURL, []osdPage{{name: "saved objects", path: "/app/management/opensearch-dashboards/objects", selector: `[data-test-subj="savedObjectsTable"]`}})
+			}
+			for _, c := range rig.rp.snapshot() {
+				if c.status >= 500 {
+					t.Errorf("Brief answered %s %s with %d: %s\n  request: %s", c.method, c.path, c.status, c.resp, c.req)
+				}
+			}
+		})
+	}
+}
+
+// loadArchive loads an opensearch_archiver directory (mappings.json:
+// index records; data.json or data.json.gz: document records) into
+// Brief at base. It returns, by saved object type, each object's id (as
+// the saved objects API gives it: without the "type:" prefix) and its
+// migration version for its type ("" if none). many: the archive's one
+// visualization stands for 9998 (legacy10k).
+func loadArchive(t *testing.T, base, dir string, many bool) map[string]map[string]string {
+	t.Helper()
+	records := func(name string) []map[string]any {
+		f, err := os.Open(filepath.Join(dir, name))
+		if err != nil {
+			return nil
+		}
+		defer f.Close()
+		var r io.Reader = f
+		if strings.HasSuffix(name, ".gz") {
+			if r, err = gzip.NewReader(f); err != nil {
+				t.Fatal(err)
+			}
+		}
+		var out []map[string]any
+		dec := json.NewDecoder(r)
+		for {
+			var rec map[string]any
+			if err := dec.Decode(&rec); err == io.EOF {
+				return out
+			} else if err != nil {
+				t.Fatalf("%s/%s: %v", dir, name, err)
+			}
+			out = append(out, rec)
+		}
+	}
+	for _, rec := range records("mappings.json") {
+		v := rec["value"].(map[string]any)
+		body := map[string]any{"settings": v["settings"], "mappings": v["mappings"]}
+		if a, ok := v["aliases"].(map[string]any); ok && len(a) > 0 {
+			body["aliases"] = a
+		}
+		b, _ := json.Marshal(body)
+		if st, resp := httpDo(t, "PUT", base+"/"+v["index"].(string), string(b)); st != 200 {
+			t.Fatalf("creating %s: %d %s", v["index"], st, clip(resp, 300))
+		}
+	}
+	docs := records("data.json")
+	if docs == nil {
+		docs = records("data.json.gz")
+	}
+	out := map[string]map[string]string{}
+	var bulk strings.Builder
+	add := func(index, id string, src map[string]any) {
+		typ, _ := src["type"].(string)
+		mv, _ := src["migrationVersion"].(map[string]any)
+		ver, _ := mv[typ].(string)
+		if out[typ] == nil {
+			out[typ] = map[string]string{}
+		}
+		out[typ][strings.TrimPrefix(id, typ+":")] = ver
+		meta, _ := json.Marshal(map[string]any{"index": map[string]any{"_index": index, "_id": id}})
+		sb, _ := json.Marshal(src)
+		bulk.Write(meta)
+		bulk.WriteByte('\n')
+		bulk.Write(sb)
+		bulk.WriteByte('\n')
+	}
+	for _, rec := range docs {
+		v := rec["value"].(map[string]any)
+		src := v["source"].(map[string]any)
+		id := v["id"].(string)
+		add(v["index"].(string), id, src)
+		if many && src["type"] == "visualization" {
+			for i := 1; i < 9998; i++ {
+				add(v["index"].(string), fmt.Sprintf("visualization:copy-%05d", i), src)
+			}
+		}
+	}
+	if st, resp := httpDo(t, "POST", base+"/_bulk?refresh=true", bulk.String()); st != 200 || strings.Contains(clip(resp, 200), `"errors":true`) {
+		t.Fatalf("loading %s: %d %s", dir, st, clip(resp, 300))
+	}
+	return out
+}
+
+func httpDo(t *testing.T, method, url, body string) (int, string) {
+	t.Helper()
+	req, err := http.NewRequest(method, url, strings.NewReader(body))
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Header.Set("Content-Type", "application/json")
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	b, _ := io.ReadAll(resp.Body)
+	return resp.StatusCode, string(b)
+}
+
+// versionLess compares dotted versions ("7.3.0" < "7.10.0"); "" is the
+// oldest.
+func versionLess(a, b string) bool {
+	pa, pb := strings.Split(a, "."), strings.Split(b, ".")
+	for i := 0; i < len(pa) || i < len(pb); i++ {
+		var x, y int
+		if i < len(pa) {
+			x, _ = strconv.Atoi(pa[i])
+		}
+		if i < len(pb) {
+			y, _ = strconv.Atoi(pb[i])
+		}
+		if x != y {
+			return x < y
+		}
+	}
+	return false
+}
