@@ -63,6 +63,10 @@ type esSearchReq struct {
 	os               bool   // the OpenSearch dialect (OPENSEARCH_DASH_SPEC §0.2)
 	phaseTook        bool   // OpenSearch's ?phase_took=true
 	sp               *spReq // the search pipeline (os_search_pipeline.go)
+	// scroll: the paged scroll this search is a page of (es_scroll.go);
+	// scrollFirst: its first page, which opens the shards' cursors
+	scroll      *esScrollPaged
+	scrollFirst bool
 }
 
 const esMaxResultWindow = 10000
@@ -352,7 +356,7 @@ func (a *esAPI) fanOut(ctx context.Context, st *esState, targets []shardTarget, 
 		mb, _ := json.Marshal(def.Mappings)
 		rpc := &ESScanRPC{Shard: ShardKey{t.index, t.shard}, Query: qb, Mapping: mb, Sort: sb, Size: size, After: after,
 			PIT: t.pit, Runtime: rb, Now: r.now, ShardIx: i, Stats: r.dfsStats, DFS: r.dfsGather, OS: r.os,
-			Restrict: a.secRestrict(ctx, t.index)}
+			Restrict: a.secRestrict(ctx, t.index), Scroll: r.scroll != nil && !r.dfsGather}
 		if r.shardAggs {
 			rpc.Aggs, _ = json.Marshal(r.aggs)
 		}
@@ -385,6 +389,9 @@ func (a *esAPI) fanOut(ctx context.Context, st *esState, targets []shardTarget, 
 
 // targetsFor lists the shards a search reads.
 func (a *esAPI) targetsFor(ctx context.Context, st *esState, expr string, o resolveOpts, r *esSearchReq) ([]shardTarget, []string, error) {
+	if r != nil && r.scroll != nil {
+		return slices.Clone(r.scroll.targets), r.scroll.tok.Indices, nil
+	}
 	if r != nil && r.pitID != "" {
 		t, err := decodePit(r.pitID)
 		if err != nil {
@@ -502,11 +509,21 @@ func (a *esAPI) runSearch1(ctx context.Context, expr string, o resolveOpts, r *e
 		return !noMappings(mb)
 	}, targets)
 	needAll := len(r.aggs) > 0 && !r.shardAggs || r.postFilter != nil || r.collapse != "" || r.minScore != nil || osTerminate
+	if needAll && r.scroll != nil {
+		// a search the coordinator must see every hit of: the scroll
+		// is the first page's snapshot (taken under the scroll's PIT)
+		r.scroll, r.scrollAll, r.size = nil, true, math.MaxInt32
+	}
 	size := r.from + r.size
 	if needAll || r.scrollAll {
 		size = -1
 	}
-	results, err := a.fanOut(ctx, st, targets, r, size)
+	var results []shardResult
+	if r.scroll != nil {
+		results, err = a.scrollShards(ctx, st, targets, r)
+	} else {
+		results, err = a.fanOut(ctx, st, targets, r, size)
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -1333,135 +1350,6 @@ func (a *esAPI) closePIT(q *esReq) error {
 }
 
 // ---------------- scroll ----------------
-
-// esScroll holds a scroll's remaining hits (computed at start: a scroll
-// is a snapshot of its first search).
-type esScroll struct {
-	resp    map[string]any // the full result, hits included
-	hits    []any
-	pos     int
-	size    int
-	ttl     time.Duration
-	expiry  time.Time
-	asInt   bool
-	total   any
-	shards  any
-	started time.Time
-	max     any // the query's max_score: every page carries it, as in OpenSearch and ES
-}
-
-type esScrollTable struct {
-	mu sync.Mutex
-	m  map[string]*esScroll
-}
-
-func newESScrollTable() *esScrollTable { return &esScrollTable{m: map[string]*esScroll{}} }
-
-func (a *esAPI) startScroll(q *esReq, r *esSearchReq, keep string) error {
-	ttl, err := parseESDuration(keep)
-	if err != nil {
-		return esErr(400, "illegal_argument_exception", "failed to parse [scroll] with value [%s]", keep)
-	}
-	size := r.size
-	// every hit: a scroll pages through all of them, however many
-	r.from, r.size, r.scrollAll = 0, math.MaxInt32, true
-	if r.trackTotal != false {
-		r.trackTotal = true
-	}
-	res, err := a.runSearch(q.ctx, q.vars["index"], q.resolveOpts(false, true), r)
-	if err != nil {
-		return err
-	}
-	hobj := res["hits"].(map[string]any)
-	all, _ := hobj["hits"].([]any)
-	s := &esScroll{hits: all, size: size, ttl: ttl, expiry: time.Now().Add(ttl), max: hobj["max_score"]}
-	id := base64.RawURLEncoding.EncodeToString([]byte("brief-scroll:" + randomHex(12)))
-	a.scroll.mu.Lock()
-	a.scroll.m[id] = s
-	a.scroll.mu.Unlock()
-	page := all[:min(size, len(all))]
-	s.pos = len(page)
-	hobj["hits"] = page
-	res["_scroll_id"] = id
-	return q.ok(osSearchOut(q, res))
-}
-
-func (a *esAPI) scrollNext(q *esReq) error {
-	body, _ := q.bodyMap()
-	id := q.vars["id"]
-	if s, ok := body["scroll_id"].(string); ok {
-		id = s
-	}
-	if id == "" {
-		id = q.param("scroll_id")
-	}
-	a.scroll.mu.Lock()
-	s := a.scroll.m[id]
-	now := time.Now()
-	for k, x := range a.scroll.m {
-		if now.After(x.expiry) {
-			delete(a.scroll.m, k)
-		}
-	}
-	if s != nil && now.After(s.expiry) {
-		s = nil
-	}
-	if s != nil {
-		if ka, ok := body["scroll"].(string); ok {
-			if d, err := parseESDuration(ka); err == nil {
-				s.ttl = d
-			}
-		}
-		s.expiry = now.Add(s.ttl)
-	}
-	a.scroll.mu.Unlock()
-	if s == nil {
-		return esErr(404, "search_context_missing_exception", "No search context found for id [%s]", id)
-	}
-	a.scroll.mu.Lock()
-	end := min(s.pos+s.size, len(s.hits))
-	page := s.hits[s.pos:end]
-	s.pos = end
-	a.scroll.mu.Unlock()
-	var total any = map[string]any{"value": len(s.hits), "relation": "eq"}
-	if q.boolParam("rest_total_hits_as_int", false) {
-		total = len(s.hits)
-	}
-	return q.ok(osSearchOut(q, map[string]any{"_scroll_id": id, "took": 0, "timed_out": false,
-		"_shards": map[string]any{"total": 1, "successful": 1, "skipped": 0, "failed": 0},
-		"hits":    map[string]any{"total": total, "max_score": s.max, "hits": page}}))
-}
-
-func (a *esAPI) clearScroll(q *esReq) error {
-	body, _ := q.bodyMap()
-	var ids []string
-	if id := q.vars["id"]; id != "" {
-		ids = strings.Split(id, ",")
-	}
-	for _, x := range asList(body["scroll_id"]) {
-		if s, ok := x.(string); ok {
-			ids = append(ids, s)
-		}
-	}
-	freed := 0
-	a.scroll.mu.Lock()
-	for _, id := range ids {
-		if id == "_all" {
-			freed += len(a.scroll.m)
-			a.scroll.m = map[string]*esScroll{}
-			continue
-		}
-		if a.scroll.m[id] != nil {
-			delete(a.scroll.m, id)
-			freed++
-		}
-	}
-	a.scroll.mu.Unlock()
-	if freed == 0 && len(ids) > 0 {
-		return q.json(404, map[string]any{"succeeded": true, "num_freed": 0})
-	}
-	return q.ok(map[string]any{"succeeded": true, "num_freed": freed})
-}
 
 // ---------------- field_caps, terms_enum ----------------
 

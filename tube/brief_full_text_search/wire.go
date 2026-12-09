@@ -213,14 +213,20 @@ type ESScanRPC struct {
 	ShardIx int      `json:"shard_ix" zid:"9"`          // shard index within the request (for _shard_doc)
 	Stats   []byte   `json:"stats,omitempty" zid:"10"`  // dfs: global term statistics JSON
 	DFS     bool     `json:"dfs,omitempty" zid:"11"`    // only gather term statistics
-	Scroll  bool     `json:"scroll,omitempty" zid:"12"`
-	OS      bool     `json:"os,omitempty" zid:"13"` // OpenSearch dialect: OpenSearch's scoring
+	// Scroll (with PIT): the shard keeps the search's matches, sorted,
+	// as light references in the PIT (a scroll cursor), and answers the
+	// first Size; Next: the next Size of them, loaded as of the PIT
+	Scroll bool `json:"scroll,omitempty" zid:"12"`
+	OS     bool `json:"os,omitempty" zid:"13"` // OpenSearch dialect: OpenSearch's scoring
 	// Restrict is the user's document- and field-level security on the
 	// index (osSecRestrict JSON); empty: none
 	Restrict []byte `json:"restrict,omitempty" zid:"14"`
 	// Aggs: the search's aggregations (JSON), which the shard collects
 	// over its matches as partial results (es_aggs_part.go); empty: none
 	Aggs []byte `json:"aggs,omitempty" zid:"15"`
+	Next bool   `json:"next,omitempty" zid:"16"`
+	// KeepMs, with Next: the scroll's keep-alive, which the PIT then has
+	KeepMs int64 `json:"keep_ms,omitempty" zid:"17"`
 }
 
 type ESScanResp struct {

@@ -221,33 +221,44 @@ func osTokenName(v any) string {
 // openPitToken opens a PIT on every shard of the request's index
 // expression and registers it.
 func (a *esAPI) openPitToken(q *esReq, ttl time.Duration) (*esPitEntry, int, error) {
-	st, err := a.state(q.ctx)
+	tok, err := a.openPitShards(q.ctx, q.vars["index"], q.resolveOpts(false, true), ttl)
 	if err != nil {
 		return nil, 0, err
 	}
-	targets, names, err := a.targetsFor(q.ctx, st, q.vars["index"], q.resolveOpts(false, true), nil)
+	return a.pits.add(encodePit(tok), time.Now(), ttl), len(tok.Shards), nil
+}
+
+// openPitShards opens a PIT on every shard of an index expression,
+// unregistered (a scroll's own PIT is not listed among the PITs).
+func (a *esAPI) openPitShards(ctx context.Context, expr string, o resolveOpts, ttl time.Duration) (*pitToken, error) {
+	st, err := a.state(ctx)
 	if err != nil {
-		return nil, 0, err
+		return nil, err
+	}
+	targets, names, err := a.targetsFor(ctx, st, expr, o, nil)
+	if err != nil {
+		return nil, err
 	}
 	tok := &pitToken{Indices: names}
 	for _, t := range targets {
 		k := ShardKey{t.index, t.shard}
 		var resp ESPitResp
 		var node string
-		err := a.n.withRetry(q.ctx, func(v *view) error {
+		err := a.n.withRetry(ctx, func(v *view) error {
 			p, err := primaryOf(v, k)
 			if err != nil {
 				return err
 			}
 			node = p
-			return a.n.call(q.ctx, p, "espit", &ESPitRPC{Shard: k, Open: true, TTLms: ttl.Milliseconds()}, &resp)
+			return a.n.call(ctx, p, "espit", &ESPitRPC{Shard: k, Open: true, TTLms: ttl.Milliseconds()}, &resp)
 		})
 		if err != nil {
-			return nil, 0, err
+			a.closePitToken(ctx, tok)
+			return nil, err
 		}
 		tok.Shards = append(tok.Shards, pitShard{Index: t.index, Shard: t.shard, Node: node, ID: resp.ID})
 	}
-	return a.pits.add(encodePit(tok), time.Now(), ttl), len(targets), nil
+	return tok, nil
 }
 
 // closePitToken closes a PIT's shard snapshots, returning how many were

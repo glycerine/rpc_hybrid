@@ -38,6 +38,9 @@ type esLocalPit struct {
 	// ES definition, or it could not be pinned): searches under the PIT
 	// read it (pitViewOf)
 	r index.IndexReader
+	// cursor: a scroll's remaining matches on this shard (es_scroll.go);
+	// nil for a PIT that is not a scroll's
+	cursor *esScrollCursor
 }
 
 // release lets go of the pinned snapshot.
@@ -380,6 +383,9 @@ func sortScored(keys []esSortKey, hs []scoredDoc) {
 
 func esScanShard(ctx context.Context, n *Node, lr *localReplica, q *ESScanRPC) (*ESScanResp, error) {
 	n.sweepPits()
+	if q.Scroll && q.Next {
+		return scrollNextShard(n, lr, q)
+	}
 	if countsEverything(q) {
 		// every document, and none wanted: the store's count, without
 		// the corpus (a decoded copy of every source, kept)
@@ -501,7 +507,12 @@ func esScanShard(ctx context.Context, n *Node, lr *localReplica, q *ESScanRPC) (
 		b, ok := shardAggParts(c, q, hits)
 		resp.Aggs, resp.NoAggs = b, !ok
 	}
-	if q.Size >= 0 {
+	if q.Scroll && q.PIT != "" {
+		sortScored(c.sort, hits)
+		if hits, err = keepScrollCursor(n, lr, q, hits); err != nil {
+			return nil, err
+		}
+	} else if q.Size >= 0 {
 		sortScored(c.sort, hits)
 		if len(hits) > q.Size {
 			hits = hits[:q.Size]
