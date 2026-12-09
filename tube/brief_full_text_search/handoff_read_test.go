@@ -227,3 +227,34 @@ func TestHandoff_DeposedPrimaryOpensNoPit(t *testing.T) {
 	}
 	t.Fatalf("the deposed primary opened a point in time of %d docs without the acknowledged write", len(docs))
 }
+
+// A primary's CAS that joins a backup can take effect without the primary
+// learning it: the answer is lost, and the primary acts on its old view
+// until it reloads the record. Every in-sync replica of the record may
+// be made primary, so the primary must not acknowledge a write without
+// the backup it asked to join.
+func TestHandoff_JoinCASAnswerLost(t *testing.T) {
+	h := newReplHarness(t, fastTiming())
+	h.mustWrite("a", idx("x"))
+	h.net.Partition("a", "c")
+	h.mustWrite("a", idx("y")) // c is shrunk out
+	if h.cfg().IsInSync("c") {
+		t.Fatal("c should have been shrunk")
+	}
+	// c catches up and a joins it: the CAS lands, its answer is lost,
+	// and neither a nor b reloads the record
+	h.setStale("a", true)
+	h.setStale("b", true)
+	h.envs["a"].loseReply.Store(true)
+	h.net.Heal()
+	eventually(t, "c is in sync in the record", func() bool { return h.cfg().IsInSync("c") })
+	h.net.Partition("a", "c")
+	if _, err := h.write("a", time.Second, idx("w")); err != nil {
+		return // not acknowledged
+	}
+	for _, n := range h.cfg().InSync {
+		if !h.has(n, "w") {
+			t.Fatalf("a acknowledged a write that in-sync replica %s lacks: a failover to it loses the write", n)
+		}
+	}
+}

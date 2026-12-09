@@ -34,6 +34,9 @@ type testEnv struct {
 	h       *replHarness
 	self    NodeID
 	leaseOK atomic.Bool
+	// loseReply: a config CAS of this node takes effect, but its answer
+	// is lost
+	loseReply atomic.Bool
 }
 
 func (e *testEnv) Node(id NodeID) (NodeInfo, bool) { return NodeInfo{ID: id}, true }
@@ -45,6 +48,9 @@ func (e *testEnv) UpdateShardCfg(ctx context.Context, key ShardKey, mutate func(
 		return nil, err
 	}
 	go e.h.propagate()
+	if e.loseReply.Load() {
+		return nil, context.DeadlineExceeded
+	}
 	return rec, nil
 }
 
