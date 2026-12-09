@@ -1386,6 +1386,13 @@ func (s *Shard) InstallDocs(docs []DocRec) error {
 // carries the op records (gcp, lcp], with their before-images, and they
 // stay rollbackable. Without them (a giver that no longer has them) the
 // floor would have to sit above the GCP: refused.
+//
+// The pages were read while the giver went on writing, so a document
+// may be as any op in (the giver's LCP at the copy's beginning, lcp]
+// left it. The ops above the GCP are therefore applied here, in order,
+// each with the before-image the giver recorded (not this store's
+// document, which may already be the op's own result): the documents
+// are then exactly the giver's at lcp.
 func (s *Shard) FinishCopy(lcp, gcp uint64, term int64, above []OpRec) error {
 	gcp = min(gcp, lcp)
 	if uint64(len(above)) != lcp-gcp {
@@ -1402,7 +1409,7 @@ func (s *Shard) FinishCopy(lcp, gcp uint64, term int64, above []OpRec) error {
 	nm.KnownTerm, nm.SyncedTerm = max(nm.KnownTerm, term), term
 	err := s.commitMeta(&nm, func(tx *storeTx) error {
 		for i := range above {
-			if err := putOp(tx, &above[i]); err != nil {
+			if err := writeOp(tx, &above[i]); err != nil {
 				return err
 			}
 		}

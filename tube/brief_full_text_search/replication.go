@@ -1177,10 +1177,11 @@ func (r *Replica) fullCopy(p *pump, term int64) error {
 		}
 		return errStaleView // term changed; start over
 	}
+	gen := r.rc.Shard.Gen()
 	m := r.rc.Shard.Meta()
-	S, gcp := m.LCP, m.GCP
+	gcp := m.GCP
 	r.mu.Lock()
-	// Pinned at the GCP, not S: a page copy ships the ops above the GCP
+	// Pinned at the GCP: a page copy ships the ops above the GCP
 	// (FinishCopy), so they must still be in our op log at copy end.
 	p.copying, p.retain = true, gcp
 	r.mu.Unlock()
@@ -1207,8 +1208,15 @@ func (r *Replica) fullCopy(p *pump, term int64) error {
 			fmt.Fprintf(os.Stderr, "brief repl %s %v -> %s: page copy, the taker keeps the shard in memory: %v\n", r.rc.Self, r.rc.Key, p.peer, err)
 		}
 	}
+	// The pages are read while this primary goes on writing: each holds
+	// its documents as some write between the copy's beginning and its
+	// end left them. So the copy ends at S, our LCP read after the last
+	// page, at or above every write a page can hold; and the taker
+	// applies the ops (gcp, S] over the pages, with our before-images.
+	// Its store is then exactly ours at S, and what of it is above the
+	// GCP can be rolled back (TestHandoff_PageCopyKeepsNoUncommittedWrite).
 	r.pageCopies.Add(1)
-	if _, err := r.call(p.peer, &ReplicateReq{Term: term, GCP: gcp, Kind: KindCopyBegin, CopyLCP: S}); err != nil {
+	if _, err := r.call(p.peer, &ReplicateReq{Term: term, GCP: gcp, Kind: KindCopyBegin, CopyLCP: m.LCP}); err != nil {
 		return err
 	}
 	after := ""
@@ -1230,12 +1238,18 @@ func (r *Replica) fullCopy(p *pump, term int64) error {
 			break
 		}
 	}
+	S := r.rc.Shard.Meta().LCP
 	above, err := r.rc.Shard.OpsFrom(gcp+1, int(S-gcp), 1<<62)
 	if err != nil && !(S == gcp && errors.Is(err, ErrOpsTruncated)) {
 		return err
 	}
 	if S == gcp {
 		above = nil
+	}
+	// A newer primary may have replaced part of our log meanwhile (we are
+	// deposed): the pages then mix two histories, and are no copy.
+	if r.rc.Shard.Gen() != gen || r.rc.Shard.Meta().KnownTerm != term {
+		return errStaleView
 	}
 	resp, err := r.callT(p.peer, &ReplicateReq{Term: term, GCP: gcp, Kind: KindCopyEnd, CopyLCP: S, Ops: above}, copyFrameTimeout)
 	if err != nil {
@@ -1535,7 +1549,9 @@ func (r *Replica) handleFrame(ctx context.Context, req *ReplicateReq) (*Replicat
 			r.recNote(func(rec *RecoveryRec) { rec.Bytes += n; rec.BytesDone += n })
 		}
 	case KindCopyEnd:
-		if r.copyTo != req.Term || r.copyLCP != req.CopyLCP {
+		// the copy ends at the giver's LCP after its last page, at or
+		// above the one it began at
+		if r.copyTo != req.Term || req.CopyLCP < r.copyLCP {
 			return nil, errors.New("brief: copy end without a matching copy")
 		}
 		err = sh.FinishCopy(req.CopyLCP, req.GCP, req.Term, req.Ops)
