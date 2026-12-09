@@ -235,7 +235,7 @@ The version is pinned: it is the OSD that brief is tested with
 so a new OSD release cannot change what "brief osd" runs. Moving to a 
 newer OSD is a change to DefaultOSDImage, made once those tests pass on it.
 
-You can choose another with -image, for example if 3.11.0 gets published in the future
+You can choose another with -image. For example if 3.11.0 gets published in the future
 and you want to try it/see what it breaks, you could do:
 ~~~
 brief osd -image opensearchproject/opensearch-dashboards:3.11.0
@@ -251,4 +251,7 @@ and if docker doesn't have it, it runs docker pull <image> before starting.
    brief osd uses that copy and never checks for a newer one.
 
  * With -home {localOSDdir}, docker isn't used at all; it runs a local 
-   OpenSearch-Dashboards installation instead.
+   OpenSearch-Dashboards installation instead. You would have had to 
+   check that out previously with, for example, 
+   `git clone https://github.com/opensearch-project/OpenSearch-Dashboards`,
+   and then supply the path to the checkout as the argument to -home.
