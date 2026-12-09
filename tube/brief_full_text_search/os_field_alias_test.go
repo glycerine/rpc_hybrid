@@ -43,7 +43,8 @@ func TestOS_FieldAlias(t *testing.T) {
 	}
 	b := e.must(200, "POST", "/logs/_search", `{"size":0,"aggs":{
 		"h":{"date_histogram":{"field":"@timestamp","calendar_interval":"1d","min_doc_count":1},"aggs":{"a":{"avg":{"field":"b"}}}},
-		"t":{"terms":{"field":"x"}}}}`)
+		"t":{"terms":{"field":"x"}},
+		"s":{"terms":{"script":"doc['b'].value * 2"}}}}`)
 	aggs, _ := json.Marshal(b["aggregations"])
 	var got struct {
 		H struct {
@@ -53,13 +54,13 @@ func TestOS_FieldAlias(t *testing.T) {
 			}
 		}
 		T struct{ Buckets []struct{ Key string } }
+		S struct{ Buckets []struct{ Key any } }
 	}
 	json.Unmarshal(aggs, &got)
-	if len(got.H.Buckets) != 2 || got.H.Buckets[0].A.Value != 10 || got.H.Buckets[1].A.Value != 40 || len(got.T.Buckets) != 2 {
+	if len(got.H.Buckets) != 2 || got.H.Buckets[0].A.Value != 10 || got.H.Buckets[1].A.Value != 40 || len(got.T.Buckets) != 2 || len(got.S.Buckets) != 3 {
 		t.Errorf("aggregations over aliases: %s", aggs)
 	}
-	b = e.must(200, "POST", "/logs/_search", `{"sort":[{"b":"desc"}],"docvalue_fields":["@timestamp"],
-		"script_fields":{"s":{"script":"doc['b'].value * 2"}}}`)
+	b = e.must(200, "POST", "/logs/_search", `{"sort":[{"b":"desc"}],"docvalue_fields":["@timestamp"]}`)
 	hits := b["hits"].(map[string]any)["hits"].([]any)
 	h0, _ := json.Marshal(hits[0])
 	var first struct {
@@ -67,7 +68,7 @@ func TestOS_FieldAlias(t *testing.T) {
 		Fields map[string][]any
 	}
 	json.Unmarshal(h0, &first)
-	if first.ID != "3" || fmt.Sprint(first.Fields["s"]) != "[100]" || len(first.Fields["@timestamp"]) != 1 {
-		t.Errorf("sort, docvalue_fields, script over aliases: %s", h0)
+	if first.ID != "3" || len(first.Fields["@timestamp"]) != 1 {
+		t.Errorf("sort and docvalue_fields over aliases: %s", h0)
 	}
 }

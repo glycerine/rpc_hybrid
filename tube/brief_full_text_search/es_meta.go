@@ -257,6 +257,13 @@ func esFieldTable(mappings map[string]any) map[string]*esField {
 			if t, _ := f.Raw["path"].(string); t != "" && out[t] != nil {
 				cp := *out[t]
 				cp.Path = p
+				// its values are the target's
+				cp.Raw = map[string]any{"__runtime_source": t}
+				for k, v := range out[t].Raw {
+					if k != "__runtime_source" {
+						cp.Raw[k] = v
+					}
+				}
 				out[p] = &cp
 			}
 		}

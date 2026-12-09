@@ -2005,7 +2005,7 @@ func queryString(m map[string]any, simple bool) (esQuery, error) {
 		fields = []string{"*"}
 	}
 	defOp := strings.ToUpper(scalarString(m["default_operator"]))
-	p := &qsParser{toks: qsLex(text), fields: fields, and: defOp == "AND", simple: simple, analyzeWildcard: m["analyze_wildcard"] == true}
+	p := &qsParser{aliases: queryAliases(m), toks: qsLex(text), fields: fields, and: defOp == "AND", simple: simple, analyzeWildcard: m["analyze_wildcard"] == true}
 	q, err := p.parseOr()
 	if err != nil {
 		if simple {
@@ -2098,6 +2098,7 @@ func qsLex(s string) []qsTok {
 }
 
 type qsParser struct {
+	aliases         map[string]string // field aliases, field:value resolved by them
 	toks            []qsTok
 	pos             int
 	fields          []string
@@ -2233,7 +2234,7 @@ func (p *qsParser) parseUnary() (esQuery, error) {
 	}
 	fields := p.fields
 	if t.kind == "field" {
-		fields = []string{t.text}
+		fields = []string{aliasName(t.text, p.aliases)}
 		p.pos++
 		t = p.peek()
 		if t == nil {

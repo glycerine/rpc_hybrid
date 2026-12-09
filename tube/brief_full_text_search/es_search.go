@@ -418,6 +418,19 @@ func (a *esAPI) runSearch(ctx context.Context, expr string, o resolveOpts, r *es
 	if err := a.spBegin(ctx, st, names, r); err != nil {
 		return nil, err
 	}
+	{
+		var ms []map[string]any
+		seen := map[string]bool{}
+		for _, t := range targets {
+			if !seen[t.index] {
+				seen[t.index] = true
+				if d := st.defs[t.index]; d != nil {
+					ms = append(ms, d.Mappings)
+				}
+			}
+		}
+		r.resolveFieldAliases(searchFieldAliases(ms))
+	}
 	if len(targets) == 0 {
 		// ES compiles scripts and runs aggregations per shard: with no
 		// shard there is neither, only this (capture: Kibana's Fleet probes)
