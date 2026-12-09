@@ -385,10 +385,12 @@ func esTokenizeInto(a *esAnalyzer, input []byte, slab []analysis.Token, ts analy
 	i := 0
 	for k := 0; k < len(sc.bounds); k += 2 {
 		if sc.bounds[k] == sc.bounds[k+1] {
-			continue
+			continue // a stop word: no term, but its position is kept
 		}
 		term := sc.buf[sc.bounds[k]:sc.bounds[k+1]]
-		slab[i] = analysis.Token{Term: append(slab[i].Term[:0], term...), Position: i + 1, Type: analysis.AlphaNumeric}
+		// positions count stop words, as the engine's tokens (esStopGap)
+		// and ES's do: a phrase check reads them (esFieldIx.positions)
+		slab[i] = analysis.Token{Term: append(slab[i].Term[:0], term...), Position: k/2 + 1, Type: analysis.AlphaNumeric}
 		ts = append(ts, &slab[i])
 		i++
 	}

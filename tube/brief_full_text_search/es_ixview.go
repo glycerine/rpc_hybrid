@@ -6,13 +6,15 @@ package brief
 // See the header of es_http.go.
 
 import (
-	"regexp"
-	"sync/atomic"
 	"context"
+	"github.com/glycerine/bleve/v2/document"
 	"math"
 	"reflect"
+	"regexp"
+	"slices"
 	"sort"
 	"strings"
+	"sync/atomic"
 
 	index "github.com/blevesearch/bleve_index_api"
 )
@@ -78,6 +80,30 @@ type esFieldIx struct {
 	post     map[string]*esPostings
 	// pat: the documents holding a term a pattern matches (matching)
 	pat map[string][]int32
+	// pos: each term's positions in each document (positions)
+	pos map[string]*esPositions
+}
+
+// esPositions is a term's positions in the field: for each document
+// (bleve numbers, ascending) holding it, its positions (1-based,
+// counting stop words, ascending) are pos[off[i]:off[i+1]]; an empty
+// run means unknown (no term vectors: the document was indexed before
+// them; or the field has several values, which a phrase cannot span).
+type esPositions struct {
+	docs []int32
+	off  []int32
+	pos  []int32
+}
+
+// of is the term's positions in document num, and whether they are
+// known; nil, true if the document does not hold the term.
+func (p *esPositions) of(num int32) ([]int32, bool) {
+	i := sort.Search(len(p.docs), func(i int) bool { return p.docs[i] >= num })
+	if i == len(p.docs) || p.docs[i] != num {
+		return nil, true
+	}
+	ps := p.pos[p.off[i]:p.off[i+1]]
+	return ps, len(ps) > 0
 }
 
 // esPostings is a term's postings: bleve document numbers, ascending,
@@ -411,6 +437,112 @@ func (fx *esFieldIx) matching(prefix string, re *regexp.Regexp) ([]int32, bool) 
 	}
 	fx.pat[key] = out
 	return out, true
+}
+
+// positions reads the term's positions in every document of the field
+// holding it, from the index's term vectors, once a search.
+func (fx *esFieldIx) positions(term string) *esPositions {
+	if p, ok := fx.pos[term]; ok {
+		return p
+	}
+	tfr, err := fx.v.r.TermFieldReader(context.Background(), []byte(term), fx.path, false, false, true)
+	if err != nil {
+		return nil
+	}
+	defer tfr.Close()
+	n := tfr.Count()
+	if n > math.MaxInt32 {
+		return nil
+	}
+	p := &esPositions{docs: make([]int32, 0, n), off: make([]int32, 1, n+1)}
+	var tf *index.TermFieldDoc
+	for {
+		tf, err = tfr.Next(tf)
+		if err != nil {
+			return nil
+		}
+		if tf == nil {
+			break
+		}
+		num := tf.ID.Value()
+		if num > math.MaxInt32 {
+			return nil
+		}
+		start := len(p.pos)
+		for _, v := range tf.Vectors {
+			if len(v.ArrayPositions) > 0 || v.Pos > math.MaxInt32 {
+				p.pos = p.pos[:start] // several values: unknown
+				break
+			}
+			p.pos = append(p.pos, int32(v.Pos))
+		}
+		ps := p.pos[start:]
+		sort.Slice(ps, func(i, j int) bool { return ps[i] < ps[j] })
+		p.docs = append(p.docs, int32(num))
+		p.off = append(p.off, int32(len(p.pos)))
+	}
+	if fx.pos == nil {
+		fx.pos = map[string]*esPositions{}
+	}
+	fx.pos[term] = p
+	return p
+}
+
+// phraseToks is a document's tokens for checking the phrase qp
+// (phraseTerms: it begins and ends with a word) from the index's
+// positions: each of qp's words at its positions, "" at every other
+// position up to the last of them (a match ends on one of its words, so
+// none lies past it), and the field's length. phraseFreq finds in them
+// what it finds in the document's tokens. False when the index cannot
+// tell: the view does not hold this version of the document, a word's
+// positions are unknown, or the field may have been analyzed in chunks
+// (a stop word ending a chunk loses its position).
+func (e *esEnv) phraseToks(d *esDoc, field string, qp []string) ([]string, int, bool) {
+	if d.num == 0 || e.hl != nil || d.rec == nil || d.rec.Source == nil || len(d.rec.Source) > document.AnalyzeChunkBytes {
+		return nil, 0, false
+	}
+	fx := e.ix.field(e, field, true)
+	if fx == nil {
+		return nil, 0, false
+	}
+	type termPos struct {
+		t  string
+		ps []int32
+	}
+	var got []termPos
+	last := int32(0)
+	for _, t := range qp {
+		if t == esStopGap || slices.ContainsFunc(got, func(x termPos) bool { return x.t == t }) {
+			continue
+		}
+		p := fx.positions(t)
+		if p == nil {
+			return nil, 0, false
+		}
+		ps, ok := p.of(d.num - 1)
+		if !ok {
+			return nil, 0, false
+		}
+		if ps == nil {
+			return []string{}, 0, true // a word missing: no match
+		}
+		got = append(got, termPos{t, ps})
+		last = max(last, ps[len(ps)-1])
+	}
+	if len(got) == 0 {
+		return nil, 0, false
+	}
+	_, dl, ok := e.termStats(d, field, got[0].t)
+	if !ok || dl < 0 {
+		return nil, 0, false
+	}
+	toks := make([]string, last)
+	for _, tp := range got {
+		for _, p := range tp.ps {
+			toks[p-1] = tp.t
+		}
+	}
+	return toks, dl, true
 }
 
 // has32 reports whether the ascending list l holds x.

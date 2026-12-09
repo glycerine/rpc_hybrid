@@ -99,8 +99,15 @@ func esBleveDoc(id string, src map[string]any, fields map[string]*esField) *docu
 			continue
 		}
 		if isText(f) {
-			for _, v := range vals {
-				tf := document.NewTextFieldCustom(p, nil, []byte(scalarString(v)), index.IndexField, f.indexAnalyzer().ana)
+			// with term vectors: each term's positions, for phrases
+			// (esFieldIx.positions). The values of a field of several
+			// take array positions, which a phrase cannot span.
+			for i, v := range vals {
+				var ap []uint64
+				if len(vals) > 1 {
+					ap = []uint64{uint64(i)}
+				}
+				tf := document.NewTextFieldCustom(p, ap, []byte(scalarString(v)), index.IndexField|index.IncludeTermVectors, f.indexAnalyzer().ana)
 				tf.PackLocations()
 				doc.AddField(tf)
 			}

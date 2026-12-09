@@ -1695,6 +1695,12 @@ func matchQuery(kind string, fields []string, p map[string]any) (esQuery, error)
 			switch kind {
 			case "match_phrase", "match_phrase_prefix":
 				prefix := kind == "match_phrase_prefix"
+				if !prefix && dl < 0 {
+					// the phrase's words' positions, from the index
+					if pt, pdl, ok := e.phraseToks(d, field, qp); ok {
+						toks, dl = pt, pdl
+					}
+				}
 				freq := phraseFreq(tokens(), qp, slop, prefix)
 				if freq == 0 {
 					return false, 0
