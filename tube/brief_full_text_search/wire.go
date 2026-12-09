@@ -132,7 +132,7 @@ type ReplicateReq struct {
 	Docs    []DocRec `json:"docs,omitempty" zid:"7"`
 	CopyLCP uint64   `json:"copy_lcp,omitempty" zid:"8"`
 	UUID    string   `json:"uuid,omitempty" zid:"9"`  // index incarnation; replicas reject a mismatch
-	File    string   `json:"file,omitempty" zid:"10"` // KindFileBegin: the giver's jsync service name
+	File    string   `json:"file,omitempty" zid:"10"` // KindFile*: the giver's jsync service name, one per try at a copy by files
 	// CopyID names one try at a copy by pages, in each of its frames: the
 	// id the taker offered in its last Hello answer (ReplicateResp.Copy).
 	// A frame of another try is no part of the copy.

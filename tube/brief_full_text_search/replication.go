@@ -1286,7 +1286,7 @@ func (r *Replica) fileCopy(p *pump, term int64) error {
 		return err
 	}
 	abort := func() {
-		r.call(p.peer, &ReplicateReq{Term: term, Kind: KindFileAbort})
+		r.call(p.peer, &ReplicateReq{Term: term, Kind: KindFileAbort, File: giver})
 	}
 	// a taker that cannot read this store's records (an older binary:
 	// MaxFormat 0) gets pages, which carry sources inline
@@ -1334,7 +1334,7 @@ func (r *Replica) fileCopy(p *pump, term int64) error {
 		abort()
 		return fmt.Errorf("brief: file copy push to %s: %w", p.peer, err)
 	}
-	resp, err = r.callT(p.peer, &ReplicateReq{Term: term, GCP: sh.Meta().GCP, Kind: KindFileEnd, CopyLCP: img.LCP}, copyFrameTimeout)
+	resp, err = r.callT(p.peer, &ReplicateReq{Term: term, GCP: sh.Meta().GCP, Kind: KindFileEnd, CopyLCP: img.LCP, File: giver}, copyFrameTimeout)
 	if err != nil {
 		return err
 	}
@@ -1524,7 +1524,11 @@ func (r *Replica) handleFrame(ctx context.Context, req *ReplicateReq) (*Replicat
 		}
 		return &ReplicateResp{LCP: m.LCP, Activity: stagingActivity(r.fileStaging)}, nil
 	case KindFileEnd:
-		if r.fileStaging == "" || r.fileTerm != req.Term {
+		// of the try whose files this replica is taking (File names it),
+		// not a late frame of an earlier one: that would install what has
+		// arrived so far of the later image
+		// (TestFileCopy_LateEndOfEarlierTryIsRefused)
+		if r.fileStaging == "" || r.fileTerm != req.Term || r.fileGiver != req.File {
 			return nil, errors.New("brief: file copy end without a matching begin")
 		}
 		staging := r.fileStaging
@@ -1546,7 +1550,9 @@ func (r *Replica) handleFrame(ctx context.Context, req *ReplicateReq) (*Replicat
 		}
 		return &ReplicateResp{LCP: lcp}, nil
 	case KindFileAbort:
-		r.dropFileCopyLocked()
+		if r.fileGiver == req.File && r.fileTerm == req.Term {
+			r.dropFileCopyLocked()
+		}
 		return &ReplicateResp{LCP: m.LCP}, nil
 	case KindCopyBegin:
 		// Only the copy this replica offered in its last Hello answer: a
