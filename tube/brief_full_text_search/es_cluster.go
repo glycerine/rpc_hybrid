@@ -1283,7 +1283,7 @@ func (a *esAPI) postAliases(q *esReq) error {
 		return esErr(400, "action_request_validation_exception", "Validation Failed: 1: no actions;")
 	}
 	if err := a.applyAliasActions(q.ctx, acts); err != nil {
-		return err
+		return osAliasErr(q, err)
 	}
 	if q.os {
 		return q.ok(map[string]any{"acknowledged": true}) // OpenSearch has no "errors" here
@@ -1361,7 +1361,7 @@ func (a *esAPI) putAlias(q *esReq) error {
 		add[k] = v
 	}
 	if err := a.applyAliasActions(q.ctx, []any{map[string]any{"add": add}}); err != nil {
-		return err
+		return osAliasErr(q, err)
 	}
 	return q.ack()
 }
@@ -1802,3 +1802,20 @@ var esBuiltinILM = func() map[string][]byte {
 
 //go:embed es_builtin_ilm.json
 var esBuiltinILMJSON []byte
+
+// osAliasErr gives an alias action's refusal OpenSearch's wording, on
+// an OpenSearch request (Elasticsearch 8 has data streams in it, and no
+// index fields).
+func osAliasErr(q *esReq, err error) error {
+	e, ok := err.(*esError)
+	if !ok || e.Type != "invalid_alias_name_exception" {
+		return err
+	}
+	if !q.os {
+		delete(e.Extra, "index")
+		delete(e.Extra, "index_uuid")
+		return e
+	}
+	e.Reason = fmt.Sprintf("Invalid alias name [%s], an index exists with the same name as the alias", e.Extra["index"])
+	return e
+}

@@ -1037,6 +1037,17 @@ func (a *esAPI) applyAliasActions(ctx context.Context, actions []any) error {
 			acts = append(acts, x)
 		}
 	}
+	// an add is checked against the indices left once the request's
+	// remove_index actions are done, wherever they come in it (as
+	// OpenSearch does: an index can become an alias of the same name)
+	removed := map[string]bool{}
+	for _, x := range acts {
+		if x.kind == "remove_index" {
+			for _, n := range x.idx {
+				removed[n] = true
+			}
+		}
+	}
 	var removeIdx []string
 	err = a.esUpdate(ctx, esAliases, func(cur []byte) ([]byte, error) {
 		set := aliasSet{}
@@ -1048,8 +1059,13 @@ func (a *esAPI) applyAliasActions(ctx context.Context, actions []any) error {
 			switch x.kind {
 			case "add":
 				for _, al := range x.alias {
-					if st.defs[al] != nil {
-						return nil, esErr(400, "invalid_alias_name_exception", "Invalid alias name [%s]: an index or data stream exists with the same name as the alias", al)
+					if st.defs[al] != nil && !removed[al] {
+						uuid := "_na_"
+						if m := st.indices[al]; m != nil {
+							uuid = m.UUID
+						}
+						return nil, esErr(400, "invalid_alias_name_exception", "Invalid alias name [%s]: an index or data stream exists with the same name as the alias", al).
+							with("index", al).with("index_uuid", uuid)
 					}
 					for _, n := range x.idx {
 						if set[al] == nil {
