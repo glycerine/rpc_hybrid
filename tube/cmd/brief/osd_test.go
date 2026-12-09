@@ -235,12 +235,12 @@ func osdOnBrief(t *testing.T, core bool, home, image string) {
 		"index": "opensearch_dashboards_sample_data_flights",
 		"body": map[string]any{
 			"size": 500, "version": true, "sort": []any{map[string]any{"timestamp": map[string]any{"order": "desc", "unmapped_type": "boolean"}}},
-			"aggs":             map[string]any{"2": map[string]any{"date_histogram": map[string]any{"field": "timestamp", "fixed_interval": "3h", "time_zone": "UTC", "min_doc_count": 1}}},
-			"stored_fields":    []any{"*"},
-			"docvalue_fields":  []any{map[string]any{"field": "timestamp", "format": "date_time"}},
-			"_source":          map[string]any{"excludes": []any{}},
-			"query":            map[string]any{"bool": map[string]any{"filter": []any{map[string]any{"range": map[string]any{"timestamp": map[string]any{"gte": "now-60d", "lte": "now+60d", "format": "strict_date_optional_time"}}}}, "must": []any{map[string]any{"query_string": map[string]any{"query": "Carrier:\"Logstash Airways\"", "analyze_wildcard": true}}}}},
-			"highlight":        map[string]any{"pre_tags": []any{"@opensearch-dashboards-highlighted-field@"}, "post_tags": []any{"@/opensearch-dashboards-highlighted-field@"}, "fields": map[string]any{"*": map[string]any{}}, "fragment_size": 2147483647},
+			"aggs":            map[string]any{"2": map[string]any{"date_histogram": map[string]any{"field": "timestamp", "fixed_interval": "3h", "time_zone": "UTC", "min_doc_count": 1}}},
+			"stored_fields":   []any{"*"},
+			"docvalue_fields": []any{map[string]any{"field": "timestamp", "format": "date_time"}},
+			"_source":         map[string]any{"excludes": []any{}},
+			"query":           map[string]any{"bool": map[string]any{"filter": []any{map[string]any{"range": map[string]any{"timestamp": map[string]any{"gte": "now-60d", "lte": "now+60d", "format": "strict_date_optional_time"}}}}, "must": []any{map[string]any{"query_string": map[string]any{"query": "Carrier:\"Logstash Airways\"", "analyze_wildcard": true}}}}},
+			"highlight":       map[string]any{"pre_tags": []any{"@opensearch-dashboards-highlighted-field@"}, "post_tags": []any{"@/opensearch-dashboards-highlighted-field@"}, "fields": map[string]any{"*": map[string]any{}}, "fragment_size": 2147483647},
 		},
 	}})
 	if st != 200 || json.Unmarshal([]byte(body), &sr) != nil || len(sr.RawResponse.Hits.Hits) == 0 || len(sr.RawResponse.Aggregations["2"].Buckets) == 0 {

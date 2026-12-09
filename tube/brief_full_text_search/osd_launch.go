@@ -234,7 +234,7 @@ func (o *OSD) Status(ctx context.Context) (*OSDStatus, error) {
 	defer resp.Body.Close()
 	var r struct {
 		Status struct {
-			Overall struct{ State string }
+			Overall  struct{ State string }
 			Statuses []struct {
 				ID, State, Message string
 			}
