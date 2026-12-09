@@ -183,7 +183,7 @@ brief webdemo -memonly # loaded with Brief's design documents as a demo
 
 # OSD 
 
-OSD is the Apach2 fork of Kibana.
+OSD is the open source (Apache2 licensed) fork of Kibana. It has evolved separately since 2021.
 
 If you have docker installed, you can launch the OpenSearchDashboard (OSD).
 

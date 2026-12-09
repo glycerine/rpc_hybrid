@@ -176,65 +176,8 @@ func freePort(t *testing.T) string {
 func osdOnBrief(t *testing.T, core bool, home, image string) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-
-	// Brief, on disk, behind the recording proxy
-	dataDir := t.TempDir()
-	startBrief := func() *brief.LocalCluster {
-		lc, err := brief.StartLocalCluster(ctx, brief.LocalClusterConfig{Nodes: 1, DataDir: dataDir, HTTPHost: "127.0.0.1"})
-		if err != nil {
-			t.Fatal(err)
-		}
-		return lc
-	}
-	lc := startBrief()
-	defer func() { lc.Close() }()
-	rp := &recordingProxy{}
-	rp.setTarget(lc.URLs[0])
-	pl, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
-	}
-	psrv := &http.Server{Handler: rp.handler()}
-	go psrv.Serve(pl)
-	defer psrv.Close()
-	backend := "http://" + pl.Addr().String()
-
-	// OSD, by brief osd
-	listen := freePort(t)
-	args := []string{"-backend", backend, "-listen", listen, "-no-pull", "-image", image, "-log", "-wait", "8m"}
-	if core {
-		args = append(args, "-core")
-	}
-	if home != "" {
-		args = append(args, "-home", home)
-	}
-	launch := func() (string, func()) {
-		octx, ocancel := context.WithCancel(ctx)
-		var osdLog bytes.Buffer
-		var logMu sync.Mutex
-		logw := writerFunc(func(b []byte) (int, error) { logMu.Lock(); defer logMu.Unlock(); return osdLog.Write(b) })
-		readyc := make(chan string, 1)
-		exited := make(chan int, 1)
-		go func() { exited <- osdCmd(octx, args, io.Discard, logw, func(u string) { readyc <- u }) }()
-		t0, n0 := time.Now(), len(rp.snapshot())
-		select {
-		case u := <-readyc:
-			t.Logf("OSD ready at %s in %v (%d calls to Brief)", u, time.Since(t0).Round(time.Second), len(rp.snapshot())-n0)
-			return u, func() {
-				ocancel()
-				select {
-				case <-exited:
-				case <-time.After(time.Minute):
-					t.Error("brief osd did not stop")
-				}
-			}
-		case code := <-exited:
-			ocancel()
-			logMu.Lock()
-			t.Fatalf("brief osd exited %d before OSD was ready; its log ends:\n%s\n%s", code, tail(osdLog.String(), 40), reportCalls(rp.snapshot()))
-		}
-		return "", nil
-	}
+	rig := newOSDRig(t, ctx, core, home, image)
+	rp, backend, launch := rig.rp, rig.backend, rig.launch
 	osdURL, stopOSD := launch()
 	stopped := false
 	defer func() {
@@ -333,9 +276,7 @@ func osdOnBrief(t *testing.T, core bool, home, image string) {
 	stopOSD()
 	stopped = true
 	nDash := len(dashes.SavedObjects)
-	lc.Close()
-	lc = startBrief()
-	rp.setTarget(lc.URLs[0])
+	rig.restartBrief()
 	osdURL, stopOSD = launch()
 	stopped = false
 	osd = &osdAPI{t: t, base: osdURL}
@@ -362,6 +303,87 @@ func osdOnBrief(t *testing.T, core bool, home, image string) {
 			t.Errorf("Brief answered %s %s with %d: %s\n  request: %s", c.method, c.path, c.status, c.resp, c.req)
 		}
 	}
+}
+
+// osdRig is a Brief node on disk, behind a recording proxy, and a way
+// to run OSD on it with brief osd.
+type osdRig struct {
+	t       *testing.T
+	ctx     context.Context
+	dataDir string
+	lc      *brief.LocalCluster
+	rp      *recordingProxy
+	backend string // the proxy's URL, which OSD is given
+	args    []string
+}
+
+func newOSDRig(t *testing.T, ctx context.Context, core bool, home, image string) *osdRig {
+	r := &osdRig{t: t, ctx: ctx, dataDir: t.TempDir(), rp: &recordingProxy{}}
+	r.startBrief()
+	t.Cleanup(func() { r.lc.Close() })
+	pl, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	psrv := &http.Server{Handler: r.rp.handler()}
+	go psrv.Serve(pl)
+	t.Cleanup(func() { psrv.Close() })
+	r.backend = "http://" + pl.Addr().String()
+	r.args = []string{"-backend", r.backend, "-listen", freePort(t), "-no-pull", "-image", image, "-log", "-wait", "8m"}
+	if core {
+		r.args = append(r.args, "-core")
+	}
+	if home != "" {
+		r.args = append(r.args, "-home", home)
+	}
+	return r
+}
+
+// startBrief starts the Brief node on the rig's data, and points the
+// proxy at it.
+func (r *osdRig) startBrief() {
+	lc, err := brief.StartLocalCluster(r.ctx, brief.LocalClusterConfig{Nodes: 1, DataDir: r.dataDir, HTTPHost: "127.0.0.1"})
+	if err != nil {
+		r.t.Fatal(err)
+	}
+	r.lc = lc
+	r.rp.setTarget(lc.URLs[0])
+}
+
+func (r *osdRig) restartBrief() {
+	r.lc.Close()
+	r.startBrief()
+}
+
+// launch runs OSD by brief osd until it is ready, returning its URL and
+// how to stop it.
+func (r *osdRig) launch() (string, func()) {
+	t, rp := r.t, r.rp
+	octx, ocancel := context.WithCancel(r.ctx)
+	var osdLog bytes.Buffer
+	var logMu sync.Mutex
+	logw := writerFunc(func(b []byte) (int, error) { logMu.Lock(); defer logMu.Unlock(); return osdLog.Write(b) })
+	readyc := make(chan string, 1)
+	exited := make(chan int, 1)
+	go func() { exited <- osdCmd(octx, r.args, io.Discard, logw, func(u string) { readyc <- u }) }()
+	t0, n0 := time.Now(), len(rp.snapshot())
+	select {
+	case u := <-readyc:
+		t.Logf("OSD ready at %s in %v (%d calls to Brief)", u, time.Since(t0).Round(time.Second), len(rp.snapshot())-n0)
+		return u, func() {
+			ocancel()
+			select {
+			case <-exited:
+			case <-time.After(time.Minute):
+				t.Error("brief osd did not stop")
+			}
+		}
+	case code := <-exited:
+		ocancel()
+		logMu.Lock()
+		t.Fatalf("brief osd exited %d before OSD was ready; its log ends:\n%s\n%s", code, tail(osdLog.String(), 40), reportCalls(rp.snapshot()))
+	}
+	return "", nil
 }
 
 type writerFunc func([]byte) (int, error)
