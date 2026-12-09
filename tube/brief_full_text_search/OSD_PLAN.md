@@ -84,8 +84,9 @@ takes, to be added to the test, and fixed where they fail:
 | 18 | Saved objects management: export, then import with overwrite (67 objects) | **DONE** 7b4a8932 |
 | 19 | Dev Tools console: a proxied `_count`; filter value suggestions too | **DONE** 7b4a8932 |
 | 20 | OSD and Brief restart on persisted Brief data: all dashboards still there, no re-migration, Web Traffic and Discover render | **DONE** 7b4a8932 |
-| 20b | A version upgrade migration (an older OSD's `.kibana`, migrated by a newer OSD). This needs two OSD versions locally. | **TODO** |
-| 22 | Script compile errors in a search: answer `search_phase_execution_exception` with the `script_exception` as root cause and per-shard failure, as OpenSearch does (sort, script_fields, aggs, runtime fields). | **TODO** |
+| 20b | A version upgrade migration (an older OSD's `.kibana`, migrated by a newer OSD). This needs two OSD versions locally; only 3.10.0 is installed, and tests do not pull images. | **TODO** (needs an older OSD image) |
+| 22 | Script errors in a search: `search_phase_execution_exception` "all shards failed" (400) with the `script_exception` as root cause, cause and each failed shard's reason, as OpenSearch does. A search pipeline's script runs on the coordinator and stays a bare `script_exception`, also as in OpenSearch. | **DONE** 16f6e6b9 (test), ccf0dcd3 |
+| 23 | Scroll stopped at 10000 hits (the result window); OpenSearch scrolls them all. OSD's saved-objects migration and export read `.kibana` by scroll, so a large `.kibana` would have lost objects. Found by copying the 14074-doc logs sample by scroll. | **DONE** 025332e5 (test), a9f4cf7d |
 | 21 | `search.max_buckets` (default 65535): over it, the search fails with OpenSearch's 503 `too_many_buckets_exception`. A histogram's fill of empty buckets stops at the limit, so the cap also bounds a request's memory. OpenSearch also counts on each shard while collecting, so it refuses some requests whose response would fit; Brief refuses every response over the limit. | **DONE** c718cb7d (test), 908af851 |
 
 ## 5. Cosmetic differences seen
