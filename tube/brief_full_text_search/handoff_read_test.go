@@ -198,3 +198,32 @@ func TestHandoff_NoOpWriteWaitsForCommit(t *testing.T) {
 		}
 	}
 }
+
+// A point in time is opened on the primary and holds every write
+// acknowledged before the open. A deposed primary that has not heard of
+// it must not open one: the new primary's writes are not in it.
+func TestHandoff_DeposedPrimaryOpensNoPit(t *testing.T) {
+	h := newReplHarness(t, fastTiming())
+	h.mustWrite("a", idx("before"))
+	h.setStale("a", true) // a never hears that it was deposed
+	h.net.Partition("a", "b")
+	h.net.Partition("a", "c")
+	h.setCfg(func(c *ShardCfg) *ShardCfg { n, _ := c.WithPrimary("b"); return n })
+	h.mustWrite("b", idx("after"))
+	n := &Node{}
+	lr := &localReplica{rep: h.reps["a"], sh: h.shards["a"], uuid: "u1"}
+	r, err := esPitShard(context.Background(), n, lr, &ESPitRPC{Shard: h.key, Open: true, TTLms: 60000})
+	if err != nil {
+		return // refused
+	}
+	docs, err := pitDocs(n, lr, r.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, d := range docs {
+		if d.ID == "after" {
+			return
+		}
+	}
+	t.Fatalf("the deposed primary opened a point in time of %d docs without the acknowledged write", len(docs))
+}
