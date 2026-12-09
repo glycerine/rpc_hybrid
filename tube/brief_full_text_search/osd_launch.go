@@ -24,8 +24,12 @@ import (
 // installation: a built distribution (bin/opensearch-dashboards) or a
 // source checkout that has been bootstrapped (yarn osd bootstrap).
 
-// DefaultOSDImage is the docker image StartOSD runs when no Home is given.
-const DefaultOSDImage = "opensearchproject/opensearch-dashboards:latest"
+// DefaultOSDImage is the docker image StartOSD runs when no Home is
+// given: the OSD version Brief is tested with (TestOSDOnBrief,
+// TestOSDUpgradeMigration), pinned so a new OSD release, or a later
+// docker pull of :latest, cannot change what brief osd runs. Moving to a
+// newer OSD is a change here, made once the tests pass on it.
+const DefaultOSDImage = "opensearchproject/opensearch-dashboards:3.10.0"
 
 // OSDConfig says how to run OSD.
 type OSDConfig struct {

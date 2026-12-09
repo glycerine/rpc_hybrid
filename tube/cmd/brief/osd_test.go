@@ -46,7 +46,7 @@ import (
 //	BRIEF_OSD_TEST=core,full  both
 //
 // It needs docker with the OSD image pulled (BRIEF_OSD_IMAGE, default
-// opensearchproject/opensearch-dashboards:latest: the test does not pull
+// brief.DefaultOSDImage, the pinned OSD version: the test does not pull
 // it), or BRIEF_OSD_HOME, a local OSD installation (as brief osd -home);
 // and Chrome (BRIEF_CHROME, default: found on the PATH) for the browser
 // part, skipped without it.

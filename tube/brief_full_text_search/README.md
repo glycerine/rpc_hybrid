@@ -190,7 +190,7 @@ If you have docker installed, you can launch the OpenSearchDashboard (OSD).
 Prepare by pulling down the OSD docker image with: 
 
 ~~~
-docker pull opensearchproject/opensearch-dashboards:latest
+docker pull opensearchproject/opensearch-dashboards:3.10.0
 ~~~
 
 and then launch OSD with
@@ -228,13 +228,18 @@ You have two other options:
 
 ## Q: which version of OSD is run?
 
-By default, "brief osd" uses the docker image opensearchproject/opensearch-dashboards:latest, 
-set as DefaultOSDImage in tube/brief_full_text_search/osd_launch.go:28.
+By default, "brief osd" uses the docker image opensearchproject/opensearch-dashboards:3.10.0, 
+set as DefaultOSDImage in tube/brief_full_text_search/osd_launch.go. 
+The version is pinned: it is the OSD that brief is tested with 
+(TestOSDOnBrief and TestOSDUpgradeMigration in tube/cmd/brief/osd_test.go), 
+so a new OSD release cannot change what "brief osd" runs. Moving to a 
+newer OSD is a change to DefaultOSDImage, made once those tests pass on it.
 
 You can choose another with -image, for example 
 ~~~
-brief osd -image opensearchproject/opensearch-dashboards:3.10.0
+brief osd -image opensearchproject/opensearch-dashboards:latest
 ~~~
+though brief may not have been tested with that version.
     
 When the image is missing, it pulls it: brief osd runs docker image inspect <image>, 
 and if docker doesn't have it, it runs docker pull <image> before starting.
@@ -242,15 +247,8 @@ and if docker doesn't have it, it runs docker pull <image> before starting.
  * With -no-pull it doesn't pull. It stops with: "docker has no image ... (docker pull ...)".
  
  * When the image is already there, it uses that copy and never checks 
-   for a newer one. So :latest means whatever version you last
-   pulled, which on this machine is OSD 3.10.0, the version all 
-   the tests ran against. Running 
-   
-~~~   
-docker pull opensearchproject/opensearch-dashboards:latest
-~~~
-
-yourself would move it to a newer OSD that brief hasn't been tested with.
+   for a newer one. With the pinned 3.10.0 tag that copy is always 
+   OSD 3.10.0.
 
  * With -home <dir>, docker isn't used at all; it runs a local 
    OpenSearch-Dashboards installation instead.
