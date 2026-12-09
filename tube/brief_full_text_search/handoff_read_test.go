@@ -283,3 +283,31 @@ func TestHandoff_BackupDropsLeaseBeforePageCopy(t *testing.T) {
 		t.Fatal("c serves reads from the store it emptied for a copy")
 	}
 }
+
+// A snapshot reads a shard as of a point on its primary, and holds every
+// write acknowledged before it began. A deposed primary that has not
+// heard of it must not open that point.
+func TestHandoff_DeposedPrimaryOpensNoSnapshot(t *testing.T) {
+	h := newReplHarness(t, fastTiming())
+	h.mustWrite("a", idx("before"))
+	h.setStale("a", true) // a never hears that it was deposed
+	h.net.Partition("a", "b")
+	h.net.Partition("a", "c")
+	h.setCfg(func(c *ShardCfg) *ShardCfg { n, _ := c.WithPrimary("b"); return n })
+	h.mustWrite("b", idx("after"))
+	n := &Node{reps: map[ShardKey]*localReplica{h.key: {rep: h.reps["a"], sh: h.shards["a"], uuid: "u1"}}}
+	req, err := encode(&SnapShardRPC{Shard: h.key, Op: SnapOpen})
+	if err != nil {
+		t.Fatal(err)
+	}
+	out, err := handleSnapShard(bg, n, "x", req)
+	if err != nil {
+		return // refused
+	}
+	var open SnapShardResp
+	if err := decode(out, &open); err != nil {
+		t.Fatal(err)
+	}
+	t.Fatalf("the deposed primary opened a snapshot at seq %d; the new primary has acknowledged through %d",
+		open.Seq, h.shards["b"].Meta().LCP)
+}
