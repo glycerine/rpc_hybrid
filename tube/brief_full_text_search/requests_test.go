@@ -87,6 +87,39 @@ func TestNames_BackupKeepsTheNamesOfTheOpsItTakes(t *testing.T) {
 	}
 }
 
+// A backup's stored floor may be above its primary's: it came with an
+// op the backup rolled back, and a floor is not rolled back. The
+// primary then lets a stray try through that the backup would have
+// refused. The backup takes the op and keeps its name, and the next
+// floor drops that name with the others under it.
+func TestNames_FloorDropsANameUnderTheStoredFloor(t *testing.T) {
+	bk := memShard(t)
+	// term 1: an op with floor 10, which the next primary does not have
+	_, ops := named(t, bk, 1, clientA, 10, 10, 0, create("a", "v", "1"))
+	if len(ops) != 1 {
+		t.Fatal("premise")
+	}
+	if err := bk.Resync(2, 1, nil, 0); err != nil {
+		t.Fatal(err)
+	}
+	// term 2: the primary, whose floor for the client is 0, took a stray
+	// try of serial 7, and then a write with floor 12
+	stray := OpRec{Seq: 1, Term: 2, Kind: KindIndex, DocID: "s", Version: 1, Source: src("v", "1"), Client: clientA, Serial: 7, Floor: 7}
+	if err := bk.ApplyReplica(2, []OpRec{stray}, 0); err != nil {
+		t.Fatal(err)
+	}
+	if !hasName(t, bk, clientA, 7) {
+		t.Fatal("the backup did not keep the name of an op it took")
+	}
+	next := OpRec{Seq: 2, Term: 2, Kind: KindIndex, DocID: "n", Version: 1, Source: src("v", "1"), Client: clientA, Serial: 12, Floor: 12}
+	if err := bk.ApplyReplica(2, []OpRec{next}, 0); err != nil {
+		t.Fatal(err)
+	}
+	if hasName(t, bk, clientA, 7) || !hasName(t, bk, clientA, 12) {
+		t.Fatalf("after floor 12: name of serial 7 kept %v (want dropped), of serial 12 kept %v (want kept)", hasName(t, bk, clientA, 7), hasName(t, bk, clientA, 12))
+	}
+}
+
 // An op that is rolled back takes its name with it: the write was not
 // acknowledged, and it is new to the next primary's log.
 func TestNames_NameGoesWithItsRolledBackOp(t *testing.T) {

@@ -184,7 +184,10 @@ func keepName(tx *storeTx, op *OpRec) error {
 		w = &WriterRec{}
 	}
 	if op.Floor > w.Floor {
-		if _, _, err := tx.DeleteRange(true, nameKey(op.Client, w.Floor), nameKey(op.Client, op.Floor), true, false); err != nil {
+		// all of them, not only those from the stored floor up: a backup
+		// takes the op of a stray try its primary let through, whose
+		// serial is under the floor this backup has stored
+		if _, _, err := tx.DeleteRange(true, "q/"+op.Client+"/", nameKey(op.Client, op.Floor), true, false); err != nil {
 			return err
 		}
 		w.Floor = op.Floor
