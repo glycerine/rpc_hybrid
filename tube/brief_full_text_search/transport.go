@@ -171,6 +171,7 @@ type MemNetwork struct {
 	drop      map[[2]NodeID]float64
 	rng       *rand.Rand
 	calls     map[string]int
+	after     func(from, to NodeID, method string) bool
 }
 
 func NewMemNetwork() *MemNetwork {
@@ -227,6 +228,23 @@ func (n *MemNetwork) SetDrop(a, b NodeID, p float64) {
 	n.mu.Unlock()
 }
 
+// SetAfterCall has f run after a call's handler has answered and before
+// the caller has the answer; if f returns true the answer is lost, and
+// the caller is told the node could not be reached. What a connection
+// that breaks after the request was served looks like.
+func (n *MemNetwork) SetAfterCall(f func(from, to NodeID, method string) bool) {
+	n.mu.Lock()
+	n.after = f
+	n.mu.Unlock()
+}
+
+func (n *MemNetwork) answerLost(from, to NodeID, method string) bool {
+	n.mu.Lock()
+	f := n.after
+	n.mu.Unlock()
+	return f != nil && f(from, to, method)
+}
+
 // Calls counts calls of method (delivered or not).
 func (n *MemNetwork) Calls(method string) int {
 	n.mu.Lock()
@@ -280,6 +298,9 @@ func (e *memEndpoint) Call(ctx context.Context, to NodeInfo, method string, req 
 	case <-ctx.Done():
 		return ctx.Err()
 	case r := <-ch:
+		if e.net.answerLost(e.id, to.ID, method) {
+			return fmt.Errorf("%w: the answer of %s from %s was lost", ErrUnreachable, method, to.ID)
+		}
 		return openEnvelope(r.b, resp)
 	}
 }
