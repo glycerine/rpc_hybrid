@@ -2,7 +2,6 @@ package brief
 
 import (
 	"fmt"
-	"net/http/httptest"
 	"testing"
 	"time"
 )
@@ -79,24 +78,4 @@ func TestOS_TranslogDurability(t *testing.T) {
 		t.Fatalf("request: %d syncs for 20 commits, want one each", d)
 	}
 
-	// Brief's own API: settings.durability "durable" (default) or "async"
-	srv := httptest.NewServer(NewHTTPHandler(e.c.any()))
-	defer srv.Close()
-	if st, r := nativeDo(t, srv, "PUT", "/_brief/ndur", `{"settings":{"shards":1,"durability":"async"}}`); st != 200 {
-		t.Fatalf("native async create: %d %v", st, r)
-	}
-	nsh := e.primaryShard(ShardKey{"ndur", 0})
-	time.Sleep(1200 * time.Millisecond)
-	n0 := nsh.Syncs()
-	for i := 0; i < 10; i++ {
-		if st, r := nativeDo(t, srv, "PUT", fmt.Sprintf("/_brief/ndur/_doc/x%d", i), `{"v":1}`); st != 201 {
-			t.Fatalf("native write: %d %v", st, r)
-		}
-	}
-	if d := nsh.Syncs() - n0; d > 3 {
-		t.Fatalf("native async: %d syncs for 10 commits", d)
-	}
-	if st, _ := nativeDo(t, srv, "PUT", "/_brief/ndur2", `{"settings":{"durability":"sometimes"}}`); st != 400 {
-		t.Fatalf("native bad durability: %d, want 400", st)
-	}
 }

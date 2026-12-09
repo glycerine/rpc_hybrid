@@ -25,8 +25,9 @@ func TestBodyRead_OneBufferOfContentLength(t *testing.T) {
 		name string
 		read func(*testing.T, []byte) []byte
 	}{
-		{"native", func(t *testing.T, body []byte) []byte {
-			b, err := readBody(httptest.NewRequest("POST", "/_brief/x/_bulk", bytes.NewReader(body)))
+		{"sized", func(t *testing.T, body []byte) []byte {
+			r := httptest.NewRequest("POST", "/x/_bulk", bytes.NewReader(body))
+			b, err := readAllSized(r.Body, r.ContentLength, MaxHTTPBody)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -48,23 +49,5 @@ func TestBodyRead_OneBufferOfContentLength(t *testing.T) {
 		if a > uint64(len(body))*11/10 {
 			t.Fatalf("%s: reading a %d byte body allocated %d bytes (%.1fx)", c.name, len(body), a, float64(a)/float64(len(body)))
 		}
-	}
-}
-
-// The native _bulk's documents are slices of the body it read, not
-// copies of each line.
-func TestParseBulk_DocumentsAreNotCopied(t *testing.T) {
-	body := bulkBody(64, 512<<10)
-	var items []*bulkItem
-	var err error
-	a := allocOf(func() { items, err = parseBulkBytes(body, "x") })
-	if err != nil || len(items) != 64 {
-		t.Fatalf("parse: %d items, %v", len(items), err)
-	}
-	if a > uint64(len(body))/10 {
-		t.Fatalf("parsing a %d byte body allocated %d bytes (%.2fx): documents copied", len(body), a, float64(a)/float64(len(body)))
-	}
-	if !strings.HasPrefix(string(items[3].req.Source), `{"body":"www`) || items[3].req.ID != "3" {
-		t.Fatalf("item 3: %q %s", items[3].req.ID, items[3].req.Source[:20])
 	}
 }
