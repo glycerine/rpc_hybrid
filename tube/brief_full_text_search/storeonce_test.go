@@ -118,8 +118,8 @@ func TestStore_ReadsInlineSources(t *testing.T) {
 }
 
 // Writing a large, already compact document copies its source not at
-// all: its S2-compressed form is all a write allocates (the compressor's
-// worst-case scratch is pooled, so warmed by a first large write), handed
+// all: its compressed form is all a write allocates (the codec's
+// encoder and scratch are the shard's, so warmed by a first large write), handed
 // to the store rather than copied into its batch or a write buffer. (On
 // disk: an in-memory store's file is heap memory and would count the
 // stored bytes themselves.)

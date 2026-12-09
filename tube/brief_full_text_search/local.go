@@ -18,15 +18,16 @@ import (
 // (file-backed when DataDir is set). It serves "brief serve -memonly" and
 // the web demo; production clusters use Tube (cmd/brief serve).
 type LocalClusterConfig struct {
-	Nodes    int
-	DataDir  string // "" = everything in memory
-	HTTPHost string // "" = no HTTP servers
-	HTTPPort int    // first node's port; node i uses HTTPPort+i; 0 = any free port
-	Timing   Timing
-	KeepOps  int         // ops each shard keeps below its truncation floor (0 = the default)
-	Replicas int         // copyset size (0 = min(3, Nodes))
-	ES       ESConfig    // the OpenSearch API's configuration (e.g. Security)
-	TLS      *tls.Config // serve HTTPS with it; nil = plain HTTP
+	Nodes       int
+	DataDir     string // "" = everything in memory
+	HTTPHost    string // "" = no HTTP servers
+	HTTPPort    int    // first node's port; node i uses HTTPPort+i; 0 = any free port
+	Timing      Timing
+	KeepOps     int         // ops each shard keeps below its truncation floor (0 = the default)
+	SourceCodec string      // how shards compress sources: "zstd:NN" or "s2" ("" zstd:07)
+	Replicas    int         // copyset size (0 = min(3, Nodes))
+	ES          ESConfig    // the OpenSearch API's configuration (e.g. Security)
+	TLS         *tls.Config // serve HTTPS with it; nil = plain HTTP
 }
 
 // LocalCluster is a running in-process cluster.
@@ -69,7 +70,7 @@ func StartLocalCluster(ctx context.Context, cfg LocalClusterConfig) (*LocalClust
 		id := fmt.Sprintf("n%d", i)
 		lc.Members.SetLive(id, true)
 		ncfg := NodeConfig{Info: NodeInfo{ID: id, Domain: fmt.Sprintf("rack%d", i%R)}, CP: lc.CP,
-			Transport: lc.Net.Endpoint(id), Membership: lc.Members.ForNode(id), Timing: cfg.Timing, KeepOps: cfg.KeepOps,
+			Transport: lc.Net.Endpoint(id), Membership: lc.Members.ForNode(id), Timing: cfg.Timing, KeepOps: cfg.KeepOps, SourceCodec: cfg.SourceCodec,
 			Planner: PlannerConfig{R: R, DelayedReplacement: 30 * time.Second},
 			Poll:    50 * time.Millisecond, CtlEvery: 100 * time.Millisecond, LeaseDur: 2 * time.Second}
 		if cfg.DataDir != "" {

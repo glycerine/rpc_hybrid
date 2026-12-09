@@ -48,6 +48,9 @@ type NodeConfig struct {
 	// source in its doc and op records), while a rolling upgrade may yet
 	// be rolled back. See ShardConfig.StoreFormat.
 	StoreFormat int
+	// SourceCodec is how the node's shards compress the sources they
+	// store: "zstd:NN" or "s2" ("" zstd:07). See ShardConfig.SourceCodec.
+	SourceCodec string
 	// SourceCacheBytes bounds the decoded sources searches keep for the
 	// next (es_source_cache.go; 0: 64 MB). The cache is the process's:
 	// the last node started sets it.
@@ -393,7 +396,7 @@ func (n *Node) reconcile(v *view) {
 		lr := n.reps[k]
 		n.mu.Unlock()
 		if lr == nil {
-			sh, err := OpenShard(ShardConfig{Key: k, UUID: w.meta.UUID, Dir: n.shardDir(k, w.meta.UUID), Mapping: w.meta.Mapping, KeepOps: n.cfg.KeepOps, StoreFormat: n.cfg.StoreFormat, ES: w.meta.ES})
+			sh, err := OpenShard(ShardConfig{Key: k, UUID: w.meta.UUID, Dir: n.shardDir(k, w.meta.UUID), Mapping: w.meta.Mapping, KeepOps: n.cfg.KeepOps, StoreFormat: n.cfg.StoreFormat, SourceCodec: n.cfg.SourceCodec, ES: w.meta.ES})
 			if err != nil {
 				log.Printf("brief %s: open %s: %v", self, k, err)
 				continue

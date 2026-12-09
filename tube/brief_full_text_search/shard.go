@@ -24,7 +24,6 @@ import (
 	"github.com/glycerine/bleve/v2/mapping"
 	"github.com/glycerine/greenpack/msgp"
 	"github.com/glycerine/yogadb"
-	"github.com/klauspost/compress/s2"
 )
 
 // Write operation types (WriteReq.Op).
@@ -95,6 +94,9 @@ type ShardConfig struct {
 	// newest). storeFormatInline keeps a store readable by binaries from
 	// before store-once, for a cluster that may yet be downgraded.
 	StoreFormat int
+	// SourceCodec is how sources are compressed: "zstd:NN" or "s2"
+	// ("" the default, zstd:07; source_codec.go).
+	SourceCodec string
 	// ES is the index's Elasticsearch definition (esIndexDef JSON), if
 	// it has one: its documents are then indexed as the ES engine
 	// indexes them (esBleveDoc), under its mappings (SetESDef updates).
@@ -143,7 +145,8 @@ type Shard struct {
 	syncEvery atomic.Int64 // time.Duration
 	meta      ShardMeta
 	db        *yogadb.FlexDB
-	s2buf     []byte // compressor scratch for sources written (compressSource), under mu
+	codec     *sourceCodec // compresses the sources written (cfg.SourceCodec)
+	cbuf      []byte       // its scratch (sourceCodec.compress), under mu
 	// dbmu guards the db handle itself: readers outside mu hold it shared;
 	// InstallDocStore holds it exclusively while it swaps the store.
 	// Lock order: imu, mu, dbmu.
@@ -250,11 +253,15 @@ func OpenShard(cfg ShardConfig) (*Shard, error) {
 	if cfg.IndexBatch <= 0 {
 		cfg.IndexBatch = 2000
 	}
+	codec, err := parseSourceCodec(cfg.SourceCodec)
+	if err != nil {
+		return nil, err
+	}
 	im, err := buildMapping(cfg.Mapping)
 	if err != nil {
 		return nil, err
 	}
-	s := &Shard{cfg: cfg, im: im, wake: make(chan struct{}, 1), closed: make(chan struct{}), progress: make(chan struct{}),
+	s := &Shard{cfg: cfg, im: im, codec: codec, wake: make(chan struct{}, 1), closed: make(chan struct{}), progress: make(chan struct{}),
 		images: make(chan struct{}, 1)}
 	s.SetESDef(cfg.ES)
 	ycfg := yogaConfig()
@@ -408,18 +415,18 @@ func getDocHead(g getter, id string) (*DocRec, error) {
 }
 
 // loadSource fills an out-of-line Source from its version record: the
-// bytes in v/<Seq> (S2-compressed, block format), or the file a FileRef
-// in f/<Seq> names (fileref.go).
+// bytes in v/<Seq> (compressed, its value type naming the codec:
+// source_codec.go), or the file a FileRef in f/<Seq> names (fileref.go).
 func loadSource(g getter, d *DocRec) error {
 	if d == nil || d.Source != nil {
 		return nil
 	}
-	v, found, _, _, err := g.Get(verKey(d.Seq))
+	v, found, vtyp, _, err := g.Get(verKey(d.Seq))
 	if err != nil {
 		return err
 	}
 	if found {
-		src, err := s2.Decode(nil, v)
+		src, err := decompressSource(v, vtyp)
 		if err != nil {
 			return fmt.Errorf("brief: source of doc %q version %d (seq %d): %w", d.ID, d.Version, d.Seq, err)
 		}
@@ -438,7 +445,7 @@ func loadSource(g getter, d *DocRec) error {
 
 // putSource stores the source d carries in its version record, unless
 // getDoc read it from there: its FileRef, for a version kept by path,
-// else its bytes, S2-compressed (block format).
+// else its bytes, compressed by the shard's codec (source_codec.go).
 func putSource(tx *storeTx, d *DocRec) error {
 	if d == nil || d.Source == nil || d.stored {
 		return nil
@@ -446,36 +453,9 @@ func putSource(tx *storeTx, d *DocRec) error {
 	if d.Ref != nil {
 		return putMsg(tx, refKey(d.Seq), d.Ref)
 	}
-	_, err := tx.Put(verKey(d.Seq), compressSource(d.Source, tx.s2buf), 0)
+	b, vtyp := tx.codec.compress(d.Source, tx.cbuf)
+	_, err := tx.Put(verKey(d.Seq), b, vtyp)
 	return err
-}
-
-// maxS2Scratch: the largest compressor scratch a shard keeps between
-// writes (s2buf).
-const maxS2Scratch = 32 << 20
-
-// compressSource is src in S2 block format, in a buffer of its own just
-// the compressed size. s2.Encode wants room for the worst case, more
-// than src, so it writes into *scratch first (the shard's s2buf: writes
-// run one at a time, under s.mu), which keeps the buffer for the next
-// write unless it is over maxS2Scratch.
-func compressSource(src []byte, scratch *[]byte) []byte {
-	need := s2.MaxEncodedLen(len(src))
-	if need < 0 {
-		need = len(src) + len(src)/4 + 64
-	}
-	var own []byte
-	if scratch == nil {
-		scratch = &own
-	}
-	if cap(*scratch) < need {
-		*scratch = make([]byte, need)
-	}
-	out := append([]byte(nil), s2.Encode((*scratch)[:need], src)...)
-	if cap(*scratch) > maxS2Scratch {
-		*scratch = nil
-	}
-	return out
 }
 
 // dropVersion deletes the version record of seq, v/ or f/.
@@ -621,7 +601,7 @@ func (s *Shard) isClosed() bool {
 func (s *Shard) update(fn func(tx *storeTx) error) error {
 	tx := newStoreTx(s.db)
 	tx.inline = s.cfg.StoreFormat == storeFormatInline
-	tx.s2buf = &s.s2buf
+	tx.codec, tx.cbuf = s.codec, &s.cbuf
 	if err := fn(tx); err != nil {
 		return err
 	}
@@ -1653,6 +1633,7 @@ func (s *Shard) Close() error {
 		s.dbmu.Lock()
 		s.db.Close()
 		s.dbmu.Unlock()
+		s.codec.close() // no writes now: s.closed
 	})
 	return err
 }

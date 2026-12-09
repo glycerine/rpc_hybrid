@@ -26,8 +26,9 @@ type storeTx struct {
 	pending map[string]pendingKV
 	// inline: write records in storeFormatInline (sources in them)
 	inline bool
-	// s2buf: the shard's compressor scratch (compressSource), or nil
-	s2buf *[]byte
+	// codec compresses sources put (putSource); cbuf is its scratch
+	codec *sourceCodec
+	cbuf  *[]byte
 }
 
 type pendingKV struct {
