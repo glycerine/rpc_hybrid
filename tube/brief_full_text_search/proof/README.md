@@ -38,7 +38,7 @@ Time is a natural number that only moves forward.
 | `frame p b` | backup `b` takes a frame from `p`: it adopts `p`'s writes, `p` learns it | `handleReplicate`, the pumps |
 | `grant p b` | a frame that also grants `b` a read lease | `grantLocked`, `takeLease` |
 | `commit p w` | `p` acknowledges `w` to the client | `waitInSync` returning in `processBatch` |
-| `want p b` | `p` starts counting `b` as in sync | `tryJoin`, before its CAS |
+| `want p b` | `p` starts counting `b`, which just answered, as in sync | `tryJoin`, before its CAS |
 | `join p b` | `p`'s CAS adds `b` to the in-sync set | `tryJoin` |
 | `control c` | any other change of the record | the controller's failover, drain, move flip, drop; a primary's `shrink` |
 | `refresh n` | `n` loads the record | `SetConfig` |
@@ -64,7 +64,9 @@ joining.
 2. **Commit rule** (PacificA). `p` acknowledges `w` only when every backup
    it needs took `w` in a frame of `p`'s current view (`commit`).
 3. **Join pending.** `p` counts `b` among the backups it needs from before
-   it sends the join CAS (`want`), until it loads a newer record.
+   it sends the join CAS (`want`), until it loads a newer record, and
+   starts to count it only when `b` answered a frame of `p`'s view less
+   than `B` ago. The CAS may then take effect at any time.
 4. **Read authority.** `p` serves reads only while every backup it needs
    took a frame of `p`'s current view less than `B` ago (`Auth`).
 5. **Leases need authority.** `p` grants a read lease only then, only to
@@ -73,8 +75,8 @@ joining.
 6. **Fence.** `p` acknowledges nothing before `2B` after the last frame
    it took itself, or after it restarted (`commit`: `lastAccept p + 2B ≤
    now`).
-7. **Fresh join.** `p` joins `b` only if `b` holds all of `p`'s writes and
-   took a frame less than `B` ago (`join`).
+7. **Join.** `p`'s CAS adds `b` to the in-sync set only if `p` counts `b`
+   already (rule 3) and `b` holds all of `p`'s writes (`join`).
 8. **Lease memory.** `p` acknowledges `w` without a backup it does not
    need only if that backup took `w`, or every lease `p` granted it has
    run out (`commit`: `leaseEnd`).
@@ -88,7 +90,10 @@ therefore ends within `B` of `q`'s last frame, and any lease `p` granted
 while it had authority ends within `2B` of it. `q` acknowledges nothing
 before then. Rule 3 keeps the backups `p` needs a superset of the record's
 in-sync set, so "the next primary is someone `p` needs" stays true when a
-CAS answer is lost. Rule 8 covers the leases a primary granted to a backup
+CAS answer is lost. Its freshness test covers the leases `p` granted
+before it counted `b`: they end within `B`, and `b`, should it be the next
+primary, waits `2B` from a frame it took less than `B` ago
+(`Inv.want_bound`); after that `p` has no authority without `b`. Rule 8 covers the leases a primary granted to a backup
 it later dropped itself.
 
 `B` is a real-time bound. The code measures a lease of `L` on the

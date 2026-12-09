@@ -88,7 +88,13 @@ theorem inv_load (I : Inv B s) (n0 : Node) : Inv B (s.load n0) := by
     lease_term := fun b hb =>
       ⟨Nat.le_trans (I.lease_term b hb).1 (kmono b), (I.lease_term b hb).2⟩
     lease_safe := fun w b hw hlive =>
-      ⟨(I.lease_safe w b hw hlive).1, Nat.le_trans (I.lease_safe w b hw hlive).2 (kmono b)⟩ }
+      ⟨(I.lease_safe w b hw hlive).1, Nat.le_trans (I.lease_safe w b hw hlive).2 (kmono b)⟩
+    want_ack := fun p b h => by
+      have h1 := I.want_ack p b
+      st; grind
+    want_bound := fun p b c hv hp h hc => by
+      have h1 := I.want_bound p b c
+      st; grind }
 
 theorem inv_restart (I : Inv B s) (n0 : Node) : Inv B (s.restarted n0) := by
   have J : Inv B (s.load n0) := inv_load I n0
@@ -120,6 +126,10 @@ theorem inv_restart (I : Inv B s) (n0 : Node) : Inv B (s.restarted n0) := by
       st; grind
     lease_safe := fun w b hw hlive => by
       have h1 := J.lease_safe w b hw
+      st; grind
+    want_bound := fun p b c hv hp h hc => by
+      have h1 := J.want_bound p b c hv hp h hc
+      have h2 := I.lease_le c; have h3 := I.accept_le b
       st; grind }
 
 end Brief

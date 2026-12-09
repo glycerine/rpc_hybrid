@@ -130,15 +130,18 @@ inductive Step (B : Nat) : State Node → State Node → Prop
       Step B s { s with
         acked := fun v => s.acked v ∨ v = w
         ackTerm := fun v => if v = w then (s.view p).term else s.ackTerm v }
-  /-- a primary starts to count a backup as in sync, before joining it -/
+  /-- a primary starts to count a backup as in sync, before joining it:
+  one that answered a frame of its view less than `B` ago -/
   | want (s : State Node) (p b : Node) :
+      0 < s.ackT p b → s.now < s.ackT p b + B →
       Step B s { s with want := fun x y => s.want x y ∨ (x = p ∧ y = b) }
-  /-- the primary's CAS adds to the in-sync set a backup it counts already,
-  that holds all its writes and answered less than `B` ago. The primary
-  learns the outcome when it next loads the record. -/
+  /-- the primary's CAS adds to the in-sync set a backup it counts already
+  and that holds all its writes. The CAS may take effect at any later
+  time, and the primary learns the outcome only when it next loads the
+  record. -/
   | join (s : State Node) (p b : Node) :
       s.view p = s.cfg → s.cfg.primary = p → ¬ s.cfg.inSync b → s.want p b →
-      0 < s.ackT p b → s.now < s.ackT p b + B → (∀ w, s.ackd p b w ↔ s.holds p w) →
+      (∀ w, s.ackd p b w ↔ s.holds p w) →
       Step B s (s.setRec ⟨s.cfg.term + 1, p, fun n => s.cfg.inSync n ∨ n = b⟩)
   /-- any other change of the record: a new primary from the in-sync set,
   an in-sync set no larger. The controller's failover, drain and move, and

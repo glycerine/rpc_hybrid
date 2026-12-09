@@ -56,14 +56,18 @@ theorem inv_control (I : Inv B s) (c : Cfg Node) (hc1 : c.term = s.cfg.term + 1)
           Nat.le_trans (I.lease_term b hz).1 (I.known_cfg b)
         exact I.lease_bound n b hne (since_control I hc3 hlt hs)
       · have : s.readUntil b = 0 := by omega
-        st; omega }
+        st; omega
+    want_bound := fun p b c hv _ _ _ => by
+      -- no node has loaded the new record yet
+      have h1 := I.view_le p; have h2 := congrArg Cfg.term hv
+      st; omega }
 
 omit [DecidableEq Node] in
 theorem inv_join (I : Inv B s) (p0 b0 : Node) (hv : s.view p0 = s.cfg)
     (hp : s.cfg.primary = p0) (hnb : ¬ s.cfg.inSync b0) (hw : s.want p0 b0)
-    (ha : 0 < s.ackT p0 b0) (hfr : s.now < s.ackT p0 b0 + B)
     (heq : ∀ w, s.ackd p0 b0 w ↔ s.holds p0 w) :
     Inv B (s.setRec ⟨s.cfg.term + 1, p0, fun n => s.cfg.inSync n ∨ n = b0⟩) := by
+  have ha : 0 < s.ackT p0 b0 := I.want_ack p0 b0 hw
   have hl : Leads s p0 := I.leads_cfg hv hp
   have hT : (s.view p0).term = s.cfg.term := by rw [hv]
   obtain ⟨_, hne, hkb, hab⟩ := I.ack_pv p0 b0 ha
@@ -159,10 +163,13 @@ theorem inv_join (I : Inv B s) (p0 b0 : Node) (hv : s.view p0 = s.cfg)
           Nat.le_trans (I.lease_term b hz).1 (I.known_cfg b)
         rcases key hlt hs with hs | e
         · exact I.lease_bound n b hnb' hs
-        · subst e
-          have := I.lease_le b
-          st; omega
+        · -- the joined backup: counted since it last answered within B
+          subst e
+          exact I.want_bound p0 n b hv hp hw (fun h => hnb' h.symm)
       · have : s.readUntil b = 0 := by st; omega
-        st; omega }
+        st; omega
+    want_bound := fun p b c hv' _ _ _ => by
+      have h1 := I.view_le p; have h2 := congrArg Cfg.term hv'
+      st; omega }
 
 end Brief

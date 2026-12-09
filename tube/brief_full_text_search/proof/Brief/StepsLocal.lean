@@ -18,9 +18,22 @@ theorem inv_tick (I : Inv B s) (t : Nat) (h : s.now ≤ t) : Inv B { s with now 
     lease_safe := fun w b hw hl => I.lease_safe w b hw (by simp only [] at hl; omega) }
 
 omit [DecidableEq Node] in
-theorem inv_want (I : Inv B s) (p0 b0 : Node) :
+theorem inv_want (I : Inv B s) (p0 b0 : Node) (ha : 0 < s.ackT p0 b0)
+    (hfr : s.now < s.ackT p0 b0 + B) :
     Inv B { s with want := fun x y => s.want x y ∨ (x = p0 ∧ y = b0) } :=
   { I with
+    want_ack := fun p b h => by
+      rcases h with h | ⟨e1, e2⟩
+      · exact I.want_ack p b h
+      · subst e1 e2; exact ha
+    want_bound := fun p b c hv hp h hc => by
+      rcases h with h | ⟨e1, e2⟩
+      · exact I.want_bound p b c hv hp h hc
+      · subst e1 e2
+        -- every lease ends within B of now, and the backup answered less than B ago
+        have h1 := I.lease_le c; have h2 := I.ackT_le p b
+        show s.readUntil c ≤ max (s.lastAccept b + 2 * B) (s.leaseEnd b c)
+        omega
     late := fun p n hp hs hN => by
       obtain ⟨h1, x, h2, h3, h4, h5⟩ := I.late p n hp hs (by st; grind)
       exact ⟨h1, x, h2, by st; grind, h4, h5⟩

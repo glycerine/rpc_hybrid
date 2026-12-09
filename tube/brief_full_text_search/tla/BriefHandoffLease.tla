@@ -35,12 +35,14 @@
 (*  Fence="lastAccept" a new primary acknowledges no write before         *)
 (*                   FenceMult*B (2B) after the last frame it took        *)
 (*                   itself, or after it restarted;                       *)
-(*  FreshJoin        it joins a backup only if that backup took a frame   *)
-(*                   less than B ago;                                     *)
 (*  JoinPending      it counts a backup as needed (for acknowledgements   *)
 (*                   and for Authority) from before it sends the join     *)
-(*                   CAS: it learns the outcome only when it next loads   *)
-(*                   the record.                                          *)
+(*                   CAS: the CAS may land at any later time, and the     *)
+(*                   primary learns the outcome only when it next loads   *)
+(*                   the record;                                          *)
+(*  FreshJoin        it starts to count a backup (without JoinPending:    *)
+(*                   it joins it) only if that backup took a frame less   *)
+(*                   than B ago.                                          *)
 (* Each rule is needed: the configs that drop one find a stale read or a  *)
 (* lost write.                                                            *)
 (***************************************************************************)
@@ -181,9 +183,11 @@ Shrink(p, b) ==
     /\ UNCHANGED <<now, view, known, holds, acked, nextW, ackT, ackd, lastAccept,
                    fence, readUntil, leaseEnd, expired, want, restarts, ackTerm, lt>>
 
-\* p starts to count b as in sync, before it sends the join CAS
+\* p starts to count b as in sync, before it sends the join CAS: a
+\* backup that answered a frame of its view, less than B ago
 Want(p, b) ==
     /\ JoinPending /\ Leads(p) /\ b \in view[p].mem \ (view[p].inSync \cup want[p])
+    /\ ackT[p][b] > 0 /\ (FreshJoin => now < ackT[p][b] + B)
     /\ want' = [want EXCEPT ![p] = @ \cup {b}]
     /\ UNCHANGED <<now, rec, view, known, holds, acked, nextW, ackT, ackd, lastAccept,
                    fence, readUntil, leaseEnd, expired, restarts, hist, ackTerm, lt>>
@@ -196,7 +200,7 @@ Join(p, b) ==
     /\ b \in rec.mem \ rec.inSync /\ rec.term < MaxTerm
     /\ JoinPending => b \in want[p]
     /\ ackT[p][b] > 0 /\ ackd[p][b] = holds[p]
-    /\ FreshJoin => now < ackT[p][b] + B
+    /\ (FreshJoin /\ ~JoinPending) => now < ackT[p][b] + B
     /\ SetRec([rec EXCEPT !.term = @ + 1, !.inSync = @ \cup {b}])
     /\ IF AtomicJoin
          THEN /\ view' = [view EXCEPT ![p] = rec']
@@ -363,9 +367,14 @@ IL2 == \A n \in rec.inSync, b \in Nodes :
 IL5 == \A b \in Nodes : readUntil[b] > 0 => lt[b] \in 1..known[b] /\ b \in hist[lt[b]].inSync
 IL8 == \A w \in acked, b \in Nodes :
          now < readUntil[b] => w \in holds[b] /\ ackTerm[w] <= known[b]
+\* a lease ends before the fence of any backup the record's primary counts
+IW == \A p \in Nodes : \A b \in want[p] : \A c \in Nodes \ {b} :
+        view[p] = rec /\ rec.primary = p =>
+          /\ ackT[p][b] > 0
+          /\ readUntil[c] <= Max(lastAccept[b] + FenceMult * B, leaseEnd[b][c])
 
 Inductive == /\ IHist /\ IView /\ IAck /\ ITime /\ ISame /\ ILead /\ ILate /\ IFull
-             /\ IG /\ IQ /\ IR /\ IL1 /\ IL2 /\ IL5 /\ IL8
+             /\ IG /\ IQ /\ IR /\ IL1 /\ IL2 /\ IL5 /\ IL8 /\ IW
 
 Symm == Permutations(Nodes)
 =============================================================================

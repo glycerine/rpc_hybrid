@@ -48,6 +48,8 @@ theorem inv_init {s : State Node} (h : Init s) : Inv B s where
   lease_term := fun b hb => by rw [h.readUntil b] at hb; omega
   lease_bound := fun n b _ _ => by rw [h.readUntil b]; exact Nat.zero_le _
   lease_safe := fun w _ hw => absurd hw (h.acked w)
+  want_ack := fun p b hw => absurd hw (h.want p b)
+  want_bound := fun p b _ _ _ hw => absurd hw (h.want p b)
 
 /-- Every step preserves the invariant. -/
 theorem inv_step {s s' : State Node} (I : Inv B s) (h : Step B s s') : Inv B s' := by
@@ -57,8 +59,8 @@ theorem inv_step {s s' : State Node} (I : Inv B s) (h : Step B s s') : Inv B s' 
   | frame p b hl hb hk => exact inv_frame I p b hl hb hk
   | grant p b hl hb hk hin ha hauth => exact inv_grant I p b hl hb hk hin ha hauth
   | commit p w hl hh hna hf g1 g2 => exact inv_commit I p w hl hh hna hf g1 g2
-  | want p b => exact inv_want I p b
-  | join p b hv hp hnb hw ha hfr heq => exact inv_join I p b hv hp hnb hw ha hfr heq
+  | want p b ha hfr => exact inv_want I p b ha hfr
+  | join p b hv hp hnb hw heq => exact inv_join I p b hv hp hnb hw heq
   | control c h1 h2 h3 => exact inv_control I c h1 h2 h3
   | refresh n => exact inv_load I n
   | restart n => exact inv_restart I n

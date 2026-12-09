@@ -73,5 +73,12 @@ structure Inv (B : Nat) (s : State Node) : Prop where
   /-- a node with a live lease holds every acknowledged write -/
   lease_safe : ∀ w b, s.acked w → s.now < s.readUntil b →
     s.holds b w ∧ s.ackTerm w ≤ s.known b
+  /-- a primary counts a backup only after a frame of its view -/
+  want_ack : ∀ p b, s.want p b → 0 < s.ackT p b
+  /-- a lease ends before the fence of any backup the record's primary
+  counts, or that backup granted it and remembers: the backup may be in
+  sync as soon as the primary's CAS lands -/
+  want_bound : ∀ p b c, s.view p = s.cfg → s.cfg.primary = p → s.want p b → c ≠ b →
+    s.readUntil c ≤ max (s.lastAccept b + 2 * B) (s.leaseEnd b c)
 
 end Brief

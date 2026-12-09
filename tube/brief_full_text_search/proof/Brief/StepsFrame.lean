@@ -124,7 +124,14 @@ theorem inv_frame (I : Inv B s) (p0 b0 : Node) (hl : Leads s p0) (hb : b0 ≠ p0
       · have h3 : s.ackTerm w ≤ (s.view p0).term := by rw [en] at a2; omega
         have h4 := hold0 w hw h3
         constructor <;> (st; grind)
-      · constructor <;> (st; grind) }
+      · constructor <;> (st; grind)
+    want_ack := fun p b h => by
+      have h1 := I.want_ack p b h; have h2 := I.now_pos
+      st; grind
+    want_bound := fun p b c hv hp h hc => by
+      have h1 := I.want_bound p b c hv hp h hc; have a1 := amono b
+      show s.readUntil c ≤ max ((s.framed p0 b0).lastAccept b + 2 * B) (s.leaseEnd b c)
+      omega }
 
 theorem inv_grant (I : Inv B s) (p0 b0 : Node) (hl : Leads s p0) (hb : b0 ≠ p0)
     (hk : s.known b0 ≤ (s.view p0).term) (hin : (s.view p0).inSync b0)
@@ -178,6 +185,42 @@ theorem inv_grant (I : Inv B s) (p0 b0 : Node) (hl : Leads s p0) (hb : b0 ≠ p0
           have h1 := hauth x x1 x2
           exfalso; omega
       · have h1 := J.lease_safe w b hw
-        st; grind }
+        st; grind
+    want_bound := fun p b c hv hp hw hc => by
+      have h1 := I.want_bound p b c hv hp hw hc
+      have a1 := I.accept_le b
+      by_cases e : c = b0
+      · -- the lease granted now: the primary that counts `b` leads the
+        -- record, so `b` took a frame less than B ago, or grants it itself
+        have hlp : Leads s p := I.leads_cfg hv hp
+        have hwa := I.want_ack p b hw
+        have hbp : b ≠ p := (I.ack_pv p b hwa).2.1
+        have key : b ≠ p0 → s.now < s.lastAccept b + B := by
+          intro e1
+          have h4 := I.ackT_le p b
+          by_cases e2 : p = p0
+          · subst e2
+            have h2 := hauth b hbp (Or.inr hw)
+            omega
+          · have hlt : (s.view p0).term < (s.view p).term := by
+              have h5 := I.view_le p0
+              have h6 : (s.view p0).term ≠ (s.view p).term := fun h =>
+                e2 (I.pv_inj hlp.1 hl.1 h.symm)
+              have h7 : (s.view p).term = s.cfg.term := congrArg Cfg.term hv
+              omega
+            obtain ⟨x, x1, x2, _, x4⟩ := I.fence hl.1 hlp.1 hlt
+            have h2 := hauth x x1 x2
+            have h3 := I.lead p b hlp hwa
+            omega
+        subst e
+        have hbc : b ≠ c := fun h => hc h.symm
+        by_cases e1 : b = p0
+        · subst e1
+          st; simp only [↓reduceIte, and_self, hbc]
+          omega
+        · have k := key e1
+          st; simp only [↓reduceIte, and_true, e1, hbc]
+          omega
+      · st; grind }
 
 end Brief
