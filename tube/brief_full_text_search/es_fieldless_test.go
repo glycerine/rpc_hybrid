@@ -157,3 +157,19 @@ func TestES_SeveralWordSearchIsNarrowed(t *testing.T) {
 		"leader OR families":  {14, 14},
 	})
 }
+
+// A wildcard search (q=raft*) finds its terms in the fields' term
+// dictionaries, so bleve narrows it to the documents holding one of
+// them and no document's text is analyzed again to match it.
+func TestES_WildcardSearchIsNarrowed(t *testing.T) {
+	do, ixs := narrowFixture(t)
+	checkNarrowed(t, do, ixs, map[string][2]int{
+		"famil*":            {10, 10},
+		"*amili*":           {10, 10},
+		"lead?r":            {4, 4},
+		"body:elect*":       {4, 4},
+		"famil* leader":     {14, 14},
+		"replic* +elect*":   {4, 4},
+		"title:nosuchword*": {0, 0},
+	})
+}
