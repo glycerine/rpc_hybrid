@@ -258,3 +258,28 @@ func TestHandoff_JoinCASAnswerLost(t *testing.T) {
 		}
 	}
 }
+
+// A copy by pages empties the taker's store first. The primary takes the
+// peer out of the in-sync set before it copies to it, but the peer may
+// not have heard, and the read lease it was last granted has not run
+// out: it must give the lease up before it empties its store, or it
+// answers searches from a store that misses acknowledged writes.
+func TestHandoff_BackupDropsLeaseBeforePageCopy(t *testing.T) {
+	h := newReplHarness(t, fastTiming())
+	h.mustWrite("a", idx("before"))
+	eventually(t, "c holds a read lease", func() bool { return h.reps["c"].ServesReads() })
+	h.setStale("c", true) // c does not hear that it was taken out for the copy
+	h.net.Partition("a", "c")
+	h.setCfg(func(c *ShardCfg) *ShardCfg { n, _ := c.WithInSyncRemoved("c"); return n })
+	// the frame that begins the copy (fullCopy), as c takes it
+	req := &ReplicateReq{Shard: h.key, Primary: "a", Term: h.cfg().Term, Kind: KindCopyBegin, CopyLCP: 1}
+	if _, err := h.reps["c"].HandleReplicate(bg, req); err != nil {
+		t.Fatal(err)
+	}
+	if h.has("c", "before") {
+		t.Fatal("the copy did not empty c's store")
+	}
+	if h.reps["c"].ServesReads() {
+		t.Fatal("c serves reads from the store it emptied for a copy")
+	}
+}
