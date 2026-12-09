@@ -24,6 +24,7 @@ usage:
   brief admin   [-url U] <cmd>   administer a cluster (brief admin for commands)
   brief index   [flags] <index> <path>...   index files and directories of text, kept by path
   brief copyin  [flags] <index> <path>...   the same, copying each file's text into brief
+  brief copyto  [flags] <index> <path>...   the same as copyin
   brief deindex [flags] <index> <path>...   remove what brief index made for them
   brief webdemo [flags]          serve a web search page for the node at localhost:9200 (-memonly: an in-memory demo node)
   brief wipe    [flags]          delete every brief record in Tube and this host's brief data (stop brief serve first)
@@ -57,7 +58,7 @@ func run(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.
 		return adminCmd(ctx, args[1:], stdin, stdout, stderr)
 	case "index":
 		return indexCmd(ctx, args[1:], stdout, stderr, verbose, true)
-	case "copyin":
+	case "copyin", "copyto":
 		return indexCmd(ctx, args[1:], stdout, stderr, verbose, false)
 	case "deindex":
 		return deindexCmd(ctx, args[1:], stdout, stderr)
