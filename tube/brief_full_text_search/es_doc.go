@@ -830,8 +830,10 @@ func (sf *sourceFilter) apply(src []byte) any {
 		return nil
 	}
 	if sf == nil || len(sf.includes) == 0 && len(sf.excludes) == 0 {
-		// unfiltered: the stored bytes, in the client's key order
-		if isJSONObject(src) {
+		// unfiltered: the stored bytes, in the client's key order (a
+		// stored source is a JSON object, checked when written: not
+		// scanned again here)
+		if t := bytes.TrimLeft(src, " \t\r\n"); len(t) > 0 && t[0] == '{' {
 			return json.RawMessage(src)
 		}
 	}

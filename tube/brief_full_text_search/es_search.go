@@ -976,7 +976,92 @@ func (a *esAPI) search(q *esReq) error {
 	if err != nil {
 		return err
 	}
+	if wantsBriefSearch(q.r) {
+		return briefSearchOut(q, res)
+	}
 	return q.ok(osSearchOut(q, res))
+}
+
+// wantsBriefSearch: the client is one of brief's own and asks for a
+// BriefSearchResp.
+func wantsBriefSearch(r *http.Request) bool {
+	return strings.Contains(r.Header.Get("Accept"), BriefSearchContentType)
+}
+
+// briefSearchOut answers a search as a BriefSearchResp: each hit's
+// title, url and snippet (the web demo's, around the q= query's terms),
+// not its source.
+func briefSearchOut(q *esReq, res map[string]any) error {
+	out := BriefSearchResp{TotalRelation: "eq"}
+	switch t := res["took"].(type) {
+	case int64:
+		out.TookMS = t
+	case int:
+		out.TookMS = int64(t)
+	case float64:
+		out.TookMS = int64(t)
+	}
+	hits, _ := res["hits"].(map[string]any)
+	switch t := hits["total"].(type) {
+	case map[string]any:
+		out.Total = toInt64(t["value"])
+		if rel, ok := t["relation"].(string); ok {
+			out.TotalRelation = rel
+		}
+	case nil:
+	default:
+		out.Total = toInt64(t)
+	}
+	terms := queryTerms(q.param("q"))
+	list, _ := hits["hits"].([]any)
+	for _, h := range list {
+		m, _ := h.(map[string]any)
+		if m == nil {
+			continue
+		}
+		bh := BriefSearchHit{}
+		bh.Index, _ = m["_index"].(string)
+		bh.ID, _ = m["_id"].(string)
+		bh.Score, _ = m["_score"].(float64)
+		var src map[string]any
+		switch x := m["_source"].(type) {
+		case json.RawMessage:
+			src, _ = decodeSource(x)
+		case map[string]any:
+			src = x
+		}
+		dr := toResult(bh.Index, bh.ID, src, terms)
+		bh.Title, bh.URL, bh.Snippet = dr.Title, dr.URL, dr.Snippet
+		out.Hits = append(out.Hits, bh)
+	}
+	b, err := out.MarshalMsg(nil)
+	if err != nil {
+		return err
+	}
+	q.w.Header().Set("Content-Type", BriefSearchContentType)
+	q.w.WriteHeader(200)
+	if q.r.Method != http.MethodHead {
+		q.w.Write(b)
+	}
+	return nil
+}
+
+// toInt64 is a JSON-ish number as an int64.
+func toInt64(v any) int64 {
+	switch n := v.(type) {
+	case int64:
+		return n
+	case int:
+		return int64(n)
+	case float64:
+		return int64(n)
+	case uint64:
+		return int64(n)
+	case json.Number:
+		i, _ := n.Int64()
+		return i
+	}
+	return 0
 }
 
 func (a *esAPI) count(q *esReq) error {

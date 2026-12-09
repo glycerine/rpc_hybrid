@@ -80,7 +80,16 @@ func (d *webDemo) search(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	u := fmt.Sprintf("%s/%s/_search?q=%s&size=%d&from=%d&track_total_hits=true", d.backend, index, url.QueryEscape(q), DemoPageSize, (page-1)*DemoPageSize)
-	resp, err := d.client.Get(u)
+	req, err := http.NewRequestWithContext(r.Context(), "GET", u, nil)
+	if err != nil {
+		out.Error = err.Error()
+		writeJSON(w, 400, out)
+		return
+	}
+	// brief's own binary answer: titles, urls and snippets, made on the
+	// server, not every hit's whole document as JSON
+	req.Header.Set("Accept", BriefSearchContentType)
+	resp, err := d.client.Do(req)
 	if err != nil {
 		out.Error = "search backend unreachable: " + err.Error()
 		writeJSON(w, 502, out)
@@ -110,35 +119,26 @@ func (d *webDemo) search(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, code, out)
 		return
 	}
-	var sr struct {
-		Took int64 `json:"took"`
-		Hits struct {
-			Total struct {
-				Value uint64 `json:"value"`
-			} `json:"total"`
-			Hits []struct {
-				ID     string         `json:"_id"`
-				Source map[string]any `json:"_source"`
-			} `json:"hits"`
-		} `json:"hits"`
+	if ct := resp.Header.Get("Content-Type"); ct != BriefSearchContentType {
+		out.Error = fmt.Sprintf("backend answered %q, not brief's search (%s): is it a brief node?", ct, BriefSearchContentType)
+		writeJSON(w, 502, out)
+		return
 	}
-	if err := json.Unmarshal(body, &sr); err != nil {
+	var sr BriefSearchResp
+	if _, err := sr.UnmarshalMsg(body); err != nil {
 		out.Error = "bad backend reply: " + err.Error()
 		writeJSON(w, 502, out)
 		return
 	}
-	if sr.Hits.Total.Value == 0 && d.indexIsEmpty(index) {
+	if sr.Total == 0 && d.indexIsEmpty(index) {
 		out.Error = fmt.Sprintf("no documents in index %q at %s: add some with: brief index %s <path>...", index, d.backend, index)
 		writeJSON(w, 200, out)
 		return
 	}
-	terms := queryTerms(q)
-	out.Total, out.TookMS = sr.Hits.Total.Value, sr.Took
-	out.Pages = int((sr.Hits.Total.Value + DemoPageSize - 1) / DemoPageSize)
-	for _, h := range sr.Hits.Hits {
-		res := toResult(index, h.ID, h.Source, terms)
-		res.Doc = docLink(index, h.ID, q, page)
-		out.Results = append(out.Results, res)
+	out.Total, out.TookMS = uint64(sr.Total), sr.TookMS
+	out.Pages = int((out.Total + DemoPageSize - 1) / DemoPageSize)
+	for _, h := range sr.Hits {
+		out.Results = append(out.Results, demoResult{ID: h.ID, Title: h.Title, URL: h.URL, Snippet: h.Snippet, Doc: docLink(index, h.ID, q, page)})
 	}
 	writeJSON(w, 200, out)
 }
