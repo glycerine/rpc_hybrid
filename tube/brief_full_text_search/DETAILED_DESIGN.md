@@ -54,6 +54,7 @@ real rpc_hybrid sockets.
 | 19 | OpenSearch wire compatibility for OpenSearch-Dashboards (`OPENSEARCH_DASH_SPEC.md`, §20) | `es_*.go`, `os_*.go` | `os_*_test.go`, `test_vectors/replay/os_*.json` | real OSD (core and full image) reaches green on `brief serve`; boot compared with the real-OpenSearch capture; spec §9 all T0-T3 rows served; known differences in §20.10 | DONE |
 | — | API sketch leftovers: `_cat/recovery`, `min_seqno`, `durability` setting, aggregations beyond facets, highlighting | `os_recovery.go`, `httpapi.go`, `shard.go` (`syncLoop`), `highlight.go`, `os_highlight.go` | `os_recovery_test.go`, `minseqno_test.go`, `durability_test.go`, `os_highlight_test.go` | `_cat/recovery` and translog settings as OpenSearch 3.10.1; read-your-writes by shard seqno; async durability syncs later; 27 highlight cases equal OpenSearch's unified highlighter; native `<mark>` fragments | DONE (aggregations under 18) |
 | — | Deterministic simulation (`synctest` + simnet) and porcupine linearizability (ARCHITECTURE §1) | `replication.go` (`ReadCommitted`, `ServesPrimaryReads`, `ErrOutcomeUnknown`), `node.go` (`get`) | `dst_test.go` | 3 nodes, 4 clients, get/index/create/update/delete/CAS under crash/restart, primary failover, zombies, link cuts and drops; porcupine per-document model with versions; min_seqno read-your-writes; `BRIEF_DST_SEED`/`BRIEF_DST_SECS`; passes with and without `-tags synctest` and with `-race` | DONE |
+| — | Request ids: a write a coordinator sends again is applied once (§7.3c) | `requests.go`, `shard.go` (`writeOp`, `rollbackAbove`), `replication.go` (`processBatch`), `coordinator.go` (`writeShard`) | `retry_test.go`, `requests_test.go` | TLC `tla/BriefRequestIds.tla`: no request applied twice with every rule on, a duplicate with any one off; Lean `proof/Brief/Requests.lean`: the same for any number of replicas, clients and requests; each rule taken out of the code fails a test | DONE |
 
 Sub-system 12 had no row until now: the numbering jumped from 11 to 13.
 It is the cluster-level chaos drive, which tests sub-systems 5, 6, 8 and
@@ -285,7 +286,9 @@ One `*Shard` per replica: a yogadb `FlexDB` and a bleve index.
 | `d/<docid>` | `DocRec{Term, Seq, Version}`, Source nil: it is at `v/<Seq>` (absent = no doc) |
 | `o/<seq:%016x>` | `OpRec{Seq, Term, DocID, Kind(index/delete), Version, Size, Prev *DocRec}`, Source nil (at `v/<seq>`), Prev's Source nil (at `v/<Prev.Seq>`) |
 | `v/<seq:%016x>` | the raw source of the doc version op `seq` wrote: stored **once** |
-| `m/meta` | `ShardMeta{Index, UUID, Shard, LCP, GCP, KnownTerm, SyncedTerm, OplogLow}` |
+| `m/meta` | `ShardMeta{Index, UUID, Shard, LCP, GCP, KnownTerm, SyncedTerm, OplogLow, ReqLow}` |
+| `q/<client>/<base:%016x>/<seq:%016x>` | the names of the writes of the request that begins at serial `base` which this replica applied in one transaction, the first as op `seq`: for each, its serial and its op's seq, term, version, kind and whether it made the document, packed (§7.3c) |
+| `c/<client>` | `WriterRec{Floor, Last, Chunks}`: what the replica keeps of a coordinator that names its writes: its floor, the seq of its last op here, and the list of its `q/` records (§7.3c) |
 
 **Store formats** (`ShardMeta.Format`). Format 1 (inline) is the layout
 before store-once: each doc and op record carries its source, and there
@@ -557,6 +560,161 @@ none to wait out when it cuts that backup off, and acknowledges as
 promptly as before; the older backup itself keeps its old serving rule
 until it is upgraded. `leasecompat_test.go` checks both.
 
+### 7.3c A write sent again is applied once (`requests.go`)
+
+A coordinator sends a write again when it cannot tell whether the primary
+took it: the answer was lost, the primary changed, the primary applied
+the write and could not commit it. Before request ids the write was then
+applied as often as it arrived: a create answered 409 for the document
+it had made itself, a delete 404 for the one it had deleted, and a late
+second try put its value back over a write that another client had been
+told replaced it (`TestRetry_*`, red in commit 178d45cd).
+
+The design is that of the client sessions of Tube's Raft (Ongaro's
+dissertation, ch. 6: a client id and a serial number per request; the
+state machine keeps each client's answers and applies no serial twice),
+changed where Brief's replication differs from a Raft log.
+
+- **Names.** A coordinator names each write by its client id
+  (`WriteRPC.Client`: 144 random bits, new each time the node starts)
+  and a serial number (`WriteReq.Serial`: one counter per node, never
+  used twice). The writes of one request are numbered one by one from
+  its first serial, the request's base. Every try carries the same
+  names. The primary puts the name in the op (`OpRec.Name`: serial,
+  base, floor and client id, packed into one field).
+- **Kept with the op.** Every replica that applies a named op, as the
+  primary, as a backup, or from the ops a copy by pages ends with, keeps
+  the name with the op's answer in the transaction that writes the
+  document and the op (`writeOp`, `keepName`). A replica that rolls an
+  op back drops its name with it (`rollbackAbove`, `dropNamesAbove`):
+  the write was not acknowledged, and it is new to the next primary's
+  log.
+- **Where they are kept.** The names of one request that a replica
+  applies in one transaction are one record
+  (`q/<client>/<base>/<seq>`, about 11 bytes a write), and the client's
+  record (`c/<client>`) lists the client's records. A primary applies a
+  request in one transaction and so keeps one record of it; a backup
+  keeps one for each frame the request's ops came in. The records and
+  the client's record are built in the transaction and written once at
+  its commit (`storeTx.flushNames`). Nothing is read or scanned to keep
+  a name: a floor drops the listed records under it, a second try reads
+  the records of its request, a rollback rewrites the one it cuts.
+- **Answered, not applied.** The primary looks each named write up
+  before it applies it (`ApplyBatches`). One whose name it has kept
+  produces no op and gets the answer it got (`created`, `updated` or
+  `deleted`, with its seq, term and version). Like any item that
+  produces no op, that answer is a read: it waits until all that is
+  applied here is committed in this term, and for read authority
+  (§7.3a).
+- **The floor.** Each try carries the client's floor for the shard
+  (`WriteRPC.Floor`): the first serial of the oldest request it is still
+  sending there. It is done with every serial below (it has the answer
+  or has given up) and sends none of them again. The op records the
+  floor; a replica that applies the op drops what it keeps of the
+  client's requests that begin under it, and keeps the floor in the
+  client's record. So a replica holds, for each coordinator, the names
+  of the requests in flight and of its last one. A write with no name
+  here, of a request that begins under the stored floor, is refused:
+  only a stray copy of an old try can come that late.
+- **Forgetting a client** (`trimWriters`, run with op-log truncation). A
+  coordinator that stopped leaves its last names and its floor. A
+  replica drops them once the client's last op is `KeepWriterOps`
+  (default 2^24) behind its GCP, and raises `ShardMeta.ReqLow` to the
+  seq they were all under.
+- **Copies.** A copy by pages brings documents, and the ops above the
+  giver's GCP with their names: the taker has no name of an op at or
+  below that GCP, and `FinishCopy` sets `ReqLow = GCP + 1`. A copy by
+  files brings the store, so the names, the floors and the giver's
+  `ReqLow` come with it.
+- **The token.** A replica that has dropped a name must not take the
+  write for new. Each request carries a token (`WriteRPC.Since`, and the
+  `UUID` of the shard incarnation it is a seq of): a seq the coordinator
+  knew to be committed when it gave the writes their serials. If a write
+  is ever applied, its op is above its token: what was committed before
+  the write had a name does not hold it. So a write with no name here
+  and a token at or above `ReqLow - 1` was not applied below `ReqLow`,
+  where this replica has forgotten; and from `ReqLow` up this replica
+  has the name of every op in its log, or a floor over it. A write with
+  no name here whose token is below `ReqLow - 1`, or of another
+  incarnation, is refused: `ErrStaleRequest{UUID, Point}`, where `Point`
+  is this replica's GCP, a token for the coordinator's next writes.
+- **A refusal is whole.** If one write of a request is refused, none of
+  the request is applied (`plan`). The coordinator can then give all of
+  them new names without one being applied under both.
+- **The coordinator** (`writeShard`). It keeps, per shard, its token
+  (raised by the `Point` of every answer) and the requests it is still
+  sending. `ErrNotPrimary`, `ErrNoReplica`, `ErrStaleTerm`,
+  `ErrNeedSync` and `ErrStaleRequest` say that the primary applied none
+  of the request; any other failure may hide that it did. On
+  `ErrStaleRequest` the coordinator takes the new token and, if no try
+  so far can have been applied, sends the writes under new serials (at
+  most three times, then 503). If one can, no primary can tell it what
+  became of the write, and it answers `ErrOutcomeUnknown`. A write the
+  primary applied and could not commit (`ErrOutcomeUnknown` from the
+  primary, which was not sent again before, §16) is now sent again: the
+  next primary holds it and answers for it, or does not and applies it.
+- **Not undone by a rollback**: the floor an op raised and the names
+  that floor dropped (facts about the client, whatever becomes of the
+  op), and `WriterRec.Last` (an upper bound, and still one). `ReqLow`
+  never goes down.
+
+**Where this differs from Tube.** Tube registers a session with an entry
+in the log, the leader chooses its id, a session expires at a time the
+log agrees on, and a request of a session the state machine does not
+know is rejected. Brief has no op that is not a document write, its
+replicas trim and are copied independently of each other, and a
+coordinator that starts should not have to write to every shard before
+its first request. So the coordinator chooses its own id, its first
+named op on a shard makes its record there, and the token does what
+registration does in Tube: it shows that the request is younger than
+anything the replica has forgotten. The floor is Tube's acknowledgement
+of answers received (the lowest serial still waiting), sent with each
+request for the same purpose.
+
+**What it does not cover.**
+
+- A client of Brief that sends its own HTTP request again. Each arrival
+  is a new write with a new name. `op_type=create` and
+  `if_seq_no`/`if_primary_term` are what protect such a client, as in
+  OpenSearch.
+- A coordinator that stops while a write is in flight: nobody is left
+  to answer, and the write is applied once or not at all.
+- An outcome that stays unknown. A try failed in a way that may hide
+  that it was applied, and the next primary refuses the write because
+  it has forgotten below a seq above the write's token: it was filled
+  by a copy by pages that began after the coordinator's last answer
+  from the shard, or 2^24 ops were committed while the request was in
+  flight. The answer is `ErrOutcomeUnknown` (503), as it was for every
+  write the primary could not commit before request ids.
+- A coordinator that gives up after `Timing.WriteWait` answers with its
+  last error, as before.
+
+**Cost.** On each replica a request costs one more record (its names),
+the delete of the last request's, and the client's record written once.
+Each op record and replication frame grows by the packed name, about 45
+bytes. Bulk indexing of 1000-document requests of small documents on a
+three-node in-memory cluster went from 59 to 62 µs a document (5%);
+the first version, with a key for each write and the name in four
+fields of the op record, cost 27%. What is left is the op record's
+growth, which every reader of the op log pays (the pumps, the indexer,
+truncation); it could go into one record for each run of ops, kept as
+long as the op log. A coordinator whose token is too old (its first
+write to a shard that has forgotten, or that was copied by pages) pays
+one refused round trip.
+
+**Checked.** `tla/BriefRequestIds.tla` has a switch for each rule (the
+token, the floor, dropping the name of a rolled-back op, `ReqLow` after
+a copy, forgetting only below the GCP, a token that is committed). With
+all on, TLC finds no request twice in a log and no name without its op;
+with any one off it finds a request applied twice (`NoUndo`: a name
+whose op is gone). `proof/Brief/Requests.lean` proves the same for any
+number of replicas, clients and requests (`applied_once`,
+`answer_is_true`, `floor_spares_open`). In the code, `requests_test.go`
+has a test for each rule that fails when the rule is taken out, and
+`retry_test.go` the cluster cases: an answer lost, a late second try
+after another client's write, a primary that died before answering, a
+primary deposed before it could commit, a refusal for an old token.
+
 ### 7.4 Full copy
 
 `CopyBegin{CopyLCP = S}` (taker resets to an empty store at a new
@@ -664,6 +822,8 @@ Implementation notes (DONE):
 - `Bulk([]WriteReq)`: group by shard, send per-shard sub-batches to
   primaries in parallel; on `ErrNotPrimary`/`ErrStaleTerm`/unreachable,
   refresh placement and retry (≤ 5 times with backoff); per-item results.
+  Every try of a sub-batch carries the same names, so the shard applies
+  it once however often it is sent (`writeShard`, §7.3c).
 - `Get(index, id)`: any in-sync replica, primary first when `realtime`.
 - Search: (superseded) a bleve-query search over `remoteShard`
   adapters and `bleve.MultiSearch` was built first and has been removed;
@@ -1083,13 +1243,28 @@ test-drive phase.
   (`TestDST_AppliedUncommittedWriteIsNotRetried`). The cost: a write
   caught by a planned primary handoff can now end with an unknown
   outcome (a 503) where it was retried before; safe retries would need
-  write-id deduplication.
+  write-id deduplication. (They have it now: §7.3c, and the entry on
+  request ids below.)
 - FIXED (node, found by the DST under -race): a realtime get read writes
   the primary had applied but not yet replicated, which a failover could
   lose. Gets now run on the writer goroutine once everything applied is
   on every in-sync backup (`ReadCommitted`,
   `TestDST_RealtimeGetSeesOnlyCommittedWrites`); a realtime get now
   waits behind the current batch's replication.
+- FIXED (coordinator and replication, found by review after the
+  read-consistency proof): a write the coordinator sent again was
+  applied again when the first try had been applied: its answer was
+  lost, or the primary died after replicating it. A create answered 409
+  for its own document, and a late second try put an old value back
+  over a write another client had been told replaced it
+  (`TestRetry_CreateWhoseAnswerWasLost`,
+  `TestRetry_LateRetryDoesNotUndoALaterWrite`,
+  `TestRetry_CreateWhosePrimaryDiedBeforeAnswering`). Coordinators now
+  name their writes and replicas keep the names (§7.3c). A write the
+  primary applied and could not commit is sent again too
+  (`TestRetry_WriteThePrimaryCouldNotCommit`), so a write caught by a
+  planned handoff gets its answer from the next primary, unless that
+  primary has to refuse it (§7.3c, what it does not cover).
 
 ---
 

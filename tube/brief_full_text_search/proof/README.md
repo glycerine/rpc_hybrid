@@ -143,3 +143,147 @@ small instances of the corrected rules.
 - `Brief/Steps*.lean`: each step preserves it.
 - `Brief/Safety.lean`: the theorems.
 - `Brief/Witness.lean`: a run with reads after an acknowledged write.
+- `Brief/Requests.lean`: the second proof, below, in one file.
+
+# Lean proof: a write sent again is applied once
+
+`Brief/Requests.lean`. The design is in `../DETAILED_DESIGN.md` §7.3c and
+the header of `../requests.go`: a coordinator names each write by its
+client id and a serial number, every try carries the name, and a replica
+keeps an entry (the name, with the op's answer) for each named op in its
+log.
+
+## What is proved
+
+For any number of replicas, clients and requests, in every reachable
+state:
+
+- `applied_once`: a request that a replica takes for new has no op in
+  that replica's log: not one it still has the entry of, and not one
+  whose entry it has dropped. A replica takes a request for new when it
+  has no entry for it, the request's token is not under what the replica
+  has forgotten (`low ≤ since + 1`), and its serial is not under the
+  client's stored floor. A log is a map from requests to positions, so
+  this is what keeps a request at one position in it.
+- `answer_is_true`: a request a replica has an entry for has its op in
+  that replica's log. So the answer "applied before" is never given for
+  a write that was rolled back.
+- `floor_spares_open`: a replica's stored floor for a client is at or
+  below every request the client is still sending. The floor refuses
+  only stray tries.
+- `committed_after_token`: a request's op is committed at a position
+  above its token.
+- `witness`: the rules are not empty. A request is applied by one
+  replica, committed, and taken by a second; both then have its entry.
+
+## The model
+
+One shard incarnation. A replica is its log (`app`: the position of
+each request's op; `len` is the LCP), its GCP, its mark `low`
+(`ShardMeta.ReqLow`), its entries (`ent`: the names in the `q/`
+records), and per client a floor and the position of its last op
+(`floor`, `last`: the `c/` record). What the replicas share is the committed history (`com`,
+`clen`) and what the clients have done: the requests made, each with
+its token (`since`), and the requests settled.
+
+| step | what it is | in the code |
+|---|---|---|
+| `create c t` | a client names a request; its token `t` is a committed position | `writeNames.begin` |
+| `settle i` | the client stops sending `i` | `writeNames.end` |
+| `apply r i f` | a try of `i`, however old, carrying a floor `f` the client has had, reaches a replica that takes it for new | `ApplyBatches`, `plan`, `keepName` |
+| `commit r i` | the committed history grows by the next op of a log that extends it | `waitInSync` returning in `processBatch` |
+| `learn r k` | a replica learns that its log is committed up to `k` | `advanceGCP`, `ApplyReplica`'s GCP |
+| `truncate r k` | a replica rolls back the ops above `k`, and their entries | `rollbackAbove`, `dropName` |
+| `install r src i` | a replica takes the next op of another's log, with its name and floor | `ApplyReplica`, `writeOp` |
+| `reset r src` | a replica is made anew from another's documents as of its GCP: no entry, `low = GCP + 1` | a copy by pages, `FinishCopy` |
+| `clone r src` | a replica is made anew from another's whole store | a copy by files, `InstallDocStore` |
+| `trim r h` | a replica forgets the clients whose last op is under `h`, for an `h` no higher than its GCP + 1, and raises `low` to `h` | `trimWriters` |
+| `wipe r` | a replica is emptied | `ResetForCopy` |
+
+The model does not say who is the primary. Any replica may apply a
+request at any time, roll back to any point, and take ops from any
+other whose log extends its own. So the theorems hold whatever the
+terms, leases and the controller do, and they are about one replica's
+log; that the logs agree where they are committed is the business of
+`../tla/BriefReplication.tla`.
+
+## The rules the proof needs
+
+Each of these is a hypothesis of a step or a field of the invariant
+(`GInv`, `RInv`). Without any one of them the invariant is not kept, and
+the TLA+ twin has the run that shows it.
+
+1. **The token is committed when the request is named** (`create`:
+   `t ≤ clen`). With a token that is only a position in some log, the
+   request can be committed at or under its token, in another log, and
+   a replica copied from that one takes it again (`_TokenAnywhere`).
+2. **A request with no entry and a token under `low - 1` is refused**
+   (`Takes`). Without it, a replica filled by a copy of documents, or
+   one that has forgotten a client, applies a request a second time
+   (`_NoSince`).
+3. **A request with no entry and a serial under the stored floor is
+   refused** (`Takes`). Without it, a stray try is applied again after
+   the floor dropped its entry (`_NoFloor`).
+4. **A rolled-back op takes its entry with it** (`trunc`). Without it
+   `answer_is_true` fails: a write is answered as applied, and it is in
+   no log (`_NoUndo`).
+5. **A replica forgets only under its GCP + 1, and a copy of documents
+   sets `low` to the giver's GCP + 1** (`trim`, `fresh`). Above its GCP
+   a replica's log need not be the committed history, and an op there
+   can sit at or under its request's token: a replica that forgets
+   there then passes the request by its token (`_TrimAhead`). A copy
+   that leaves `low` where it was passes every request the documents
+   came from (`_NoCopyLow`).
+
+The floor the client sends must be a fact about the client
+(`IsFloor`: every serial under it that was made is settled, and none
+under it is yet to be made). `floor_fact` and `opf_fact` carry it
+through replication, and a floor is never undone, also not by a
+rollback.
+
+## What the model leaves out
+
+- **Who may answer.** An entry is evidence that the op is in this
+  replica's log, not that it is committed. The code answers from an
+  entry only once all that is applied on the primary is committed in
+  its term, and with read authority: the first proof's subject.
+- **Batches.** In the model each write is a request. In the code a
+  request is several writes, numbered from its first serial; they have
+  one token and one floor, and a refusal is of all of them. The code
+  compares a floor with a request's first serial, where the model
+  compares it with the write's own: a replica drops what it keeps of a
+  request that begins under a floor, and refuses a write with no name
+  of such a request. For the floors a coordinator sends the two say the
+  same of every write it has named: a floor is the first serial of one
+  of its requests, or its next serial, so no request has writes on
+  both sides of it. For any other floor the code drops more and refuses
+  more, and what it drops it refuses.
+- **Naming a write anew.** After a refusal the coordinator gives the
+  write a new name if no try of the old one can have been applied. To
+  the model that is a new request; that the old name was never applied
+  is the coordinator's argument (every try it sent was answered with an
+  error that says so), not the model's.
+- **Other incarnations.** A token names the shard incarnation it is a
+  seq of, and one of another incarnation is refused.
+- **Crashes that lose commits.** A store with async durability goes
+  back, in a crash, to an earlier state of itself, entries and floors
+  together (they are written in the op's transaction). `RInv.mono`
+  shows that an earlier state of a replica still satisfies the
+  invariant later, so the step would keep it, but it is not among the
+  steps. Such a replica leaves the in-sync set before it acts
+  (`../lostops.go`).
+- **Liveness.** Nothing here says a request is ever answered. A
+  refusal gives the client a token at the replica's GCP, which is at or
+  above `low - 1` (`trim` and `fresh` keep `low ≤ GCP + 1`), so the next
+  name is not refused for its token by that replica.
+
+## The TLA+ twin
+
+`../tla/BriefRequestIds.tla` is the same model with a switch for each
+rule. `BriefRequestIds_RulesSmall.cfg` (2 replicas, 1 client, 2
+requests) passes `NoDup`, `DupIsReal`, `FloorIsFact` and `Inductive`
+(the invariant above) in a complete run. `_NoSince`, `_NoFloor`,
+`_NoCopyLow`, `_TrimAhead` and `_TokenAnywhere` each turn one rule off
+and violate `NoDup`; `_NoUndo` violates `DupIsReal`. `_Reach` and
+`_ReachForget` show that a second try is answered from an entry, and
+that a client is forgotten, in reachable states.

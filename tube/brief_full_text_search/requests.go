@@ -84,8 +84,8 @@ import (
 //
 // What rides on a rolled-back op and is not undone: the floor it
 // raised and the names that floor dropped (they are facts about the
-// client, whatever becomes of the op), and WriterRec.Last and High
-// (bounds, still bounds). ReqLow is never lowered.
+// client, whatever becomes of the op), and WriterRec.Last (an upper
+// bound, and still one). ReqLow is never lowered.
 //
 // tla/BriefRequestIds.tla checks the rules, and that each is needed;
 // proof/Brief/Requests.lean proves that a write a primary takes for new

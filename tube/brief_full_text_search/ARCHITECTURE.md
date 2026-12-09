@@ -210,6 +210,8 @@ m/lcp             -> local checkpoint (highest contiguous seqno applied to d/*)
 m/gcp             -> last global checkpoint learned from the primary
 m/term            -> highest term this replica has accepted
 m/retain/<node>   -> retention lease: keep o/* above this seqno for <node>
+q/<client>/<base>/<seqno> -> the answers of the ops one request's writes were applied as
+c/<client>        -> a coordinator's floor (it is done with the requests below), and its q/ records
 ```
 
 - `d/*` is the current state; real-time `GET /<index>/_doc/<id>` reads it
@@ -397,6 +399,15 @@ client --bulk--> coordinator --(per shard sub-batch, Circuit)--> primary P
   against `d/<docid>`. Updates (partial doc, scripts) execute only on the
   primary, which then replicates the resulting full document, so backups
   never re-run user logic.
+- A write the coordinator sends again is applied once. The coordinator
+  names each write (its client id, random and new at each start, and a
+  serial number), every try carries the same name, the name is
+  replicated in the op, and every replica keeps it with the op's answer.
+  A primary that finds the name answers from it and applies nothing.
+  This is the client-session design of Tube's Raft, without registered
+  sessions: a request carries a committed seq it is younger than, and a
+  replica that has forgotten above that seq refuses it instead of
+  guessing (DETAILED_DESIGN §7.3c).
 
 ### 7.3 Backup failure
 
@@ -707,6 +718,10 @@ These are what tests, porcupine histories and (eventually) TLA+ check.
    `realtime=true` against the primary, checked with porcupine in
    `dst_test.go`. A realtime get is answered only by the leased primary,
    and only from committed writes.
+8. **A write is applied at most once per name**: no shard's log holds
+   two ops with the same client id and serial, and a replica that keeps
+   a name holds its op (`tla/BriefRequestIds.tla`,
+   `proof/Brief/Requests.lean`, DETAILED_DESIGN §7.3c).
 
 ---
 
