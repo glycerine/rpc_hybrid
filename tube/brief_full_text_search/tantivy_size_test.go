@@ -7,6 +7,8 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"io/fs"
+	"net"
 	"net/http"
 	"os"
 	"os/exec"
@@ -23,7 +25,10 @@ import (
 // (by path) and brief copyin do, and as tantivy would the same documents
 // with a schema like brief's (test_vectors/tantivy_size), twice: with its
 // own analysis, and with brief's tokens (so the encodings alone differ);
-// and logs the indexes' sizes side by side. tantivy's is merged into one segment;
+// and logs the indexes' sizes side by side. With docker and Quickwit's
+// image (BRIEF_QUICKWIT_IMAGE, default quickwit/quickwit:latest, pulled
+// beforehand) it indexes the documents with Quickwit too, and logs its
+// split, documents and index, beside brief's documents and index. tantivy's is merged into one segment;
 // brief's is as its merges left it (one, for a small directory). Run it on any directory:
 //
 //	BRIEF_COMPARE_TANTIVY=~/rpc_hybrid go test -run TestTantivySizeComparison -v
@@ -51,7 +56,7 @@ func TestTantivySizeComparison(t *testing.T) {
 	tmp := t.TempDir()
 
 	// the documents brief indexes from the directory
-	var docs, docsTok bytes.Buffer
+	var docs, docsTok, qwDocs bytes.Buffer
 	// brief's tokens of a text field, as [term, position] pairs
 	toks := func(a *esAnalyzer, text string) [][2]any {
 		slab, _ := esTokenizeInto(a, []byte(text), nil, nil)
@@ -71,6 +76,7 @@ func TestTantivySizeComparison(t *testing.T) {
 			return err
 		}
 		src := fileSource(p, rel, b)
+		qwDocs.Write(append(append([]byte(nil), src...), '\n'))
 		line, _ := json.Marshal(map[string]any{"id": d.ID, "src": json.RawMessage(src)})
 		docs.Write(append(line, '\n'))
 		var m map[string]string
@@ -116,7 +122,12 @@ func TestTantivySizeComparison(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer lc.Close()
+	closed := false
+	defer func() {
+		if !closed {
+			lc.Close()
+		}
+	}()
 	do := func(method, path string, body []byte) []byte {
 		req, _ := http.NewRequest(method, lc.URLs[0]+path, bytes.NewReader(body))
 		req.Header.Set("Content-Type", "application/json")
@@ -171,8 +182,10 @@ func TestTantivySizeComparison(t *testing.T) {
 		return tv
 	}
 	tvOwn, tvBrief := runTantivy(input, "tantivy"), runTantivy(inputTok, "tantivy_tok")
+	qw, qwWhy := runQuickwit(t, tmp, qwDocs.Bytes(), n)
 
 	mb := func(b int64) string { return fmt.Sprintf("%.2f MB", float64(b)/1e6) }
+	indexSize := map[string]int64{}
 	t.Logf("%s: %d documents", corpus, n)
 	for _, ix := range []string{"fi", "fc"} {
 		// persisting and merging go on after refresh: wait for the
@@ -194,6 +207,16 @@ func TestTantivySizeComparison(t *testing.T) {
 			size, segs, docs, positions = s2, g2, d2, p2
 		}
 		t.Logf("brief %s: %s in %d segment(s); text fields %d positions", ix, mb(size), segs, positions)
+		indexSize[ix] = size
+	}
+	// the documents: each shard's yogadb store, flushed when the
+	// cluster closes
+	lc.Close()
+	closed = true
+	for _, ix := range []string{"fi", "fc"} {
+		docsSize := dirSize(t, data, ix+"-*", "docs.yoga")
+		t.Logf("brief %s documents and index: %s (documents %s, index %s)", ix,
+			mb(docsSize+indexSize[ix]), mb(docsSize), mb(indexSize[ix]))
 	}
 	for _, r := range []struct {
 		name string
@@ -206,6 +229,168 @@ func TestTantivySizeComparison(t *testing.T) {
 			mb(tv["positions"]), float64(tv["positions"])/float64(max(tv["text_positions"], 1)),
 			mb(tv["postings"]), mb(tv["termdict"]), mb(tv["fast"]), mb(tv["fieldnorms"]), mb(tv["store"]))
 	}
+	if qw == nil {
+		t.Logf("quickwit: not run: %s", qwWhy)
+		return
+	}
+	t.Logf("quickwit documents and index: %s (documents %s, index %s) in 1 split; its default tokenizer, no stemming",
+		mb(qw["total"]), mb(qw["store"]), mb(qw["total"]-qw["store"]))
+	t.Logf("  positions %s, postings %s, term dictionary %s, fast fields %s, field norms %s, hotcache and footer %s",
+		mb(qw["pos"]), mb(qw["idx"]), mb(qw["term"]), mb(qw["fast"]), mb(qw["fieldnorm"]),
+		mb(qw["total"]-qw["store"]-qw["pos"]-qw["idx"]-qw["term"]-qw["fast"]-qw["fieldnorm"]))
+}
+
+// dirSize: the bytes of the files under data/*/<ixGlob>/*/<sub>.
+func dirSize(t *testing.T, data, ixGlob, sub string) int64 {
+	t.Helper()
+	dirs, _ := filepath.Glob(filepath.Join(data, "*", ixGlob, "*", sub))
+	var size int64
+	for _, d := range dirs {
+		filepath.WalkDir(d, func(_ string, e fs.DirEntry, err error) error {
+			if err == nil && e.Type().IsRegular() {
+				if fi, err := e.Info(); err == nil {
+					size += fi.Size()
+				}
+			}
+			return nil
+		})
+	}
+	return size
+}
+
+// quickwitIndexConfig: a Quickwit index like brief's files mapping
+// (FilesMappings): title, path and body with word positions, url a fast
+// keyword. Quickwit stores every field (its doc store, zstd). It has no
+// English stemmer: title and body take its default tokenizer.
+const quickwitIndexConfig = `version: 0.9
+index_id: brief
+doc_mapping:
+  mode: lenient
+  field_mappings:
+    - name: title
+      type: text
+      tokenizer: default
+      record: position
+    - name: url
+      type: text
+      tokenizer: raw
+      fast: true
+    - name: path
+      type: text
+      tokenizer: default
+      record: position
+    - name: body
+      type: text
+      tokenizer: default
+      record: position
+search_settings:
+  default_search_fields: [body]
+`
+
+// runQuickwit indexes docs (the sources brief stores, NDJSON) with
+// Quickwit in docker: the image BRIEF_QUICKWIT_IMAGE (default
+// quickwit/quickwit:latest), which must already be pulled; the test does
+// not fetch it. It returns the split's bytes by tantivy component (file
+// extension: store the doc store, pos, idx, term, fast, fieldnorm) and
+// "total"; or nil and why it was not run.
+func runQuickwit(t *testing.T, tmp string, docs []byte, n int) (map[string]int64, string) {
+	t.Helper()
+	image := os.Getenv("BRIEF_QUICKWIT_IMAGE")
+	if image == "" {
+		image = "quickwit/quickwit:latest"
+	}
+	docker, err := exec.LookPath("docker")
+	if err != nil {
+		return nil, "no docker"
+	}
+	if out, err := exec.Command(docker, "image", "inspect", image).CombinedOutput(); err != nil {
+		return nil, fmt.Sprintf("no image %s (docker pull %s): %.200s", image, image, out)
+	}
+	dir := filepath.Join(tmp, "quickwit")
+	qwdata, in := filepath.Join(dir, "qwdata"), filepath.Join(dir, "in")
+	for _, d := range []string{qwdata, filepath.Join(in, "split")} {
+		if err := os.MkdirAll(d, 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.WriteFile(filepath.Join(in, "docs.ndjson"), docs, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(in, "brief.yaml"), []byte(quickwitIndexConfig), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	// as this user, so the files it writes are this test's to delete
+	base := []string{"--user", fmt.Sprintf("%d:%d", os.Getuid(), os.Getgid()),
+		"-v", qwdata + ":/quickwit/qwdata", "-v", in + ":/in"}
+	qw := func(args ...string) []byte {
+		out, err := exec.Command(docker, append(append(append([]string{"run", "--rm"}, base...), image), args...)...).CombinedOutput()
+		if err != nil {
+			t.Fatalf("quickwit %v: %v\n%s", args, err, out)
+		}
+		return out
+	}
+
+	// creating an index needs a running node: start one, create, stop
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	port := l.Addr().(*net.TCPAddr).Port
+	l.Close()
+	name := "brief-quickwit-" + randomHex(6)
+	run := append(append([]string{"run", "-d", "--name", name, "-p", fmt.Sprintf("127.0.0.1:%d:7280", port)}, base...), image, "run")
+	if out, err := exec.Command(docker, run...).CombinedOutput(); err != nil {
+		t.Fatalf("starting quickwit: %v\n%s", err, out)
+	}
+	stop := func() { exec.Command(docker, "rm", "-f", name).Run() }
+	defer stop()
+	url := fmt.Sprintf("http://127.0.0.1:%d", port)
+	for k := 0; ; k++ {
+		if resp, err := http.Get(url + "/health/readyz"); err == nil {
+			resp.Body.Close()
+			if resp.StatusCode == 200 {
+				break
+			}
+		}
+		if k == 600 {
+			t.Fatal("quickwit did not become ready")
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
+	resp, err := http.Post(url+"/api/v1/indexes", "application/yaml", strings.NewReader(quickwitIndexConfig))
+	if err != nil {
+		t.Fatal(err)
+	}
+	out, _ := io.ReadAll(resp.Body)
+	resp.Body.Close()
+	if resp.StatusCode != 200 {
+		t.Fatalf("quickwit: creating the index: %d %s", resp.StatusCode, out)
+	}
+	stop()
+
+	// ingest locally: one pipeline, one split for a small directory
+	out = qw("tool", "local-ingest", "--index", "brief", "--input-path", "/in/docs.ndjson")
+	if !bytes.Contains(out, []byte(fmt.Sprintf("Indexed %d documents", n))) {
+		t.Fatalf("quickwit did not index the %d documents:\n%s", n, out)
+	}
+	splits, _ := filepath.Glob(filepath.Join(qwdata, "indexes", "brief", "*.split"))
+	if len(splits) != 1 {
+		return nil, fmt.Sprintf("quickwit wrote %d splits; want 1", len(splits))
+	}
+	split := strings.TrimSuffix(filepath.Base(splits[0]), ".split")
+	qw("tool", "extract-split", "--index", "brief", "--split", split, "--target-dir", "/in/split")
+	sizes := map[string]int64{}
+	if fi, err := os.Stat(splits[0]); err == nil {
+		sizes["total"] = fi.Size()
+	}
+	files, _ := os.ReadDir(filepath.Join(in, "split"))
+	for _, f := range files {
+		if fi, err := f.Info(); err == nil {
+			ext := strings.TrimPrefix(filepath.Ext(f.Name()), ".")
+			sizes[ext] += fi.Size()
+		}
+	}
+	return sizes, ""
 }
 
 // briefIndexSize: the bytes of index ix's bleve segments under data,
