@@ -671,3 +671,40 @@ func TestIdem_LaterArrivalAddsToTheRecord(t *testing.T) {
 		t.Fatalf("%d documents in v and %d in v2; want 2 and 0", n1, n2)
 	}
 }
+
+// Over a real connection to a running server, as a client sends it.
+func TestIdem_OverHTTP(t *testing.T) {
+	lc, err := StartLocalCluster(context.Background(), LocalClusterConfig{Nodes: 1, HTTPHost: "127.0.0.1"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(lc.Close)
+	post := func(key, body string) (int, map[string]any) {
+		t.Helper()
+		req, _ := http.NewRequest("POST", lc.URLs[0]+"/t/_doc", strings.NewReader(body))
+		req.Header.Set("Content-Type", "application/json")
+		if key != "" {
+			req.Header.Set("Idempotency-Key", key)
+		}
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer resp.Body.Close()
+		var m map[string]any
+		json.NewDecoder(resp.Body).Decode(&m)
+		return resp.StatusCode, m
+	}
+	s1, first := post("k-http", `{"n":1}`)
+	s2, again := post("k-http", `{"n":1}`)
+	if s1 != 201 || s2 != 201 || first["_id"] != again["_id"] || first["_seq_no"] != again["_seq_no"] {
+		t.Fatalf("one request sent twice over HTTP: %d %v, then %d %v", s1, first, s2, again)
+	}
+	if s, m := post("k-http", `{"n":2}`); s != 422 {
+		t.Fatalf("the key with another body: %d %v; want 422", s, m)
+	}
+	s3, other := post("", `{"n":1}`)
+	if s3 != 201 || other["_id"] == first["_id"] {
+		t.Fatalf("a request without a key: %d %v", s3, other)
+	}
+}
