@@ -198,6 +198,7 @@ type pump struct {
 	// frame the peer answered in ackTerm; when the pump started; and the
 	// deadline of the call to the peer now under way, if any
 	ackSent   time.Time
+	ackAt     time.Time // when that answer came
 	ackTerm   int64
 	since     time.Time
 	callUntil time.Time

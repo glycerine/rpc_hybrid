@@ -122,6 +122,7 @@ func (r *Replica) noteAnswer(peer NodeID, term int64, sent time.Time, resp *Repl
 		if p.ackTerm != term || sent.After(p.ackSent) {
 			p.ackTerm, p.ackSent = term, sent
 		}
+		p.ackAt = time.Now()
 		p.callUntil = time.Time{}
 	}
 	if resp.StampEpoch != 0 {
@@ -144,15 +145,7 @@ func (r *Replica) dropSilent() error {
 			if p == nil {
 				continue
 			}
-			last := r.termSince
-			if p.since.After(last) {
-				last = p.since
-			}
-			if p.ackTerm == r.term && p.ackSent.After(last) {
-				last = p.ackSent
-			}
-			// a call that carries a large frame has longer to be answered
-			if now.Sub(last) >= r.t.ReplicaTimeout && !now.Before(p.callUntil) {
+			if p.silent(r.term, r.termSince, now, r.t.ReplicaTimeout) {
 				silent = append(silent, b)
 			}
 		}
@@ -164,6 +157,20 @@ func (r *Replica) dropSilent() error {
 		}
 	}
 	return nil
+}
+
+// silent reports whether the pump's peer has answered nothing for
+// timeout, in a term that began at termSince.
+func (p *pump) silent(term int64, termSince, now time.Time, timeout time.Duration) bool {
+	last := termSince
+	if p.since.After(last) {
+		last = p.since
+	}
+	if p.ackTerm == term && p.ackSent.After(last) {
+		last = p.ackSent
+	}
+	// a call that carries a large frame has longer to be answered
+	return now.Sub(last) >= timeout && !now.Before(p.callUntil)
 }
 
 // takeLease stamps a backup's answer and takes the lease the request
