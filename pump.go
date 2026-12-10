@@ -220,17 +220,17 @@ func (pb *LocalPeer) peerbackPump() {
 				// Both ends close a circuit, so each usually gets the other's
 				// CallPeerEndCircuit after it already cleaned up: expected.
 				// Anything else dropped here is a lost frame worth seeing.
-				if msg.HDR.Typ != CallPeerEndCircuit {
-					alwaysPrintf("%v: arg. no circuit avail for callID = '%v'/Typ:'%v';"+
-						" pump dropping this msg.", name, AliasDecode(callID),
-						msg.HDR.Typ.String())
-				}
+				//if msg.HDR.Typ != CallPeerEndCircuit {
+				//alwaysPrintf("%v: arg. no circuit avail for callID = '%v'/Typ:'%v';"+
+				//	" pump dropping this msg.", name, AliasDecode(callID),
+				//	msg.HDR.Typ.String())
+				//}
 
-				if callID == "" {
-					// we have a legit PeerID but no CallID, which means that
-					// we have not yet instantiated a circuit. Do so? No.
-					// For now we have client do a CallPeerStartCircuit call.
-				}
+				//if callID == "" {
+				// we have a legit PeerID but no CallID, which means that
+				// we have not yet instantiated a circuit. Do so? No.
+				// For now we have client do a CallPeerStartCircuit call.
+				//}
 				continue
 			}
 			if msg.HDR.FromPeerID == "node_0" {
