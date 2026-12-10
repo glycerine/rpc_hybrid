@@ -54,7 +54,7 @@ real rpc_hybrid sockets.
 | 19 | OpenSearch wire compatibility for OpenSearch-Dashboards (`OPENSEARCH_DASH_SPEC.md`, §20) | `es_*.go`, `os_*.go` | `os_*_test.go`, `test_vectors/replay/os_*.json` | real OSD (core and full image) reaches green on `brief serve`; boot compared with the real-OpenSearch capture; spec §9 all T0-T3 rows served; known differences in §20.10 | DONE |
 | — | API sketch leftovers: `_cat/recovery`, `min_seqno`, `durability` setting, aggregations beyond facets, highlighting | `os_recovery.go`, `httpapi.go`, `shard.go` (`syncLoop`), `highlight.go`, `os_highlight.go` | `os_recovery_test.go`, `minseqno_test.go`, `durability_test.go`, `os_highlight_test.go` | `_cat/recovery` and translog settings as OpenSearch 3.10.1; read-your-writes by shard seqno; async durability syncs later; 27 highlight cases equal OpenSearch's unified highlighter; native `<mark>` fragments | DONE (aggregations under 18) |
 | — | Deterministic simulation (`synctest` + simnet) and porcupine linearizability (ARCHITECTURE §1) | `replication.go` (`ReadCommitted`, `ServesPrimaryReads`, `ErrOutcomeUnknown`), `node.go` (`get`) | `dst_test.go` | 3 nodes, 4 clients, get/index/create/update/delete/CAS under crash/restart, primary failover, zombies, link cuts and drops; porcupine per-document model with versions; min_seqno read-your-writes; `BRIEF_DST_SEED`/`BRIEF_DST_SECS`; passes with and without `-tags synctest` and with `-race` | DONE |
-| — | Idempotency-Key: a client's request sent again is applied once (§7.3d) | `idempotency.go`, `coordinator.go` (`bulkNamed`, `writeShardKeyed`, `keyToken`), `requests.go` (`WriteRPC.Base`, `OpProbe`), `es_doc.go` (`writeItemsOf`, `runItems`) | `idem_test.go`, `requests_test.go` | through the HTTP API of three nodes; each of nine rules taken out of the code fails a test, one of them only together with the shard's own check | DONE |
+| — | Idempotency-Key: a client's request sent again is applied once (§7.3d) | `idempotency.go`, `coordinator.go` (`bulkNamed`, `writeShardKeyed`, `keyToken`), `requests.go` (`WriteRPC.Base`, `OpProbe`), `es_doc.go` (`writeItemsOf`, `runItems`) | `idem_test.go`, `requests_test.go` | through the HTTP API of three nodes; each of ten rules taken out of the code fails a test, one of them only together with the shard's own check; TLC `tla/BriefRequestIds.tla` (`_Keyed*`): no write applied twice with the record's rules on, one with any off; Lean `proof/Brief/Keyed.lean`: a keyed request's steps are steps of the request id model | DONE |
 | — | Request ids: a write a coordinator sends again is applied once (§7.3c) | `requests.go`, `shard.go` (`writeOp`, `rollbackAbove`), `replication.go` (`processBatch`), `coordinator.go` (`writeShard`) | `retry_test.go`, `requests_test.go` | TLC `tla/BriefRequestIds.tla`: no request applied twice with every rule on, a duplicate with any one off; Lean `proof/Brief/Requests.lean`: the same for any number of replicas, clients and requests; each rule taken out of the code fails a test | DONE |
 
 Sub-system 12 had no row until now: the numbering jumped from 11 to 13.
@@ -854,23 +854,78 @@ first): keys are for clusters whose nodes all do. The answer of an
 item that produced no op may differ between arrivals, as what the
 index holds differs.
 
-**Checked.** The rules that apply a write once are those of §7.3c, and
-neither the TLA+ model nor the Lean proof needed a new one: the
-request's client id is a client of the model that never settles a
-request (its floor stays at its first serial), a token read from the
-record is the position `create` took when the name was made, and a try
-"however old, from wherever" is what `apply` already allows. The record
-adds one obligation, kept by the code and tested, not modelled: no
-write to a shard before the record holds the token for it. Tests:
-`idem_test.go` (through the HTTP API of three nodes: sent again to the
-same node and to others, nine arrivals at once, the first arrival cut
-off at each of its write calls, an alias moved and an index replaced
-between arrivals, expiry by time and by a shard that forgot), and
-`requests_test.go` for `WriteRPC.Base` and `OpProbe` on one shard. Nine
-rules of `idempotency.go` and `coordinator.go` were taken out in turn;
-eight fail a test, and the ninth (the coordinator's check that the
-index is the one first written to) is also enforced by the shard,
-which refuses a token of another incarnation.
+**Checked.** The rules that apply a write once are those of §7.3c: the
+request's client id is a client that never settles a request (its
+floor stays at its first serial), the record's token is the position
+`create` took when the name was made, and a try "however old, from
+wherever" is what `apply` already allows. That was an argument; it is
+now in the model and proved.
+
+`tla/BriefRequestIds.tla` has the keyed request beside the
+coordinators: the record (`Make`, `Read`, `Add`), the arrivals and what
+each holds of the record, a token fetched in a step of its own before
+the write that records it (`Fetch`), and tries that carry the client id
+and the token of the record the arrival holds (`Try`). `NoDupWrite`: no
+log holds two ops of one write of the request, under one name or two.
+`KeyedInv`: one record, one client id, and the record's token is the
+token of every write under it. Each rule of the record has a switch.
+
+| config | result |
+|---|---|
+| `_Keyed` (2 replicas, 2 arrivals, 2 writes, logs of 3 ops) | **No error.** 56,724 distinct states, depth 27, complete. |
+| `_Keyed3` (3 arrivals, 1 write) | **No error.** 4,461 distinct states, depth 18, complete. |
+| `_KeyedLong` (2 arrivals, 3 writes, logs of 4 ops) | **No error.** 4,057,689 distinct states, depth 33, complete, 1 min 06 s. |
+| `_KeyedMix` (beside a coordinator with a request of its own) | **No error.** 6,628,409 distinct states, depth 34, complete, 1 min 42 s. |
+| `_KeyedSpare` (a second client id a record could take) | **No error.** 1,887 distinct states, depth 17, complete: it is never taken. |
+| `_Keyed3x3` (3 replicas, 3 arrivals, 3 writes) | No error in the part searched: 55,185,676 distinct states (899,893,038 generated), to depth 19, when stopped after 39 minutes with 28,159,016 states still queued. Not complete. |
+| `_KeyDeletedLate` (the record deleted at any time; `DupOnlyAfterRemake`) | **No error.** 1,606,616 distinct states, depth 35, complete. An arrival that still holds a deleted record applies nothing twice, however late its tries. |
+| `_KeyDeleted` (same; `NoDupWrite`) | Violated, as documented: a second record, made after the first was deleted, has a new client id. |
+| `_KeyNoCreateOnce` (the record made without `op_type=create`) | `NoDupWrite` violated: two arrivals make two records. |
+| `_KeyNoCAS` (a token written over the record, no `if_seq_no`) | `NoDupWrite` violated: the second token is of after the first write. |
+| `_KeyTokenOfNow` (a try under a token the arrival fetched itself) | `NoDupWrite` violated. |
+| `_KeyDirtyRead` (an arrival reads a record that a failover then undoes) | `NoDupWrite` violated: it writes under a client id no later arrival learns. |
+| `_KeyRenamed` (a refused keyed write named anew) | `NoDupWrite` violated: another arrival had applied it. |
+| `_KeyedReach`, `_KeyedReachRefused` | Reached: a try answered from a name; a try refused by a replica that forgot. |
+
+The older configs give what they gave (`_RulesSmall` complete with no
+error, 5,379,389 distinct states; each rule's config its violation).
+The two large ones were stopped by the clock and are not complete:
+`_Rules3` (3 replicas) with no error in 57,086,079 distinct states, to
+depth 18, in 24 minutes; `_Rules2` (2 clients) with no error in
+164,542,647 distinct states, to depth 14, in 25 minutes.
+TLC found no fault in the design. It did show a rule with no test:
+`_KeyNoCAS`. With `if_seq_no` taken out of the write that adds a token
+to the record, every test still passed.
+`TestIdem_TokenIsAddedOnlyToTheRecordAsRead` is that run in a cluster,
+and fails (the delete is applied twice) without the condition.
+
+`proof/Brief/Keyed.lean` proves, for any number of replicas, client
+ids, keys and arrivals, that every step of a keyed request is a step of
+the model of `Requests.lean`, or several, or none (`refines`), so that
+model's theorems hold of a keyed request's writes; that every arrival
+sends one token (`one_token`); that a key has one client id while no
+record of it was deleted (`one_client`); and with these that a write of
+a keyed request is applied once (`keyed_once`; `record_once` after a
+deletion, under the arrival's own client id). `proof/README.md` maps the
+steps to the code.
+
+Neither has the record's store (that a create succeeds once, a
+conditional write sees the latest version and a read returns committed
+writes are §7.3 and `BriefReplication.tla`; `_KeyDirtyRead` shows the
+last is needed, and `Node.Get` reads through `Replica.ReadCommitted`),
+time (the model deletes a record whenever; the code after twice
+`IdempotencyKeep`), or more than one shard.
+
+Tests: `idem_test.go` (through the HTTP API of three nodes: sent again
+to the same node and to others, nine arrivals at once, the first
+arrival cut off at each of its write calls, an alias moved and an index
+replaced between arrivals, expiry by time and by a shard that forgot,
+two arrivals adding to the record), and `requests_test.go` for
+`WriteRPC.Base` and `OpProbe` on one shard. Ten rules of
+`idempotency.go` and `coordinator.go` were taken out in turn; nine fail
+a test, and the tenth (the coordinator's check that the index is the
+one first written to) is also enforced by the shard, which refuses a
+token of another incarnation.
 
 ### 7.4 Full copy
 
@@ -1422,6 +1477,36 @@ test-drive phase.
   (`TestRetry_WriteThePrimaryCouldNotCommit`), so a write caught by a
   planned handoff gets its answer from the next primary, unless that
   primary has to refuse it (§7.3c, what it does not cover).
+- FIXED (shard, found by the full suite on a machine loaded by TLC, once
+  in sixteen runs): at the end of a copy the taker's op log is made to
+  begin at the copy's GCP, and then its index is built from the
+  documents. The indexer could run in between, with a checkpoint from
+  before the copy, fail with "requested ops were truncated from the op
+  log", and its error was kept for ever: every later wait for the index
+  on that replica (a search after a write, `refresh=wait_for`) failed
+  until the node restarted. `FinishCopy` and `InstallDocStore` now hold
+  the indexer's lock from the change of the op log to the end of the
+  rebuild (`TestShard_CopyEndsWhileTheIndexerRuns`). Two faults beside
+  it: an index whose checkpoint is under the op log's floor for another
+  reason (its directory lost, or older than the store) was never built
+  again, and is now emptied and built from the documents
+  (`TestShard_IndexBehindTheOpLogIsRebuilt`); and an indexer error is
+  now kept only until a pass works, a failed pass is tried again without
+  a write to wake it, and a wait is ended only by a pass that fails
+  after the wait began (`TestShard_IndexerErrorThatPassedIsForgotten`).
+- FIXED (coordinator, found by the same loaded run): a new index's
+  shards have every member in sync from the start, and `CreateIndex`
+  returned when the catalog said ready, before the members had read the
+  placement and opened their shards. A first write in that window waited
+  for a member that answered "no replica here", and after
+  `ReplicaTimeout` the primary dropped it: a new term and a full copy,
+  for a member one poll behind. Ten of 28 parallel runs of
+  `TestOS_KNNDifferential` saw `_primary_term` 3 or 5 on a new index.
+  `CreateIndex` now asks the live in-sync members of each shard until
+  all have opened their shards, for `ReplicaTimeout` at most
+  (`TestCreateIndex_ReturnsWhenItsReplicasAreOpen`,
+  `TestCreateIndex_DoesNotWaitForEverForAMember`). None of 28 parallel
+  copies of six runs failed after it.
 
 ---
 
