@@ -9819,7 +9819,7 @@ func (z *ReplicaStatus) DecodeMsg(dc *msgp.Reader) (err error) {
 
 	var field []byte
 	_ = field
-	const maxFields159zgensym_b622c988693923f0_160 = 16
+	const maxFields159zgensym_b622c988693923f0_160 = 17
 
 	// -- templateDecodeMsg starts here--
 	var totalEncodedFields159zgensym_b622c988693923f0_160 uint32
@@ -10020,6 +10020,12 @@ doneWithStruct159zgensym_b622c988693923f0_160:
 					return
 				}
 			}
+		case "UUID_zid16_str":
+			found159zgensym_b622c988693923f0_160[16] = true
+			z.UUID, err = dc.ReadString()
+			if err != nil {
+				return
+			}
 		default:
 			err = dc.Skip()
 			if err != nil {
@@ -10043,16 +10049,16 @@ doneWithStruct159zgensym_b622c988693923f0_160:
 }
 
 // fields of ReplicaStatus
-var decodeMsgFieldOrder159zgensym_b622c988693923f0_160 = []string{"Node_zid00_str", "Shard_zid01_str", "Role_zid02_str", "Term_zid03_i64", "Primary_zid04_str", "InSync_zid05_slc", "LCP_zid06_u64", "GCP_zid07_u64", "Indexed_zid08_u64", "OplogLow_zid09_u64", "Matches_zid10_map", "Docs_zid11_u64", "FileCopies_zid12_u64", "PageCopies_zid13_u64", "CopyFallback_zid14_str", "Recovery_zid15_ptr"}
+var decodeMsgFieldOrder159zgensym_b622c988693923f0_160 = []string{"Node_zid00_str", "Shard_zid01_str", "Role_zid02_str", "Term_zid03_i64", "Primary_zid04_str", "InSync_zid05_slc", "LCP_zid06_u64", "GCP_zid07_u64", "Indexed_zid08_u64", "OplogLow_zid09_u64", "Matches_zid10_map", "Docs_zid11_u64", "FileCopies_zid12_u64", "PageCopies_zid13_u64", "CopyFallback_zid14_str", "Recovery_zid15_ptr", "UUID_zid16_str"}
 
-var decodeMsgFieldSkip159zgensym_b622c988693923f0_160 = []bool{false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false}
+var decodeMsgFieldSkip159zgensym_b622c988693923f0_160 = []bool{false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false}
 
 // fieldsNotEmpty supports omitempty tags
 func (z *ReplicaStatus) fieldsNotEmpty(isempty []bool) uint32 {
 	if len(isempty) == 0 {
-		return 16
+		return 17
 	}
-	var fieldsInUse uint32 = 16
+	var fieldsInUse uint32 = 17
 	isempty[0] = (len(z.Node) == 0) // string, omitempty
 	if isempty[0] {
 		fieldsInUse--
@@ -10117,6 +10123,10 @@ func (z *ReplicaStatus) fieldsNotEmpty(isempty []bool) uint32 {
 	if isempty[15] {
 		fieldsInUse--
 	}
+	isempty[16] = (len(z.UUID) == 0) // string, omitempty
+	if isempty[16] {
+		fieldsInUse--
+	}
 
 	return fieldsInUse
 }
@@ -10128,7 +10138,7 @@ func (z *ReplicaStatus) EncodeMsg(en *msgp.Writer) (err error) {
 	}
 
 	// honor the omitempty tags
-	var empty_zgensym_b622c988693923f0_163 [16]bool
+	var empty_zgensym_b622c988693923f0_163 [17]bool
 	fieldsInUse_zgensym_b622c988693923f0_164 := z.fieldsNotEmpty(empty_zgensym_b622c988693923f0_163[:])
 
 	// map header
@@ -10364,6 +10374,18 @@ func (z *ReplicaStatus) EncodeMsg(en *msgp.Writer) (err error) {
 		}
 	}
 
+	if !empty_zgensym_b622c988693923f0_163[16] {
+		// write "UUID_zid16_str"
+		err = en.Append(0xae, 0x55, 0x55, 0x49, 0x44, 0x5f, 0x7a, 0x69, 0x64, 0x31, 0x36, 0x5f, 0x73, 0x74, 0x72)
+		if err != nil {
+			return err
+		}
+		err = en.WriteString(z.UUID)
+		if err != nil {
+			return
+		}
+	}
+
 	return
 }
 
@@ -10376,7 +10398,7 @@ func (z *ReplicaStatus) MarshalMsg(b []byte) (o []byte, err error) {
 	o = msgp.Require(b, z.Msgsize())
 
 	// honor the omitempty tags
-	var empty [16]bool
+	var empty [17]bool
 	fieldsInUse := z.fieldsNotEmpty(empty[:])
 	o = msgp.AppendMapHeader(o, fieldsInUse)
 
@@ -10494,6 +10516,12 @@ func (z *ReplicaStatus) MarshalMsg(b []byte) (o []byte, err error) {
 		}
 	}
 
+	if !empty[16] {
+		// string "UUID_zid16_str"
+		o = append(o, 0xae, 0x55, 0x55, 0x49, 0x44, 0x5f, 0x7a, 0x69, 0x64, 0x31, 0x36, 0x5f, 0x73, 0x74, 0x72)
+		o = msgp.AppendString(o, z.UUID)
+	}
+
 	return
 }
 
@@ -10512,7 +10540,7 @@ func (z *ReplicaStatus) UnmarshalMsgWithCfg(bts []byte, cfg *msgp.RuntimeConfig)
 
 	var field []byte
 	_ = field
-	const maxFields165zgensym_b622c988693923f0_166 = 16
+	const maxFields165zgensym_b622c988693923f0_166 = 17
 
 	// -- templateUnmarshalMsg starts here--
 	var totalEncodedFields165zgensym_b622c988693923f0_166 uint32
@@ -10746,6 +10774,13 @@ doneWithStruct165zgensym_b622c988693923f0_166:
 					}
 				}
 			}
+		case "UUID_zid16_str":
+			found165zgensym_b622c988693923f0_166[16] = true
+			z.UUID, bts, err = nbs.ReadStringBytes(bts)
+
+			if err != nil {
+				return
+			}
 		default:
 			bts, err = msgp.Skip(bts)
 			if err != nil {
@@ -10769,9 +10804,9 @@ doneWithStruct165zgensym_b622c988693923f0_166:
 }
 
 // fields of ReplicaStatus
-var unmarshalMsgFieldOrder165zgensym_b622c988693923f0_166 = []string{"Node_zid00_str", "Shard_zid01_str", "Role_zid02_str", "Term_zid03_i64", "Primary_zid04_str", "InSync_zid05_slc", "LCP_zid06_u64", "GCP_zid07_u64", "Indexed_zid08_u64", "OplogLow_zid09_u64", "Matches_zid10_map", "Docs_zid11_u64", "FileCopies_zid12_u64", "PageCopies_zid13_u64", "CopyFallback_zid14_str", "Recovery_zid15_ptr"}
+var unmarshalMsgFieldOrder165zgensym_b622c988693923f0_166 = []string{"Node_zid00_str", "Shard_zid01_str", "Role_zid02_str", "Term_zid03_i64", "Primary_zid04_str", "InSync_zid05_slc", "LCP_zid06_u64", "GCP_zid07_u64", "Indexed_zid08_u64", "OplogLow_zid09_u64", "Matches_zid10_map", "Docs_zid11_u64", "FileCopies_zid12_u64", "PageCopies_zid13_u64", "CopyFallback_zid14_str", "Recovery_zid15_ptr", "UUID_zid16_str"}
 
-var unmarshalMsgFieldSkip165zgensym_b622c988693923f0_166 = []bool{false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false}
+var unmarshalMsgFieldSkip165zgensym_b622c988693923f0_166 = []bool{false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false}
 
 // Msgsize returns an upper bound estimate of the number of bytes occupied by the serialized message
 func (z *ReplicaStatus) Msgsize() (s int) {
@@ -10793,6 +10828,7 @@ func (z *ReplicaStatus) Msgsize() (s int) {
 	} else {
 		s += z.Recovery.Msgsize()
 	}
+	s += 15 + msgp.StringPrefixSize + len(z.UUID)
 	return
 }
 func (z *ReplicaStatus) Gstring() (r string) {
@@ -10813,6 +10849,7 @@ func (z *ReplicaStatus) Gstring() (r string) {
 	r += fmt.Sprintf("  PageCopies: %v,\n", z.PageCopies)
 	r += fmt.Sprintf("CopyFallback: \"%v\",\n", z.CopyFallback)
 	r += fmt.Sprintf("    Recovery: %v,\n", z.Recovery)
+	r += fmt.Sprintf("        UUID: \"%v\",\n", z.UUID)
 	r += "}\n"
 	return
 }
@@ -13536,7 +13573,7 @@ func (z *StatusRPC) DecodeMsg(dc *msgp.Reader) (err error) {
 
 	var field []byte
 	_ = field
-	const maxFields205zgensym_b622c988693923f0_206 = 1
+	const maxFields205zgensym_b622c988693923f0_206 = 2
 
 	// -- templateDecodeMsg starts here--
 	var totalEncodedFields205zgensym_b622c988693923f0_206 uint32
@@ -13591,6 +13628,12 @@ doneWithStruct205zgensym_b622c988693923f0_206:
 			if err != nil {
 				return
 			}
+		case "Index_zid01_str":
+			found205zgensym_b622c988693923f0_206[1] = true
+			z.Index, err = dc.ReadString()
+			if err != nil {
+				return
+			}
 		default:
 			err = dc.Skip()
 			if err != nil {
@@ -13614,18 +13657,22 @@ doneWithStruct205zgensym_b622c988693923f0_206:
 }
 
 // fields of StatusRPC
-var decodeMsgFieldOrder205zgensym_b622c988693923f0_206 = []string{"Verbose_zid00_boo"}
+var decodeMsgFieldOrder205zgensym_b622c988693923f0_206 = []string{"Verbose_zid00_boo", "Index_zid01_str"}
 
-var decodeMsgFieldSkip205zgensym_b622c988693923f0_206 = []bool{false}
+var decodeMsgFieldSkip205zgensym_b622c988693923f0_206 = []bool{false, false}
 
 // fieldsNotEmpty supports omitempty tags
 func (z *StatusRPC) fieldsNotEmpty(isempty []bool) uint32 {
 	if len(isempty) == 0 {
-		return 1
+		return 2
 	}
-	var fieldsInUse uint32 = 1
+	var fieldsInUse uint32 = 2
 	isempty[0] = (!z.Verbose) // bool, omitempty
 	if isempty[0] {
+		fieldsInUse--
+	}
+	isempty[1] = (len(z.Index) == 0) // string, omitempty
+	if isempty[1] {
 		fieldsInUse--
 	}
 
@@ -13639,7 +13686,7 @@ func (z *StatusRPC) EncodeMsg(en *msgp.Writer) (err error) {
 	}
 
 	// honor the omitempty tags
-	var empty_zgensym_b622c988693923f0_207 [1]bool
+	var empty_zgensym_b622c988693923f0_207 [2]bool
 	fieldsInUse_zgensym_b622c988693923f0_208 := z.fieldsNotEmpty(empty_zgensym_b622c988693923f0_207[:])
 
 	// map header
@@ -13670,6 +13717,18 @@ func (z *StatusRPC) EncodeMsg(en *msgp.Writer) (err error) {
 		}
 	}
 
+	if !empty_zgensym_b622c988693923f0_207[1] {
+		// write "Index_zid01_str"
+		err = en.Append(0xaf, 0x49, 0x6e, 0x64, 0x65, 0x78, 0x5f, 0x7a, 0x69, 0x64, 0x30, 0x31, 0x5f, 0x73, 0x74, 0x72)
+		if err != nil {
+			return err
+		}
+		err = en.WriteString(z.Index)
+		if err != nil {
+			return
+		}
+	}
+
 	return
 }
 
@@ -13682,7 +13741,7 @@ func (z *StatusRPC) MarshalMsg(b []byte) (o []byte, err error) {
 	o = msgp.Require(b, z.Msgsize())
 
 	// honor the omitempty tags
-	var empty [1]bool
+	var empty [2]bool
 	fieldsInUse := z.fieldsNotEmpty(empty[:])
 	o = msgp.AppendMapHeader(o, fieldsInUse)
 
@@ -13690,6 +13749,12 @@ func (z *StatusRPC) MarshalMsg(b []byte) (o []byte, err error) {
 		// string "Verbose_zid00_boo"
 		o = append(o, 0xb1, 0x56, 0x65, 0x72, 0x62, 0x6f, 0x73, 0x65, 0x5f, 0x7a, 0x69, 0x64, 0x30, 0x30, 0x5f, 0x62, 0x6f, 0x6f)
 		o = msgp.AppendBool(o, z.Verbose)
+	}
+
+	if !empty[1] {
+		// string "Index_zid01_str"
+		o = append(o, 0xaf, 0x49, 0x6e, 0x64, 0x65, 0x78, 0x5f, 0x7a, 0x69, 0x64, 0x30, 0x31, 0x5f, 0x73, 0x74, 0x72)
+		o = msgp.AppendString(o, z.Index)
 	}
 
 	return
@@ -13710,7 +13775,7 @@ func (z *StatusRPC) UnmarshalMsgWithCfg(bts []byte, cfg *msgp.RuntimeConfig) (o 
 
 	var field []byte
 	_ = field
-	const maxFields209zgensym_b622c988693923f0_210 = 1
+	const maxFields209zgensym_b622c988693923f0_210 = 2
 
 	// -- templateUnmarshalMsg starts here--
 	var totalEncodedFields209zgensym_b622c988693923f0_210 uint32
@@ -13767,6 +13832,13 @@ doneWithStruct209zgensym_b622c988693923f0_210:
 			if err != nil {
 				return
 			}
+		case "Index_zid01_str":
+			found209zgensym_b622c988693923f0_210[1] = true
+			z.Index, bts, err = nbs.ReadStringBytes(bts)
+
+			if err != nil {
+				return
+			}
 		default:
 			bts, err = msgp.Skip(bts)
 			if err != nil {
@@ -13790,18 +13862,19 @@ doneWithStruct209zgensym_b622c988693923f0_210:
 }
 
 // fields of StatusRPC
-var unmarshalMsgFieldOrder209zgensym_b622c988693923f0_210 = []string{"Verbose_zid00_boo"}
+var unmarshalMsgFieldOrder209zgensym_b622c988693923f0_210 = []string{"Verbose_zid00_boo", "Index_zid01_str"}
 
-var unmarshalMsgFieldSkip209zgensym_b622c988693923f0_210 = []bool{false}
+var unmarshalMsgFieldSkip209zgensym_b622c988693923f0_210 = []bool{false, false}
 
 // Msgsize returns an upper bound estimate of the number of bytes occupied by the serialized message
 func (z *StatusRPC) Msgsize() (s int) {
-	s = 1 + 18 + msgp.BoolSize
+	s = 1 + 18 + msgp.BoolSize + 16 + msgp.StringPrefixSize + len(z.Index)
 	return
 }
 func (z *StatusRPC) Gstring() (r string) {
 	r = "&StatusRPC{\n"
 	r += fmt.Sprintf("Verbose: %v,\n", z.Verbose)
+	r += fmt.Sprintf("  Index: \"%v\",\n", z.Index)
 	r += "}\n"
 	return
 }

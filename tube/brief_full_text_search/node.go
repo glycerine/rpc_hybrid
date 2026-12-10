@@ -598,7 +598,13 @@ func (n *Node) handle(ctx context.Context, from NodeID, method string, req []byt
 		}
 		return encode(resp)
 	case "status":
-		return encode(&StatusRPCResp{Node: n.ID(), Replicas: n.LocalStatus()})
+		var q StatusRPC
+		if len(req) > 0 {
+			if err := decode(req, &q); err != nil {
+				return nil, err
+			}
+		}
+		return encode(&StatusRPCResp{Node: n.ID(), Replicas: n.localStatus(q.Index)})
 	}
 	if h := nodeRPCHooks[method]; h != nil {
 		return h(ctx, n, from, req)
@@ -614,16 +620,23 @@ var nodeRPCHooks = map[string]func(ctx context.Context, n *Node, from NodeID, re
 func (n *Node) IsController() bool { return n.ctl.IsLeader() }
 
 // LocalStatus reports this node's replicas, sorted by shard.
-func (n *Node) LocalStatus() []ReplicaStatus {
+func (n *Node) LocalStatus() []ReplicaStatus { return n.localStatus("") }
+
+// localStatus is LocalStatus, of one index's replicas if index is set.
+func (n *Node) localStatus(index string) []ReplicaStatus {
 	n.mu.Lock()
 	reps := make([]*localReplica, 0, len(n.reps))
-	for _, lr := range n.reps {
-		reps = append(reps, lr)
+	for k, lr := range n.reps {
+		if index == "" || k.Index == index {
+			reps = append(reps, lr)
+		}
 	}
 	n.mu.Unlock()
 	out := make([]ReplicaStatus, 0, len(reps))
 	for _, lr := range reps {
-		out = append(out, lr.rep.Status())
+		st := lr.rep.Status()
+		st.UUID = lr.uuid
+		out = append(out, st)
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Shard < out[j].Shard })
 	return out

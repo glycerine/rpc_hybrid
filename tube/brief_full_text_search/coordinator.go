@@ -614,7 +614,11 @@ func (n *Node) CreateIndex(ctx context.Context, spec IndexSpec) error {
 		var cur IndexMeta
 		_, err := GetRecord(ctx, n.cfg.CP, TableCatalog, spec.Name, &cur)
 		if err == nil && cur.UUID == meta.UUID && cur.State == IndexReady {
-			return n.reload(ctx)
+			if err := n.reload(ctx); err != nil {
+				return err
+			}
+			n.waitOpened(ctx, spec.Name, meta.UUID)
+			return nil
 		}
 		if err == nil && cur.UUID != meta.UUID {
 			return fmt.Errorf("brief: index %q was replaced while being created", spec.Name)
@@ -631,6 +635,73 @@ func (n *Node) CreateIndex(ctx context.Context, spec IndexSpec) error {
 		select {
 		case <-ctx.Done():
 			return fmt.Errorf("brief: index %q not placed yet: %w", spec.Name, ctx.Err())
+		case <-time.After(n.cfg.Poll):
+		}
+	}
+}
+
+// waitOpened waits until the members of a new index's shards have opened
+// them. A shard begins with every member in sync, and a member opens it
+// when it next reads the placement: a write that comes before that waits
+// for the member, and after ReplicaTimeout the primary drops it (a new
+// term, and a full copy to get it back). So the index is not given to
+// its creator until its members can take a write.
+//
+// The wait ends after ReplicaTimeout at the latest, and does not count a
+// member that is not live: an index is created all the same, and the
+// primary deals with a member that lags as it always does.
+func (n *Node) waitOpened(ctx context.Context, name, uuid string) {
+	ctx, cancel := context.WithTimeout(ctx, n.cfg.Timing.ReplicaTimeout)
+	defer cancel()
+	for {
+		v := n.curView()
+		sm := v.maps[name]
+		if sm == nil || sm.UUID != uuid {
+			return // deleted or replaced meanwhile
+		}
+		live := n.cfg.Membership.Live()
+		want := map[NodeID][]string{}
+		for i := range sm.Copysets {
+			k := ShardKey{Index: name, Shard: i}
+			if _, cfg := v.shardCfg(k); cfg != nil {
+				for _, m := range cfg.InSync {
+					if live[m] {
+						want[m] = append(want[m], k.String())
+					}
+				}
+			}
+		}
+		var missing atomic.Bool
+		var wg sync.WaitGroup
+		for id, shards := range want {
+			wg.Add(1)
+			go func(id NodeID, shards []string) {
+				defer wg.Done()
+				var r StatusRPCResp
+				if err := n.call(ctx, id, "status", &StatusRPC{Index: name}, &r); err != nil {
+					missing.Store(true)
+					return
+				}
+				open := map[string]bool{}
+				for _, st := range r.Replicas {
+					if st.UUID == uuid {
+						open[st.Shard] = true
+					}
+				}
+				for _, s := range shards {
+					if !open[s] {
+						missing.Store(true)
+					}
+				}
+			}(id, shards)
+		}
+		wg.Wait()
+		if !missing.Load() {
+			return
+		}
+		select {
+		case <-ctx.Done():
+			return
 		case <-time.After(n.cfg.Poll):
 		}
 	}

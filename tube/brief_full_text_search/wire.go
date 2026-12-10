@@ -357,6 +357,8 @@ type GetRPCResp struct {
 // StatusRPC asks a node for its local replicas (method "status").
 type StatusRPC struct {
 	Verbose bool `json:"verbose" zid:"0"`
+	// Index, if set: only the replicas of this index's shards.
+	Index string `json:"index,omitempty" zid:"1"`
 }
 
 type StatusRPCResp struct {
@@ -386,6 +388,8 @@ type ReplicaStatus struct {
 	CopyFallback string `json:"copy_fallback,omitempty" zid:"14"`
 	// Recovery is this replica's latest recovery (_cat/recovery).
 	Recovery *RecoveryRec `json:"recovery,omitempty" zid:"15"`
+	// UUID is the incarnation of the index the replica is of.
+	UUID string `json:"uuid,omitempty" zid:"16"`
 }
 
 // RecoveryRec is a replica's latest recovery, as OpenSearch reports one
