@@ -195,8 +195,8 @@ its token (`since`), and the requests settled.
 | `learn r k` | a replica learns that its log is committed up to `k` | `advanceGCP`, `ApplyReplica`'s GCP |
 | `truncate r k` | a replica rolls back the ops above `k`, and their entries | `rollbackAbove`, `dropName` |
 | `install r src i` | a replica takes the next op of another's log, with its name and floor | `ApplyReplica`, `writeOp` |
-| `reset r src` | a replica is made anew from another's documents as of its GCP: no entry, `low = GCP + 1` | a copy by pages, `FinishCopy` |
-| `clone r src` | a replica is made anew from another's whole store | a copy by files, `InstallDocStore` |
+| `reset r src` | a replica is made anew from another's documents as of its GCP: no entry, `low = GCP + 1` | a copy by pages whose end frame brings no names, `FinishCopy` with `reqLow` 0 |
+| `clone r src` | a replica is made anew from another's whole store | a copy by files, `InstallDocStore`; a copy by pages, which ends with the giver's names and `ReqLow` as of the LCP it ends at (`Shard.Names`, `FinishCopy`). Its taker keeps the giver's GCP of the copy's beginning: a `learn` to that lower position after the `clone` |
 | `trim r h` | a replica forgets the clients whose last op is under `h`, for an `h` no higher than its GCP + 1, and raises `low` to `h` | `trimWriters` |
 | `wipe r` | a replica is emptied | `ResetForCopy` |
 

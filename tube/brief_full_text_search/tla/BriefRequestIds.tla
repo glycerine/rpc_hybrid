@@ -30,9 +30,10 @@
 (*    Trim: a replica forgets a client's floor and entries when the       *)
 (*          client's last op is under h, for an h it chooses no higher    *)
 (*          than its GCP + 1 (TrimCommitted), and raises low to h.        *)
-(*    Copy: a replica made by a copy of documents has the giver's ops     *)
-(*          above the giver's GCP g only; it sets low to g + 1            *)
-(*          (CopySetsLow).                                                 *)
+(*    Copy: a replica made by a copy of documents alone has the giver's   *)
+(*          ops above the giver's GCP g only; it sets low to g + 1        *)
+(*          (CopySetsLow). A copy that brings the giver's entries,        *)
+(*          floors and low with the documents forgets nothing (Clone).    *)
 (*                                                                         *)
 (* An op that is rolled back takes its entry with it (UndoEntries); the   *)
 (* floor it raised stays raised (it is a fact about the client).          *)
@@ -187,6 +188,8 @@ Install(r, src) ==
     /\ UNCHANGED <<committed, gcp, low, next, since, settled>>
 
 \* r is made anew from src's documents as of src's GCP: it has no entry.
+\* (A copy by pages whose end frame brings no names. One that brings the
+\* giver's names, as givers now send them, is Clone below.)
 Reset(r, src) ==
     /\ r # src
     /\ log' = [log EXCEPT ![r] = Prefix(log[src], gcp[src])]
@@ -197,7 +200,10 @@ Reset(r, src) ==
     /\ last' = [last EXCEPT ![r] = [c \in Cli |-> 0]]
     /\ UNCHANGED <<committed, next, since, settled>>
 
-\* r is made anew from a copy of src's whole store.
+\* r is made anew from a copy of src's whole store: a copy by files, or
+\* a copy by pages that ends with src's names (Shard.Names, FinishCopy).
+\* The code's taker keeps src's GCP as of the copy's beginning, which is
+\* no higher than this one: a lower GCP allows fewer steps, not more.
 Clone(r, src) ==
     /\ r # src
     /\ log' = [log EXCEPT ![r] = log[src]]

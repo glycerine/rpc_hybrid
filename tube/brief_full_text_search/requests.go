@@ -60,10 +60,12 @@ import (
 //     them once the client's last op is KeepWriterOps behind its GCP,
 //     and raises ShardMeta.ReqLow to the seq under which it forgot.
 //
-//   - A copy by pages (FinishCopy) brings documents, and the ops above
-//     the giver's GCP: the taker has no name of an op below that, and
-//     sets ReqLow to the GCP + 1. (A copy by files brings the names
-//     with the store.)
+//   - A copy by pages that brings no names (FinishCopy with ReqLow 0)
+//     brings documents, and the ops above the giver's GCP: the taker
+//     has no name of an op below that, and sets ReqLow to the GCP + 1.
+//     A giver sends its names (Names): the taker then keeps what the
+//     giver keeps, its ReqLow is the giver's, and the copy forgets
+//     nothing. (So does a copy by files, which brings the store.)
 //
 //     For those two, each write carries a token (WriteRPC.Since, with
 //     the UUID of the shard incarnation it is a seq of): a seq the
@@ -81,7 +83,13 @@ import (
 // client a fresh token. The coordinator then gives the writes new
 // serials and sends them again, if no earlier try of them can have
 // been applied; otherwise it answers that the outcome is unknown
-// (coordinator.go bulk).
+// (coordinator.go writeShard).
+//
+// So that this is rare, a coordinator names a write with a token a
+// replica gave it lately (within Timing.TokenFresh): from the answer to
+// a write, or else it asks the primary for one first (freshToken). A
+// primary then refuses the write for its token only if it forgot above
+// it since: KeepWriterOps ops were committed on the shard in that time.
 //
 // What rides on a rolled-back op and is not undone: the floor it
 // raised and the names that floor dropped (they are facts about the

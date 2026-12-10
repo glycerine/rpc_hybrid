@@ -621,11 +621,20 @@ changed where Brief's replication differs from a Raft log.
   replica drops them once the client's last op is `KeepWriterOps`
   (default 2^24) behind its GCP, and raises `ShardMeta.ReqLow` to the
   seq they were all under.
-- **Copies.** A copy by pages brings documents, and the ops above the
-  giver's GCP with their names: the taker has no name of an op at or
-  below that GCP, and `FinishCopy` sets `ReqLow = GCP + 1`. A copy by
-  files brings the store, so the names, the floors and the giver's
-  `ReqLow` come with it.
+- **Copies.** A copy forgets nothing. A copy by files brings the store,
+  so the names, the floors and the giver's `ReqLow` come with it. A
+  copy by pages ends with them: its end frame carries the giver's `c/`
+  and `q/` records and its `ReqLow` (`Shard.Names`, read in one step
+  with the LCP the copy ends at), and the taker installs them in the
+  commit that ends the copy (`FinishCopy`). The ops above the GCP that
+  the frame also carries are then stored without keeping their names
+  again. The taker keeps what the giver keeps and vouches for what the
+  giver vouches for. (Before, a copy by pages brought the names of the
+  ops above the giver's GCP only and set `ReqLow = GCP + 1`: the taker,
+  as the next primary, refused the second try of a write that was
+  committed and in its documents,
+  `TestForget_PageCopiedPrimaryAnswersARetry`. An end frame without
+  names, `ReqLow` 0, still gets that rule.)
 - **The token.** A replica that has dropped a name must not take the
   write for new. Each request carries a token (`WriteRPC.Since`, and the
   `UUID` of the shard incarnation it is a seq of): a seq the coordinator
@@ -653,6 +662,21 @@ changed where Brief's replication differs from a Raft log.
   primary applied and could not commit (`ErrOutcomeUnknown` from the
   primary, which was not sent again before, §16) is now sent again: the
   next primary holds it and answers for it, or does not and applies it.
+- **A token of now** (`freshToken`). A coordinator names a write with a
+  token that a replica gave it within `Timing.TokenFresh` (default 5 s):
+  the answer to a write brings one (`Point`), and a coordinator without
+  such a one (a node that has just started and has seq 0, a shard it
+  has not written to for a while) asks the shard's primary for its GCP
+  first (method `token`). Nothing is sent before it has one, so a
+  failure to get one is a write that was not applied. A token is never
+  wrong for being old; but a primary that has forgotten above it
+  refuses the write, and if the try before failed in a way that may
+  hide that it was applied, the answer is `ErrOutcomeUnknown`. Before,
+  that was the fate of the first write of any restarted node to a
+  shard past `KeepWriterOps` ops, if its first answer was lost
+  (`TestForget_FirstWriteOfACoordinatorAnswerLost`). A steady writer
+  asks once; a writer that pauses longer than `TokenFresh` pays one
+  small call to the primary it is about to write to.
 - **Not undone by a rollback**: the floor an op raised and the names
   that floor dropped (facts about the client, whatever becomes of the
   op), and `WriterRec.Last` (an upper bound, and still one). `ReqLow`
@@ -681,11 +705,15 @@ request for the same purpose.
   to answer, and the write is applied once or not at all.
 - An outcome that stays unknown. A try failed in a way that may hide
   that it was applied, and the next primary refuses the write because
-  it has forgotten below a seq above the write's token: it was filled
-  by a copy by pages that began after the coordinator's last answer
-  from the shard, or 2^24 ops were committed while the request was in
-  flight. The answer is `ErrOutcomeUnknown` (503), as it was for every
-  write the primary could not commit before request ids.
+  it has forgotten below a seq above the write's token. Since a copy
+  forgets nothing and a token is at most `TokenFresh` old when a write
+  is named, that takes `KeepWriterOps` (2^24) ops committed on the
+  shard within `TokenFresh` plus the request's own time (at most
+  `WriteWait`): some 250,000 ops a second on one shard for a minute.
+  The answer is then `ErrOutcomeUnknown` (503), and no write is applied
+  twice. It is what a client session that expires under a request in
+  flight is in Raft; only a replica that never forgets has no such
+  case.
 - A coordinator that gives up after `Timing.WriteWait` answers with its
   last error, as before.
 
@@ -698,9 +726,11 @@ the first version, with a key for each write and the name in four
 fields of the op record, cost 27%. What is left is the op record's
 growth, which every reader of the op log pays (the pumps, the indexer,
 truncation); it could go into one record for each run of ops, kept as
-long as the op log. A coordinator whose token is too old (its first
-write to a shard that has forgotten, or that was copied by pages) pays
-one refused round trip.
+long as the op log. A coordinator whose token no replica gave within
+`TokenFresh` (its first write to a shard, or one after a pause) pays
+one small call for a token. A copy by pages ends with the giver's
+names, which are those of the requests in flight and of each
+coordinator's last one.
 
 **Checked.** `tla/BriefRequestIds.tla` has a switch for each rule (the
 token, the floor, dropping the name of a rolled-back op, `ReqLow` after
@@ -714,6 +744,13 @@ has a test for each rule that fails when the rule is taken out, and
 `retry_test.go` the cluster cases: an answer lost, a late second try
 after another client's write, a primary that died before answering, a
 primary deposed before it could commit, a refusal for an old token.
+`forget_test.go` has the cases that ended as outcome unknown and need
+not have: a primary filled by a copy by pages, a coordinator's first
+write, a write after a pause. In the model a copy by pages with names
+is `Clone` (the taker's log, names, floors and `low` are the giver's),
+which TLC and the Lean proof already cover, and a token asked of a
+replica is a committed position, as `Create` requires: neither fix
+adds a rule.
 
 ### 7.4 Full copy
 
