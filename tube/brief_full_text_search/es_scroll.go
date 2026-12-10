@@ -407,7 +407,7 @@ func (a *esAPI) scrollShards(ctx context.Context, st *esState, targets []shardTa
 			go func(i int) {
 				defer wg.Done()
 				var resp ESScanResp
-				if err := a.n.call(ctx, targets[i].node, "esscan", rpc, &resp); err != nil {
+				if err := a.n.pinnedCall(ctx, targets[i].node, "esscan", rpc, &resp); err != nil {
 					errs[i] = err
 					return
 				}

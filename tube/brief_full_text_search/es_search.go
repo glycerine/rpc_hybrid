@@ -372,7 +372,7 @@ func (a *esAPI) fanOut(ctx context.Context, st *esState, targets []shardTarget, 
 			defer wg.Done()
 			res := shardResult{t: t, ix: i}
 			if t.node != "" {
-				res.err = a.n.call(ctx, t.node, "esscan", rpc, &res.resp)
+				res.err = a.n.pinnedCall(ctx, t.node, "esscan", rpc, &res.resp)
 			} else {
 				res.err = a.n.readCall(ctx, rpc.Shard, readPrimary, "esscan", rpc, &res.resp)
 			}

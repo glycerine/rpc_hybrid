@@ -238,6 +238,21 @@ func (n *Node) readCall(ctx context.Context, k ShardKey, mode readMode, method s
 	})
 }
 
+// pinnedCall sends a read to the one node that can answer it: the node
+// that holds a point in time or a scroll's cursor. A node that does not
+// serve reads at the moment (a primary without read authority between
+// two heartbeats, as on a machine starved of CPU) refuses before it
+// touches the cursor, and is asked again for ReadWait, as readCall asks
+// the copies of a shard again: its cursor is as it was. A node that has
+// lost what it held says so with another error, which is not tried
+// again.
+func (n *Node) pinnedCall(ctx context.Context, to NodeID, method string, req, resp Msg) error {
+	lapse := func(err error) bool { return errors.Is(err, ErrNeedSync) }
+	return n.retryIf(ctx, n.cfg.Timing.ReadWait, lapse, func(*view) error {
+		return n.call(ctx, to, method, req, resp)
+	})
+}
+
 // bulk replicates writes to an index's shards: each group of requests to
 // its shard's primary, which applies them and replicates them to its
 // backups. Results are in request order; per-item failures are in the
