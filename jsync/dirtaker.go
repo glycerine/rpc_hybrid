@@ -11,7 +11,7 @@ import (
 	"runtime"
 	"strconv"
 	"strings"
-
+	"sync"
 	"sync/atomic"
 	"time"
 
@@ -728,6 +728,12 @@ func (s *SyncService) dirTakerRequestIndivFiles(
 
 	updateMap := needUpdate.GetMapReset()
 	var bts []*byteTracker
+	// btsMu guards the workers' byte counts. The workers are usually
+	// done when the counts are added up at the end, but not if we were
+	// told to give up (done closed): then the waits below return while
+	// workers still run and count (a data race, seen under -race when
+	// a file copy in tube/brief_full_text_search was abandoned).
+	var btsMu sync.Mutex
 
 	//wgjobs := &sync.WaitGroup{}
 	//wgjobs.Add(len(updateMap))
@@ -890,7 +896,9 @@ func (s *SyncService) dirTakerRequestIndivFiles(
 				}
 				data, err := syncReq.MarshalMsg(nil)
 				panicOn(err)
+				btsMu.Lock()
 				bt.bsend += len(data)
+				btsMu.Unlock()
 
 				// restore so locals get it!
 				if extraComing {
@@ -956,8 +964,10 @@ func (s *SyncService) dirTakerRequestIndivFiles(
 				reqDir.SR.ReportProgress(
 					"done : "+filepath.Base(giverPath), file.Size, file.Size, t1)
 
+				btsMu.Lock()
 				bt.bsend += int(syncReq.BytesSent)
 				bt.bread += int(syncReq.BytesRead)
+				btsMu.Unlock()
 
 			} // end for
 		}(fileCh, goroHalt, bt, worker)
@@ -1004,10 +1014,12 @@ func (s *SyncService) dirTakerRequestIndivFiles(
 	//batchHalt.ReqStop.Close()
 
 	// add up all the bts
+	btsMu.Lock()
 	for i := range bts {
 		gbt.bsend += bts[i].bsend
 		gbt.bread += bts[i].bread
 	}
+	btsMu.Unlock()
 
 	//vv("end dirTakerRequestIndivFiles: elap = '%v'; gbt='%#v'; err0 = '%v'", time.Since(t0), gbt, err0)
 	return
