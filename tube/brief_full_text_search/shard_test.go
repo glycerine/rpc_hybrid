@@ -429,7 +429,7 @@ func TestShard_FullCopyPagesAndInstall(t *testing.T) {
 	}
 	// writes during the copy are replayed afterwards and converge
 	tail, _ := mustApply(t, donor, 1, idx("d00", "body", "rewritten"), del("d01"))
-	if err := taker.FinishCopy(S, S, 1, nil); err != nil {
+	if err := taker.FinishCopy(S, S, 1, nil, nil, 0); err != nil {
 		t.Fatal(err)
 	}
 	if err := taker.ApplyReplica(1, tail, S); err != nil {
@@ -539,7 +539,7 @@ func TestShard_PageCopyKeepsUncommittedOpsRollbackable(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := taker.FinishCopy(3, 1, 1, above); err != nil {
+	if err := taker.FinishCopy(3, 1, 1, above, nil, 0); err != nil {
 		t.Fatal(err)
 	}
 	if m := taker.Meta(); m.OplogLow-1 > m.GCP {

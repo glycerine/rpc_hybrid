@@ -1324,7 +1324,12 @@ func (r *Replica) fullCopy(p *pump, term int64, copyID uint64) error {
 			break
 		}
 	}
-	S := r.rc.Shard.Meta().LCP
+	// With the documents go the names of the writes that made them, as of
+	// S: the taker then answers for a write as we would (requests.go).
+	S, reqLow, names, err := r.rc.Shard.Names()
+	if err != nil {
+		return err
+	}
 	above, err := r.rc.Shard.OpsFrom(gcp+1, int(S-gcp), 1<<62)
 	if err != nil && !(S == gcp && errors.Is(err, ErrOpsTruncated)) {
 		return err
@@ -1337,7 +1342,8 @@ func (r *Replica) fullCopy(p *pump, term int64, copyID uint64) error {
 	if r.rc.Shard.Gen() != gen || r.rc.Shard.Meta().KnownTerm != term {
 		return errStaleView
 	}
-	resp, err := r.callT(p.peer, &ReplicateReq{Term: term, GCP: gcp, Kind: KindCopyEnd, CopyLCP: S, Ops: above, CopyID: copyID}, copyFrameTimeout)
+	resp, err := r.callT(p.peer, &ReplicateReq{Term: term, GCP: gcp, Kind: KindCopyEnd, CopyLCP: S, Ops: above, CopyID: copyID,
+		Names: names, ReqLow: reqLow}, copyFrameTimeout)
 	if err != nil {
 		return err
 	}
@@ -1662,7 +1668,7 @@ func (r *Replica) handleFrame(ctx context.Context, req *ReplicateReq) (*Replicat
 		if r.copyTo != req.Term || r.copyID != req.CopyID || req.CopyLCP < r.copyLCP {
 			return nil, errors.New("brief: copy end without a matching copy")
 		}
-		err = sh.FinishCopy(req.CopyLCP, req.GCP, req.Term, req.Ops)
+		err = sh.FinishCopy(req.CopyLCP, req.GCP, req.Term, req.Ops, req.Names, req.ReqLow)
 		r.copyTo = 0
 		if err == nil {
 			r.recNote(func(rec *RecoveryRec) {

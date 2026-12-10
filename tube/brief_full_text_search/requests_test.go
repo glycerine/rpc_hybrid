@@ -1,6 +1,7 @@
 package brief
 
 import (
+	"bytes"
 	"fmt"
 	"path/filepath"
 	"reflect"
@@ -403,17 +404,14 @@ func TestNames_ForgottenClientIsRefusedByItsToken(t *testing.T) {
 	}
 }
 
-// A copy by pages brings the documents, and the ops above the giver's
-// GCP with their names. The taker has no name of an op below, and
-// refuses a write whose token is from before the copy's start.
-func TestNames_CopyByPagesForgetsBelowItsStart(t *testing.T) {
-	g, tk := memShard(t), memShard(t)
-	named(t, g, 1, clientA, 1, 1, 0, create("a", "v", "1"))
-	g.SetGCP(1)
-	named(t, g, 1, clientB, 1, 1, 0, create("b", "v", "1")) // above the GCP
+// pageCopy fills tk with g's documents as a copy by pages does, ending
+// at g's LCP: with g's names if withNames, as a giver sends them.
+func pageCopy(t *testing.T, g, tk *Shard, withNames bool) {
+	t.Helper()
 	if err := tk.ResetForCopy(); err != nil {
 		t.Fatal(err)
 	}
+	gcp := g.Meta().GCP
 	docs, _, err := g.DocPage("", 1<<20)
 	if err != nil {
 		t.Fatal(err)
@@ -421,13 +419,111 @@ func TestNames_CopyByPagesForgetsBelowItsStart(t *testing.T) {
 	if err := tk.InstallDocs(docs); err != nil {
 		t.Fatal(err)
 	}
-	above, err := g.OpsFrom(2, 10, 1<<20)
+	lcp, reqLow, names, err := g.Names()
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := tk.FinishCopy(2, 1, 1, above); err != nil {
+	var above []OpRec
+	if lcp > gcp {
+		if above, err = g.OpsFrom(gcp+1, int(lcp-gcp), 1<<20); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if !withNames {
+		names, reqLow = nil, 0
+	}
+	if err := tk.FinishCopy(lcp, gcp, 1, above, names, reqLow); err != nil {
 		t.Fatal(err)
 	}
+}
+
+// A copy by pages ends with the giver's names: the taker answers a
+// second try of a write below the copy's start as the giver would, and
+// vouches for a write with an old token as the giver does. An op above
+// the GCP has its name once, and loses it when it is rolled back.
+func TestNames_CopyByPagesBringsTheNames(t *testing.T) {
+	g, tk := memShard(t), memShard(t)
+	a1, _ := named(t, g, 1, clientA, 1, 1, 0, create("a", "v", "1"))
+	g.SetGCP(1)
+	named(t, g, 1, clientB, 1, 1, 0, create("b", "v", "1"), create("b2", "v", "1")) // above the GCP
+	pageCopy(t, g, tk, true)
+	if low, want := tk.Meta().ReqLow, max(g.Meta().ReqLow, 1); low != want {
+		t.Fatalf("ReqLow %d after a copy with the giver's names; want the giver's, %d", low, want)
+	}
+	_, _, gave, err := g.Names()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, _, took, err := tk.Names(); err != nil || !bytes.Equal(took, gave) {
+		t.Fatalf("the taker keeps other names than the giver (%v): the names of the ops above the GCP came with the copy, and are not kept again with the ops", err)
+	}
+	mustApply(t, tk, 2, del("a")) // so that a second apply would show
+	a2, ops := named(t, tk, 2, clientA, 1, 1, 0, create("a", "v", "1"))
+	if a2.stale || len(ops) != 0 || !reflect.DeepEqual(a2.res, a1.res) {
+		t.Fatalf("second try of the write below the copy's start: stale %v, %d ops, %+v; want the first answer %+v", a2.stale, len(ops), a2.res, a1.res)
+	}
+	// a write that was never applied, with a token from before the copy
+	if b, ops := named(t, tk, 2, clientA, 2, 1, 0, create("c", "v", "1")); b.stale || len(ops) != 1 {
+		t.Fatalf("a new write with a token from before the copy: stale %v, %d ops; the giver would take it", b.stale, len(ops))
+	}
+	// the ops above the GCP are rolled back: their names go with them
+	if err := tk.Resync(3, 2, nil, 1); err != nil {
+		t.Fatal(err)
+	}
+	if hasName(t, tk, clientB, 1) || hasName(t, tk, clientB, 2) {
+		t.Fatal("the ops above the GCP were rolled back and their names are kept")
+	}
+	if !hasName(t, tk, clientA, 1) {
+		t.Fatal("the name of the committed write went with the rollback")
+	}
+}
+
+// What a giver forgot, its taker has forgotten: the taker's ReqLow is
+// the giver's, and a floor the giver stored refuses a stray try on the
+// taker too.
+func TestNames_CopyByPagesBringsWhatTheGiverForgot(t *testing.T) {
+	g, err := OpenShard(ShardConfig{Key: ShardKey{"idx", 0}, UUID: "u1", KeepWriterOps: 2})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer g.Close()
+	tk := memShard(t)
+	named(t, g, 1, clientA, 1, 1, 0, create("a", "v", "1"))
+	for i := 0; i < 9; i++ {
+		mustApply(t, g, 1, WriteReq{Op: OpIndex, ID: "x", Source: src("v", "1")})
+	}
+	g.SetGCP(10)
+	if err := g.Truncate(10); err != nil {
+		t.Fatal(err)
+	}
+	named(t, g, 1, clientB, 1, 1, 10, create("b", "v", "1"))
+	named(t, g, 1, clientB, 2, 2, 10, create("b2", "v", "1")) // floor 2: done with serial 1
+	g.SetGCP(12)
+	if low := g.Meta().ReqLow; low != 8 {
+		t.Fatalf("premise: the giver's ReqLow is %d; want 8", low)
+	}
+	pageCopy(t, g, tk, true)
+	if low := tk.Meta().ReqLow; low != 8 {
+		t.Fatalf("ReqLow %d on the taker; want the giver's 8", low)
+	}
+	mustApply(t, tk, 2, del("a"), del("b"))
+	if b, ops := named(t, tk, 2, clientA, 1, 1, 0, create("a", "v", "1")); !b.stale || len(ops) != 0 {
+		t.Fatalf("a try of a client the giver forgot, with its old token: stale %v, %d ops; want refused", b.stale, len(ops))
+	}
+	if b, ops := named(t, tk, 2, clientB, 1, 1, 10, create("b", "v", "1")); !b.stale || len(ops) != 0 {
+		t.Fatalf("a stray try under the floor the giver stored: stale %v, %d ops; want refused", b.stale, len(ops))
+	}
+}
+
+// A copy by pages that brings no names (ReqLow 0 in its end): the taker
+// has the names of the ops above the giver's GCP only, and refuses a
+// write whose token is from before the copy's start.
+func TestNames_CopyByPagesWithoutNamesForgetsBelowItsStart(t *testing.T) {
+	g, tk := memShard(t), memShard(t)
+	named(t, g, 1, clientA, 1, 1, 0, create("a", "v", "1"))
+	g.SetGCP(1)
+	named(t, g, 1, clientB, 1, 1, 0, create("b", "v", "1")) // above the GCP
+	pageCopy(t, g, tk, false)
 	if low := tk.Meta().ReqLow; low != 2 {
 		t.Fatalf("ReqLow %d after a copy that began at GCP 1; want 2", low)
 	}

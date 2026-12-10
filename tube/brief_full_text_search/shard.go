@@ -869,6 +869,12 @@ func writeOp(tx *storeTx, op *OpRec) error {
 	if err := keepName(tx, op); err != nil {
 		return err
 	}
+	return storeOp(tx, op)
+}
+
+// storeOp is writeOp without the op's name: for an op whose name is
+// kept already (the ops a copy by pages ends with, FinishCopy).
+func storeOp(tx *storeTx, op *OpRec) error {
 	var d *DocRec
 	if op.Kind == KindIndex {
 		d = &DocRec{ID: op.DocID, Term: op.Term, Seq: op.Seq, Version: op.Version, Source: op.Source, Ref: op.Ref}
@@ -1453,7 +1459,14 @@ func (s *Shard) InstallDocs(docs []DocRec) error {
 // each with the before-image the giver recorded (not this store's
 // document, which may already be the op's own result): the documents
 // are then exactly the giver's at lcp.
-func (s *Shard) FinishCopy(lcp, gcp uint64, term int64, above []OpRec) error {
+//
+// names and reqLow are the giver's Names as of lcp: what it keeps of
+// the names of writes, and its ReqLow. With them this replica keeps
+// what the giver keeps and vouches for what the giver vouches for: a
+// second try of a write that is in the documents is answered here as
+// the giver would answer it (requests.go). reqLow 0 is a copy that
+// brings no names.
+func (s *Shard) FinishCopy(lcp, gcp uint64, term int64, above []OpRec, names []byte, reqLow uint64) error {
 	gcp = min(gcp, lcp)
 	if uint64(len(above)) != lcp-gcp {
 		return fmt.Errorf("brief: copy end needs the %d ops above GCP %d, got %d", lcp-gcp, gcp, len(above))
@@ -1466,14 +1479,28 @@ func (s *Shard) FinishCopy(lcp, gcp uint64, term int64, above []OpRec) error {
 	s.mu.Lock()
 	nm := s.meta
 	nm.LCP, nm.GCP, nm.OplogLow = lcp, gcp, gcp+1
-	// the pages brought documents, not the names of the writes that made
-	// them: this replica has no name of an op at or below the GCP, and
-	// cannot vouch for a write whose token is below it (requests.go)
-	nm.ReqLow = gcp + 1
+	nm.ReqLow = reqLow
+	if reqLow == 0 {
+		// the pages brought documents, not the names of the writes that
+		// made them: this replica has no name of an op at or below the
+		// GCP, and cannot vouch for a write whose token is below it
+		nm.ReqLow = gcp + 1
+	}
 	nm.KnownTerm, nm.SyncedTerm = max(nm.KnownTerm, term), term
 	err := s.commitMeta(&nm, func(tx *storeTx) error {
+		if reqLow != 0 {
+			if err := installNames(tx, names); err != nil {
+				return err
+			}
+		}
 		for i := range above {
-			if err := writeOp(tx, &above[i]); err != nil {
+			var err error
+			if reqLow != 0 {
+				err = storeOp(tx, &above[i]) // its name is among names
+			} else {
+				err = writeOp(tx, &above[i])
+			}
+			if err != nil {
 				return err
 			}
 		}

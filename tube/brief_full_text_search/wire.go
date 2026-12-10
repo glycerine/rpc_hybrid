@@ -162,6 +162,12 @@ type ReplicateReq struct {
 	// id the taker offered in its last Hello answer (ReplicateResp.Copy).
 	// A frame of another try is no part of the copy.
 	CopyID uint64 `json:"copy_id,omitempty" zid:"14"`
+	// KindCopyEnd: Names is what the giver keeps of the names of writes
+	// (its c/ and q/ records, Shard.Names) as of CopyLCP, and ReqLow its
+	// ShardMeta.ReqLow, at least 1: the taker then vouches for what the
+	// giver does. ReqLow 0: the copy brings no names (requests.go).
+	Names  []byte `json:"names,omitempty" zid:"15"`
+	ReqLow uint64 `json:"req_low,omitempty" zid:"16"`
 	// A read lease for the backup: LeaseStamp is a Stamp the backup sent
 	// (in the incarnation LeaseEpoch), and the backup may serve reads
 	// until LeaseNanos after it, by its own clock. 0: no grant.

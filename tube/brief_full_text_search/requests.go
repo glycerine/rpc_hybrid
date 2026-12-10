@@ -1,6 +1,7 @@
 package brief
 
 import (
+	"bytes"
 	"crypto/rand"
 	"encoding/base64"
 	"encoding/binary"
@@ -433,6 +434,67 @@ func dropNamesAbove(tx *storeTx, op *OpRec, lcp uint64) error {
 		keep = append(keep, c)
 	}
 	w.rec.Chunks = keep
+	return nil
+}
+
+// Names is what this replica keeps of the names of writes: its clients'
+// records and the records of their requests (c/ and q/), packed, as of
+// the LCP returned with them, and its ReqLow (at least 1). A copy by
+// pages ends with them (FinishCopy): pages bring documents, and a taker
+// without the names of the writes that made them could not answer for
+// one, and would refuse a second try of a write it holds.
+//
+// They are read in one step with the LCP: a name is kept in the commit
+// that applies its op, so these are the names of the ops through that
+// LCP, no more and no fewer than the giver itself would look in.
+func (s *Shard) Names() (lcp, reqLow uint64, packed []byte, err error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if !s.rlockDB() {
+		return 0, 0, nil, ErrClosed
+	}
+	s.db.View(func(tx *yogadb.ReadOnlyTx) error {
+		add := func(k string, v []byte, _ uint64, _ yogadb.HLC) bool {
+			packed = binary.AppendUvarint(packed, uint64(len(k)))
+			packed = append(packed, k...)
+			packed = binary.AppendUvarint(packed, uint64(len(v)))
+			packed = append(packed, v...)
+			return true
+		}
+		tx.AscendRange("c/", "c0", add)
+		tx.AscendRange("q/", "q0", add)
+		return nil
+	})
+	s.dbmu.RUnlock()
+	return s.meta.LCP, max(s.meta.ReqLow, 1), packed, nil
+}
+
+// installNames puts the records of a giver's Names into this store,
+// which holds none (ResetForCopy).
+func installNames(tx *storeTx, packed []byte) error {
+	bad := errors.New("brief: the names a copy ends with are damaged")
+	part := func() ([]byte, bool) {
+		n, k := binary.Uvarint(packed)
+		if k <= 0 || uint64(len(packed)-k) < n {
+			return nil, false
+		}
+		b := packed[k : k+int(n)]
+		packed = packed[k+int(n):]
+		return b, true
+	}
+	for len(packed) > 0 {
+		k, ok := part()
+		if !ok || len(k) < 3 || (k[0] != 'c' && k[0] != 'q') || k[1] != '/' {
+			return bad
+		}
+		v, ok := part()
+		if !ok {
+			return bad
+		}
+		if _, err := tx.Put(string(k), bytes.Clone(v), 0); err != nil {
+			return err
+		}
+	}
 	return nil
 }
 
