@@ -320,11 +320,14 @@ func (s *Shard) InstallDocStore(staging string, term int64, gcp, wantLCP uint64)
 	if err == nil {
 		err = s.openIndex()
 	}
-	unlock()
-	if err != nil {
-		return 0, err
+	// the index is built before the indexer is let in: its checkpoint
+	// is 0, and the image's op log may begin above that (FinishCopy)
+	s.mu.Unlock()
+	if err == nil {
+		err = s.rebuildIndexLocked()
 	}
-	if err := s.RebuildIndex(); err != nil {
+	s.imu.Unlock()
+	if err != nil {
 		return 0, err
 	}
 	return nm.LCP, nil

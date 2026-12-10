@@ -130,11 +130,11 @@ func TestShard_IndexerErrorThatPassedIsForgotten(t *testing.T) {
 	waitIdx(t, s)
 	s.indexFailed(fmt.Errorf("a pass that failed"))
 	// the next pass succeeds; a wait that has to wait is not failed by the old error
-	done := make(chan error, 1)
+	done, next := make(chan error, 1), s.Meta().LCP+1
 	go func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer cancel()
-		done <- s.WaitIndexed(ctx, s.Meta().LCP+1)
+		done <- s.WaitIndexed(ctx, next)
 	}()
 	mustApply(t, s, 1, idx("b", "body", "common"))
 	if err := <-done; err != nil {

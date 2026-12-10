@@ -181,8 +181,13 @@ type Shard struct {
 	closed chan struct{}
 	once   sync.Once
 	wg     sync.WaitGroup
-	idxErr atomic.Value // error
+	// idxErr is the error of the indexer's last pass, nil if it worked.
+	idxErr atomic.Pointer[idxFault]
 }
+
+// idxFault is a pass of the indexer that failed. Each is its own, so a
+// wait can tell one that failed after it began from one before.
+type idxFault struct{ err error }
 
 const (
 	keyMeta     = "m/meta"
@@ -1480,6 +1485,11 @@ func (s *Shard) FinishCopy(lcp, gcp uint64, term int64, above []OpRec, names []b
 			return fmt.Errorf("brief: copy end op %d out of order", op.Seq)
 		}
 	}
+	// The indexer is kept out from here to the end of the rebuild: its
+	// checkpoint is of before the copy, and once the op log begins at
+	// the copy's GCP a pass would look for ops that are not there.
+	s.imu.Lock() // lock order: imu, then mu
+	defer s.imu.Unlock()
 	s.mu.Lock()
 	nm := s.meta
 	nm.LCP, nm.GCP, nm.OplogLow = lcp, gcp, gcp+1
@@ -1514,7 +1524,7 @@ func (s *Shard) FinishCopy(lcp, gcp uint64, term int64, above []OpRec, names []b
 	if err != nil {
 		return err
 	}
-	return s.RebuildIndex()
+	return s.rebuildIndexLocked()
 }
 
 // RebuildIndex re-indexes every document and sets the index checkpoint to
@@ -1522,6 +1532,36 @@ func (s *Shard) FinishCopy(lcp, gcp uint64, term int64, above []OpRec, names []b
 func (s *Shard) RebuildIndex() error {
 	s.imu.Lock()
 	defer s.imu.Unlock()
+	return s.rebuildIndexLocked()
+}
+
+// reindexAll makes the index anew from the documents, for an indexer
+// whose checkpoint is under the op log's floor: the ops it would read
+// next are gone (the index was lost, or is older than the store), and
+// with them the deletes it has not seen. So the index is emptied first.
+func (s *Shard) reindexAll() error {
+	s.imu.Lock()
+	defer s.imu.Unlock()
+	m := s.Meta()
+	at := s.indexed.Load()
+	if at >= m.LCP || at+1 >= m.OplogLow {
+		return nil // no longer so
+	}
+	logWarnf("brief: shard %s/%d: its index is at seq %d and its op log begins at %d: indexing its documents anew",
+		m.Index, m.Shard, at, m.OplogLow)
+	s.idx.Close()
+	if p := s.bleveDir(); p != "" {
+		os.RemoveAll(p)
+	}
+	s.indexed.Store(0)
+	if err := s.openIndex(); err != nil {
+		return err
+	}
+	return s.rebuildIndexLocked()
+}
+
+// rebuildIndexLocked is RebuildIndex; the caller holds imu.
+func (s *Shard) rebuildIndexLocked() error {
 	lcp := s.Meta().LCP
 	after := ""
 	for {
@@ -1606,8 +1646,12 @@ func (s *Shard) reindexAfterRewrite(affected map[string]bool, r uint64) {
 	s.kick()
 }
 
-// indexFailed records the error of an indexer pass.
-func (s *Shard) indexFailed(err error) { s.idxErr.Store(err) }
+// indexFailed records the error of an indexer pass, and tells those
+// that wait for the index.
+func (s *Shard) indexFailed(err error) {
+	s.idxErr.Store(&idxFault{err})
+	s.notifyProgress()
+}
 
 func (s *Shard) kick() {
 	select {
@@ -1631,6 +1675,7 @@ func (s *Shard) progressCh() chan struct{} {
 
 func (s *Shard) indexLoop() {
 	defer s.wg.Done()
+	retry := time.Duration(0)
 	for {
 		select {
 		case <-s.closed:
@@ -1639,9 +1684,21 @@ func (s *Shard) indexLoop() {
 		}
 		for !s.isClosed() {
 			more, err := s.indexOnce()
+			if errors.Is(err, ErrOpsTruncated) {
+				// the ops above the index's checkpoint are gone
+				more, err = true, s.reindexAll()
+			}
 			if err != nil {
+				// kept until a pass works; and it is tried again, also
+				// if no write comes to wake the indexer
 				s.indexFailed(err)
+				retry = min(max(2*retry, 100*time.Millisecond), 5*time.Second)
+				time.AfterFunc(retry, s.kick)
 				break
+			}
+			retry = 0
+			if s.idxErr.Load() != nil {
+				s.idxErr.Store(nil)
 			}
 			if !more {
 				break
@@ -1694,13 +1751,20 @@ func (s *Shard) indexOnce() (bool, error) {
 
 // WaitIndexed blocks until the index reflects seq (or ctx ends).
 func (s *Shard) WaitIndexed(ctx context.Context, seq uint64) error {
+	// An error the indexer met before this wait began is not this
+	// wait's: the indexer tries again now, and only a pass that fails
+	// from here on ends the wait.
+	before := s.idxErr.Load()
+	if before != nil {
+		s.kick()
+	}
 	for {
 		ch := s.progressCh()
 		if s.indexed.Load() >= seq {
 			return nil
 		}
-		if e, ok := s.idxErr.Load().(error); ok && e != nil {
-			return e
+		if f := s.idxErr.Load(); f != nil && f != before {
+			return f.err
 		}
 		select {
 		case <-ctx.Done():
