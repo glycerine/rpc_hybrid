@@ -302,7 +302,17 @@ func TestCluster_NewNodesFormNewCopyset(t *testing.T) {
 // Ingest must not write to the control plane (Tube) at all, once its
 // fields are mapped.
 func TestCluster_ControlPlaneQuietUnderIngest(t *testing.T) {
-	c := newTestCluster(t, "a", "b", "c")
+	// Ingest is quiet while no backup is dropped. With the 150ms the
+	// failover tests give a backup to answer (fastTiming), a machine
+	// loaded enough has backups dropped, and each drop is a write to the
+	// control plane: under the race detector, with twenty copies of
+	// this test at once, every run failed so. This test is not about
+	// failure, so its backups get a served cluster's time to answer.
+	c := newTestCluster(t)
+	c.tweak = func(cfg *NodeConfig) { cfg.Timing.ReplicaTimeout = DefaultTiming().ReplicaTimeout }
+	for i, id := range []string{"a", "b", "c"} {
+		c.add(NodeInfo{ID: id, Domain: fmt.Sprintf("rack%d", i)})
+	}
 	c.createIndex("logs", 4)
 	// the first document maps the fields (an ES mapping update, once)
 	c.bulk("logs", WriteReq{Op: OpIndex, ID: "first", Source: docSrc(0)})
