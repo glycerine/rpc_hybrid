@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"sync"
+	"time"
 
 	"github.com/glycerine/yogadb"
 )
@@ -720,6 +721,9 @@ type writeShard struct {
 	// uuid, since: the token, a committed seq of the incarnation uuid
 	uuid  string
 	since uint64
+	// learned: when a replica last gave the token (zero: none has; the
+	// token is then seq 0, which a shard that has forgotten refuses)
+	learned time.Time
 	// placed: the incarnation the placement last named
 	placed string
 	// open: the first serial of each request being sent to the shard
@@ -739,26 +743,47 @@ func (w *writeNames) shard(k ShardKey) *writeShard {
 	return sh
 }
 
+// place notes the incarnation the placement names for the shard. When
+// it names a new one, a token of the old one is of no use, and the
+// token is seq 0 of the new one, which is committed in any log. While
+// it names the same one, a token a replica gave stands, also of another
+// incarnation: this node's placement may be behind.
+func (sh *writeShard) place(placed string) {
+	if placed == "" || sh.placed == placed {
+		return
+	}
+	sh.placed = placed
+	if sh.uuid != placed {
+		sh.uuid, sh.since, sh.learned = placed, 0, time.Time{}
+	}
+}
+
 // begin gives n writes to shard k their serials, first and the n-1
 // after it, and their token. placed is the incarnation the placement
-// names. When it names a new one, a token of the old one is of no use,
-// and the token is seq 0 of the new one, which is committed in any
-// log. While it names the same one, a token a primary gave stands,
-// also of another incarnation: this node's placement may be behind.
+// names (place).
 func (w *writeNames) begin(k ShardKey, placed string, n int) (first uint64, tokenUUID string, since uint64) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	first = w.serial + 1
 	w.serial += uint64(n)
 	sh := w.shard(k)
-	if placed != "" && sh.placed != placed {
-		sh.placed = placed
-		if sh.uuid != placed {
-			sh.uuid, sh.since = placed, 0
-		}
-	}
+	sh.place(placed)
 	sh.open[first] = struct{}{}
 	return first, sh.uuid, sh.since
+}
+
+// old reports whether this client's token for shard k is one no replica
+// gave within fresh: the coordinator then asks for one before it names
+// a write (Node.freshToken). A token is never wrong for being old. But
+// a primary that has forgotten above it refuses the write, and if a try
+// before that failed in a way that may hide that it was applied, nobody
+// can tell the client what became of its write.
+func (w *writeNames) old(k ShardKey, placed string, fresh time.Duration) bool {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	sh := w.shard(k)
+	sh.place(placed)
+	return sh.learned.IsZero() || time.Since(sh.learned) > fresh
 }
 
 // floor: this client is done with every serial under it that it sent
@@ -795,4 +820,5 @@ func (w *writeNames) learn(k ShardKey, uuid string, point uint64) {
 	} else if point > sh.since {
 		sh.since = point
 	}
+	sh.learned = time.Now()
 }

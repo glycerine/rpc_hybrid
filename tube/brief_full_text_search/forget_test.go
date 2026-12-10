@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"reflect"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -74,10 +75,14 @@ func TestForget_PageCopiedPrimaryAnswersARetry(t *testing.T) {
 // forgetfulCluster is a three-node cluster whose replicas forget a
 // stopped client two ops behind the GCP, with a one-shard index "t",
 // its primary, and a node that is not the primary to coordinate from.
-func forgetfulCluster(t *testing.T) (c *testCluster, co, prim *Node) {
+// tokenFresh is Timing.TokenFresh, if not 0.
+func forgetfulCluster(t *testing.T, tokenFresh time.Duration) (c *testCluster, co, prim *Node) {
 	t.Helper()
 	c = newTestCluster(t)
-	c.tweak = func(cfg *NodeConfig) { cfg.KeepWriterOps = 2 }
+	c.tweak = func(cfg *NodeConfig) {
+		cfg.KeepWriterOps = 2
+		cfg.Timing.TokenFresh = tokenFresh
+	}
 	for i, id := range []string{"a", "b", "c"} {
 		c.add(NodeInfo{ID: id, Domain: fmt.Sprintf("rack%d", i)})
 	}
@@ -109,6 +114,29 @@ func writeUntilForgotten(t *testing.T, prim *Node, low uint64) {
 	})
 }
 
+// createWithFirstAnswerLost has co create document id, loses the answer
+// of its first try, and wants the create answered as applied once.
+func createWithFirstAnswerLost(t *testing.T, c *testCluster, co *Node, id, what string) {
+	t.Helper()
+	lost := loseFirstWriteAnswer(c, co, nil)
+	ctx, cancel := ctx5()
+	defer cancel()
+	res, err := co.bulk(ctx, "t", []WriteReq{{Op: OpCreate, ID: id, Source: docSrc(1)}})
+	if lost.Load() != 1 {
+		t.Fatal("premise: the answer of the first try was not lost")
+	}
+	if err != nil {
+		t.Fatalf("%s, its first answer lost: %v", what, err)
+	}
+	if res[0].Status != 201 || res[0].Result != ResultCreated || res[0].Version != 1 {
+		t.Fatalf("answer %+v; want created (201) at version 1", res[0])
+	}
+	d, err := co.Get(ctx, "t", id)
+	if err != nil || d == nil || d.Version != 1 {
+		t.Fatalf("the document: %+v, %v; want version 1", d, err)
+	}
+}
+
 // A node has just started: as a coordinator it has no token of the
 // shard, and the shard has forgotten the clients that stopped (as any
 // shard has that took more than KeepWriterOps ops). Its first write
@@ -117,23 +145,53 @@ func writeUntilForgotten(t *testing.T, prim *Node, low uint64) {
 // answer: the write is new, and there is nothing a primary could have
 // forgotten about it.
 func TestForget_FirstWriteOfACoordinatorAnswerLost(t *testing.T) {
-	c, co, prim := forgetfulCluster(t)
+	c, co, prim := forgetfulCluster(t, 0)
 	writeUntilForgotten(t, prim, 1)
-	lost := loseFirstWriteAnswer(c, co, nil)
+	createWithFirstAnswerLost(t, c, co, "d", "a coordinator's first write to a shard that has forgotten old clients")
+}
+
+// A coordinator has a token of the shard, and then sends it nothing for
+// longer than TokenFresh while others write: the shard forgets above
+// the token. The coordinator's next write is as new as a first one, and
+// the loss of its first answer must not leave its outcome unknown.
+func TestForget_WriteAfterAPauseAnswerLost(t *testing.T) {
+	fresh := 50 * time.Millisecond
+	c, co, prim := forgetfulCluster(t, fresh)
 	ctx, cancel := ctx5()
 	defer cancel()
-	res, err := co.bulk(ctx, "t", []WriteReq{{Op: OpCreate, ID: "d", Source: docSrc(1)}})
-	if lost.Load() != 1 {
-		t.Fatal("premise: the answer of the first try was not lost")
+	if _, err := co.bulk(ctx, "t", []WriteReq{{Op: OpCreate, ID: "first", Source: docSrc(1)}}); err != nil {
+		t.Fatal(err)
 	}
-	if err != nil {
-		t.Fatalf("a coordinator's first write to a shard that has forgotten old clients, its first answer lost: %v", err)
+	_, _, since := co.names.begin(ShardKey{"t", 0}, "", 0)
+	writeUntilForgotten(t, prim, since+1)
+	time.Sleep(2 * fresh)
+	createWithFirstAnswerLost(t, c, co, "d", "a write after a pause in which the shard forgot above the coordinator's token")
+}
+
+// A token is asked for once, not with every write: the answer to a
+// write brings the next.
+func TestForget_TokenIsAskedForOnce(t *testing.T) {
+	c, co, _ := forgetfulCluster(t, 0)
+	var tokens, writes atomic.Int32
+	c.net.SetAfterCall(func(from, to NodeID, method string) bool {
+		if from == co.ID() {
+			switch method {
+			case "token":
+				tokens.Add(1)
+			case "write":
+				writes.Add(1)
+			}
+		}
+		return false
+	})
+	ctx, cancel := ctx5()
+	defer cancel()
+	for i := 0; i < 5; i++ {
+		if _, err := co.bulk(ctx, "t", []WriteReq{{Op: OpIndex, ID: fmt.Sprint("d", i), Source: docSrc(i)}}); err != nil {
+			t.Fatal(err)
+		}
 	}
-	if res[0].Status != 201 || res[0].Result != ResultCreated || res[0].Version != 1 {
-		t.Fatalf("answer %+v; want created (201) at version 1", res[0])
-	}
-	d, err := co.Get(ctx, "t", "d")
-	if err != nil || d == nil || d.Version != 1 {
-		t.Fatalf("the document: %+v, %v; want version 1", d, err)
+	if tokens.Load() != 1 || writes.Load() != 5 {
+		t.Fatalf("five writes in a row cost %d token calls and %d write calls; want 1 and 5", tokens.Load(), writes.Load())
 	}
 }

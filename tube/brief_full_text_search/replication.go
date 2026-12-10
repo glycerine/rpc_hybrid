@@ -76,13 +76,21 @@ type Timing struct {
 	// OpenSearch's default write timeout, a minute; ReadWait to 10 s.
 	ReadWait  time.Duration
 	WriteWait time.Duration
+	// TokenFresh: a coordinator asks a shard's primary for a token before
+	// it names a write, unless it learned one this recently (an answer
+	// to a write brings one). Default 5 s. It bounds how old a token can
+	// be, and so what a primary can have forgotten above it: nothing,
+	// unless KeepWriterOps ops were committed on the shard meanwhile
+	// (requests.go). No rule of requests.go depends on it.
+	TokenFresh time.Duration
 }
 
 // DefaultTiming is the production default.
 func DefaultTiming() Timing {
 	return Timing{ReplicaTimeout: 5 * time.Second, Heartbeat: 250 * time.Millisecond, Retry: 50 * time.Millisecond,
 		MaxBatchOps: 2000, MaxFrameOps: 2000, MaxFrameBytes: 8 << 20, MaxRetainOps: 1 << 20, CopyPageBytes: 2 << 20,
-		CopyStallTimeout: 2 * time.Minute, ReadWait: 10 * time.Second, WriteWait: time.Minute}
+		CopyStallTimeout: 2 * time.Minute, ReadWait: 10 * time.Second, WriteWait: time.Minute,
+		TokenFresh: 5 * time.Second}
 }
 
 func (t *Timing) fill() {
@@ -119,6 +127,9 @@ func (t *Timing) fill() {
 	}
 	if t.WriteWait <= 0 {
 		t.WriteWait = d.WriteWait
+	}
+	if t.TokenFresh <= 0 {
+		t.TokenFresh = d.TokenFresh
 	}
 	if t.ReadLease <= 0 {
 		t.ReadLease = min(time.Second, t.ReplicaTimeout/2)

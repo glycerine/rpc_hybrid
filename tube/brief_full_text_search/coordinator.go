@@ -330,6 +330,13 @@ func (n *Node) writeShard(ctx context.Context, k ShardKey, reqs []WriteReq) ([]W
 		if _, cfg := n.curView().shardCfg(k); cfg != nil {
 			uuid = cfg.UUID
 		}
+		// a token a replica gave lately: a primary then has not forgotten
+		// above it, and no try is refused for it after one that may have
+		// been applied. Nothing is sent yet, so a failure here is a write
+		// that was not applied.
+		if err := n.freshToken(ctx, k, uuid); err != nil {
+			return nil, err
+		}
 		first, tokenUUID, since := w.begin(k, uuid, len(reqs))
 		// a request, once sent, is not changed: a primary on this node is
 		// given it as it is, and may still hold it after its try is over
@@ -369,6 +376,46 @@ func (n *Node) writeShard(ctx context.Context, k ShardKey, reqs []WriteReq) ([]W
 			return nil, fmt.Errorf("%w: %v", ErrUnavailable, err)
 		}
 	}
+}
+
+// freshToken has this node, as a coordinator, hold a token of shard k
+// that a replica gave within Timing.TokenFresh: it asks the shard's
+// primary for one if it does not (a node that has just started, a shard
+// it has not written to for a while). placed is the incarnation the
+// placement names.
+func (n *Node) freshToken(ctx context.Context, k ShardKey, placed string) error {
+	if !n.names.old(k, placed, n.cfg.Timing.TokenFresh) {
+		return nil
+	}
+	var out *TokenRPCResp
+	err := n.retryFor(ctx, n.cfg.Timing.WriteWait, func(v *view) error {
+		p, err := primaryOf(v, k)
+		if err != nil {
+			return err
+		}
+		if p == n.ID() {
+			out, err = n.localToken(k)
+			return err
+		}
+		out = &TokenRPCResp{}
+		return n.onNode(k, p, n.call(ctx, p, "token", &TokenRPC{Shard: k}, out))
+	})
+	if err != nil {
+		return err
+	}
+	n.names.learn(k, out.UUID, out.Point)
+	return nil
+}
+
+// localToken is a token of shard k from this node's replica: its GCP,
+// which is committed whatever this replica is or was.
+func (n *Node) localToken(k ShardKey) (*TokenRPCResp, error) {
+	lr := n.local(k)
+	if lr == nil {
+		return nil, ErrNoReplica{Shard: k.String()}
+	}
+	m := lr.sh.Meta()
+	return &TokenRPCResp{Point: m.GCP, UUID: m.UUID}, nil
 }
 
 // retryableWrite: a named write is also sent again when its primary

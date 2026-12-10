@@ -240,6 +240,19 @@ type WriteRPCResp struct {
 	UUID  string `json:"uuid,omitempty" zid:"2"`
 }
 
+// TokenRPC asks a node for a token of a shard it holds (method "token"):
+// a committed seq of the incarnation its replica is of, for a
+// coordinator that has none or an old one (requests.go). Any replica's
+// GCP is one; the primary's is the newest.
+type TokenRPC struct {
+	Shard ShardKey `json:"shard" zid:"0"`
+}
+
+type TokenRPCResp struct {
+	Point uint64 `json:"point,omitempty" zid:"0"`
+	UUID  string `json:"uuid,omitempty" zid:"1"`
+}
+
 // BlockWaitRPC asks a shard primary to confirm the write block: it answers
 // once its config is blocked at Term or later and every write it admitted
 // has committed or failed (method "blockwait", DETAILED_DESIGN §20.6).

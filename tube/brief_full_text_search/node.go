@@ -587,6 +587,16 @@ func (n *Node) handle(ctx context.Context, from NodeID, method string, req []byt
 			return nil, gerr
 		}
 		return encode(&out)
+	case "token":
+		var q TokenRPC
+		if err := decode(req, &q); err != nil {
+			return nil, err
+		}
+		resp, err := n.localToken(q.Shard)
+		if err != nil {
+			return nil, err
+		}
+		return encode(resp)
 	case "status":
 		return encode(&StatusRPCResp{Node: n.ID(), Replicas: n.LocalStatus()})
 	}

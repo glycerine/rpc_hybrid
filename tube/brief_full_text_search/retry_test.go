@@ -195,35 +195,19 @@ func TestRetry_WriteThePrimaryCouldNotCommit(t *testing.T) {
 // that stopped: the primary cannot tell whether the write was applied
 // and refuses it, with a token of now. No try of the write can have
 // been applied, so the coordinator names it anew, and it is applied
-// once.
+// once. (The token is one the coordinator learned within TokenFresh, so
+// it asks for no other: the shard forgot above it in that time.)
 func TestRetry_RefusedForAnOldTokenIsNamedAnew(t *testing.T) {
-	c := newTestCluster(t)
-	c.tweak = func(cfg *NodeConfig) { cfg.KeepWriterOps = 2 }
-	for i, id := range []string{"a", "b", "c"} {
-		c.add(NodeInfo{ID: id, Domain: fmt.Sprintf("rack%d", i)})
-	}
-	c.createIndex("t", 1)
+	c, co, prim := forgetfulCluster(t, 0)
 	k := ShardKey{"t", 0}
-	p, err := primaryOf(c.any().curView(), k)
-	if err != nil {
-		t.Fatal(err)
-	}
-	prim := c.node(p)
-	var co *Node
-	for _, id := range []string{"a", "b", "c"} {
-		if id != p {
-			co = c.node(id)
-		}
-	}
 	ctx, cancel := ctx5()
 	defer cancel()
-	// the primary writes, as its own coordinator; co has no token yet
-	eventually(t, "the shard forgot under a seq above 1", func() bool {
-		if _, err := prim.bulk(ctx, "t", []WriteReq{{Op: OpIndex, ID: "w", Source: docSrc(0)}}); err != nil {
-			t.Fatal(err)
-		}
-		return prim.local(k).sh.Meta().ReqLow > 1
-	})
+	// co learns a token from the answer to a write
+	if _, err := co.bulk(ctx, "t", []WriteReq{{Op: OpCreate, ID: "first", Source: docSrc(1)}}); err != nil {
+		t.Fatal(err)
+	}
+	_, _, since := co.names.begin(k, "", 0)
+	writeUntilForgotten(t, prim, since+1) // the primary writes, as its own coordinator
 	var tries atomic.Int32
 	c.net.SetAfterCall(func(from, to NodeID, method string) bool {
 		if method == "write" && from == co.ID() {
