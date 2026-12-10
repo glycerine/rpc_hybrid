@@ -200,6 +200,15 @@ its token (`since`), and the requests settled.
 | `trim r h` | a replica forgets the clients whose last op is under `h`, for an `h` no higher than its GCP + 1, and raises `low` to `h` | `trimWriters` |
 | `wipe r` | a replica is emptied | `ResetForCopy` |
 
+A client's request that carries an Idempotency-Key (`idempotency.go`)
+is a client of the model like a coordinator: its client id is the one
+its record holds, `create` is the making of the record's token for a
+shard (a committed position, asked of the shard before the record that
+holds it is written), and every arrival's try at any node is an
+`apply`. It never settles its request, so its floor stays at its first
+serial. The model does not have the record; what the code owes it is
+that no write goes to a shard before the record holds the token for it.
+
 The model does not say who is the primary. Any replica may apply a
 request at any time, roll back to any point, and take ops from any
 other whose log extends its own. So the theorems hold whatever the

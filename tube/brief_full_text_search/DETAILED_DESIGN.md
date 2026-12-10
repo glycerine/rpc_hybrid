@@ -54,6 +54,7 @@ real rpc_hybrid sockets.
 | 19 | OpenSearch wire compatibility for OpenSearch-Dashboards (`OPENSEARCH_DASH_SPEC.md`, §20) | `es_*.go`, `os_*.go` | `os_*_test.go`, `test_vectors/replay/os_*.json` | real OSD (core and full image) reaches green on `brief serve`; boot compared with the real-OpenSearch capture; spec §9 all T0-T3 rows served; known differences in §20.10 | DONE |
 | — | API sketch leftovers: `_cat/recovery`, `min_seqno`, `durability` setting, aggregations beyond facets, highlighting | `os_recovery.go`, `httpapi.go`, `shard.go` (`syncLoop`), `highlight.go`, `os_highlight.go` | `os_recovery_test.go`, `minseqno_test.go`, `durability_test.go`, `os_highlight_test.go` | `_cat/recovery` and translog settings as OpenSearch 3.10.1; read-your-writes by shard seqno; async durability syncs later; 27 highlight cases equal OpenSearch's unified highlighter; native `<mark>` fragments | DONE (aggregations under 18) |
 | — | Deterministic simulation (`synctest` + simnet) and porcupine linearizability (ARCHITECTURE §1) | `replication.go` (`ReadCommitted`, `ServesPrimaryReads`, `ErrOutcomeUnknown`), `node.go` (`get`) | `dst_test.go` | 3 nodes, 4 clients, get/index/create/update/delete/CAS under crash/restart, primary failover, zombies, link cuts and drops; porcupine per-document model with versions; min_seqno read-your-writes; `BRIEF_DST_SEED`/`BRIEF_DST_SECS`; passes with and without `-tags synctest` and with `-race` | DONE |
+| — | Idempotency-Key: a client's request sent again is applied once (§7.3d) | `idempotency.go`, `coordinator.go` (`bulkNamed`, `writeShardKeyed`, `keyToken`), `requests.go` (`WriteRPC.Base`, `OpProbe`), `es_doc.go` (`writeItemsOf`, `runItems`) | `idem_test.go`, `requests_test.go` | through the HTTP API of three nodes; each of nine rules taken out of the code fails a test, one of them only together with the shard's own check | DONE |
 | — | Request ids: a write a coordinator sends again is applied once (§7.3c) | `requests.go`, `shard.go` (`writeOp`, `rollbackAbove`), `replication.go` (`processBatch`), `coordinator.go` (`writeShard`) | `retry_test.go`, `requests_test.go` | TLC `tla/BriefRequestIds.tla`: no request applied twice with every rule on, a duplicate with any one off; Lean `proof/Brief/Requests.lean`: the same for any number of replicas, clients and requests; each rule taken out of the code fails a test | DONE |
 
 Sub-system 12 had no row until now: the numbering jumped from 11 to 13.
@@ -697,10 +698,11 @@ request for the same purpose.
 
 **What it does not cover.**
 
-- A client of Brief that sends its own HTTP request again. Each arrival
-  is a new write with a new name. `op_type=create` and
-  `if_seq_no`/`if_primary_term` are what protect such a client, as in
-  OpenSearch.
+- A client of Brief that sends its own HTTP request again without an
+  `Idempotency-Key` header. Each arrival is a new write with a new
+  name. `op_type=create` and `if_seq_no`/`if_primary_term` are what
+  protect such a client, as in OpenSearch. With the header the
+  arrivals are one request (§7.3d).
 - A coordinator that stops while a write is in flight: nobody is left
   to answer, and the write is applied once or not at all.
 - An outcome that stays unknown. A try failed in a way that may hide
@@ -751,6 +753,124 @@ is `Clone` (the taker's log, names, floors and `low` are the giver's),
 which TLC and the Lean proof already cover, and a token asked of a
 replica is a committed position, as `Create` requires: neither fix
 adds a rule.
+
+### 7.3d A client's request sent again is applied once (`idempotency.go`)
+
+An HTTP client sends its request again when no answer came: the
+connection broke, it timed out, the node it spoke to died. To Brief each
+arrival was a new request: a document sent with no id was indexed twice,
+a create answered 409 for the document it had made, an update by script
+counted twice, a late arrival put its value back over a write another
+client had been told replaced it, and a request cut off half way left
+the client no way to finish it (`TestIdem_*`, red in commit dad508ce).
+The server cannot tell a second arrival from a second request, so the
+client says so: a document write (`_doc`, `_create`, `_update`, `_bulk`,
+a document's delete) with an `Idempotency-Key` header is one request at
+every arrival with that key, on whatever node. Without the header
+nothing changes.
+
+The writes of such a request are named as a coordinator names its own
+(§7.3c), so that a shard's primary applies each once and answers a
+second try from the name it kept. What is new is that the names must be
+the same at every arrival, on every node, and a coordinator's are its
+own.
+
+- **The record** (`idemRec`). A document of the hidden index
+  `.brief-idempotency`, whose id is the hash of the user's name and the
+  key. The first arrival makes it with `op_type=create`, so one arrival
+  makes it and the others read it (a realtime get on the primary). It
+  holds the request's fingerprint (method, path, parameters, body), a
+  client id that is the request's alone, the index each target name of
+  the request was first resolved to (with its UUID and number of
+  shards), the request's token for each shard it writes to, and when it
+  was made.
+- **The names.** Every arrival sends the request's writes under the
+  record's client id, with each write's place in the request (from 1)
+  as its serial, base 1 and floor 1. One request's writes go out in
+  several calls (to several shards, around an update's read, from
+  several nodes), so a call says which request its writes are of
+  (`WriteRPC.Base`): their serials then rise and need not follow one
+  another, and a primary looks each up by its serial. A document sent
+  with no id gets its id from the key and its place.
+- **The token.** A token is a seq of a shard that was committed before
+  any write of the request was sent there; a primary that has forgotten
+  above it refuses the write rather than apply it twice. A later
+  arrival does not know when the first sent its writes. So the token is
+  in the record, asked of the shard before the record that holds it is
+  written (`keyToken`), and no write of the request goes to a shard
+  before the record holds a token for it.
+- **Adding to the record.** An arrival may need an index or a shard the
+  record lacks: an item of an earlier arrival failed before it had one
+  (its index was not there). The arrival adds them with a write
+  conditional on the record's seq (`if_seq_no`). One such write wins;
+  the token it adds is of before it, and nothing was sent to that shard
+  before it. What a record holds is never changed.
+- **The index is the first arrival's.** An alias or a data stream may
+  point elsewhere when the request arrives again; its writes still go
+  to the index the record names. If that index is gone, was made anew
+  under its name, or has another number of shards, the item is refused
+  (410): under the same names a write must go to the same shard.
+- **What an arrival is answered.** A write whose name the primary keeps
+  gets the answer of its one application. A write that produced no op
+  (a create of a document that was there, a delete of one that was not)
+  has no name and is evaluated again at the next arrival, so in all it
+  is applied at most once. An update that an arrival finds needless
+  (its document already is what the update makes it), in conflict, or
+  without its document first asks the primary whether an earlier
+  arrival applied it (`OpProbe`, which applies nothing): then that
+  write is why, and its answer is the answer.
+- **Never named anew.** A coordinator gives its own refused writes new
+  serials when no try can have been applied (§7.3c). A keyed write is
+  not: another arrival may be sending the old names. A primary that
+  cannot vouch for it has forgotten the request, and the answer is 410
+  (`ErrKeyExpired`).
+- **How long.** An arrival more than `ESConfig.IdempotencyKeep`
+  (default one hour) after the record was made is refused (410,
+  `idempotency_key_expired_exception`), and each node deletes records
+  older than twice that now and then (`idemSweep`). A shard forgets the
+  request's names once `KeepWriterOps` (2^24) ops were committed after
+  its last write there (`trimWriters`); an arrival after that is
+  refused too. So an arrival is applied once or refused, until the
+  record is deleted; after that the key is new, and only a document
+  sent with no id is still safe (its id is of the key, and it is a
+  create).
+- **Refused.** The key with another request is 422
+  (`idempotency_key_reused_exception`). A key on `_update_by_query`,
+  `_delete_by_query` or `_reindex` is 400: their writes are what a
+  search finds at each arrival, not what the request says.
+
+**Cost.** A request with a key costs one more replicated write (its
+record, in one of the hidden index's four shards) and, for a shard the
+node has no fresh token of, one small call. Each shard the request
+writes to keeps its client record and names (about 100 bytes and 11 a
+write) until 2^24 ops later; a coordinator's own names are dropped by
+its next request. An update item costs a probe only when it is about
+to be answered without a write.
+
+**What it does not cover.** A request by query. An arrival after the
+record was deleted. A cluster where some node does not know
+`WriteRPC.Base` (an older binary numbers a call's writes from its
+first): keys are for clusters whose nodes all do. The answer of an
+item that produced no op may differ between arrivals, as what the
+index holds differs.
+
+**Checked.** The rules that apply a write once are those of §7.3c, and
+neither the TLA+ model nor the Lean proof needed a new one: the
+request's client id is a client of the model that never settles a
+request (its floor stays at its first serial), a token read from the
+record is the position `create` took when the name was made, and a try
+"however old, from wherever" is what `apply` already allows. The record
+adds one obligation, kept by the code and tested, not modelled: no
+write to a shard before the record holds the token for it. Tests:
+`idem_test.go` (through the HTTP API of three nodes: sent again to the
+same node and to others, nine arrivals at once, the first arrival cut
+off at each of its write calls, an alias moved and an index replaced
+between arrivals, expiry by time and by a shard that forgot), and
+`requests_test.go` for `WriteRPC.Base` and `OpProbe` on one shard. Nine
+rules of `idempotency.go` and `coordinator.go` were taken out in turn;
+eight fail a test, and the ninth (the coordinator's check that the
+index is the one first written to) is also enforced by the shard,
+which refuses a token of another incarnation.
 
 ### 7.4 Full copy
 

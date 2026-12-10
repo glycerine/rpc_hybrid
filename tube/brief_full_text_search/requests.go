@@ -92,6 +92,16 @@ import (
 // primary then refuses the write for its token only if it forgot above
 // it since: KeepWriterOps ops were committed on the shard in that time.
 //
+// A request need not be the writes of one call. A client's request that
+// carries an Idempotency-Key is named once for all its arrivals at all
+// nodes, and its writes go out in several calls: a call then says which
+// request its writes are of (WriteRPC.Base), and their serials rise
+// from no lower than that without following one another. Such a
+// request's client id is its own and its floor never rises, so its
+// names stay until the replicas forget the client; and it is never
+// named anew (idempotency.go, coordinator.go writeShardKeyed). OpProbe
+// asks whether a named write was applied, and applies nothing.
+//
 // What rides on a rolled-back op and is not undone: the floor it
 // raised and the names that floor dropped (they are facts about the
 // client, whatever becomes of the op), and WriterRec.Last (an upper
