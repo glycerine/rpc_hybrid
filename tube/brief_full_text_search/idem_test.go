@@ -708,3 +708,96 @@ func TestIdem_OverHTTP(t *testing.T) {
 		t.Fatalf("a request without a key: %d %v", s3, other)
 	}
 }
+
+// Two arrivals read the record while it names no index and holds no
+// token. The second one adds its token, deletes the document, and is
+// answered; the shard then forgets the request, and the document is put
+// back. Now the first arrival goes on: the token it fetches is of after
+// all that, and a shard that forgot would take a write under it for
+// new. It must not get that token into the record: the record is no
+// longer as this arrival read it, its write to the record is refused,
+// and what it then reads is the second arrival's token, which the shard
+// refuses. (tla/BriefRequestIds_KeyNoCAS.cfg is this run, with the
+// record written over.)
+func TestIdem_TokenIsAddedOnlyToTheRecordAsRead(t *testing.T) {
+	x := &idemCluster{t: t, c: newTestCluster(t), hs: map[NodeID]http.Handler{}}
+	x.c.tweak = func(cfg *NodeConfig) {
+		cfg.KeepWriterOps = 2
+		cfg.Timing.TokenFresh = time.Nanosecond // a token is asked for at each need of one
+	}
+	for i, id := range []NodeID{"a", "b", "c"} {
+		x.hs[id] = NewESHandler(x.c.add(NodeInfo{ID: id, Domain: fmt.Sprintf("rack%d", i)}), ESConfig{})
+	}
+	const key = "k-two-add"
+	// the record, with no index and no token: the index is not there yet
+	if r := x.do("a", "DELETE", "/v/_doc/d", key, ""); r.Status != 404 {
+		t.Fatalf("a delete in an index that is not there: %d %s; want 404", r.Status, r.Body)
+	}
+	if r := x.do("a", "PUT", "/v", "", `{"settings":{"number_of_shards":1}}`); r.Status != 200 {
+		t.Fatalf("%d %s", r.Status, r.Body)
+	}
+	if r := x.do("a", "PUT", "/v/_doc/d", "", `{"n":1}`); r.Status != 201 {
+		t.Fatalf("%d %s", r.Status, r.Body)
+	}
+	// the first arrival comes to a node that reads the record over the
+	// network, and the second to another
+	ctx, cancel := ctx5()
+	defer cancel()
+	view := x.c.any().curView()
+	recID := idemRecID(&esReq{ctx: ctx}, key)
+	recPrim, err := primaryOf(view, ShardKey{idemIndex, ShardOf(recID, view.catalog[idemIndex].Shards)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var first, second NodeID
+	for _, id := range []NodeID{"a", "b", "c"} {
+		switch {
+		case id == recPrim:
+		case first == "":
+			first = id
+		default:
+			second = id
+		}
+	}
+	k := ShardKey{"v", 0}
+	p, err := primaryOf(view, k)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sh := x.c.node(p).local(k).sh
+	var armed atomic.Bool
+	var between idemAnswer
+	armed.Store(true)
+	x.c.net.SetAfterCall(func(from, to NodeID, method string) bool {
+		if method != "get" || from != first || !armed.CompareAndSwap(true, false) {
+			return false
+		}
+		// the first arrival has read the record; before it goes on:
+		between = x.do(second, "DELETE", "/v/_doc/d", key, "")
+		low := sh.Meta().LCP
+		eventually(t, "the shard forgot the request's names", func() bool {
+			if r := x.do(second, "PUT", "/v/_doc/other", "", `{"n":0}`); r.Status >= 300 {
+				t.Errorf("%d %s", r.Status, r.Body)
+			}
+			return sh.Meta().ReqLow > low+1
+		})
+		if r := x.do(second, "PUT", "/v/_doc/d", "", `{"n":2}`); r.Status != 201 {
+			t.Errorf("putting the document back: %d %s", r.Status, r.Body)
+		}
+		return false
+	})
+	late := x.do(first, "DELETE", "/v/_doc/d", key, "")
+	x.c.net.SetAfterCall(nil)
+	if armed.Load() {
+		t.Fatal("the first arrival did not read the record over the network: the test did not do what it is for")
+	}
+	if between.Status != 200 || between.str("result") != "deleted" {
+		t.Fatalf("the second arrival: %d %s; want the delete", between.Status, between.Body)
+	}
+	if late.Status != 410 || !strings.Contains(late.Body, "idempotency_key_expired_exception") {
+		t.Fatalf("the first arrival, going on after the shard forgot the request: %d %s; want 410", late.Status, late.Body)
+	}
+	if n := num(x.field("v", "d", "n")); n != 2 {
+		t.Fatalf("the document put back after the request's delete is gone or changed (n = %d): the delete was applied twice", n)
+	}
+}
