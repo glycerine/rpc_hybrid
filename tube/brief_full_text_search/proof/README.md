@@ -144,6 +144,7 @@ small instances of the corrected rules.
 - `Brief/Safety.lean`: the theorems.
 - `Brief/Witness.lean`: a run with reads after an acknowledged write.
 - `Brief/Requests.lean`: the second proof, below, in one file.
+- `Brief/Keyed.lean`: the third proof, at the end, in one file.
 
 # Lean proof: a write sent again is applied once
 
@@ -201,13 +202,9 @@ its token (`since`), and the requests settled.
 | `wipe r` | a replica is emptied | `ResetForCopy` |
 
 A client's request that carries an Idempotency-Key (`idempotency.go`)
-is a client of the model like a coordinator: its client id is the one
-its record holds, `create` is the making of the record's token for a
-shard (a committed position, asked of the shard before the record that
-holds it is written), and every arrival's try at any node is an
-`apply`. It never settles its request, so its floor stays at its first
-serial. The model does not have the record; what the code owes it is
-that no write goes to a shard before the record holds the token for it.
+is a client of this model like a coordinator. That is the third proof,
+below: it has the record, and shows that the request's steps are steps
+of this model.
 
 The model does not say who is the primary. Any replica may apply a
 request at any time, roll back to any point, and take ops from any
@@ -296,3 +293,126 @@ requests) passes `NoDup`, `DupIsReal`, `FloorIsFact` and `Inductive`
 and violate `NoDup`; `_NoUndo` violates `DupIsReal`. `_Reach` and
 `_ReachForget` show that a second try is answered from an entry, and
 that a client is forgotten, in reachable states.
+
+# Lean proof: a request with a key is applied once
+
+`Brief/Keyed.lean`. The design is in `../DETAILED_DESIGN.md` §7.3d and
+the header of `../idempotency.go`: a client's request that carries an
+`Idempotency-Key` header arrives any number of times, at any nodes, and
+its writes are to be applied once. The writes are named as a
+coordinator names its own, but the names are in a record that every
+arrival reads: a client id that is the request's alone, and the
+request's token for the shard.
+
+## What is proved
+
+For any number of replicas, client ids, keys and arrivals, in every
+reachable state:
+
+- `refines`: the replicas and clients are in a state the model of
+  `Brief/Requests.lean` reaches without keyed requests. Every step of a
+  keyed request is a step of that model, or several, or none. So its
+  theorems hold of a keyed request's writes, and the keyed request
+  needs no rule of the replicas that a coordinator's request does not.
+- `one_token`: the token of the record an arrival holds is the token
+  each of the request's writes was made with. All arrivals send one
+  token, and it was committed before any try was sent.
+- `one_client`: a key has one client id, while no record of it was
+  deleted.
+- `keyed_once`: an arrival holds the record of key `k`, however long
+  ago it read it, and its try of the request's `n`-th write reaches a
+  replica that takes it for new. Then that replica's log has no op of
+  the `n`-th write of `k`'s request, under any client id a record of
+  `k` ever had, while no record of `k` was deleted.
+- `record_once`: the same under the arrival's own client id, also
+  after the record was deleted. An arrival that still holds a deleted
+  record does no harm; only a second record does.
+- `probe_is_true`: of a keyed write a replica answers "applied" only
+  if the write's op is in its log, and where it would take the write
+  for new there is none (`OpProbe`).
+- `witness`: the rules are not empty. A record is made and given a
+  token, two arrivals read it, one's try is applied, and the other's
+  try of the same write at that replica is not taken for new.
+
+## The model
+
+`KState` is the state of `Brief/Requests.lean` with, for each key, its
+record (`record`: a client id and maybe a token), what each arrival
+holds of it (`view`), the key that took each client id (`own`), the
+number of writes under a client id (`size`), and whether a record of
+the key was deleted (`gone`).
+
+| step | what it is | in the code |
+|---|---|---|
+| `base` | any step of `Brief/Requests.lean` that makes no request under a record's client id | everything else; a record's client id is 144 random bits, no coordinator's |
+| `mkrec k c N` | an arrival makes the record of `k`, which has none, with a client id nothing has used | `idemRecord`: the write with `op_type=create` |
+| `addtok k c t` | an arrival adds a token, a committed position, to the record of `k`, which has none; the request's writes are made with it | `keyToken`, then `idemRecord`'s write: the create, or the one conditional on the record's seq |
+| `read a k` | an arrival reads the record | `Node.Get`, of committed writes (`Replica.ReadCommitted`) |
+| `send a k r c t n` | a try of the `n`-th write from an arrival that holds the record with its token reaches a replica that takes it for new; its floor is the first serial | `writeShardKeyed`, `ApplyBatches` |
+| `delrec k` | the record is deleted | `idemSweep` |
+
+`mkrec` then `addtok` is the code's create of a record that already has
+its token. A token is fetched before the write that records it; the
+model takes the position at the write, and any earlier committed
+position is allowed by `t ≤ clen`.
+
+## The rules the proof needs
+
+Each is a hypothesis of a step. The TLA+ twin has a switch for each and
+the run that shows it is needed.
+
+1. **One arrival makes the record** (`mkrec`: `record k = none`).
+   Without it two arrivals make two, and the write goes out under two
+   client ids (`_KeyNoCreateOnce`).
+2. **A token is added only to a record that has none** (`addtok`).
+   Without it a second arrival records a token of after the first
+   one's write, and a replica that forgot the request takes the write
+   again (`_KeyNoCAS`).
+3. **A try carries the record's client id and token** (`send`: `view`).
+   With a token the arrival fetched itself, the same (`_KeyTokenOfNow`).
+4. **The record an arrival acts on is not undone** (`read` reads
+   `record`). With a record that a failover then loses, the arrival
+   writes under a client id that no later arrival learns
+   (`_KeyDirtyRead`).
+5. **A refused write is not named anew.** There is no such step. With
+   one, a write another arrival applied is applied again under the new
+   name (`_KeyRenamed`).
+6. **The token is committed when it is recorded** (`addtok`:
+   `t ≤ clen`), which is rule 1 of the second proof.
+
+## What the model leaves out
+
+- **The record's store.** A record is made, added to and read in one
+  step each. In the code it is a document of a replicated index: that
+  a create succeeds once, that a conditional write sees the latest
+  version, and that a read returns committed writes only, are the
+  first two proofs' subject and `../tla/BriefReplication.tla`'s.
+- **Time.** An arrival is refused once the record is older than
+  `IdempotencyKeep`, and the record is deleted after twice that. The
+  model deletes a record at any time; `keyed_once` asks that none was.
+- **Several shards.** A record holds a token for each shard the
+  request writes to, and an index for each target name. The model has
+  one shard; a write's shard is a function of what the record holds
+  and the request's body, so each shard sees its own writes only.
+- **What an arrival answers.** A write that produced no op (a create
+  of a document that was there) has no name and is evaluated again at
+  the next arrival. The model has only writes that produce an op.
+
+## The TLA+ twin
+
+`../tla/BriefRequestIds.tla` has the keyed request beside the
+coordinators (`KCli`, `Arr`; the actions `Fetch`, `Make`, `Read`,
+`Add`, `Try`). Its token is fetched in a step of its own, before the
+write that records it. With the rules on, TLC finds no write applied
+twice (`NoDupWrite`) in complete runs of `_Keyed` (2 replicas, 2
+arrivals, 2 writes), `_Keyed3` (3 arrivals), `_KeyedLong` (3 writes,
+logs of 4 ops), `_KeyedMix` (beside a coordinator) and `_KeyedSpare`
+(a second client id, never taken), and `KeyedInv`, the invariant
+above, holds in each. `_KeyDeletedLate` deletes the record at any time
+and finds a write applied twice only once a second record was made
+(`DupOnlyAfterRemake`). `_KeyNoCreateOnce`, `_KeyNoCAS`,
+`_KeyTokenOfNow`, `_KeyDirtyRead` and `_KeyRenamed` each turn one rule
+off and violate `NoDupWrite`; `_KeyDeleted` shows the limit, a second
+record after the first was deleted. `_KeyedReach` and
+`_KeyedReachRefused` show that an arrival's try is answered from an
+entry, and that one is refused, in reachable states.

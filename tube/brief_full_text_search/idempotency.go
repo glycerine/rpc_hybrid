@@ -77,7 +77,10 @@ import (
 // refused with a key: their writes are what a search finds at each
 // arrival, not what the request says.
 //
-// DETAILED_DESIGN §7.3d.
+// DETAILED_DESIGN §7.3d. Checked: tla/BriefRequestIds.tla has the record
+// and the arrivals, with a switch for each rule above;
+// proof/Brief/Keyed.lean proves that a keyed request's steps are steps
+// of the request id model, and that its writes are applied once.
 
 const (
 	// idemHeader is the request header (draft-ietf-httpapi-idempotency-
