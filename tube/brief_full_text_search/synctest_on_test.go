@@ -42,3 +42,31 @@ func bubbleBleveAnalysis() (undo func()) {
 		q.Close()
 	}
 }
+
+// The process has one zstd decoder for the sources of every shard. Under
+// this tag some tests run in a bubble and some do not (the DST tests,
+// one after another). A decoder made at its first use inside a bubble
+// keeps that bubble's channels, and the next source decoded outside it
+// is a fatal "receive on synctest channel from outside bubble": the
+// test binary dies. So the decoder must be of no bubble.
+func TestSynctest_ZstdDecoderInAndOutOfABubble(t *testing.T) {
+	c, err := parseSourceCodec("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.close()
+	src := []byte(`{"v":1}`)
+	enc, vtyp := c.compress(src, nil)
+	if vtyp != vtypZstd {
+		t.Fatalf("premise: the default codec is zstd; got value type %d", vtyp)
+	}
+	decode := func(t *testing.T) {
+		got, err := decompressSource(enc, vtyp)
+		if err != nil || string(got) != string(src) {
+			t.Fatalf("decoded %q, %v", got, err)
+		}
+	}
+	synctest.Test(t, decode)
+	decode(t)
+	synctest.Test(t, decode)
+}
