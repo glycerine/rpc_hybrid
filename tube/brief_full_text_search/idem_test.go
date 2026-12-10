@@ -519,8 +519,12 @@ func TestIdem_IndexReplacedBetweenArrivals(t *testing.T) {
 // deleted and the key is new; even then a document sent with no id is
 // not made twice, since its id is of the key.
 func TestIdem_KeyKeptForAWhile(t *testing.T) {
-	keep := 300 * time.Millisecond
-	x := newIdemCluster(t, ESConfig{IdempotencyKeep: keep})
+	// by a clock of the test's own: a loaded machine can take longer
+	// between two arrivals than any time short enough to sleep through
+	keep := time.Hour
+	var later atomic.Int64
+	now := func() time.Time { return time.Now().Add(time.Duration(later.Load())) }
+	x := newIdemCluster(t, ESConfig{IdempotencyKeep: keep, idemNow: now})
 	if r := x.do("a", "PUT", "/t/_doc/c", "", `{"n":0}`); r.Status != 201 {
 		t.Fatalf("%d %s", r.Status, r.Body)
 	}
@@ -530,7 +534,7 @@ func TestIdem_KeyKeptForAWhile(t *testing.T) {
 		t.Fatalf("%d %s, %d %s", first.Status, first.Body, r.Status, r.Body)
 	}
 	sameWrite(t, "within the time a key is kept", first, x.do("b", "POST", "/t/_doc", "k-old", `{"n":1}`))
-	time.Sleep(keep + 50*time.Millisecond)
+	later.Add(int64(keep + time.Second))
 	for _, p := range []struct{ path, key, body string }{{"/t/_doc", "k-old", `{"n":1}`}, {"/t/_update/c", "k-old-up", up}} {
 		if r := x.do("b", "POST", p.path, p.key, p.body); r.Status != 410 || !strings.Contains(r.Body, "idempotency_key_expired_exception") {
 			t.Fatalf("%s arriving after the time its key is kept: %d %s; want 410", p.path, r.Status, r.Body)
@@ -540,7 +544,7 @@ func TestIdem_KeyKeptForAWhile(t *testing.T) {
 		t.Fatalf("the counter is %d: an arrival that was too late was applied", n)
 	}
 	// the records are deleted after twice the time
-	time.Sleep(keep)
+	later.Add(int64(keep))
 	api := x.hs["c"].(*esAPI)
 	ctx, cancel := ctx5()
 	defer cancel()

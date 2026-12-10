@@ -196,6 +196,14 @@ func idemAutoID(recID string, serial uint64) string {
 	return base64.RawURLEncoding.EncodeToString(sum[:15])
 }
 
+// idemNow is the time by which keys age.
+func (a *esAPI) idemNow() time.Time {
+	if a.cfg.idemNow != nil {
+		return a.cfg.idemNow()
+	}
+	return time.Now()
+}
+
 func (a *esAPI) idemKeep() time.Duration {
 	if a.cfg.IdempotencyKeep > 0 {
 		return a.cfg.IdempotencyKeep
@@ -275,7 +283,7 @@ func (a *esAPI) idemRecord(ctx context.Context, recID, fp string, st *esState, i
 	var rec *idemRec // the record as read, nil before it was
 	var doc *DocRec
 	for try := 0; try < 20; try++ {
-		next := &idemRec{FP: fp, Client: newClientID(), Created: time.Now().UnixMilli()}
+		next := &idemRec{FP: fp, Client: newClientID(), Created: a.idemNow().UnixMilli()}
 		if rec != nil {
 			next = rec.clone()
 		}
@@ -323,7 +331,7 @@ func (a *esAPI) idemRecord(ctx context.Context, recID, fp string, st *esState, i
 			return nil, esErr(422, "idempotency_key_reused_exception",
 				"this %s was sent before with another request (another method, path, parameters or body)", idemHeader)
 		}
-		if age := time.Since(time.UnixMilli(rec.Created)); age > a.idemKeep() {
+		if age := a.idemNow().Sub(time.UnixMilli(rec.Created)); age > a.idemKeep() {
 			return nil, idemExpired("this %s was first sent %v ago; a request is kept as one for %v", idemHeader, age.Round(time.Second), a.idemKeep())
 		}
 	}
@@ -413,7 +421,7 @@ func (a *esAPI) idemSweep(ctx context.Context) error {
 	if a.n.curView().catalog[idemIndex] == nil {
 		return nil
 	}
-	cutoff := time.Now().Add(-2 * a.idemKeep()).UnixMilli()
+	cutoff := a.idemNow().Add(-2 * a.idemKeep()).UnixMilli()
 	body := map[string]any{"query": map[string]any{"range": map[string]any{"created": map[string]any{"lt": cutoff}}}}
 	_, err := a.byQuery(ctx, idemIndex, resolveOpts{ignoreUnavailable: true, allowNoIndices: true, open: true, hidden: true}, body, true, "proceed", 0)
 	return err

@@ -51,6 +51,8 @@ type ESConfig struct {
 	// arrival later than that after the first is refused (410), and the
 	// request's record is deleted after twice that (idempotency.go).
 	IdempotencyKeep time.Duration
+	// idemNow, if set, is the clock that ages keys (tests).
+	idemNow func() time.Time
 
 	// Security, when set, turns on the Security plugin: authentication,
 	// the /_plugins/_security API and authorization (os_security.go).
