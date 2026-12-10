@@ -32,6 +32,10 @@ const (
 	OpCreate = "create" // create only
 	OpUpdate = "update" // partial merge into an existing doc (or upsert)
 	OpDelete = "delete"
+	// OpProbe writes nothing: of a named write it asks whether the name
+	// is kept. If it is, the answer is the kept one, as for any second
+	// try; if not, the result is ResultNoop with no seq (requests.go).
+	OpProbe = "probe"
 )
 
 // Results (WriteResult.Result).
@@ -854,7 +858,7 @@ func (s *Shard) applyOne(tx *storeTx, term int64, seq uint64, r WriteReq, name *
 		return badReq(r.ID, "unknown op "+r.Op), nil, nil
 	}
 	if name != nil {
-		op.Name = packName(name.client, r.Serial, name.reqs[0].Serial, name.floor)
+		op.Name = packName(name.client, r.Serial, name.named, name.floor)
 	}
 	if err := writeOp(tx, op); err != nil {
 		return WriteResult{}, nil, err

@@ -15747,7 +15747,7 @@ func (z *WriteRPC) DecodeMsg(dc *msgp.Reader) (err error) {
 
 	var field []byte
 	_ = field
-	const maxFields251zgensym_b622c988693923f0_252 = 6
+	const maxFields251zgensym_b622c988693923f0_252 = 7
 
 	// -- templateDecodeMsg starts here--
 	var totalEncodedFields251zgensym_b622c988693923f0_252 uint32
@@ -15912,6 +15912,12 @@ doneWithStruct251zgensym_b622c988693923f0_252:
 			if err != nil {
 				return
 			}
+		case "Base_zid06_u64":
+			found251zgensym_b622c988693923f0_252[6] = true
+			z.Base, err = dc.ReadUint64()
+			if err != nil {
+				return
+			}
 		default:
 			err = dc.Skip()
 			if err != nil {
@@ -15935,9 +15941,9 @@ doneWithStruct251zgensym_b622c988693923f0_252:
 }
 
 // fields of WriteRPC
-var decodeMsgFieldOrder251zgensym_b622c988693923f0_252 = []string{"Shard_zid00_rct", "Reqs_zid01_slc", "Client_zid02_str", "Floor_zid03_u64", "Since_zid04_u64", "UUID_zid05_str"}
+var decodeMsgFieldOrder251zgensym_b622c988693923f0_252 = []string{"Shard_zid00_rct", "Reqs_zid01_slc", "Client_zid02_str", "Floor_zid03_u64", "Since_zid04_u64", "UUID_zid05_str", "Base_zid06_u64"}
 
-var decodeMsgFieldSkip251zgensym_b622c988693923f0_252 = []bool{false, false, false, false, false, false}
+var decodeMsgFieldSkip251zgensym_b622c988693923f0_252 = []bool{false, false, false, false, false, false, false}
 
 // fields of ShardKey
 var decodeMsgFieldOrder253zgensym_b622c988693923f0_254 = []string{"Index_zid00_str", "Shard_zid01_int"}
@@ -15947,9 +15953,9 @@ var decodeMsgFieldSkip253zgensym_b622c988693923f0_254 = []bool{false, false}
 // fieldsNotEmpty supports omitempty tags
 func (z *WriteRPC) fieldsNotEmpty(isempty []bool) uint32 {
 	if len(isempty) == 0 {
-		return 6
+		return 7
 	}
-	var fieldsInUse uint32 = 6
+	var fieldsInUse uint32 = 7
 	isempty[0] = false // struct values are never empty
 	if isempty[0] {
 		fieldsInUse--
@@ -15974,6 +15980,10 @@ func (z *WriteRPC) fieldsNotEmpty(isempty []bool) uint32 {
 	if isempty[5] {
 		fieldsInUse--
 	}
+	isempty[6] = (z.Base == 0) // number, omitempty
+	if isempty[6] {
+		fieldsInUse--
+	}
 
 	return fieldsInUse
 }
@@ -15985,7 +15995,7 @@ func (z *WriteRPC) EncodeMsg(en *msgp.Writer) (err error) {
 	}
 
 	// honor the omitempty tags
-	var empty_zgensym_b622c988693923f0_256 [6]bool
+	var empty_zgensym_b622c988693923f0_256 [7]bool
 	fieldsInUse_zgensym_b622c988693923f0_257 := z.fieldsNotEmpty(empty_zgensym_b622c988693923f0_256[:])
 
 	// map header
@@ -16123,6 +16133,18 @@ func (z *WriteRPC) EncodeMsg(en *msgp.Writer) (err error) {
 		}
 	}
 
+	if !empty_zgensym_b622c988693923f0_256[6] {
+		// write "Base_zid06_u64"
+		err = en.Append(0xae, 0x42, 0x61, 0x73, 0x65, 0x5f, 0x7a, 0x69, 0x64, 0x30, 0x36, 0x5f, 0x75, 0x36, 0x34)
+		if err != nil {
+			return err
+		}
+		err = en.WriteUint64(z.Base)
+		if err != nil {
+			return
+		}
+	}
+
 	return
 }
 
@@ -16135,7 +16157,7 @@ func (z *WriteRPC) MarshalMsg(b []byte) (o []byte, err error) {
 	o = msgp.Require(b, z.Msgsize())
 
 	// honor the omitempty tags
-	var empty [6]bool
+	var empty [7]bool
 	fieldsInUse := z.fieldsNotEmpty(empty[:])
 	o = msgp.AppendMapHeader(o, fieldsInUse)
 
@@ -16198,6 +16220,12 @@ func (z *WriteRPC) MarshalMsg(b []byte) (o []byte, err error) {
 		o = msgp.AppendString(o, z.UUID)
 	}
 
+	if !empty[6] {
+		// string "Base_zid06_u64"
+		o = append(o, 0xae, 0x42, 0x61, 0x73, 0x65, 0x5f, 0x7a, 0x69, 0x64, 0x30, 0x36, 0x5f, 0x75, 0x36, 0x34)
+		o = msgp.AppendUint64(o, z.Base)
+	}
+
 	return
 }
 
@@ -16216,7 +16244,7 @@ func (z *WriteRPC) UnmarshalMsgWithCfg(bts []byte, cfg *msgp.RuntimeConfig) (o [
 
 	var field []byte
 	_ = field
-	const maxFields260zgensym_b622c988693923f0_261 = 6
+	const maxFields260zgensym_b622c988693923f0_261 = 7
 
 	// -- templateUnmarshalMsg starts here--
 	var totalEncodedFields260zgensym_b622c988693923f0_261 uint32
@@ -16394,6 +16422,13 @@ doneWithStruct260zgensym_b622c988693923f0_261:
 			if err != nil {
 				return
 			}
+		case "Base_zid06_u64":
+			found260zgensym_b622c988693923f0_261[6] = true
+			z.Base, bts, err = nbs.ReadUint64Bytes(bts)
+
+			if err != nil {
+				return
+			}
 		default:
 			bts, err = msgp.Skip(bts)
 			if err != nil {
@@ -16417,9 +16452,9 @@ doneWithStruct260zgensym_b622c988693923f0_261:
 }
 
 // fields of WriteRPC
-var unmarshalMsgFieldOrder260zgensym_b622c988693923f0_261 = []string{"Shard_zid00_rct", "Reqs_zid01_slc", "Client_zid02_str", "Floor_zid03_u64", "Since_zid04_u64", "UUID_zid05_str"}
+var unmarshalMsgFieldOrder260zgensym_b622c988693923f0_261 = []string{"Shard_zid00_rct", "Reqs_zid01_slc", "Client_zid02_str", "Floor_zid03_u64", "Since_zid04_u64", "UUID_zid05_str", "Base_zid06_u64"}
 
-var unmarshalMsgFieldSkip260zgensym_b622c988693923f0_261 = []bool{false, false, false, false, false, false}
+var unmarshalMsgFieldSkip260zgensym_b622c988693923f0_261 = []bool{false, false, false, false, false, false, false}
 
 // fields of ShardKey
 var unmarshalMsgFieldOrder262zgensym_b622c988693923f0_263 = []string{"Index_zid00_str", "Shard_zid01_int"}
@@ -16432,7 +16467,7 @@ func (z *WriteRPC) Msgsize() (s int) {
 	for zgensym_b622c988693923f0_250 := range z.Reqs {
 		s += z.Reqs[zgensym_b622c988693923f0_250].Msgsize()
 	}
-	s += 17 + msgp.StringPrefixSize + len(z.Client) + 16 + msgp.Uint64Size + 16 + msgp.Uint64Size + 15 + msgp.StringPrefixSize + len(z.UUID)
+	s += 17 + msgp.StringPrefixSize + len(z.Client) + 16 + msgp.Uint64Size + 16 + msgp.Uint64Size + 15 + msgp.StringPrefixSize + len(z.UUID) + 15 + msgp.Uint64Size
 	return
 }
 func (z *WriteRPC) Gstring() (r string) {
@@ -16443,6 +16478,7 @@ func (z *WriteRPC) Gstring() (r string) {
 	r += fmt.Sprintf(" Floor: %v,\n", z.Floor)
 	r += fmt.Sprintf(" Since: %v,\n", z.Since)
 	r += fmt.Sprintf("  UUID: \"%v\",\n", z.UUID)
+	r += fmt.Sprintf("  Base: %v,\n", z.Base)
 	r += "}\n"
 	return
 }

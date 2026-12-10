@@ -7,6 +7,7 @@ import (
 	"encoding/binary"
 	"errors"
 	"fmt"
+	"sort"
 	"sync"
 	"time"
 
@@ -514,19 +515,34 @@ type writeBatch struct {
 	client       string
 	floor, since uint64
 	uuid         string
-	reqs         []WriteReq
+	// first: WriteRPC.Base
+	first uint64
+	reqs  []WriteReq
+	// named: base(), once ApplyBatches has found the request well named
+	named uint64
 
 	res []WriteResult
 	// stale: refused, and none of reqs applied (ErrStaleRequest)
 	stale bool
 }
 
-// base is the first serial of b's writes, and so the name of b as a
-// request; 0 if they are not numbered from it one by one, as a
-// coordinator numbers them.
+// base is the first serial of the request b's writes are of, and so the
+// name of the request; 0 if they are not numbered as a coordinator
+// numbers them: one by one from the first's serial, or, with a base
+// given (first), rising from no lower than it.
 func (b *writeBatch) base() uint64 {
 	if len(b.reqs) == 0 || b.reqs[0].Serial == 0 {
 		return 0
+	}
+	if b.first != 0 {
+		prev := b.first - 1
+		for i := range b.reqs {
+			if b.reqs[i].Serial <= prev {
+				return 0
+			}
+			prev = b.reqs[i].Serial
+		}
+		return b.first
 	}
 	base := b.reqs[0].Serial
 	for i := range b.reqs {
@@ -535,6 +551,16 @@ func (b *writeBatch) base() uint64 {
 		}
 	}
 	return base
+}
+
+// at is the place among b's writes of the one named serial.
+func (b *writeBatch) at(serial uint64) (int, bool) {
+	if b.first == 0 {
+		i := serial - b.reqs[0].Serial
+		return int(i), serial >= b.reqs[0].Serial && i < uint64(len(b.reqs))
+	}
+	i := sort.Search(len(b.reqs), func(i int) bool { return b.reqs[i].Serial >= serial })
+	return i, i < len(b.reqs) && b.reqs[i].Serial == serial
 }
 
 // plan looks up the names of b's writes. have[i] is the name kept for
@@ -556,7 +582,7 @@ func (s *Shard) plan(tx *storeTx, b *writeBatch, base uint64) (have []nameItem, 
 			return nil, err
 		}
 		for _, it := range items {
-			if i := it.serial - base; it.serial >= base && i < uint64(len(b.reqs)) {
+			if i, ok := b.at(it.serial); ok {
 				if have == nil {
 					have = make([]nameItem, len(b.reqs))
 				}
@@ -604,7 +630,7 @@ func (s *Shard) ApplyBatches(term int64, bs []*writeBatch) ([]OpRec, error) {
 				case !validClient(b.client):
 					why = "client id must be 16..64 letters, digits, - or _"
 				case b.base() == 0:
-					why = "the writes of a named request must be numbered from its first serial, one by one"
+					why = "the writes of a named request must be numbered from its first serial, one by one, or rise from its base"
 				}
 				if why != "" {
 					for i := range b.reqs {
@@ -613,7 +639,8 @@ func (s *Shard) ApplyBatches(term int64, bs []*writeBatch) ([]OpRec, error) {
 					continue
 				}
 				var err error
-				if have, err = s.plan(tx, b, b.base()); err != nil {
+				b.named = b.base()
+				if have, err = s.plan(tx, b, b.named); err != nil {
 					return err
 				}
 				if b.stale {
@@ -624,6 +651,10 @@ func (s *Shard) ApplyBatches(term int64, bs []*writeBatch) ([]OpRec, error) {
 			for i, r := range b.reqs {
 				if have != nil && have[i].seq != 0 {
 					b.res[i] = have[i].answer(r.ID)
+					continue
+				}
+				if r.Op == OpProbe {
+					b.res[i] = WriteResult{ID: r.ID, Result: ResultNoop, Status: 200}
 					continue
 				}
 				var name *writeBatch

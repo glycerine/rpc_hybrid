@@ -230,6 +230,14 @@ type WriteRPC struct {
 	// serials. If one of them is ever applied, its seq is above it.
 	Since uint64 `json:"since,omitempty" zid:"4"`
 	UUID  string `json:"uuid,omitempty" zid:"5"`
+	// Base, if not 0, is the first serial of the request the writes are
+	// of, and they are some of its writes: their serials rise, none
+	// under Base, and need not follow one another. So one request's
+	// writes can go out in several calls, to one shard or to many, and
+	// from more than one coordinator (idempotency.go). 0: the request is
+	// the writes of this call, numbered one by one from the first's
+	// serial.
+	Base uint64 `json:"base,omitempty" zid:"6"`
 }
 
 type WriteRPCResp struct {

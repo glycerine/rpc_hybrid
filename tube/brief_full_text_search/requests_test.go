@@ -707,3 +707,113 @@ func TestNames_NoFloorPassesARequestBeingBegun(t *testing.T) {
 		t.Fatalf("a floor of %d was computed while the request at serial %d was being begun", badFloor.Load(), first)
 	}
 }
+
+// namedIn applies reqs on s as some of the writes of the request of
+// client that begins at serial base: those with these serials.
+func namedIn(t *testing.T, s *Shard, term int64, client string, base, since uint64, serials []uint64, reqs ...WriteReq) (*writeBatch, []OpRec) {
+	t.Helper()
+	for i := range reqs {
+		reqs[i].Serial = serials[i]
+	}
+	b := &writeBatch{client: client, first: base, floor: base, since: since, uuid: s.Meta().UUID, reqs: reqs}
+	ops, err := s.ApplyBatches(term, []*writeBatch{b})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return b, ops
+}
+
+// The writes of one request may come in several calls, each with some
+// of them (WriteRPC.Base): a client's request whose writes go to one
+// shard between others, or that arrives again while its first arrival
+// is at work. Each write is applied once whatever calls it comes in,
+// and a call of old and new writes applies the new.
+func TestNames_RequestWhoseWritesComeInSeveralCalls(t *testing.T) {
+	s := memShard(t)
+	c1, ops := namedIn(t, s, 1, clientA, 1, 0, []uint64{1, 4}, create("a", "v", "1"), create("d", "v", "1"))
+	if c1.stale || len(ops) != 2 {
+		t.Fatalf("the first call: stale %v, %d ops; want 2", c1.stale, len(ops))
+	}
+	c2, ops := namedIn(t, s, 1, clientA, 1, 0, []uint64{2}, create("b", "v", "1"))
+	if c2.stale || len(ops) != 1 {
+		t.Fatalf("a second call of the same request: stale %v, %d ops; want 1", c2.stale, len(ops))
+	}
+	again, ops := namedIn(t, s, 1, clientA, 1, 0, []uint64{1, 4}, create("a", "v", "1"), create("d", "v", "1"))
+	if again.stale || len(ops) != 0 || !reflect.DeepEqual(again.res, c1.res) {
+		t.Fatalf("the first call again: stale %v, %d ops, %+v; want its first answers %+v", again.stale, len(ops), again.res, c1.res)
+	}
+	all, ops := namedIn(t, s, 1, clientA, 1, 0, []uint64{1, 2, 3, 4},
+		create("a", "v", "1"), create("b", "v", "1"), create("c", "v", "1"), create("d", "v", "1"))
+	if all.stale || len(ops) != 1 || ops[0].DocID != "c" {
+		t.Fatalf("a call of three old writes and a new one: stale %v, ops %+v; want the new one applied", all.stale, ops)
+	}
+	want := []WriteResult{c1.res[0], c2.res[0], all.res[2], c1.res[1]}
+	if !reflect.DeepEqual(all.res, want) || all.res[2].Status != 201 {
+		t.Fatalf("answers %+v; want %+v", all.res, want)
+	}
+	if n := nameRecords(s, clientA); n != 3 {
+		t.Fatalf("%d records of the request's names; want 3, one for each call that applied a write", n)
+	}
+	// the last op is rolled back: its name goes, the others stay
+	s.SetGCP(3)
+	if err := s.Resync(2, 4, nil, 3); err != nil {
+		t.Fatal(err)
+	}
+	for serial, kept := range map[uint64]bool{1: true, 2: true, 3: false, 4: true} {
+		if hasName(t, s, clientA, serial) != kept {
+			t.Fatalf("after the op of write 3 was rolled back: name of write %d kept is %v; want %v", serial, !kept, kept)
+		}
+	}
+	// serials that do not rise, or under the base, name nothing
+	for _, serials := range [][]uint64{{2, 2}, {3, 2}} {
+		if b, ops := namedIn(t, s, 2, clientB, 1, 3, serials, create("x", "v", "1"), create("y", "v", "1")); len(ops) != 0 || b.res[0].Status != 400 {
+			t.Fatalf("serials %v: %d ops, %+v; want refused (400)", serials, len(ops), b.res)
+		}
+	}
+	if b, ops := namedIn(t, s, 2, clientB, 5, 3, []uint64{4}, create("x", "v", "1")); len(ops) != 0 || b.res[0].Status != 400 {
+		t.Fatalf("a serial under the base: %d ops, %+v; want refused (400)", len(ops), b.res)
+	}
+}
+
+// A probe asks whether a named write was applied, and applies nothing:
+// the kept answer if it was, a noop with no seq if not. A coordinator
+// asks before it answers a client that a write of its request was not
+// needed (an update that changes nothing), when an earlier arrival of
+// the request may be what made it so.
+func TestNames_ProbeAsksAndAppliesNothing(t *testing.T) {
+	s := memShard(t)
+	c1, _ := namedIn(t, s, 1, clientA, 1, 0, []uint64{2}, create("b", "v", "1"))
+	p, ops := namedIn(t, s, 1, clientA, 1, 0, []uint64{2, 5}, WriteReq{Op: OpProbe, ID: "b"}, WriteReq{Op: OpProbe, ID: "e"})
+	if p.stale || len(ops) != 0 {
+		t.Fatalf("a probe: stale %v, %d ops; want none", p.stale, len(ops))
+	}
+	if !reflect.DeepEqual(p.res[0], c1.res[0]) {
+		t.Fatalf("the probe of an applied write answered %+v; want the write's answer %+v", p.res[0], c1.res[0])
+	}
+	if r := p.res[1]; r.Result != ResultNoop || r.Seq != 0 || r.Status != 200 {
+		t.Fatalf("the probe of a write that was not applied answered %+v; want a noop with no seq", r)
+	}
+	if d, err := s.Get("e"); err != nil || d != nil {
+		t.Fatalf("a probe made a document: %+v, %v", d, err)
+	}
+	// the probed write can still be applied, once
+	if b, ops := namedIn(t, s, 1, clientA, 1, 0, []uint64{5}, create("e", "v", "1")); b.stale || len(ops) != 1 {
+		t.Fatalf("the write, after its probe: stale %v, %d ops; want applied", b.stale, len(ops))
+	}
+	// a probe this replica cannot answer is refused, as the write would be
+	g, err := OpenShard(ShardConfig{Key: ShardKey{"idx", 0}, UUID: "u1", KeepWriterOps: 2})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer g.Close()
+	for i := 0; i < 10; i++ {
+		mustApply(t, g, 1, WriteReq{Op: OpIndex, ID: "x", Source: src("v", "1")})
+	}
+	g.SetGCP(10)
+	if err := g.Truncate(10); err != nil {
+		t.Fatal(err)
+	}
+	if b, _ := namedIn(t, g, 1, clientA, 1, 0, []uint64{1}, WriteReq{Op: OpProbe, ID: "a"}); !b.stale {
+		t.Fatal("a probe with a token from before the replica forgot was answered; it cannot tell")
+	}
+}

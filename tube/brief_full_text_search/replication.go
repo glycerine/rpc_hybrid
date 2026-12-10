@@ -655,7 +655,7 @@ func (r *Replica) processBatch(stop chan struct{}, jobs []*writeJob) {
 	for i, j := range jobs {
 		b := &writeBatch{reqs: j.reqs}
 		if q := j.name; q != nil {
-			b.client, b.floor, b.since, b.uuid = q.Client, q.Floor, q.Since, q.UUID
+			b.client, b.floor, b.since, b.uuid, b.first = q.Client, q.Floor, q.Since, q.UUID, q.Base
 		}
 		bs[i] = b
 	}
