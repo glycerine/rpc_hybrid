@@ -1601,10 +1601,13 @@ func (s *Shard) reindexAfterRewrite(affected map[string]bool, r uint64) {
 	}
 	b.SetInternal([]byte(briefSeqKey), []byte(fmt.Sprint(s.indexed.Load())))
 	if err := s.idx.Batch(b); err != nil {
-		s.idxErr.Store(err)
+		s.indexFailed(err)
 	}
 	s.kick()
 }
+
+// indexFailed records the error of an indexer pass.
+func (s *Shard) indexFailed(err error) { s.idxErr.Store(err) }
 
 func (s *Shard) kick() {
 	select {
@@ -1637,7 +1640,7 @@ func (s *Shard) indexLoop() {
 		for !s.isClosed() {
 			more, err := s.indexOnce()
 			if err != nil {
-				s.idxErr.Store(err)
+				s.indexFailed(err)
 				break
 			}
 			if !more {
