@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
-	"sync"
 
 	"github.com/klauspost/compress/s2"
 	"github.com/klauspost/compress/zstd"
@@ -106,14 +105,18 @@ func (c *sourceCodec) compress(src []byte, scratch *[]byte) ([]byte, uint64) {
 }
 
 // zstdDecoder decodes every zstd source (DecodeAll is safe for
-// concurrent use).
-var zstdDecoder = sync.OnceValue(func() *zstd.Decoder {
+// concurrent use). It is made when the package is, not at its first
+// use: a decoder made by a test inside a synctest bubble keeps that
+// bubble's channels, and decoding outside the bubble is then a fatal
+// error (TestSynctest_ZstdDecoderInAndOutOfABubble). A new decoder
+// holds no buffers until it decodes.
+var zstdDecoder = func() *zstd.Decoder {
 	d, err := zstd.NewReader(nil)
 	if err != nil {
 		panic(err)
 	}
 	return d
-})
+}()
 
 // decompressSource is the source in a v/ record of value type vtyp.
 func decompressSource(b []byte, vtyp uint64) ([]byte, error) {
@@ -121,7 +124,7 @@ func decompressSource(b []byte, vtyp uint64) ([]byte, error) {
 	case vtypS2:
 		return s2.Decode(nil, b)
 	case vtypZstd:
-		return zstdDecoder().DecodeAll(b, nil)
+		return zstdDecoder.DecodeAll(b, nil)
 	}
 	return nil, fmt.Errorf("source record of unknown codec (value type %d)", vtyp)
 }
