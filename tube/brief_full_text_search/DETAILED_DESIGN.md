@@ -1507,6 +1507,23 @@ test-drive phase.
   (`TestCreateIndex_ReturnsWhenItsReplicasAreOpen`,
   `TestCreateIndex_DoesNotWaitForEverForAMember`). None of 28 parallel
   copies of six runs failed after it.
+- FIXED (coordinator, found by the full suite under `-race` on a loaded
+  machine): a page of a scroll and a search of a point in time are asked
+  of the node that holds the cursor, with one call. A node that did not
+  serve reads at that moment, a primary whose read authority had lapsed
+  between two heartbeats, answered "replica needs resync for this term"
+  and the request failed with 503, though the node serves reads again a
+  heartbeat later with its cursor as it was (`TestES_ScrollPaged`). The
+  refusal comes before the cursor is touched, so the call is made again
+  for `ReadWait` while the node gives that answer (`pinnedCall`), as
+  `readCall` does for a read any copy can answer
+  (`TestES_PinnedReadOutlastsAMomentWithoutReadAuthority`).
+- FIXED (`jsync`, found by the same run): the directory taker added up
+  its workers' byte counts without waiting for the workers when it was
+  told to give up, a data race that the race detector charged to all
+  five file-copy tests running at the time. The counts are under a
+  mutex. The race did not show again in 640 runs before the change; the
+  fix is by reading the code.
 
 ---
 
