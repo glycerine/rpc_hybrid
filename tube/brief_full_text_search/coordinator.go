@@ -249,6 +249,14 @@ func (n *Node) readCall(ctx context.Context, k ShardKey, mode readMode, method s
 // and Node.WriteDocs). A document written by bulk alone is stored, but
 // its unmapped fields are not in the index's mapping.
 func (n *Node) bulk(ctx context.Context, index string, reqs []WriteReq) ([]WriteResult, error) {
+	return n.bulkNamed(ctx, index, reqs, nil)
+}
+
+// bulkNamed is bulk; with kn the writes are some of a client's request
+// that carries a key, and go out under the names its record gives them
+// (each WriteReq's Serial is set), not under this coordinator's
+// (idempotency.go).
+func (n *Node) bulkNamed(ctx context.Context, index string, reqs []WriteReq, kn *keyedNames) ([]WriteResult, error) {
 	meta, err := n.indexMeta(ctx, index)
 	if err != nil {
 		return nil, err
@@ -280,7 +288,13 @@ func (n *Node) bulk(ctx context.Context, index string, reqs []WriteReq) ([]Write
 			for j, i := range idxs {
 				mine[j] = reqs[i]
 			}
-			results, err := n.writeShard(ctx, k, mine)
+			var results []WriteResult
+			var err error
+			if kn != nil {
+				results, err = n.writeShardKeyed(ctx, k, mine, kn)
+			} else {
+				results, err = n.writeShard(ctx, k, mine)
+			}
 			out := WriteRPCResp{Results: results}
 			if err == nil && len(out.Results) != len(idxs) {
 				err = fmt.Errorf("brief: shard %s returned %d results for %d writes", k, len(out.Results), len(idxs))
@@ -291,8 +305,12 @@ func (n *Node) bulk(ctx context.Context, index string, reqs []WriteReq) ([]Write
 					firstErr = err
 				}
 				mu.Unlock()
+				status := 503
+				if errors.Is(err, ErrKeyExpired) {
+					status = 410 // sending it again will not help
+				}
 				for _, i := range idxs {
-					res[i] = WriteResult{ID: reqs[i].ID, Result: ResultError, Status: 503, Error: err.Error()}
+					res[i] = WriteResult{ID: reqs[i].ID, Result: ResultError, Status: status, Error: err.Error()}
 				}
 				return
 			}
@@ -376,6 +394,81 @@ func (n *Node) writeShard(ctx context.Context, k ShardKey, reqs []WriteReq) ([]W
 			return nil, fmt.Errorf("%w: %v", ErrUnavailable, err)
 		}
 	}
+}
+
+// keyedNames names the writes of one client request that carries an
+// Idempotency-Key: the client id its record gave the request, and the
+// request's token for each shard it writes to. Every arrival of the
+// request, at any node, sends its writes under these (idempotency.go).
+type keyedNames struct {
+	client string
+	tokens map[ShardKey]keyedToken
+}
+
+// keyedToken is a request's token for one shard: a seq of the shard
+// incarnation UUID that was committed before any write of the request
+// was sent there.
+type keyedToken struct {
+	UUID  string `json:"uuid"`
+	Since uint64 `json:"since"`
+}
+
+// keyedBase is the base of a keyed request: its writes are numbered by
+// their place in the client's request, from 1. Its client id is the
+// request's alone, so the floor never rises above it: the names stay
+// until the replicas forget the client (trimWriters).
+const keyedBase = 1
+
+// ErrKeyExpired: a write of a request that carries a key was refused by
+// its shard's primary, which no longer keeps what it would need to tell
+// whether the write was applied (ErrStaleRequest): the request's first
+// arrival is too long ago. The write was not applied now. A keyed
+// request cannot be named anew, as a coordinator's own is: another
+// arrival of it may be sending the old names.
+var ErrKeyExpired = errors.New("brief: the idempotency key has expired")
+
+// writeShardKeyed is writeShard for writes of a request that carries a
+// key: under the request's own names and token, the same at every
+// arrival, and never under new ones.
+func (n *Node) writeShardKeyed(ctx context.Context, k ShardKey, reqs []WriteReq, kn *keyedNames) ([]WriteResult, error) {
+	tok, ok := kn.tokens[k]
+	if !ok {
+		return nil, fmt.Errorf("brief: the request's record has no token for shard %s", k)
+	}
+	var out WriteRPCResp
+	err := n.retryIf(ctx, n.cfg.Timing.WriteWait, retryableWrite, func(v *view) error {
+		p, err := primaryOf(v, k)
+		if err != nil {
+			return err
+		}
+		rpc := &WriteRPC{Shard: k, Reqs: reqs, Client: kn.client, Base: keyedBase, Floor: keyedBase, Since: tok.Since, UUID: tok.UUID}
+		out = WriteRPCResp{}
+		return n.onNode(k, p, n.call(ctx, p, "write", rpc, &out))
+	})
+	var stale ErrStaleRequest
+	switch {
+	case err == nil:
+		n.names.learn(k, out.UUID, out.Point)
+		return out.Results, nil
+	case errors.As(err, &stale):
+		n.names.learn(k, stale.UUID, stale.Point)
+		return nil, fmt.Errorf("%w: shard %s can no longer tell whether this request's writes were applied (%v)", ErrKeyExpired, k, err)
+	}
+	return nil, err
+}
+
+// keyToken is a token of shard k for a keyed request that has none for
+// it yet: a committed seq of the shard's incarnation, of now.
+func (n *Node) keyToken(ctx context.Context, k ShardKey) (keyedToken, error) {
+	uuid := ""
+	if _, cfg := n.curView().shardCfg(k); cfg != nil {
+		uuid = cfg.UUID
+	}
+	if err := n.freshToken(ctx, k, uuid); err != nil {
+		return keyedToken{}, err
+	}
+	tokenUUID, since := n.names.token(k, uuid)
+	return keyedToken{UUID: tokenUUID, Since: since}, nil
 }
 
 // freshToken has this node, as a coordinator, hold a token of shard k

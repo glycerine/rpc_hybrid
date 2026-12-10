@@ -206,7 +206,7 @@ func TestRetry_RefusedForAnOldTokenIsNamedAnew(t *testing.T) {
 	if _, err := co.bulk(ctx, "t", []WriteReq{{Op: OpCreate, ID: "first", Source: docSrc(1)}}); err != nil {
 		t.Fatal(err)
 	}
-	_, _, since := co.names.begin(k, "", 0)
+	_, since := co.names.token(k, "")
 	writeUntilForgotten(t, prim, since+1) // the primary writes, as its own coordinator
 	var tries atomic.Int32
 	c.net.SetAfterCall(func(from, to NodeID, method string) bool {

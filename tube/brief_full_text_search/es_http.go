@@ -46,6 +46,12 @@ type ESConfig struct {
 	ClusterName string // default "brief"
 	MaxBody     int64  // request body limit; default 100 MB (413 above)
 
+	// IdempotencyKeep: how long the arrivals of a request that carries
+	// an Idempotency-Key header are one request (default one hour). An
+	// arrival later than that after the first is refused (410), and the
+	// request's record is deleted after twice that (idempotency.go).
+	IdempotencyKeep time.Duration
+
 	// Security, when set, turns on the Security plugin: authentication,
 	// the /_plugins/_security API and authorization (os_security.go).
 	Security *SecurityConfig
@@ -89,6 +95,7 @@ func NewESHandler(n *Node, cfg ESConfig) http.Handler {
 		a.sec = newOSSecurity(a, cfg.Security)
 	}
 	a.register()
+	idemStartSweeper(a)
 	return a
 }
 

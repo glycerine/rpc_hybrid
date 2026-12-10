@@ -162,7 +162,7 @@ func TestForget_WriteAfterAPauseAnswerLost(t *testing.T) {
 	if _, err := co.bulk(ctx, "t", []WriteReq{{Op: OpCreate, ID: "first", Source: docSrc(1)}}); err != nil {
 		t.Fatal(err)
 	}
-	_, _, since := co.names.begin(ShardKey{"t", 0}, "", 0)
+	_, since := co.names.token(ShardKey{"t", 0}, "")
 	writeUntilForgotten(t, prim, since+1)
 	time.Sleep(2 * fresh)
 	createWithFirstAnswerLost(t, c, co, "d", "a write after a pause in which the shard forgot above the coordinator's token")

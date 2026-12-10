@@ -135,6 +135,12 @@ type esWriteItem struct {
 	// ref: index/create of a file kept by path (_bulk?brief_files=true);
 	// raw is the document read from it.
 	ref *FileRef
+	// serial: the item's place in its request, from 1 (set by the
+	// handlers of client requests). kn, if the request carries an
+	// Idempotency-Key: the names its writes go out under, of which
+	// serial is this item's (idempotency.go).
+	serial uint64
+	kn     *keyedNames
 }
 
 // esBlockReason is ES's message for the write block.
@@ -171,6 +177,8 @@ func resultError(it *esWriteItem) *esError {
 		return nil
 	case 403:
 		return esBlockErr(it.index)
+	case 410:
+		return idemExpired("%s", r.Error).with("index", it.index)
 	case 400:
 		return esErr(400, "document_parsing_exception", "%s", r.Error).with("index", it.index)
 	case 503:
@@ -353,6 +361,29 @@ func (a *esAPI) writeItems(ctx context.Context, items []*esWriteItem) error {
 	return nil
 }
 
+// runItems is writeItems for items that are prepared: each has its
+// index, or its error.
+func (a *esAPI) runItems(ctx context.Context, st *esState, items []*esWriteItem) {
+	var batch []*esWriteItem
+	flush := func() {
+		if len(batch) > 0 {
+			a.writeBatch(ctx, st, batch)
+			batch = nil
+		}
+	}
+	for _, it := range items {
+		switch {
+		case it.err != nil:
+		case it.op == OpUpdate:
+			flush()
+			a.updateOne(ctx, st, it)
+		default:
+			batch = append(batch, it)
+		}
+	}
+	flush()
+}
+
 func (a *esAPI) writeBatch(ctx context.Context, st *esState, batch []*esWriteItem) {
 	byIndex := map[string][]*esWriteItem{}
 	var order []string
@@ -405,6 +436,9 @@ func (a *esAPI) writeBatch(ctx context.Context, st *esState, batch []*esWriteIte
 					continue
 				}
 				r := WriteReq{Op: it.op, ID: it.id, IfSeq: it.ifSeq, IfTerm: it.ifTerm}
+				if it.kn != nil {
+					r.Serial = it.serial
+				}
 				if it.source == nil && it.raw != nil {
 					r.Source, r.Ref = it.raw, it.ref // as the client sent it, or by path
 				} else if it.source != nil {
@@ -421,7 +455,8 @@ func (a *esAPI) writeBatch(ctx context.Context, st *esState, batch []*esWriteIte
 			if len(reqs) == 0 {
 				return
 			}
-			res, err := a.n.bulk(ctx, index, reqs)
+			// the items of a request with a key all carry its names
+			res, err := a.n.bulkNamed(ctx, index, reqs, live[0].kn)
 			for i, it := range live {
 				if res != nil && i < len(res) && res[i].Status != 0 {
 					it.res = res[i]
@@ -450,6 +485,9 @@ func (a *esAPI) updateOne(ctx context.Context, st *esState, it *esWriteItem) {
 			return
 		}
 		if it.ifSeq != nil && (cur == nil || cur.Seq != *it.ifSeq || cur.Term != *it.ifTerm) {
+			if a.idemProbe(ctx, it) {
+				return // an earlier arrival of the request made it so
+			}
 			it.res = WriteResult{ID: it.id, Status: 409, Error: "version_conflict"}
 			if cur != nil {
 				it.res.Seq, it.res.Term = cur.Seq, cur.Term
@@ -458,6 +496,9 @@ func (a *esAPI) updateOne(ctx context.Context, st *esState, it *esWriteItem) {
 			return
 		}
 		newSrc, op, noop, e := computeUpdate(cur, body, it)
+		if (e != nil || noop) && a.idemProbe(ctx, it) {
+			return // an earlier arrival of the request made it so
+		}
 		if e != nil {
 			it.err = e
 			return
@@ -468,7 +509,7 @@ func (a *esAPI) updateOne(ctx context.Context, st *esState, it *esWriteItem) {
 			return
 		}
 		if op == OpDelete {
-			w := &esWriteItem{op: OpDelete, id: it.id, index: it.index, target: it.target}
+			w := &esWriteItem{op: OpDelete, id: it.id, index: it.index, target: it.target, serial: it.serial, kn: it.kn}
 			if cur != nil {
 				s, t := cur.Seq, cur.Term
 				w.ifSeq, w.ifTerm = &s, &t
@@ -477,7 +518,7 @@ func (a *esAPI) updateOne(ctx context.Context, st *esState, it *esWriteItem) {
 			it.res, it.err = w.res, w.err
 			return
 		}
-		w := &esWriteItem{op: OpIndex, id: it.id, index: it.index, target: it.target, source: newSrc}
+		w := &esWriteItem{op: OpIndex, id: it.id, index: it.index, target: it.target, source: newSrc, serial: it.serial, kn: it.kn}
 		if cur == nil {
 			w.op = OpCreate
 		} else {
@@ -608,7 +649,8 @@ func (a *esAPI) shardsOf(index string) int {
 }
 
 func (a *esAPI) writeOneAndRespond(q *esReq, it *esWriteItem) error {
-	if err := a.writeItems(q.ctx, []*esWriteItem{it}); err != nil {
+	it.serial = 1
+	if err := a.writeItemsOf(q, []*esWriteItem{it}); err != nil {
 		return err
 	}
 	if it.err != nil {
@@ -1186,6 +1228,7 @@ func (a *esAPI) bulk(q *esReq) error {
 		}
 		items = append(items, it)
 		ops = append(ops, op)
+		it.serial = uint64(len(items))
 	}
 	if len(items) == 0 {
 		return esErr(400, "action_request_validation_exception", "Validation Failed: 1: no requests added;")
@@ -1198,7 +1241,7 @@ func (a *esAPI) bulk(q *esReq) error {
 		}
 	}
 	start := time.Now()
-	if err := a.writeItems(q.ctx, live); err != nil {
+	if err := a.writeItemsOf(q, live); err != nil {
 		return err
 	}
 	errs := false
@@ -1312,6 +1355,9 @@ func (a *esAPI) byQuery(ctx context.Context, expr string, o resolveOpts, body ma
 }
 
 func (a *esAPI) byQueryHandler(q *esReq, del bool) error {
+	if err := noIdemKey(q); err != nil {
+		return err
+	}
 	body, err := q.bodyMap()
 	if err != nil {
 		return err

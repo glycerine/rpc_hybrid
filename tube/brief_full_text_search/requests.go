@@ -811,6 +811,15 @@ func (w *writeNames) begin(k ShardKey, placed string, n int) (first uint64, toke
 	return first, sh.uuid, sh.since
 }
 
+// token is this client's token for shard k as it is now.
+func (w *writeNames) token(k ShardKey, placed string) (uuid string, since uint64) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	sh := w.shard(k)
+	sh.place(placed)
+	return sh.uuid, sh.since
+}
+
 // old reports whether this client's token for shard k is one no replica
 // gave within fresh: the coordinator then asks for one before it names
 // a write (Node.freshToken). A token is never wrong for being old. But

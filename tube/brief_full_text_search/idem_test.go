@@ -344,6 +344,7 @@ func TestIdem_FirstArrivalCutOffAnywhere(t *testing.T) {
 		first := x.doCtx(ctx, other, "POST", "/t/_doc", key, body)
 		cancel()
 		x.c.net.SetAfterCall(nil)
+		t.Logf("cut at write call %d of the first arrival, which answered %d after %d write calls", cut, first.Status, calls.Load())
 		again := x.do(co, "POST", "/t/_doc", key, body)
 		if again.Status != 201 || again.str("result") != "created" {
 			t.Fatalf("cut at write call %d (the first arrival answered %d): sent again, %d %s", cut, first.Status, again.Status, again.Body)

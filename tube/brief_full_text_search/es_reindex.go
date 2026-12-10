@@ -18,6 +18,9 @@ import (
 // them in one batch.
 
 func (a *esAPI) reindexHandler(q *esReq) error {
+	if err := noIdemKey(q); err != nil {
+		return err
+	}
 	body, err := q.bodyMap()
 	if err != nil {
 		return err
