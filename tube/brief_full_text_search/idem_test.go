@@ -10,6 +10,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"time"
 )
 
 // An HTTP client sends its request again when it did not get the answer:
@@ -386,5 +387,287 @@ func TestIdem_ArrivalsAtTheSameTime(t *testing.T) {
 		if n := x.count("t"); n != round+2 {
 			t.Fatalf("round %d: %d documents; want %d", round, n, round+2)
 		}
+	}
+}
+
+// An update that changes nothing answers "noop", and one whose
+// if_seq_no no longer holds answers 409. Sent again after it was
+// applied, an update is both: its own write made it so. It answers what
+// that write did.
+func TestIdem_UpdateThatItsFirstArrivalMadeNeedless(t *testing.T) {
+	x := newIdemCluster(t, ESConfig{})
+	made := x.do("a", "PUT", "/t/_doc/c", "", `{"n":0}`)
+	if made.Status != 201 {
+		t.Fatalf("%d %s", made.Status, made.Body)
+	}
+	// a partial document: merged again it changes nothing
+	first := x.do("a", "POST", "/t/_update/c", "k-merge", `{"doc":{"m":1}}`)
+	if first.Status != 200 || first.str("result") != "updated" {
+		t.Fatalf("%d %s", first.Status, first.Body)
+	}
+	sameWrite(t, "an update by partial document", first, x.do("b", "POST", "/t/_update/c", "k-merge", `{"doc":{"m":1}}`))
+	// with if_seq_no: the update itself moved the document's seq on
+	path := fmt.Sprintf("/t/_update/c?if_seq_no=%d&if_primary_term=%d", first.num("_seq_no"), first.num("_primary_term"))
+	cond := x.do("a", "POST", path, "k-cond", `{"doc":{"m":2}}`)
+	if cond.Status != 200 || cond.str("result") != "updated" {
+		t.Fatalf("%d %s", cond.Status, cond.Body)
+	}
+	sameWrite(t, "an update with if_seq_no", cond, x.do("c", "POST", path, "k-cond", `{"doc":{"m":2}}`))
+	// a script that deletes the document: sent again, the document is missing
+	gone := x.do("a", "POST", "/t/_update/c", "k-gone", `{"script":{"source":"ctx.op = 'delete'"}}`)
+	if gone.Status != 200 || gone.str("result") != "deleted" {
+		t.Fatalf("%d %s", gone.Status, gone.Body)
+	}
+	sameWrite(t, "an update whose script deletes", gone, x.do("b", "POST", "/t/_update/c", "k-gone", `{"script":{"source":"ctx.op = 'delete'"}}`))
+	// an update that never changed anything is a noop at every arrival
+	if r := x.do("a", "PUT", "/t/_doc/e", "", `{"m":1}`); r.Status != 201 {
+		t.Fatalf("%d %s", r.Status, r.Body)
+	}
+	for _, node := range []NodeID{"a", "b"} {
+		if r := x.do(node, "POST", "/t/_update/e", "k-noop", `{"doc":{"m":1}}`); r.Status != 200 || r.str("result") != "noop" {
+			t.Fatalf("an update that changes nothing, at %s: %d %s; want noop", node, r.Status, r.Body)
+		}
+	}
+}
+
+// A write that failed for what the index held is not part of what a key
+// remembers: a create of a document that exists answers 409 at every
+// arrival, and nothing of it is applied later by another arrival's
+// luck, more than once.
+func TestIdem_WriteThatProducedNothing(t *testing.T) {
+	x := newIdemCluster(t, ESConfig{})
+	if r := x.do("a", "PUT", "/t/_doc/d", "", `{"n":0}`); r.Status != 201 {
+		t.Fatalf("%d %s", r.Status, r.Body)
+	}
+	for _, node := range []NodeID{"a", "b"} {
+		if r := x.do(node, "PUT", "/t/_create/d", "k-conflict", `{"n":1}`); r.Status != 409 {
+			t.Fatalf("a create of a document that exists, at %s: %d %s; want 409", node, r.Status, r.Body)
+		}
+	}
+	// the document is deleted; the create arrives again and is applied, once
+	if r := x.do("a", "DELETE", "/t/_doc/d", "", ""); r.Status != 200 {
+		t.Fatalf("%d %s", r.Status, r.Body)
+	}
+	third := x.do("c", "PUT", "/t/_create/d", "k-conflict", `{"n":1}`)
+	if third.Status != 201 {
+		t.Fatalf("the create, once its document is gone: %d %s", third.Status, third.Body)
+	}
+	sameWrite(t, "a create that was applied at its third arrival", third, x.do("a", "PUT", "/t/_create/d", "k-conflict", `{"n":1}`))
+}
+
+// A request to an alias goes to the alias's write index. The alias is
+// then pointed at another index, and the request arrives again: it is
+// the request that wrote to the first index, and is answered for that
+// write; it does not write to the second.
+func TestIdem_AliasMovedBetweenArrivals(t *testing.T) {
+	x := newIdemCluster(t, ESConfig{})
+	for _, ix := range []string{"t1", "t2"} {
+		if r := x.do("a", "PUT", "/"+ix, "", `{}`); r.Status != 200 {
+			t.Fatalf("%d %s", r.Status, r.Body)
+		}
+	}
+	alias := func(actions string) {
+		t.Helper()
+		if r := x.do("a", "POST", "/_aliases", "", `{"actions":[`+actions+`]}`); r.Status != 200 {
+			t.Fatalf("%d %s", r.Status, r.Body)
+		}
+	}
+	alias(`{"add":{"index":"t1","alias":"w","is_write_index":true}}`)
+	first := x.do("a", "POST", "/w/_doc", "k-alias", `{"n":1}`)
+	if first.Status != 201 || first.str("_index") != "t1" {
+		t.Fatalf("%d %s", first.Status, first.Body)
+	}
+	alias(`{"remove":{"index":"t1","alias":"w"}},{"add":{"index":"t2","alias":"w","is_write_index":true}}`)
+	again := x.do("b", "POST", "/w/_doc", "k-alias", `{"n":1}`)
+	sameWrite(t, "a request to an alias that was moved", first, again)
+	if again.str("_index") != "t1" {
+		t.Fatalf("sent again, the request went to %q; it is the request that wrote to t1", again.str("_index"))
+	}
+	if n1, n2 := x.count("t1"), x.count("t2"); n1 != 1 || n2 != 0 {
+		t.Fatalf("%d documents in t1 and %d in t2; want 1 and 0", n1, n2)
+	}
+	// a new request to the alias goes where it points now
+	if r := x.do("b", "POST", "/w/_doc", "k-alias-2", `{"n":2}`); r.Status != 201 || r.str("_index") != "t2" {
+		t.Fatalf("a new request to the alias: %d %s", r.Status, r.Body)
+	}
+}
+
+// The index a request wrote to is deleted, and made again under its
+// name. The request arrives again: its writes were of the first index,
+// and it is refused rather than applied to the second.
+func TestIdem_IndexReplacedBetweenArrivals(t *testing.T) {
+	x := newIdemCluster(t, ESConfig{})
+	if r := x.do("a", "POST", "/t/_doc", "k-replaced", `{"n":1}`); r.Status != 201 {
+		t.Fatalf("%d %s", r.Status, r.Body)
+	}
+	if r := x.do("a", "DELETE", "/t", "", ""); r.Status != 200 {
+		t.Fatalf("%d %s", r.Status, r.Body)
+	}
+	if r := x.do("a", "PUT", "/t", "", `{}`); r.Status != 200 {
+		t.Fatalf("%d %s", r.Status, r.Body)
+	}
+	if r := x.do("b", "POST", "/t/_doc", "k-replaced", `{"n":1}`); r.Status != 410 {
+		t.Fatalf("a request arriving again after its index was replaced: %d %s; want 410", r.Status, r.Body)
+	}
+	if n := x.count("t"); n != 0 {
+		t.Fatalf("%d documents in the new index; want 0", n)
+	}
+}
+
+// The arrivals of a request are one request for IdempotencyKeep. A
+// later arrival is refused, not applied. After twice that the record is
+// deleted and the key is new; even then a document sent with no id is
+// not made twice, since its id is of the key.
+func TestIdem_KeyKeptForAWhile(t *testing.T) {
+	keep := 300 * time.Millisecond
+	x := newIdemCluster(t, ESConfig{IdempotencyKeep: keep})
+	if r := x.do("a", "PUT", "/t/_doc/c", "", `{"n":0}`); r.Status != 201 {
+		t.Fatalf("%d %s", r.Status, r.Body)
+	}
+	up := `{"script":{"source":"ctx._source.n += 1"}}`
+	first := x.do("a", "POST", "/t/_doc", "k-old", `{"n":1}`)
+	if r := x.do("a", "POST", "/t/_update/c", "k-old-up", up); first.Status != 201 || r.Status != 200 {
+		t.Fatalf("%d %s, %d %s", first.Status, first.Body, r.Status, r.Body)
+	}
+	sameWrite(t, "within the time a key is kept", first, x.do("b", "POST", "/t/_doc", "k-old", `{"n":1}`))
+	time.Sleep(keep + 50*time.Millisecond)
+	for _, p := range []struct{ path, key, body string }{{"/t/_doc", "k-old", `{"n":1}`}, {"/t/_update/c", "k-old-up", up}} {
+		if r := x.do("b", "POST", p.path, p.key, p.body); r.Status != 410 || !strings.Contains(r.Body, "idempotency_key_expired_exception") {
+			t.Fatalf("%s arriving after the time its key is kept: %d %s; want 410", p.path, r.Status, r.Body)
+		}
+	}
+	if n := num(x.field("t", "c", "n")); n != 1 {
+		t.Fatalf("the counter is %d: an arrival that was too late was applied", n)
+	}
+	// the records are deleted after twice the time
+	time.Sleep(keep)
+	api := x.hs["c"].(*esAPI)
+	ctx, cancel := ctx5()
+	defer cancel()
+	if err := api.idemSweep(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if d, err := api.n.Get(ctx, idemIndex, idemRecID(&esReq{ctx: ctx}, "k-old")); err != nil || d != nil {
+		t.Fatalf("the record of a key twice as old as keys are kept: %+v, %v; want deleted", d, err)
+	}
+	if r := x.do("a", "POST", "/t/_doc", "k-old", `{"n":1}`); r.Status != 409 {
+		t.Fatalf("the request with no id, arriving after its record was deleted: %d %s; want 409, its document exists under the id its key gave it", r.Status, r.Body)
+	}
+	if n := x.count("t"); n != 2 {
+		t.Fatalf("%d documents; want 2", n)
+	}
+	// a record that is not old is not deleted
+	fresh := x.do("a", "POST", "/t/_doc", "k-fresh", `{"n":5}`)
+	if err := api.idemSweep(ctx); err != nil {
+		t.Fatal(err)
+	}
+	sameWrite(t, "a key whose record a sweep passed over", fresh, x.do("b", "POST", "/t/_doc", "k-fresh", `{"n":5}`))
+}
+
+// A key that is no key is refused, and nothing is written.
+func TestIdem_BadKey(t *testing.T) {
+	x := newIdemCluster(t, ESConfig{})
+	for _, key := range []string{`""`, strings.Repeat("k", idemMaxKey+1), "k\x01", "ключ"} {
+		if r := x.do("a", "POST", "/t/_doc", key, `{"n":1}`); r.Status != 400 {
+			t.Fatalf("key %q: %d %s; want 400", key, r.Status, r.Body)
+		}
+	}
+	// quoted, as the draft writes it, or bare: one key
+	first := x.do("a", "POST", "/t/_doc", `"k-quoted"`, `{"n":1}`)
+	if first.Status != 201 {
+		t.Fatalf("%d %s", first.Status, first.Body)
+	}
+	sameWrite(t, "a key sent quoted and then bare", first, x.do("a", "POST", "/t/_doc", "k-quoted", `{"n":1}`))
+	if n := x.count("t"); n != 1 {
+		t.Fatalf("%d documents; want 1", n)
+	}
+}
+
+// The request's names are the same on every node, so a shard keeps one
+// set of them: the record's client id, the place of each write in the
+// request. And a shard that has forgotten them refuses the request's
+// writes; it does not take them for new.
+func TestIdem_ShardThatForgotRefuses(t *testing.T) {
+	x := &idemCluster{t: t, c: newTestCluster(t), hs: map[NodeID]http.Handler{}}
+	x.c.tweak = func(cfg *NodeConfig) { cfg.KeepWriterOps = 2 }
+	for i, id := range []NodeID{"a", "b", "c"} {
+		x.hs[id] = NewESHandler(x.c.add(NodeInfo{ID: id, Domain: fmt.Sprintf("rack%d", i)}), ESConfig{})
+	}
+	if r := x.do("a", "PUT", "/t", "", `{"settings":{"number_of_shards":1}}`); r.Status != 200 {
+		t.Fatalf("%d %s", r.Status, r.Body)
+	}
+	if r := x.do("a", "PUT", "/t/_doc/c", "", `{"n":0}`); r.Status != 201 {
+		t.Fatalf("%d %s", r.Status, r.Body)
+	}
+	up := `{"script":{"source":"ctx._source.n += 1"}}`
+	first := x.do("a", "POST", "/t/_update/c", "k-forgot", up)
+	if first.Status != 200 {
+		t.Fatalf("%d %s", first.Status, first.Body)
+	}
+	k := ShardKey{"t", 0}
+	p, err := primaryOf(x.c.any().curView(), k)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sh := x.c.node(p).local(k).sh
+	low := sh.Meta().LCP
+	eventually(t, "the shard forgot the request's names", func() bool {
+		if r := x.do("a", "PUT", "/t/_doc/other", "", `{"n":0}`); r.Status >= 300 {
+			t.Fatalf("%d %s", r.Status, r.Body)
+		}
+		return sh.Meta().ReqLow > low+1
+	})
+	again := x.do("b", "POST", "/t/_update/c", "k-forgot", up)
+	if again.Status != 410 || !strings.Contains(again.Body, "idempotency_key_expired_exception") {
+		t.Fatalf("the request arriving after its shard forgot its names: %d %s; want 410", again.Status, again.Body)
+	}
+	if n := num(x.field("t", "c", "n")); n != 1 {
+		t.Fatalf("the counter is %d: a shard that forgot the request's names took its write for new", n)
+	}
+}
+
+// The first arrival of a request cannot write: the index its delete
+// names is not there. The record it leaves names no index and holds no
+// token. The index is made, and the request arrives again: this arrival
+// adds the index and a token of now to the record before it sends the
+// shard anything, and a third arrival is answered for the second's
+// write.
+func TestIdem_LaterArrivalAddsToTheRecord(t *testing.T) {
+	x := newIdemCluster(t, ESConfig{})
+	if r := x.do("a", "DELETE", "/v/_doc/d", "k-later", ""); r.Status != 404 {
+		t.Fatalf("a delete in an index that is not there: %d %s; want 404", r.Status, r.Body)
+	}
+	if r := x.do("a", "PUT", "/v/_doc/d", "", `{"n":1}`); r.Status != 201 {
+		t.Fatalf("%d %s", r.Status, r.Body)
+	}
+	second := x.do("b", "DELETE", "/v/_doc/d", "k-later", "")
+	if second.Status != 200 || second.str("result") != "deleted" {
+		t.Fatalf("the delete, once its index and document are there: %d %s", second.Status, second.Body)
+	}
+	// the document is put back; the request's third arrival does not delete it again
+	if r := x.do("a", "PUT", "/v/_doc/d", "", `{"n":2}`); r.Status != 201 {
+		t.Fatalf("%d %s", r.Status, r.Body)
+	}
+	sameWrite(t, "a delete applied at its second arrival", second, x.do("c", "DELETE", "/v/_doc/d", "k-later", ""))
+	if n := x.count("v"); n != 1 {
+		t.Fatalf("%d documents; want 1: the third arrival deleted again", n)
+	}
+	// a bulk request whose items are for two indexes, one of them not yet
+	// there for a delete: the same, item by item
+	body := `{"index":{"_index":"v","_id":"e"}}` + "\n" + `{"n":1}` + "\n" + `{"delete":{"_index":"v2","_id":"f"}}` + "\n"
+	if r := x.do("a", "POST", "/_bulk", "k-later-bulk", body); r.Status != 200 {
+		t.Fatalf("%d %s", r.Status, r.Body)
+	}
+	if r := x.do("a", "PUT", "/v2/_doc/f", "", `{"n":1}`); r.Status != 201 {
+		t.Fatalf("%d %s", r.Status, r.Body)
+	}
+	for _, node := range []NodeID{"b", "c"} {
+		r := x.do(node, "POST", "/_bulk", "k-later-bulk", body)
+		if r.Status != 200 || r.M["errors"] != false {
+			t.Fatalf("the bulk request at %s: %d %s", node, r.Status, r.Body)
+		}
+	}
+	if n1, n2 := x.count("v"), x.count("v2"); n1 != 2 || n2 != 0 {
+		t.Fatalf("%d documents in v and %d in v2; want 2 and 0", n1, n2)
 	}
 }
