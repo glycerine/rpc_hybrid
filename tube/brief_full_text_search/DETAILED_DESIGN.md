@@ -1518,6 +1518,25 @@ test-drive phase.
   for `ReadWait` while the node gives that answer (`pinnedCall`), as
   `readCall` does for a read any copy can answer
   (`TestES_PinnedReadOutlastsAMomentWithoutReadAuthority`).
+- FIXED (replication, found by `TestBigDoc_AtTheFileLimit` under
+  `-race`, where it failed every time): the primary dropped a backup the
+  moment the backup answered a long call. `dropSilent` counted silence
+  from when the last answered frame was sent, which is what read
+  authority counts from, and not from when the answer came. A frame
+  that carries a large document may take longer than `ReplicaTimeout`
+  (`transferAllowance`), so at its answer the backup had been "silent"
+  for the whole call; if the writer looked before the next heartbeat
+  was out, it was dropped: a new term, and the large frame sent again
+  to every backup. With the default five seconds, a 100 MB document
+  over a slow link does the same. Silence now counts from when an
+  answer came (`pump.silent`,
+  `TestRepl_BackupThatJustAnsweredIsNotSilent`). The test had two
+  faults of its own under `-race`, where its three nodes are one slow
+  process: the failover tests' 150 ms `ReplicaTimeout`, and a search
+  that waits for bleve to index 100 MB (over 20 s there) against a
+  10 s `ReadWait`. It now runs at a served cluster's times.
+  `TestCluster_ControlPlaneQuietUnderIngest` had the first of these
+  too, and got the default `ReplicaTimeout`.
 - FIXED (`jsync`, found by the same run): the directory taker added up
   its workers' byte counts without waiting for the workers when it was
   told to give up, a data race that the race detector charged to all
