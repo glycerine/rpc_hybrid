@@ -166,8 +166,11 @@ func (p *pump) silent(term int64, termSince, now time.Time, timeout time.Duratio
 	if p.since.After(last) {
 		last = p.since
 	}
-	if p.ackTerm == term && p.ackSent.After(last) {
-		last = p.ackSent
+	// An answer is a sign of life when it comes, however long ago the
+	// frame it answers was sent (read authority counts from the sending,
+	// authorityLocked; this does not).
+	if p.ackTerm == term && p.ackAt.After(last) {
+		last = p.ackAt
 	}
 	// a call that carries a large frame has longer to be answered
 	return now.Sub(last) >= timeout && !now.Before(p.callUntil)
