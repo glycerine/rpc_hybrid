@@ -1549,12 +1549,15 @@ func (s *Shard) reindexAll() error {
 	}
 	logWarnf("brief: shard %s/%d: its index is at seq %d and its op log begins at %d: indexing its documents anew",
 		m.Index, m.Shard, at, m.OplogLow)
+	s.mu.Lock() // openIndex reads the meta
 	s.idx.Close()
 	if p := s.bleveDir(); p != "" {
 		os.RemoveAll(p)
 	}
 	s.indexed.Store(0)
-	if err := s.openIndex(); err != nil {
+	err := s.openIndex()
+	s.mu.Unlock()
+	if err != nil {
 		return err
 	}
 	return s.rebuildIndexLocked()
