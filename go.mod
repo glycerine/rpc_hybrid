@@ -25,12 +25,13 @@ require (
 	github.com/glycerine/rbtree v0.2.1
 	github.com/glycerine/restic-chunker-mod v0.5.0
 	github.com/glycerine/vfs v0.4.2
-	github.com/glycerine/yogadb v0.22.0
+	github.com/glycerine/yogadb v0.22.9
 	github.com/glycerine/zapx/v17 v17.2.6-jea-10
 	github.com/glycerine/zygomys/v9 v9.6.4
+	github.com/go-rod/rod v0.116.2
 	github.com/klauspost/compress v1.20.5
-	github.com/klauspost/cpuid/v2 v2.0.9
-	github.com/minio/minlz v1.0.1
+	github.com/klauspost/cpuid/v2 v2.4.2
+	github.com/minio/minlz v1.3.3
 	github.com/pierrec/lz4/v4 v4.1.22
 	github.com/quic-go/quic-go v0.59.0
 	github.com/templexxx/cpu v0.1.1
@@ -65,7 +66,6 @@ require (
 	github.com/glycerine/liner v0.0.0-20160121172638-72909af234e0 // indirect
 	github.com/glycerine/one_tree_rwmut v1.0.0 // indirect
 	github.com/glycerine/vellum v1.2.1-jea-01 // indirect
-	github.com/go-rod/rod v0.116.2
 	github.com/golang/snappy v1.0.0 // indirect
 	github.com/gopherjs/gopherjs v1.17.2 // indirect
 	github.com/json-iterator/go v0.0.0-20171115153421-f7279a603ede // indirect
@@ -83,6 +83,7 @@ require (
 	github.com/ysmood/got v0.40.0 // indirect
 	github.com/ysmood/gson v0.7.3 // indirect
 	github.com/ysmood/leakless v0.9.0 // indirect
+	github.com/zeebo/xxh3 v1.1.1-0.20261202184556-c6fdb4dbc380 // indirect
 	go.etcd.io/bbolt v1.4.0 // indirect
 	gonum.org/v1/gonum v0.16.0 // indirect
 	google.golang.org/protobuf v1.36.6 // indirect
