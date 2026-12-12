@@ -151,6 +151,12 @@ func TestSearch_SeesNewAliasAtOnce(t *testing.T) {
 		if code, body, _ := serveMarked(t, cp, h1, "GET", "/"+a+"/_doc/"+SampleDocs()[0].ID, ""); code != 200 {
 			t.Fatalf("read a document through %s on another node at once: %d %s", a, code, body)
 		}
+		// a write through it lands in docs (not in a new index named
+		// for the alias, auto-created by a node that did not know it)
+		code, body, _ = serveMarked(t, cp, h1, "PUT", "/"+a+"/_doc/via-"+a, `{"title":"t","body":"b"}`)
+		if code/100 != 2 || !strings.Contains(body, `"_index":"docs"`) {
+			t.Fatalf("write through %s on another node at once: %d %s", a, code, body)
+		}
 		deadline := time.Now().Add(5 * time.Second)
 		for {
 			code, body, calls := search(h1, a)
@@ -172,5 +178,47 @@ func TestSearch_SeesNewAliasAtOnce(t *testing.T) {
 	}
 	if code, body, calls := search(h0, "a2"); code != 200 || calls != 0 {
 		t.Fatalf("search the alias left: %d, %d control-plane calls; %s", code, calls, body)
+	}
+}
+
+// TestWrite_NoControlPlaneCalls: a document write needs the index's
+// definition (its write target, mappings, block) and takes it from the
+// node's view, as reads do: every index or bulk request read the whole
+// placement view, the aliases and the data streams from the control plane
+// (Tube), 8 round trips before its first document. A write that adds a
+// field to the mapping does write the catalog; these add none.
+func TestWrite_NoControlPlaneCalls(t *testing.T) {
+	cp := &countingCP{ControlPlane: NewMemControlPlane()}
+	lc, err := StartLocalCluster(context.Background(), LocalClusterConfig{Nodes: 1, CP: cp})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer lc.Close()
+	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+	defer cancel()
+	if err := lc.LoadDocs(ctx, "docs", 2, SampleDocs()); err != nil {
+		t.Fatal(err)
+	}
+	h := NewHTTPHandlerES(lc.Nodes[0], ESConfig{})
+	doc := `{"title":"t","body":"b","url":"u","file":"f"}`
+	// the first ES write maps the fields (a catalog write, as it should be)
+	if code, body, _ := serveMarked(t, cp, h, "PUT", "/docs/_doc/w0", doc); code/100 != 2 {
+		t.Fatalf("warm-up write: %d %s", code, body)
+	}
+	for _, r := range []struct{ method, path, body string }{
+		{"PUT", "/docs/_doc/w1", doc},
+		{"POST", "/docs/_doc", doc},
+		{"PUT", "/docs/_create/w2", doc},
+		{"POST", "/_bulk", `{"index":{"_index":"docs","_id":"w3"}}` + "\n" + doc + "\n" + `{"delete":{"_index":"docs","_id":"w0"}}` + "\n"},
+		{"POST", "/docs/_update/w1", `{"doc":{"title":"t2"}}`},
+		{"DELETE", "/docs/_doc/w2", ""},
+	} {
+		code, body, calls := serveMarked(t, cp, h, r.method, r.path, r.body)
+		if code/100 != 2 {
+			t.Fatalf("%s %s: %d %s", r.method, r.path, code, body)
+		}
+		if calls != 0 {
+			t.Errorf("%s %s made %d control-plane calls (the last: %v); want none", r.method, r.path, calls, cp.last.Load())
+		}
 	}
 }

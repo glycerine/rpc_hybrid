@@ -228,6 +228,15 @@ func forcedRefresh(q *esReq, it *esWriteItem, body map[string]any) {
 // allowed) and checks the block. It returns false with it.err set.
 func (a *esAPI) prepare(ctx context.Context, st **esState, it *esWriteItem) bool {
 	target, ds, err := (*st).writeTarget(it.target, it.requireAlias)
+	if err != nil || target == "" {
+		// *st may be the node's view (writeItems), which may not have
+		// an index or alias another node has just made: resolve again
+		// from the control plane before failing or auto-creating.
+		if ns, ferr := a.state(ctx); ferr == nil {
+			*st = ns
+			target, ds, err = ns.writeTarget(it.target, it.requireAlias)
+		}
+	}
 	if err != nil {
 		it.err = toESError(err)
 		return false
@@ -335,10 +344,12 @@ func (it *esWriteItem) applyDynamic(mappings map[string]any) (map[string]any, bo
 // their order: consecutive index/create/delete items are batched per
 // index; an update is a read-modify-write of its own.
 func (a *esAPI) writeItems(ctx context.Context, items []*esWriteItem) error {
-	st, err := a.state(ctx)
-	if err != nil {
-		return err
-	}
+	// The node's view, not a read of the control plane (viewState): a
+	// write to an index it does not have yet re-reads (prepare); the
+	// write block is enforced by the shards' configs, not by this view;
+	// and a mapping change is made from the catalog record by CAS
+	// (updateIndexDef).
+	st := a.viewState()
 	var batch []*esWriteItem
 	flush := func() {
 		if len(batch) > 0 {
