@@ -607,6 +607,14 @@ func (a *esAPI) esUpdate(ctx context.Context, key string, f func(cur []byte) ([]
 		if errors.Is(err, ErrCASConflict) {
 			continue
 		}
+		if err == nil && esUpdateBumps(key) {
+			// searches resolve names with the nodes' views
+			// (viewState): this one's now, the others' at their
+			// next poll
+			if _, err = BumpVersion(ctx, cp); err == nil {
+				err = a.n.reload(ctx)
+			}
+		}
 		return err
 	}
 	return esErr(503, "unavailable_shards_exception", "too much contention on %s", key)
@@ -642,6 +650,72 @@ func (a *esAPI) loadAliases(ctx context.Context) (aliasSet, int64, error) {
 	return s, ver, nil
 }
 
+// esMeta is what of TableES name resolution needs: the aliases and the
+// data streams.
+type esMeta struct {
+	aliases aliasSet
+	streams map[string]*esDataStream
+}
+
+// loadESMeta reads the aliases and the data streams from cp.
+func loadESMeta(ctx context.Context, cp ControlPlane) (*esMeta, error) {
+	m := &esMeta{aliases: aliasSet{}, streams: map[string]*esDataStream{}}
+	kv, err := cp.Get(ctx, TableES, esAliases)
+	switch {
+	case err == nil:
+		decodeJSONNumber(kv.Val, &m.aliases)
+	case !errors.Is(err, ErrNotFound):
+		return nil, err
+	}
+	l, err := cp.List(ctx, TableES)
+	if err != nil {
+		return nil, err
+	}
+	for _, kv := range l {
+		if name, ok := strings.CutPrefix(kv.Key, "data_stream/"); ok {
+			var d esDataStream
+			if json.Unmarshal(kv.Val, &d) == nil {
+				m.streams[name] = &d
+			}
+		}
+	}
+	return m, nil
+}
+
+// esUpdateBumps says whether a write of TableES key changes esMeta, and
+// so must bump the placement version for every node to reload it.
+func esUpdateBumps(key string) bool {
+	return key == esAliases || strings.HasPrefix(key, "data_stream/")
+}
+
+// viewState is the ES state as of the node's current view, which its poll
+// loop keeps current: what a search resolves names with. Reading the
+// control plane (state) is a Tube round trip per table, its leader
+// perhaps on another machine; a search makes none. Callers only read it:
+// it is shared by every request until the view changes.
+func (a *esAPI) viewState() *esState {
+	v := a.n.curView()
+	v.esOnce.Do(func() { v.esSt = stateOf(v, v.es) })
+	return v.esSt
+}
+
+// stateOf is the ES state of placement v with aliases and data streams m
+// (none if m is nil).
+func stateOf(v *view, m *esMeta) *esState {
+	st := &esState{indices: map[string]*IndexMeta{}, defs: map[string]*esIndexDef{}, aliases: aliasSet{}, streams: map[string]*esDataStream{}}
+	for name, im := range v.catalog {
+		if im.State == IndexDeleting {
+			continue
+		}
+		st.indices[name] = im
+		st.defs[name] = esDef(im)
+	}
+	if m != nil {
+		st.aliases, st.streams = m.aliases, m.streams
+	}
+	return st
+}
+
 // ---------------- the metadata snapshot used to resolve names ----------------
 
 // esState is a consistent-enough snapshot of ES metadata for one request.
@@ -666,28 +740,11 @@ func (a *esAPI) state(ctx context.Context) (*esState, error) {
 	if err != nil {
 		return nil, err
 	}
-	st := &esState{indices: map[string]*IndexMeta{}, defs: map[string]*esIndexDef{}, streams: map[string]*esDataStream{}}
-	for name, m := range v.catalog {
-		if m.State == IndexDeleting {
-			continue
-		}
-		st.indices[name] = m
-		st.defs[name] = esDef(m)
-	}
-	if st.aliases, _, err = a.loadAliases(ctx); err != nil {
-		return nil, err
-	}
-	ds, err := a.esList(ctx, "data_stream/")
+	m, err := loadESMeta(ctx, a.n.cfg.CP)
 	if err != nil {
 		return nil, err
 	}
-	for name, b := range ds {
-		var d esDataStream
-		if json.Unmarshal(b, &d) == nil {
-			st.streams[name] = &d
-		}
-	}
-	return st, nil
+	return stateOf(v, m), nil
 }
 
 // resolveOpts are the index-resolution parameters (OPENSEARCH_DASH_SPEC §1.6).

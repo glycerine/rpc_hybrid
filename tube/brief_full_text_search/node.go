@@ -89,6 +89,15 @@ type view struct {
 	maps     map[string]*ShardMap
 	copysets map[string]*CopysetRec
 	drain    map[NodeID]bool
+
+	// es is the ES API's aliases and data streams, read with the rest by
+	// a node's reload (nil in a view loadView alone made). Their writes
+	// bump the version (esUpdate), so the poll loop keeps them current.
+	es *esMeta
+	// esOnce makes esSt, the ES API's state as of this view, which a
+	// search resolves its index names with (esAPI.viewState).
+	esOnce sync.Once
+	esSt   *esState
 }
 
 func emptyView() *view {
@@ -323,6 +332,9 @@ func (n *Node) reload(ctx context.Context) error {
 	defer n.recMu.Unlock()
 	v, err := loadView(ctx, n.cfg.CP)
 	if err != nil {
+		return err
+	}
+	if v.es, err = loadESMeta(ctx, n.cfg.CP); err != nil {
 		return err
 	}
 	n.mu.Lock()

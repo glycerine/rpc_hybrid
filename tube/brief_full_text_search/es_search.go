@@ -442,10 +442,8 @@ func (a *esAPI) runSearch(ctx context.Context, expr string, o resolveOpts, r *es
 
 func (a *esAPI) runSearch1(ctx context.Context, expr string, o resolveOpts, r *esSearchReq) (map[string]any, error) {
 	start := time.Now()
-	st, err := a.state(ctx)
-	if err != nil {
-		return nil, err
-	}
+	// The node's view, not a read of the control plane: see viewState.
+	st := a.viewState()
 	if r.pitID != "" && expr != "" {
 		if r.os {
 			return nil, esErr(400, "action_request_validation_exception", "Validation Failed: 1: [indices] cannot be used with point in time;")
@@ -456,6 +454,14 @@ func (a *esAPI) runSearch1(ctx context.Context, expr string, o resolveOpts, r *e
 		a.pits.touch(r.pitID)
 	}
 	targets, names, err := a.targetsFor(ctx, st, expr, o, r)
+	if err != nil {
+		// The view may not have an index another node has just made
+		// yet: resolve again from the control plane.
+		if fresh, ferr := a.state(ctx); ferr == nil {
+			st = fresh
+			targets, names, err = a.targetsFor(ctx, st, expr, o, r)
+		}
+	}
 	r.searched = r.searched[:0]
 	for _, t := range targets {
 		if !slices.Contains(r.searched, t.index) {

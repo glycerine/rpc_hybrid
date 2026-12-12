@@ -1,0 +1,167 @@
+package brief
+
+import (
+	"context"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"sync/atomic"
+	"testing"
+	"time"
+)
+
+// requestMark marks a request's context, so a countingCP counts only the
+// control-plane calls made on that request's behalf (a node's poll loop
+// and controller read the control plane on their own, all the time).
+type requestMark struct{}
+
+// countingCP is a ControlPlane that counts the calls made with a marked
+// context.
+type countingCP struct {
+	ControlPlane
+	calls atomic.Int64
+	last  atomic.Value // string: the last call counted
+}
+
+func (c *countingCP) note(ctx context.Context, op, table string) {
+	if ctx.Value(requestMark{}) != nil {
+		c.calls.Add(1)
+		c.last.Store(op + " " + table)
+	}
+}
+
+func (c *countingCP) Get(ctx context.Context, table, key string) (Versioned, error) {
+	c.note(ctx, "Get", table+"/"+key)
+	return c.ControlPlane.Get(ctx, table, key)
+}
+
+func (c *countingCP) CAS(ctx context.Context, table, key string, oldVersion int64, val []byte) (int64, error) {
+	c.note(ctx, "CAS", table+"/"+key)
+	return c.ControlPlane.CAS(ctx, table, key, oldVersion, val)
+}
+
+func (c *countingCP) Delete(ctx context.Context, table, key string, oldVersion int64) error {
+	c.note(ctx, "Delete", table+"/"+key)
+	return c.ControlPlane.Delete(ctx, table, key, oldVersion)
+}
+
+func (c *countingCP) List(ctx context.Context, table string) ([]Versioned, error) {
+	c.note(ctx, "List", table)
+	return c.ControlPlane.List(ctx, table)
+}
+
+// serveMarked runs one request through h with a marked context, and
+// returns its status, body and the control-plane calls it made.
+func serveMarked(t *testing.T, cp *countingCP, h http.Handler, method, path, body string) (int, string, int64) {
+	t.Helper()
+	before := cp.calls.Load()
+	req := httptest.NewRequest(method, path, strings.NewReader(body))
+	req.Header.Set("Content-Type", "application/json")
+	req = req.WithContext(context.WithValue(req.Context(), requestMark{}, true))
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	return rec.Code, rec.Body.String(), cp.calls.Load() - before
+}
+
+// TestSearch_NoControlPlaneCalls: the control plane is Tube in production,
+// its leader possibly on another machine, so a call to it costs a network
+// round trip or more. Serving a search or reading a document must not make
+// one: every search read the whole placement view, the aliases and the data
+// streams from it, 8 round trips in a row, and with a remote Tube leader
+// the web demo's searches took ten times as long. What they need is in the
+// node's view, which its poll loop keeps current.
+func TestSearch_NoControlPlaneCalls(t *testing.T) {
+	cp := &countingCP{ControlPlane: NewMemControlPlane()}
+	lc, err := StartLocalCluster(context.Background(), LocalClusterConfig{Nodes: 1, CP: cp})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer lc.Close()
+	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+	defer cancel()
+	if err := lc.LoadDocs(ctx, "docs", 2, SampleDocs()); err != nil {
+		t.Fatal(err)
+	}
+	h := NewHTTPHandlerES(lc.Nodes[0], ESConfig{})
+	for _, r := range []struct{ method, path, body string }{
+		{"GET", "/docs/_search?q=design", ""},
+		{"POST", "/docs/_search", `{"query":{"match":{"body":"flush worker"}},"size":10}`},
+		{"GET", "/_search?q=raft", ""},
+		{"POST", "/docs/_count", `{"query":{"match_all":{}}}`},
+	} {
+		code, body, calls := serveMarked(t, cp, h, r.method, r.path, r.body)
+		if code != 200 {
+			t.Fatalf("%s %s: %d %s", r.method, r.path, code, body)
+		}
+		if calls != 0 {
+			t.Errorf("%s %s made %d control-plane calls (the last: %v); want none", r.method, r.path, calls, cp.last.Load())
+		}
+	}
+}
+
+// TestSearch_SeesNewAliasAtOnce: searches resolve names with the node's
+// view, not a read of the control plane, and an alias change must not
+// leave them behind. The node that adds or removes an alias reloads its
+// view as it does: its next search uses the change, with no control-plane
+// call. Another node finds it at once too (resolving again from the
+// control plane when its view does not have the name yet), and has it in
+// its view within a poll.
+func TestSearch_SeesNewAliasAtOnce(t *testing.T) {
+	cp := &countingCP{ControlPlane: NewMemControlPlane()}
+	lc, err := StartLocalCluster(context.Background(), LocalClusterConfig{Nodes: 2, CP: cp})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer lc.Close()
+	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+	defer cancel()
+	if err := lc.LoadDocs(ctx, "docs", 2, SampleDocs()); err != nil {
+		t.Fatal(err)
+	}
+	h0 := NewHTTPHandlerES(lc.Nodes[0], ESConfig{})
+	h1 := NewHTTPHandlerES(lc.Nodes[1], ESConfig{})
+	search := func(h http.Handler, name string) (int, string, int64) {
+		return serveMarked(t, cp, h, "GET", "/"+name+"/_search?q=design", "")
+	}
+	alias := func(op, name string) {
+		t.Helper()
+		code, body, _ := serveMarked(t, cp, h0, "POST", "/_aliases", `{"actions":[{"`+op+`":{"index":"docs","alias":"`+name+`"}}]}`)
+		if code != 200 {
+			t.Fatalf("%s alias %s: %d %s", op, name, code, body)
+		}
+	}
+	for _, a := range []string{"a1", "a2"} {
+		alias("add", a)
+		code, body, calls := search(h0, a)
+		if code != 200 || !strings.Contains(body, `"_index":"docs"`) {
+			t.Fatalf("search %s on the node that added it: %d %s", a, code, body)
+		}
+		if calls != 0 {
+			t.Fatalf("search %s on the node that added it made %d control-plane calls: its view should have it", a, calls)
+		}
+		if code, body, _ := search(h1, a); code != 200 || !strings.Contains(body, `"_index":"docs"`) {
+			t.Fatalf("search %s on another node at once: %d %s", a, code, body)
+		}
+		deadline := time.Now().Add(5 * time.Second)
+		for {
+			code, body, calls := search(h1, a)
+			if code != 200 {
+				t.Fatalf("search %s on another node: %d %s", a, code, body)
+			}
+			if calls == 0 {
+				break
+			}
+			if time.Now().After(deadline) {
+				t.Fatalf("another node's view never got alias %s", a)
+			}
+			time.Sleep(10 * time.Millisecond)
+		}
+	}
+	alias("remove", "a1")
+	if code, body, _ := search(h0, "a1"); code != 404 {
+		t.Fatalf("search a removed alias on the node that removed it: %d %s; want 404", code, body)
+	}
+	if code, body, calls := search(h0, "a2"); code != 200 || calls != 0 {
+		t.Fatalf("search the alias left: %d, %d control-plane calls; %s", code, calls, body)
+	}
+}

@@ -23,11 +23,12 @@ type LocalClusterConfig struct {
 	HTTPHost    string // "" = no HTTP servers
 	HTTPPort    int    // first node's port; node i uses HTTPPort+i; 0 = any free port
 	Timing      Timing
-	KeepOps     int         // ops each shard keeps below its truncation floor (0 = the default)
-	SourceCodec string      // how shards compress sources: "zstd:NN" or "s2" ("" zstd:07)
-	Replicas    int         // copyset size (0 = min(3, Nodes))
-	ES          ESConfig    // the OpenSearch API's configuration (e.g. Security)
-	TLS         *tls.Config // serve HTTPS with it; nil = plain HTTP
+	KeepOps     int          // ops each shard keeps below its truncation floor (0 = the default)
+	SourceCodec string       // how shards compress sources: "zstd:NN" or "s2" ("" zstd:07)
+	Replicas    int          // copyset size (0 = min(3, Nodes))
+	ES          ESConfig     // the OpenSearch API's configuration (e.g. Security)
+	TLS         *tls.Config  // serve HTTPS with it; nil = plain HTTP
+	CP          ControlPlane // the control plane to use; nil = a new one (in DataDir, if set)
 }
 
 // LocalCluster is a running in-process cluster.
@@ -47,7 +48,9 @@ func StartLocalCluster(ctx context.Context, cfg LocalClusterConfig) (*LocalClust
 		cfg.Nodes = 3
 	}
 	lc := &LocalCluster{Net: NewMemNetwork(), Members: NewMemMembership()}
-	if cfg.DataDir != "" {
+	if cfg.CP != nil {
+		lc.CP = cfg.CP
+	} else if cfg.DataDir != "" {
 		cp, err := OpenFileControlPlane(filepath.Join(cfg.DataDir, "control-plane.gp"))
 		if err != nil {
 			return nil, err
