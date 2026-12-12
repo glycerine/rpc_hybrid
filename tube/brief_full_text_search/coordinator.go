@@ -11,7 +11,6 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
-
 )
 
 // IndexSpec describes an index to create.
@@ -573,7 +572,6 @@ func (n *Node) getLocal(index, id string) (*DocRec, error) {
 	}
 	return lr.sh.Get(id)
 }
-
 
 // CreateIndex records a new index and waits until the controller has
 // placed its shards.

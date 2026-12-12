@@ -8,8 +8,8 @@ import (
 	"testing/synctest"
 	"unsafe"
 
-	"github.com/glycerine/bleve/v2"
 	index "github.com/blevesearch/bleve_index_api"
+	"github.com/glycerine/bleve/v2"
 )
 
 // bubbleOrNot runs f in a synctest bubble under "go test -tags synctest".

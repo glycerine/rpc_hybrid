@@ -39,7 +39,7 @@ type osAsyncCase struct {
 	Body   string `json:"body"`
 	CType  string `json:"ctype"`
 	Save   bool   `json:"save"`
-	Cmp    string `json:"cmp"` // full (default), type, status, raw, state_error (the state; an error, of any type)
+	Cmp    string `json:"cmp"`      // full (default), type, status, raw, state_error (the state; an error, of any type)
 	Sleep  int    `json:"sleep_ms"` // before the request: lets the plugin finish persisting
 }
 

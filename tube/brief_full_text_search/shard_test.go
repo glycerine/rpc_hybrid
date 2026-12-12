@@ -1,11 +1,11 @@
 package brief
 
 import (
-	"sort"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"sort"
 	"testing"
 	"time"
 

@@ -34,9 +34,9 @@ type esDoc struct {
 	ord   int // position in id order within the shard scan
 	// num: 1 + the doc's bleve document number in the search's view,
 	// when the view indexes this version of it (0: unknown)
-	num int32
-	len   map[string]int
-	toks  map[string][]string
+	num  int32
+	len  map[string]int
+	toks map[string][]string
 	// matched: the named queries (_name) the doc matched
 	matched []string
 	// inner: the nested objects each inner_hits of a nested query
@@ -82,8 +82,8 @@ func (e *esEnv) touch(field string, text bool, terms ...string) {
 
 // esStats are corpus statistics for BM25 (per shard, or global with DFS).
 type esStats struct {
-	docs   []*esDoc
-	n      int
+	docs []*esDoc
+	n    int
 	// lazy: when set (and docs nil), makes docs on first need (allDocs)
 	lazy   func() []*esDoc
 	df     map[string]int // field\x00term -> doc freq

@@ -3,8 +3,8 @@ package brief
 import (
 	"context"
 	"fmt"
-	"net/http/httptest"
 	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 )

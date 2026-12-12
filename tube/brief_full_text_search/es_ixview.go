@@ -41,11 +41,11 @@ import (
 
 // esIxView is one search's view of a shard's bleve index.
 type esIxView struct {
-	sh    *Shard
-	r     index.IndexReader // nil: nothing is served from bleve
-	fl    esFieldLengther
-	em    *esShardMap
-	n     int // documents in the view
+	sh *Shard
+	r  index.IndexReader // nil: nothing is served from bleve
+	fl esFieldLengther
+	em *esShardMap
+	n  int // documents in the view
 	// seq: the index covered every op up to seq before the view was
 	// taken: a document at or below it is in the view as stored
 	seq uint64
