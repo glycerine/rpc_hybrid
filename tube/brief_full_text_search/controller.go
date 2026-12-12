@@ -167,9 +167,7 @@ func (c *controller) step(ctx context.Context) error {
 		}
 	}
 	if changed {
-		if _, err := BumpVersion(ctx, n.cfg.CP); err != nil {
-			return err
-		}
+		n.bumpVersion(ctx)
 		n.RequestRefresh()
 	}
 	return firstErr

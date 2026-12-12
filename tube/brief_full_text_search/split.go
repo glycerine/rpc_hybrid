@@ -462,9 +462,7 @@ func (n *Node) splitPlace(ctx context.Context, rec *SplitRec, mapping, esDef []b
 	if err != nil && !errors.Is(err, ErrNoChange) {
 		return err
 	}
-	if _, err := BumpVersion(ctx, cp); err != nil {
-		return err
-	}
+	n.bumpVersion(ctx)
 	return n.reload(ctx)
 }
 

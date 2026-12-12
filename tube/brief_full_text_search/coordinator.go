@@ -621,9 +621,7 @@ func (n *Node) CreateIndex(ctx context.Context, spec IndexSpec) error {
 		}
 		return err
 	}
-	if _, err := BumpVersion(ctx, n.cfg.CP); err != nil {
-		return err
-	}
+	n.bumpVersion(ctx)
 	checkAt := time.Now().Add(shortfallGrace)
 	for {
 		var cur IndexMeta
@@ -738,9 +736,7 @@ func (n *Node) DeleteIndex(ctx context.Context, name string) error {
 	if err != nil && !errors.Is(err, ErrNoChange) {
 		return fmt.Errorf("brief: delete index %q: %w", name, err)
 	}
-	if _, err := BumpVersion(ctx, n.cfg.CP); err != nil {
-		return err
-	}
+	n.bumpVersion(ctx)
 	for {
 		_, err := n.cfg.CP.Get(ctx, TableCatalog, name)
 		if errors.Is(err, ErrNotFound) {

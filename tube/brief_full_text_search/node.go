@@ -208,6 +208,10 @@ type Node struct {
 	// acting (even as primary) outside n.reps.
 	recMu sync.Mutex
 
+	// bumpOwed: a placement change this node made is in the control
+	// plane and its version bump failed; the poll loop retries it.
+	bumpOwed atomic.Bool
+
 	refresh chan struct{}
 	done    chan struct{}
 	once    sync.Once
@@ -312,6 +316,15 @@ func (n *Node) pollLoop() {
 			force = true
 		}
 		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		if n.bumpOwed.CompareAndSwap(true, false) {
+			// cleared first: a change whose bump fails from now on owes
+			// one again, and one before is covered by this bump
+			if _, err := BumpVersion(ctx, n.cfg.CP); err != nil {
+				n.bumpOwed.Store(true)
+			} else {
+				force = true
+			}
+		}
 		if !force {
 			ver, err := ReadVersion(ctx, n.cfg.CP)
 			if err != nil || ver == n.curView().version {
@@ -323,6 +336,19 @@ func (n *Node) pollLoop() {
 			log.Printf("brief %s: reload: %v", n.ID(), err)
 		}
 		cancel()
+	}
+}
+
+// bumpVersion bumps the placement version after a change this node made
+// in the control plane, so that the nodes reload for it. The change is
+// made whether or not the bump is: a failed bump is owed, and the poll
+// loop retries it until it is made.
+func (n *Node) bumpVersion(ctx context.Context) {
+	if _, err := BumpVersion(ctx, n.cfg.CP); err != nil {
+		n.bumpOwed.Store(true)
+		if !n.closing() {
+			log.Printf("brief %s: bump version (will retry): %v", n.ID(), err)
+		}
 	}
 }
 
@@ -414,6 +440,10 @@ func (n *Node) reconcile(v *view) {
 		lr := n.reps[k]
 		n.mu.Unlock()
 		if lr == nil {
+			if n.closing() {
+				// Close has emptied the map, not closed these shards
+				return
+			}
 			sh, err := OpenShard(ShardConfig{Key: k, UUID: w.meta.UUID, Dir: n.shardDir(k, w.meta.UUID), Mapping: w.meta.Mapping, KeepOps: n.cfg.KeepOps, KeepWriterOps: n.cfg.KeepWriterOps, StoreFormat: n.cfg.StoreFormat, SourceCodec: n.cfg.SourceCodec, ES: w.meta.ES})
 			if err != nil {
 				log.Printf("brief %s: open %s: %v", self, k, err)
@@ -468,9 +498,16 @@ func (n *Node) Close() {
 	n.once.Do(func() {
 		n.mu.Lock()
 		close(n.done)
+		n.mu.Unlock()
+		// a reconcile in progress (the poll loop's, or a request's
+		// reload) finishes with the shards it knows of still in the map;
+		// later ones see the node closing and open nothing
+		n.recMu.Lock()
+		n.mu.Lock()
 		reps := n.reps
 		n.reps = map[ShardKey]*localReplica{}
 		n.mu.Unlock()
+		n.recMu.Unlock()
 		n.wg.Wait()
 		n.cfg.Transport.Close()
 		n.pits.mu.Lock()
@@ -733,9 +770,7 @@ func (e *nodeEnv) UpdateShardCfg(ctx context.Context, key ShardKey, mutate func(
 	if err != nil {
 		return nil, err
 	}
-	if _, err := BumpVersion(ctx, e.n.cfg.CP); err != nil {
-		log.Printf("brief %s: bump version: %v", e.n.ID(), err)
-	}
+	e.n.bumpVersion(ctx)
 	e.n.RequestRefresh()
 	return out, nil
 }
@@ -769,9 +804,7 @@ func (n *Node) Drain(ctx context.Context, id NodeID, on bool) error {
 			return err
 		}
 	}
-	if _, err := BumpVersion(ctx, n.cfg.CP); err != nil {
-		return err
-	}
+	n.bumpVersion(ctx)
 	n.RequestRefresh()
 	return nil
 }

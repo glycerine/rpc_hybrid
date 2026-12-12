@@ -15,12 +15,12 @@ import (
 // Reads see the batch's own pending writes over the committed store,
 // which is all a transaction gave Brief: every write to a shard's store
 // runs under Shard.mu, so nothing else changes the store meanwhile.
-// After the load phase a batch commit is one CRC-checked MEMWAL record,
-// replayed whole or not at all, so the mutations and the shard meta
-// written with them stay atomic (yogadb splits only a batch whose record
-// passes 8 MB or that overflows a 1 GB memtable; values over 64 bytes go
-// to the VLOG first and the record holds pointers, so Brief's batches
-// are far below that).
+// After the load phase a batch commit is replayed whole or not at all,
+// so the mutations and the shard meta written with them stay atomic: it
+// is one CRC-checked MEMWAL record, or, when that would pass 8 MB (a
+// group commit of many small docs), records bracketed as a MEMWAL
+// transaction (yogadb v0.22.14). Only a batch larger than a whole 1 GB
+// memtable is made durable in parts.
 type storeTx struct {
 	db      *yogadb.FlexDB
 	pending map[string]pendingKV

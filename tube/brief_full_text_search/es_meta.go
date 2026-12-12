@@ -612,9 +612,10 @@ func (a *esAPI) esUpdate(ctx context.Context, key string, f func(cur []byte) ([]
 			// searches resolve names with the nodes' views
 			// (viewState): this one's now, the others' at their
 			// next poll
-			if _, err = BumpVersion(ctx, cp); err == nil {
-				err = a.n.reload(ctx)
-			}
+			// made: a failed bump is owed (bumpVersion), and this
+			// node reloads now either way
+			a.n.bumpVersion(ctx)
+			err = a.n.reload(ctx)
 		}
 		return err
 	}
@@ -1018,9 +1019,7 @@ func (a *esAPI) updateIndexDef(ctx context.Context, name string, f func(d *esInd
 	if err != nil {
 		return err
 	}
-	if _, err := BumpVersion(ctx, a.n.cfg.CP); err != nil {
-		return err
-	}
+	a.n.bumpVersion(ctx)
 	return a.n.reload(ctx)
 }
 
