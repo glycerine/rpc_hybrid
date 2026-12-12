@@ -975,12 +975,22 @@ func docBody(index string, d *DocRec, sf *sourceFilter) map[string]any {
 	return b
 }
 
-// readIndex resolves a single index (or alias to one index) for a read.
+// readIndex resolves a single index (or alias to one index) for a read,
+// with the node's view (viewState: no control-plane call), or, when the
+// view does not have the name yet, from the control plane.
 func (a *esAPI) readIndex(ctx context.Context, name string) (string, error) {
-	st, err := a.state(ctx)
-	if err != nil {
-		return "", err
+	index, err := readIndexIn(a.viewState(), name)
+	if err == nil {
+		return index, nil
 	}
+	st, ferr := a.state(ctx)
+	if ferr != nil {
+		return "", ferr
+	}
+	return readIndexIn(st, name)
+}
+
+func readIndexIn(st *esState, name string) (string, error) {
 	names, err := st.resolve(name, resolveOpts{open: true, hidden: true})
 	if err != nil {
 		return "", err

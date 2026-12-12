@@ -66,7 +66,8 @@ func serveMarked(t *testing.T, cp *countingCP, h http.Handler, method, path, bod
 // TestSearch_NoControlPlaneCalls: the control plane is Tube in production,
 // its leader possibly on another machine, so a call to it costs a network
 // round trip or more. Serving a search or reading a document must not make
-// one: every search read the whole placement view, the aliases and the data
+// one (a web demo search shows results, and opening one reads its
+// document): every search read the whole placement view, the aliases and the data
 // streams from it, 8 round trips in a row, and with a remote Tube leader
 // the web demo's searches took ten times as long. What they need is in the
 // node's view, which its poll loop keeps current.
@@ -83,7 +84,12 @@ func TestSearch_NoControlPlaneCalls(t *testing.T) {
 		t.Fatal(err)
 	}
 	h := NewHTTPHandlerES(lc.Nodes[0], ESConfig{})
+	id := SampleDocs()[0].ID
 	for _, r := range []struct{ method, path, body string }{
+		{"GET", "/docs/_doc/" + id, ""}, // the web demo's document page
+		{"HEAD", "/docs/_doc/" + id, ""},
+		{"GET", "/docs/_source/" + id, ""},
+		{"POST", "/_mget", `{"docs":[{"_index":"docs","_id":"` + id + `"}]}`},
 		{"GET", "/docs/_search?q=design", ""},
 		{"POST", "/docs/_search", `{"query":{"match":{"body":"flush worker"}},"size":10}`},
 		{"GET", "/_search?q=raft", ""},
@@ -141,6 +147,9 @@ func TestSearch_SeesNewAliasAtOnce(t *testing.T) {
 		}
 		if code, body, _ := search(h1, a); code != 200 || !strings.Contains(body, `"_index":"docs"`) {
 			t.Fatalf("search %s on another node at once: %d %s", a, code, body)
+		}
+		if code, body, _ := serveMarked(t, cp, h1, "GET", "/"+a+"/_doc/"+SampleDocs()[0].ID, ""); code != 200 {
+			t.Fatalf("read a document through %s on another node at once: %d %s", a, code, body)
 		}
 		deadline := time.Now().Add(5 * time.Second)
 		for {
