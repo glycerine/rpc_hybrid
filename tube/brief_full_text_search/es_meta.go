@@ -11,6 +11,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"sort"
 	"strconv"
 	"strings"
@@ -893,7 +894,12 @@ func (st *esState) writeTarget(name string, requireAlias bool) (string, bool, er
 			with("index", name).with("index_uuid", "_na_")
 	}
 	if ds := st.streams[name]; ds != nil && len(ds.Indices) > 0 {
-		return ds.Indices[len(ds.Indices)-1], true, nil
+		w := ds.Indices[len(ds.Indices)-1]
+		if st.defs[w] == nil {
+			// gone, or not in this (perhaps older) state yet
+			return "", true, indexNotFound(w)
+		}
+		return w, true, nil
 	}
 	if st.defs[name] != nil {
 		return name, false, nil
@@ -1124,11 +1130,16 @@ func (a *esAPI) applyAliasActions(ctx context.Context, actions []any) error {
 						return nil, esErr(400, "invalid_alias_name_exception", "Invalid alias name [%s]: an index or data stream exists with the same name as the alias", al).
 							with("index", al).with("index_uuid", uuid)
 					}
+					if x.props["is_write_index"] == true && len(x.idx) > 1 {
+						return nil, esErr(400, "illegal_state_exception", "alias [%s] has more than one write index [%s]", al, strings.Join(x.idx, ","))
+					}
 					for _, n := range x.idx {
 						if set[al] == nil {
 							set[al] = map[string]map[string]any{}
 						}
-						set[al][n] = x.props
+						// each index its own copy: is_write_index is
+						// deleted from one below
+						set[al][n] = maps.Clone(x.props)
 						if x.props["is_write_index"] == true {
 							for other := range set[al] {
 								if other != n && set[al][other]["is_write_index"] == true {

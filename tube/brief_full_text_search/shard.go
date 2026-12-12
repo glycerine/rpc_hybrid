@@ -637,7 +637,9 @@ func (s *Shard) isClosed() bool {
 // single Sync before returning, or, async, leaves the sync to the
 // syncer. Every write to the store goes through here, under s.mu, and
 // nothing it wrote is acknowledged before it returns. If fn fails,
-// nothing is written.
+// nothing is written. If the commit succeeds and only the sync fails, the
+// batch is in the store (readable, perhaps not durable): the error is an
+// errNotSynced.
 func (s *Shard) update(fn func(tx *storeTx) error) error {
 	tx := newStoreTx(s.db)
 	tx.inline = s.cfg.StoreFormat == storeFormatInline
@@ -653,8 +655,21 @@ func (s *Shard) update(fn func(tx *storeTx) error) error {
 		return nil
 	}
 	s.syncs.Add(1)
-	return s.db.Sync()
+	if err := s.db.Sync(); err != nil {
+		return errNotSynced{err}
+	}
+	return nil
 }
+
+// errNotSynced: a commit is in the store, and its sync failed. Whoever
+// wrote it cannot tell whether it is durable: its outcome is unknown.
+type errNotSynced struct{ err error }
+
+func (e errNotSynced) Error() string {
+	return fmt.Sprintf("%v: committed to the store, and its sync failed: %v", ErrOutcomeUnknown, e.err)
+}
+
+func (e errNotSynced) Unwrap() []error { return []error{ErrOutcomeUnknown, e.err} }
 
 // SetDurability sets how commits reach the disk: synced each before it is
 // acked (async false, the default), or, async, synced together every
@@ -725,7 +740,9 @@ func (s *Shard) syncLoop() {
 func (s *Shard) Syncs() int64 { return s.syncs.Load() }
 
 // commitMeta writes mutations plus the new meta in one yogadb transaction
-// and adopts the meta only if the transaction commits.
+// and adopts the meta if the transaction commits, also when its sync then
+// fails: the store has it, and a meta behind the store would hand out its
+// seqs again.
 func (s *Shard) commitMeta(nm *ShardMeta, fn func(tx *storeTx) error) error {
 	if s.isClosed() {
 		return ErrClosed
@@ -738,7 +755,7 @@ func (s *Shard) commitMeta(nm *ShardMeta, fn func(tx *storeTx) error) error {
 		}
 		return putMeta(tx, nm)
 	})
-	if err == nil {
+	if err == nil || errors.As(err, new(errNotSynced)) {
 		s.meta = *nm
 	}
 	return err

@@ -667,6 +667,11 @@ func (r *Replica) processBatch(stop chan struct{}, jobs []*writeJob) {
 			r.rc.Env.RequestRefresh()
 			err = ErrNotPrimary{}
 		}
+		if errors.Is(err, ErrOutcomeUnknown) {
+			// committed here, its sync failed: its ops are in the log,
+			// and the backups are sent them as any others
+			r.wakePumps()
+		}
 		finish(jobs, err)
 		return
 	}

@@ -237,8 +237,11 @@ func parseSearchBody(q *esReq, body map[string]any, os bool) (*esSearchReq, erro
 	if r.from < 0 {
 		return nil, esErr(400, "illegal_argument_exception", "[from] parameter cannot be negative, found [%d]", r.from)
 	}
-	if r.from+r.size > esMaxResultWindow {
-		e := esErr(400, "illegal_argument_exception", "Result window is too large, from + size must be less than or equal to: [%d] but was [%d]. See the scroll api for a more efficient way to request large data sets. This limit can be set by changing the [index.max_result_window] index level setting.", esMaxResultWindow, r.from+r.size)
+	// from and size are each non-negative here, so their sum fits in a
+	// uint64 (in an int it can wrap negative and pass the check, and a
+	// negative size asks the shards for every hit)
+	if window := uint64(r.from) + uint64(r.size); window > esMaxResultWindow {
+		e := esErr(400, "illegal_argument_exception", "Result window is too large, from + size must be less than or equal to: [%d] but was [%d]. See the scroll api for a more efficient way to request large data sets. This limit can be set by changing the [index.max_result_window] index level setting.", esMaxResultWindow, window)
 		if !os {
 			return nil, e
 		}
@@ -1524,6 +1527,9 @@ func (a *esAPI) termsEnum(q *esReq) error {
 	size := 10
 	if v, ok := body["size"]; ok {
 		size, _ = strconv.Atoi(scalarString(v))
+		if size < 0 {
+			return esErr(400, "illegal_argument_exception", "[size] parameter cannot be negative, found [%d]", size)
+		}
 	}
 	st, err := a.state(q.ctx)
 	if err != nil {

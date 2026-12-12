@@ -908,6 +908,13 @@ func (a *esAPI) deleteIndex(q *esReq) error {
 		return err
 	}
 	for _, n := range names {
+		for sn, ds := range st.streams {
+			if len(ds.Indices) > 0 && ds.Indices[len(ds.Indices)-1] == n {
+				return esErr(400, "illegal_argument_exception", "index [%s] is the write index for data stream [%s] and cannot be deleted", n, sn)
+			}
+		}
+	}
+	for _, n := range names {
 		if err := a.deleteIndexES(q.ctx, n); err != nil {
 			return err
 		}

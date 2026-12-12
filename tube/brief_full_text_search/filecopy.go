@@ -267,6 +267,15 @@ func (s *Shard) InstallDocStore(staging string, term int64, gcp, wantLCP uint64)
 		unlock()
 		return 0, fmt.Errorf("brief: file copy image at LCP %d would take the shard back from LCP %d in term %d", img.LCP, s.meta.LCP, term)
 	}
+	nm := img
+	nm.Clean, nm.Async = false, s.meta.Async // this store's, not the giver's
+	nm.GCP = min(max(gcp, nm.GCP), nm.LCP)
+	if nm.OplogLow > nm.GCP+1 {
+		// resync keeps ops below the floor as committed (TLC
+		// FloorIsCommitted). Refused before the swap: the store stays.
+		unlock()
+		return 0, fmt.Errorf("brief: file copy image has op-log floor %d above GCP %d", nm.OplogLow-1, nm.GCP)
+	}
 	s.gen.Add(1)
 	s.idx.Close()
 	s.dbmu.Lock()
@@ -302,14 +311,6 @@ func (s *Shard) InstallDocStore(staging string, term int64, gcp, wantLCP uint64)
 		return 0, errors.Join(fmt.Errorf("brief: install file copy: %w", swapErr), err)
 	}
 	os.RemoveAll(prev)
-	nm := img
-	nm.Clean, nm.Async = false, s.meta.Async // this store's, not the giver's
-	nm.GCP = min(max(gcp, nm.GCP), nm.LCP)
-	if nm.OplogLow > nm.GCP+1 {
-		// resync keeps ops below the floor as committed (TLC FloorIsCommitted)
-		unlock()
-		return 0, fmt.Errorf("brief: file copy image has op-log floor %d above GCP %d", nm.OplogLow-1, nm.GCP)
-	}
 	nm.KnownTerm = max(s.meta.KnownTerm, term, nm.KnownTerm)
 	nm.SyncedTerm = term
 	err = s.commitMeta(&nm, nil)
@@ -317,15 +318,20 @@ func (s *Shard) InstallDocStore(staging string, term int64, gcp, wantLCP uint64)
 		os.RemoveAll(p)
 	}
 	s.indexed.Store(0)
-	if err == nil {
-		err = s.openIndex()
+	// committed (if perhaps not synced): the meta is the image's, and
+	// the shard needs the image's index whatever became of the sync
+	landed := err == nil || errors.As(err, new(errNotSynced))
+	var ierr error
+	if landed {
+		ierr = s.openIndex()
 	}
 	// the index is built before the indexer is let in: its checkpoint
 	// is 0, and the image's op log may begin above that (FinishCopy)
 	s.mu.Unlock()
-	if err == nil {
-		err = s.rebuildIndexLocked()
+	if landed && ierr == nil {
+		ierr = s.rebuildIndexLocked()
 	}
+	err = errors.Join(err, ierr)
 	s.imu.Unlock()
 	if err != nil {
 		return 0, err

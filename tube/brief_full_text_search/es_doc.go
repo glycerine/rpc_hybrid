@@ -351,16 +351,27 @@ func (a *esAPI) writeItems(ctx context.Context, items []*esWriteItem) error {
 	// (updateIndexDef).
 	st := a.viewState()
 	var batch []*esWriteItem
+	var bst *esState // the state batch's items were prepared with
 	flush := func() {
 		if len(batch) > 0 {
-			a.writeBatch(ctx, st, batch)
+			a.writeBatch(ctx, bst, batch)
 			batch = nil
 		}
 	}
 	for _, it := range items {
-		if !a.prepare(ctx, &st, it) {
+		prev := st
+		ok := a.prepare(ctx, &st, it)
+		if st != prev {
+			// prepare re-read the state for this item: the items
+			// before it are written with the one they were prepared
+			// with
+			bst = prev
+			flush()
+		}
+		if !ok {
 			continue
 		}
+		bst = st
 		if it.op == OpUpdate {
 			flush()
 			a.updateOne(ctx, st, it)
@@ -434,6 +445,15 @@ func (a *esAPI) writeBatch(ctx context.Context, st *esState, batch []*esWriteIte
 					docs = append(docs, it)
 					di = append(di, i)
 				}
+			}
+			if st.defs[index] == nil {
+				// deleted since the items were prepared
+				for _, it := range its {
+					if it.err == nil {
+						it.err = indexNotFound(index)
+					}
+				}
+				return
 			}
 			for j, e := range a.mapDocs(ctx, st, index, docs) {
 				if e != nil {
@@ -1118,6 +1138,11 @@ func (a *esAPI) mget(q *esReq) error {
 				return
 			}
 			d, err := a.n.Get(q.ctx, index, w.id)
+			if err == nil {
+				// the caller's document- and field-level security, as
+				// GET _doc applies it
+				d, err = a.secDoc(q.ctx, index, d)
+			}
 			switch {
 			case err != nil:
 				out[i] = map[string]any{"_index": index, "_id": w.id, "error": toESError(err).object()}
