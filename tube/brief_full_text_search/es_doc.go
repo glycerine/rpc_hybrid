@@ -119,6 +119,8 @@ type esWriteItem struct {
 	update       map[string]any // update: the request body (doc, upsert, script, ...)
 	ifSeq        *uint64
 	ifTerm       *int64
+	extVer       *int64 // version_type=external(_gte): WriteReq.ExtVersion
+	extGTE       bool
 	requireAlias bool
 	autoID       bool
 	retries      int // update: retry_on_conflict
@@ -153,6 +155,14 @@ func resultError(it *esWriteItem) *esError {
 	r := &it.res
 	switch r.Status {
 	case 409:
+		if r.Error == errExtVersionConflict {
+			than := "higher or equal to"
+			if it.extGTE {
+				than = "higher than"
+			}
+			return esErr(409, "version_conflict_engine_exception", "[%s]: version conflict, current version [%d] is %s the one provided [%d]", it.id, r.Version, than, *it.extVer).
+				with("index", it.index).with("index_uuid", "_na_").with("shard", "0")
+		}
 		if r.Error == "document_already_exists" {
 			return esErr(409, "version_conflict_engine_exception", "[%s]: version conflict, document already exists (current version [%d])", it.id, max(r.Version, 1)).
 				with("index", it.index).with("index_uuid", "_na_").with("shard", "0")
@@ -466,7 +476,7 @@ func (a *esAPI) writeBatch(ctx context.Context, st *esState, batch []*esWriteIte
 				if it.err != nil {
 					continue
 				}
-				r := WriteReq{Op: it.op, ID: it.id, IfSeq: it.ifSeq, IfTerm: it.ifTerm}
+				r := WriteReq{Op: it.op, ID: it.id, IfSeq: it.ifSeq, IfTerm: it.ifTerm, ExtVersion: it.extVer, ExtGTE: it.extGTE}
 				if it.kn != nil {
 					r.Serial = it.serial
 				}
@@ -655,6 +665,39 @@ func seqTermParams(q *esReq) (*uint64, *int64, error) {
 	return s, t, nil
 }
 
+// versionParams reads version and version_type (a request's parameters or
+// a bulk item's metadata, through get) for op. Brief has external
+// versioning; internal versioning for optimistic concurrency is refused,
+// as OpenSearch refuses it, for if_seq_no and if_primary_term.
+func versionParams(get func(string) string, op string) (*int64, bool, *esError) {
+	v, vt := get("version"), get("version_type")
+	if v == "" {
+		return nil, false, nil
+	}
+	x, err := strconv.ParseInt(v, 10, 64)
+	if err != nil || x < 0 {
+		return nil, false, esErr(400, "illegal_argument_exception", "Failed to parse long parameter [version] with value [%s]", v)
+	}
+	gte := false
+	switch vt {
+	case "", "internal":
+		return nil, false, esErr(400, "action_request_validation_exception",
+			"Validation Failed: 1: internal versioning can not be used for optimistic concurrency control. Please use `if_seq_no` and `if_primary_term` instead;")
+	case "external", "external_gt":
+	case "external_gte":
+		gte = true
+	default:
+		return nil, false, esErr(400, "illegal_argument_exception", "No version type match [%s]", vt)
+	}
+	switch op {
+	case OpUpdate:
+		return nil, false, esErr(400, "action_request_validation_exception", "Validation Failed: 1: version type [%s] is not supported by the update API;", strings.ToUpper(vt))
+	case OpCreate:
+		return nil, false, esErr(400, "action_request_validation_exception", "Validation Failed: 1: create operations only support internal versioning. use index instead;")
+	}
+	return &x, gte, nil
+}
+
 // docBody is a _doc or _create body: the document as sent (raw) when it
 // is one JSON object as rawJSONObject takes it, else decoded (src).
 func (q *esReq) docBody() (src map[string]any, raw []byte, err error) {
@@ -772,6 +815,11 @@ func (a *esAPI) indexDoc(q *esReq) error {
 	default:
 		return esErr(400, "illegal_argument_exception", "opType must be 'create' or 'index', found: [%s]", q.param("op_type"))
 	}
+	if v, gte, e := versionParams(q.param, it.op); e != nil {
+		return e
+	} else {
+		it.extVer, it.extGTE = v, gte
+	}
 	if it.id == "" {
 		it.id, it.op, it.autoID = esAutoID(), OpCreate, true
 	}
@@ -787,6 +835,9 @@ func (a *esAPI) createDoc(q *esReq) error {
 		return err
 	}
 	it := &esWriteItem{op: OpCreate, target: q.vars["index"], id: q.vars["id"], source: src, raw: raw, requireAlias: q.boolParam("require_alias", false)}
+	if _, _, e := versionParams(q.param, it.op); e != nil {
+		return e
+	}
 	return a.writeOneAndRespond(q, it)
 }
 
@@ -796,6 +847,11 @@ func (a *esAPI) deleteDoc(q *esReq) error {
 		return err
 	}
 	it := &esWriteItem{op: OpDelete, target: q.vars["index"], id: q.vars["id"], ifSeq: s, ifTerm: t}
+	if v, gte, e := versionParams(q.param, it.op); e != nil {
+		return e
+	} else {
+		it.extVer, it.extGTE = v, gte
+	}
 	return a.writeOneAndRespond(q, it)
 }
 
@@ -1227,6 +1283,16 @@ func (a *esAPI) bulk(q *esReq) error {
 			x, _ := strconv.ParseInt(scalarString(v), 10, 64)
 			it.ifTerm = &x
 		}
+		if v, gte, e := versionParams(func(k string) string {
+			if v, ok := meta[k]; ok {
+				return scalarString(v)
+			}
+			return ""
+		}, op); e != nil {
+			it.err = e
+		} else {
+			it.extVer, it.extGTE = v, gte
+		}
 		if v, ok := meta["retry_on_conflict"]; ok {
 			it.retries, _ = strconv.Atoi(scalarString(v))
 		}
@@ -1583,7 +1649,7 @@ func (n *Node) WriteDocs(ctx context.Context, index string, docs []WriteReq) ([]
 	items := make([]*esWriteItem, len(docs))
 	for i := range docs {
 		d := &docs[i]
-		it := &esWriteItem{op: d.Op, target: index, id: d.ID, ifSeq: d.IfSeq, ifTerm: d.IfTerm, ref: d.Ref}
+		it := &esWriteItem{op: d.Op, target: index, id: d.ID, ifSeq: d.IfSeq, ifTerm: d.IfTerm, extVer: d.ExtVersion, extGTE: d.ExtGTE, ref: d.Ref}
 		switch d.Op {
 		case OpIndex, OpCreate:
 			if !rawJSONObject(d.Source) {

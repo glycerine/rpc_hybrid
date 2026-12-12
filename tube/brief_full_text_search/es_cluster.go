@@ -787,7 +787,7 @@ func (a *esAPI) putIndex(q *esReq) error {
 		aliases = map[string]any{}
 	}
 	if m, ok := body["mappings"].(map[string]any); ok {
-		if def.Mappings, err = mergeMappings(def.Mappings, m); err != nil {
+		if def.Mappings, err = mergeMappings(def.Mappings, m, false); err != nil {
 			return err
 		}
 	}
@@ -1000,7 +1000,7 @@ func (a *esAPI) putMapping(q *esReq) error {
 			if err := knnPrepareMappingUpdate(d, body); err != nil { // os_knn.go
 				return err
 			}
-			m, err := mergeMappings(d.Mappings, body)
+			m, err := mergeMappings(d.Mappings, body, true)
 			if err != nil {
 				return err
 			}

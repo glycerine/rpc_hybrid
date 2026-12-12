@@ -178,6 +178,23 @@ func controlPlaneSuite(t *testing.T, cp ControlPlane, run func(name string, f fu
 			t.Fatalf("missing table: %v %v", l, err)
 		}
 	})
+	run("ListPrefix", func(t *testing.T) {
+		for _, k := range []string{"ds/b", "ds/a", "ds", "dt/x", "d", "ds0", "ds/\xff\xff"} {
+			if _, err := cp.CAS(ctx, "t4", k, 0, []byte("val-"+k)); err != nil {
+				t.Fatal(err)
+			}
+		}
+		l, err := cp.ListPrefix(ctx, "t4", "ds/")
+		if err != nil || len(l) != 3 || l[0].Key != "ds/a" || l[1].Key != "ds/b" || l[2].Key != "ds/\xff\xff" || string(l[0].Val) != "val-ds/a" {
+			t.Fatalf("%+v %v", l, err)
+		}
+		if l, err := cp.ListPrefix(ctx, "t4", "none/"); err != nil || len(l) != 0 {
+			t.Fatalf("no such prefix: %v %v", l, err)
+		}
+		if l, err := cp.ListPrefix(ctx, "never-written", "ds/"); err != nil || len(l) != 0 {
+			t.Fatalf("missing table: %v %v", l, err)
+		}
+	})
 	run("UpdateRecordConcurrent", func(t *testing.T) {
 		var wg sync.WaitGroup
 		const N = 8

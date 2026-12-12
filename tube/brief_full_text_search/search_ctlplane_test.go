@@ -4,7 +4,9 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -48,6 +50,11 @@ func (c *countingCP) Delete(ctx context.Context, table, key string, oldVersion i
 func (c *countingCP) List(ctx context.Context, table string) ([]Versioned, error) {
 	c.note(ctx, "List", table)
 	return c.ControlPlane.List(ctx, table)
+}
+
+func (c *countingCP) ListPrefix(ctx context.Context, table, prefix string) ([]Versioned, error) {
+	c.note(ctx, "ListPrefix", table)
+	return c.ControlPlane.ListPrefix(ctx, table, prefix)
 }
 
 // serveMarked runs one request through h with a marked context, and
@@ -220,5 +227,55 @@ func TestWrite_NoControlPlaneCalls(t *testing.T) {
 		if calls != 0 {
 			t.Errorf("%s %s made %d control-plane calls (the last: %v); want none", r.method, r.path, calls, cp.last.Load())
 		}
+	}
+}
+
+// listTableCP records the tables listed whole.
+type listTableCP struct {
+	ControlPlane
+	mu     sync.Mutex
+	listed []string
+}
+
+func (c *listTableCP) List(ctx context.Context, table string) ([]Versioned, error) {
+	c.mu.Lock()
+	c.listed = append(c.listed, table)
+	c.mu.Unlock()
+	return c.ControlPlane.List(ctx, table)
+}
+
+// TestReload_ListsOnlyDataStreams: a node's reload read the whole ES table
+// (every template, pipeline, security and dashboards record) to find the
+// data streams in it, on every placement change. It lists the
+// data_stream/ keys only.
+func TestReload_ListsOnlyDataStreams(t *testing.T) {
+	ctx := context.Background()
+	cp := &listTableCP{ControlPlane: NewMemControlPlane()}
+	lc, err := StartLocalCluster(ctx, LocalClusterConfig{Nodes: 1, CP: cp})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer lc.Close()
+	n := lc.Nodes[0]
+	if _, err := cp.CAS(ctx, TableES, "data_stream/logs-x", 0, []byte(`{"name":"logs-x","indices":[]}`)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := cp.CAS(ctx, TableES, "index_template/big", 0, []byte(`{"index_patterns":["big-*"]}`)); err != nil {
+		t.Fatal(err)
+	}
+	cp.mu.Lock()
+	cp.listed = nil
+	cp.mu.Unlock()
+	if err := n.reload(ctx); err != nil {
+		t.Fatal(err)
+	}
+	cp.mu.Lock()
+	listed := slices.Clone(cp.listed)
+	cp.mu.Unlock()
+	if slices.Contains(listed, TableES) {
+		t.Fatalf("reload listed the whole %s table (lists: %v)", TableES, listed)
+	}
+	if n.curView().es.streams["logs-x"] == nil {
+		t.Fatal("reload did not load the data stream")
 	}
 }

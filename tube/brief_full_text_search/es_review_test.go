@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 )
 
 // esSeed makes index ix with n docs {"k":"t<i>","n":i}, searchable.
@@ -204,5 +205,188 @@ func TestBulk_ViewThenFreshState(t *testing.T) {
 	}
 	if !strings.Contains(out, `"_index":"b"`) {
 		t.Fatalf("bulk: %s; want the write to b", out)
+	}
+}
+
+// TestES_ExternalVersioning: version and version_type were ignored, so a
+// write meant to apply only if newer than the stored copy (external
+// versioning, as synchronizing from another store does) overwrote a newer
+// one, and the document's _version was Brief's count, not the client's.
+func TestES_ExternalVersioning(t *testing.T) {
+	do := esTestServer(t)
+	type step struct {
+		method, path, body string
+		code               int
+		has                string
+	}
+	for i, s := range []step{
+		{"PUT", "/v/_doc/1?version=5&version_type=external", `{"n":1}`, 201, `"_version":5`},
+		{"PUT", "/v/_doc/1?version=5&version_type=external", `{"n":2}`, 409, `version_conflict_engine_exception`},
+		{"PUT", "/v/_doc/1?version=4&version_type=external", `{"n":2}`, 409, `version_conflict_engine_exception`},
+		{"PUT", "/v/_doc/1?version=7&version_type=external", `{"n":3}`, 200, `"_version":7`},
+		{"PUT", "/v/_doc/1?version=7&version_type=external_gte", `{"n":4}`, 200, `"_version":7`},
+		{"PUT", "/v/_doc/1?version=6&version_type=external_gte", `{"n":5}`, 409, `version_conflict_engine_exception`},
+		{"GET", "/v/_doc/1", "", 200, `"n":4`},
+		{"PUT", "/v/_doc/1?version=8", `{"n":6}`, 400, `action_request_validation_exception`},
+		{"PUT", "/v/_doc/1?version=x&version_type=external", `{"n":6}`, 400, `illegal_argument_exception`},
+		{"POST", "/v/_update/1?version=9&version_type=external", `{"doc":{"n":7}}`, 400, `contains unrecognized parameters: [version], [version_type]`},
+		{"POST", "/_bulk", `{"index":{"_index":"v","_id":"1","version":9,"version_type":"external"}}` + "\n" + `{"n":8}` + "\n" +
+			`{"index":{"_index":"v","_id":"1","version":3,"version_type":"external"}}` + "\n" + `{"n":9}` + "\n", 200, `"_version":9`},
+		{"GET", "/v/_doc/1", "", 200, `"_version":9`},
+		{"DELETE", "/v/_doc/1?version=8&version_type=external", "", 409, `version_conflict_engine_exception`},
+		{"DELETE", "/v/_doc/1?version=10&version_type=external", "", 200, `"_version":10`},
+	} {
+		code, out := do(s.method, s.path, s.body)
+		if code != s.code || !strings.Contains(string(out), s.has) {
+			t.Fatalf("step %d %s %s: %d %s; want %d with %s", i, s.method, s.path, code, out, s.code, s.has)
+		}
+		if s.path == "/_bulk" && !strings.Contains(string(out), `"status":409`) {
+			t.Fatalf("bulk: %s; want the older external version's item refused (409)", out)
+		}
+	}
+}
+
+// TestAlias_FilterApplied: an alias's filter was stored and shown but not
+// applied: a search or count through a filtered alias saw every document
+// of its indices. As in OpenSearch, a filtered alias limits the search to
+// the documents matching its filter; several filtered aliases of one
+// index give the union; and an index named directly, or through an alias
+// without a filter, is not filtered.
+func TestAlias_FilterApplied(t *testing.T) {
+	do := esTestServer(t)
+	if code, out := do("PUT", "/af", `{"mappings":{"properties":{"k":{"type":"keyword"}}}}`); code != 200 {
+		t.Fatalf("create: %d %s", code, out)
+	}
+	if code, out := do("POST", "/_bulk?refresh=true", `{"index":{"_index":"af","_id":"1"}}`+"\n"+`{"k":"a"}`+"\n"+
+		`{"index":{"_index":"af","_id":"2"}}`+"\n"+`{"k":"b"}`+"\n"+`{"index":{"_index":"af","_id":"3"}}`+"\n"+`{"k":"c"}`+"\n"); code != 200 {
+		t.Fatalf("bulk: %d %s", code, out)
+	}
+	if code, out := do("POST", "/_aliases", `{"actions":[
+		{"add":{"index":"af","alias":"only-a","filter":{"term":{"k":"a"}}}},
+		{"add":{"index":"af","alias":"only-b","filter":{"term":{"k":"b"}}}},
+		{"add":{"index":"af","alias":"all-af"}}]}`); code != 200 {
+		t.Fatalf("aliases: %d %s", code, out)
+	}
+	for _, c := range []struct {
+		path string
+		want int
+	}{
+		{"/only-a/_search", 1},
+		{"/only-a/_count", 1},
+		{"/only-a,only-b/_search", 2},
+		{"/only-a,af/_search", 3},
+		{"/only-a,all-af/_search", 3},
+		{"/only-*/_search", 2},
+		{"/af/_search", 3},
+	} {
+		code, out := do("POST", c.path, `{"query":{"match_all":{}}}`)
+		want1 := fmt.Sprintf(`"total":{"relation":"eq","value":%d}`, c.want)
+		want2 := fmt.Sprintf(`"count":%d`, c.want)
+		if code != 200 || !strings.Contains(string(out), want1) && !strings.Contains(string(out), want2) {
+			t.Errorf("%s: %d %s; want %d documents", c.path, code, out, c.want)
+		}
+	}
+}
+
+// TestMapping_ConflictsRefused: a mapping update merged every parameter
+// into the field: a text field's analyzer, or a multi-field's type, was
+// changed in place, with the documents already indexed the old way. As
+// OpenSearch does, a field's type and its fixed parameters cannot change;
+// new fields, new multi-fields and the updatable parameters can.
+func TestMapping_ConflictsRefused(t *testing.T) {
+	do := esTestServer(t)
+	if code, out := do("PUT", "/mm", `{"mappings":{"properties":{"t":{"type":"text","analyzer":"standard","fields":{"raw":{"type":"keyword"}}},"n":{"type":"long"}}}}`); code != 200 {
+		t.Fatalf("create: %d %s", code, out)
+	}
+	for i, c := range []struct {
+		body string
+		code int
+		has  string
+	}{
+		{`{"properties":{"t":{"type":"text","analyzer":"english"}}}`, 400, `Cannot update parameter [analyzer] from [standard] to [english]`},
+		{`{"properties":{"t":{"type":"text","fields":{"raw":{"type":"text"}}}}}`, 400, `cannot be changed from type [keyword] to [text]`},
+		{`{"properties":{"n":{"type":"long","doc_values":false}}}`, 400, `Cannot update parameter [doc_values]`},
+		{`{"properties":{"t":{"type":"text","analyzer":"standard","fields":{"raw":{"type":"keyword"}}}}}`, 200, `"acknowledged":true`},
+		{`{"properties":{"t":{"type":"text","fields":{"en":{"type":"text","analyzer":"english"}}}}}`, 200, `"acknowledged":true`},
+		{`{"properties":{"t":{"type":"text","fields":{"raw":{"type":"keyword","ignore_above":100}}}}}`, 200, `"acknowledged":true`},
+		{`{"properties":{"n":{"type":"long","index":true}}}`, 200, `"acknowledged":true`},
+	} {
+		code, out := do("PUT", "/mm/_mapping", c.body)
+		if code != c.code || !strings.Contains(string(out), c.has) {
+			t.Fatalf("update %d %s: %d %s; want %d with %s", i, c.body, code, out, c.code, c.has)
+		}
+	}
+	// creating an index, the request's mappings override its template's
+	if code, out := do("PUT", "/_index_template/mmt", `{"index_patterns":["mmt-*"],"template":{"mappings":{"properties":{"t":{"type":"text","analyzer":"standard"}}}}}`); code != 200 {
+		t.Fatalf("template: %d %s", code, out)
+	}
+	if code, out := do("PUT", "/mmt-1", `{"mappings":{"properties":{"t":{"type":"text","analyzer":"english"}}}}`); code != 200 {
+		t.Fatalf("create over a template, overriding its analyzer: %d %s", code, out)
+	}
+	code, out := do("GET", "/mm/_mapping", "")
+	for _, want := range []string{`"analyzer":"standard"`, `"raw":{"ignore_above":100,"type":"keyword"}`, `"en":{"analyzer":"english","type":"text"}`} {
+		if code != 200 || !strings.Contains(string(out), want) {
+			t.Fatalf("mapping after updates: %d %s; want %s", code, out, want)
+		}
+	}
+}
+
+// TestScroll_ExpiredSweptWithoutContinue: expired scrolls (and the hits a
+// small scroll holds in memory) were let go only when some client
+// continued a scroll: a client that opened scrolls and never continued
+// them kept every one. Opening a scroll also sweeps the expired.
+func TestScroll_ExpiredSweptWithoutContinue(t *testing.T) {
+	lc, err := StartLocalCluster(context.Background(), LocalClusterConfig{Nodes: 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer lc.Close()
+	a := NewESHandler(lc.Nodes[0], ESConfig{}).(*esAPI)
+	do := func(method, path, body string) (int, string) {
+		req := httptest.NewRequest(method, path, strings.NewReader(body))
+		req.Header.Set("Content-Type", "application/json")
+		rec := httptest.NewRecorder()
+		a.ServeHTTP(rec, req)
+		return rec.Code, rec.Body.String()
+	}
+	if code, out := do("POST", "/_bulk?refresh=true", `{"index":{"_index":"sc","_id":"1"}}`+"\n"+`{"x":1}`+"\n"); code != 200 {
+		t.Fatalf("bulk: %d %s", code, out)
+	}
+	for i := 0; i < 3; i++ {
+		if code, out := do("POST", "/sc/_search?scroll=50ms", `{"size":1}`); code != 200 {
+			t.Fatalf("scroll: %d %s", code, out)
+		}
+	}
+	time.Sleep(120 * time.Millisecond)
+	if code, out := do("POST", "/sc/_search?scroll=1m", `{"size":1}`); code != 200 {
+		t.Fatalf("scroll: %d %s", code, out)
+	}
+	a.scroll.mu.Lock()
+	n := len(a.scroll.m)
+	a.scroll.mu.Unlock()
+	if n != 1 {
+		t.Fatalf("%d scrolls kept; want 1 (the three expired ones let go)", n)
+	}
+}
+
+// TestParams_UnrecognizedReportedInOrder: the router checked a request's
+// parameters in Go map order, so a request with two it does not know got
+// a different error each time. It names every unrecognized parameter, in
+// the order the request gives them, as OpenSearch does.
+func TestParams_UnrecognizedReportedInOrder(t *testing.T) {
+	do := esTestServer(t)
+	if code, out := do("PUT", "/pr/_doc/1", `{"x":1}`); code/100 != 2 {
+		t.Fatalf("index: %d %s", code, out)
+	}
+	for i := 0; i < 30; i++ {
+		code, out := do("GET", "/pr/_doc/1?zzz=1&pretty=true&aaa=2&mmm=3", "")
+		want := "request [/pr/_doc/1] contains unrecognized parameters: [zzz], [aaa], [mmm]"
+		if code != 400 || !strings.Contains(string(out), want) {
+			t.Fatalf("try %d: %d %s; want %s", i, code, out, want)
+		}
+		code, out = do("GET", "/pr/_doc/1?qqq=1", "")
+		if want := "request [/pr/_doc/1] contains unrecognized parameter: [qqq]"; code != 400 || !strings.Contains(string(out), want) {
+			t.Fatalf("one unrecognized: %d %s; want %s", code, out, want)
+		}
 	}
 }

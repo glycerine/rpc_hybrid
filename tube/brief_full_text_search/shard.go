@@ -785,6 +785,10 @@ func (s *Shard) ApplyPrimary(term int64, reqs []WriteReq) ([]OpRec, []WriteResul
 	return ops, b.res, nil
 }
 
+// errExtVersionConflict: a write's external version is not above the
+// document's (WriteReq.ExtVersion).
+const errExtVersionConflict = "version_conflict_external"
+
 func badReq(id, msg string) WriteResult {
 	return WriteResult{ID: id, Result: ResultError, Status: 400, Error: msg}
 }
@@ -830,9 +834,16 @@ func (s *Shard) applyOne(tx *storeTx, term int64, seq uint64, r WriteReq, name *
 			return res, nil, nil
 		}
 	}
+	if r.ExtVersion != nil && cur != nil && (*r.ExtVersion < cur.Version || *r.ExtVersion == cur.Version && !r.ExtGTE) {
+		return WriteResult{ID: r.ID, Result: ResultError, Status: 409, Error: errExtVersionConflict,
+			Seq: cur.Seq, Term: cur.Term, Version: cur.Version}, nil, nil
+	}
 	version := int64(1)
 	if cur != nil {
 		version = cur.Version + 1
+	}
+	if r.ExtVersion != nil {
+		version = *r.ExtVersion
 	}
 	op := &OpRec{Seq: seq, Term: term, DocID: r.ID, Version: version, Prev: cur}
 	res := WriteResult{ID: r.ID, Status: 200, Seq: seq, Term: term, Version: version}

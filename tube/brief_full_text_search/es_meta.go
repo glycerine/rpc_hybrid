@@ -496,7 +496,7 @@ func deepCopyMap(m map[string]any) map[string]any {
 // mergeMappings applies a PUT _mapping body to the current mappings: new
 // fields are added, existing ones may gain multi-fields and updatable
 // parameters, a type change is refused, _meta is replaced.
-func mergeMappings(cur, upd map[string]any) (map[string]any, error) {
+func mergeMappings(cur, upd map[string]any, update bool) (map[string]any, error) {
 	out := deepCopyMap(cur)
 	for k, v := range upd {
 		switch k {
@@ -506,7 +506,7 @@ func mergeMappings(cur, upd map[string]any) (map[string]any, error) {
 				props = map[string]any{}
 			}
 			np, _ := v.(map[string]any)
-			if err := mergeProps(props, np, ""); err != nil {
+			if err := mergeProps(props, np, "", update); err != nil {
 				return nil, err
 			}
 			out["properties"] = props
@@ -517,7 +517,44 @@ func mergeMappings(cur, upd map[string]any) (map[string]any, error) {
 	return out, nil
 }
 
-func mergeProps(cur, upd map[string]any, prefix string) error {
+// fixedParams are the field parameters a mapping update cannot change,
+// as in OpenSearch (the documents are indexed by them), each with the
+// values that mean its default, which an update may state for a field
+// that left it unset.
+var fixedParams = map[string][]any{
+	"analyzer":               {"default", "standard"},
+	"normalizer":             {},
+	"index":                  {true},
+	"doc_values":             {true},
+	"store":                  {false},
+	"enabled":                {true},
+	"index_options":          {},
+	"term_vector":            {"no"},
+	"similarity":             {"BM25"},
+	"format":                 {},
+	"scaling_factor":         {},
+	"dims":                   {},
+	"position_increment_gap": {},
+}
+
+// sameParam: an update giving x for a fixed parameter whose current
+// value is old (set: present) changes nothing.
+func sameParam(old any, set bool, x any, defaults []any) bool {
+	if set {
+		return fmt.Sprint(old) == fmt.Sprint(x)
+	}
+	for _, d := range defaults {
+		if fmt.Sprint(d) == fmt.Sprint(x) {
+			return true
+		}
+	}
+	return false
+}
+
+// update: a PUT _mapping of an index, whose fields' fixed parameters
+// cannot change; else index creation over its template, whose request may
+// override them.
+func mergeProps(cur, upd map[string]any, prefix string, update bool) error {
 	for name, v := range upd {
 		nf, _ := v.(map[string]any)
 		of, _ := cur[name].(map[string]any)
@@ -548,21 +585,29 @@ func mergeProps(cur, upd map[string]any, prefix string) error {
 					op = map[string]any{}
 				}
 				np, _ := x.(map[string]any)
-				if err := mergeProps(op, np, full); err != nil {
+				if err := mergeProps(op, np, full, update); err != nil {
 					return err
 				}
 				of["properties"] = op
 			case "fields":
+				// multi-fields are fields: same rules
 				ofs, _ := of["fields"].(map[string]any)
 				if ofs == nil {
 					ofs = map[string]any{}
 				}
 				nfs, _ := x.(map[string]any)
-				for fk, fv := range nfs {
-					ofs[fk] = fv
+				if err := mergeProps(ofs, nfs, full, update); err != nil {
+					return err
 				}
 				of["fields"] = ofs
 			default:
+				if old, set := of[k]; update && fixedParams[k] != nil && !sameParam(old, set, x, fixedParams[k]) {
+					was := "default"
+					if set {
+						was = fmt.Sprint(old)
+					}
+					return esErr(400, "illegal_argument_exception", "Mapper for [%s] conflicts with existing mapper:\n\tCannot update parameter [%s] from [%s] to [%v]", full, k, was, x)
+				}
 				of[k] = x
 			}
 		}
@@ -669,7 +714,9 @@ func loadESMeta(ctx context.Context, cp ControlPlane) (*esMeta, error) {
 	case !errors.Is(err, ErrNotFound):
 		return nil, err
 	}
-	l, err := cp.List(ctx, TableES)
+	// the data streams only, not the rest of the table (templates,
+	// pipelines, security, dashboards' records)
+	l, err := cp.ListPrefix(ctx, TableES, "data_stream/")
 	if err != nil {
 		return nil, err
 	}
@@ -860,6 +907,93 @@ func (st *esState) resolve(expr string, o resolveOpts) ([]string, error) {
 		return nil, indexNotFound(expr)
 	}
 	return sortedStrings(set), nil
+}
+
+// aliasFilters gives, for each index of expr (as resolve resolves it)
+// reached only through aliases that have a filter, those filters or'd: as
+// in OpenSearch, an index named itself (or by a wildcard matching it), or
+// through an alias without a filter, is searched whole.
+func (st *esState) aliasFilters(expr string, o resolveOpts) map[string][]byte {
+	if len(st.aliases) == 0 {
+		return nil
+	}
+	whole := map[string]bool{}
+	filters := map[string][]any{}
+	via := func(al string) {
+		for n, props := range st.aliases[al] {
+			if st.defs[n] == nil {
+				continue
+			}
+			if f := props["filter"]; f != nil {
+				filters[n] = append(filters[n], f)
+			} else {
+				whole[n] = true
+			}
+		}
+	}
+	stream := func(ds *esDataStream) {
+		for _, n := range ds.Indices {
+			whole[n] = true
+		}
+	}
+	if expr == "" || expr == "_all" {
+		expr = "*"
+	}
+	for _, part := range strings.Split(expr, ",") {
+		part = strings.TrimSpace(part)
+		if part == "" || strings.HasPrefix(part, "-") {
+			continue
+		}
+		if part == "_all" {
+			part = "*"
+		}
+		if strings.Contains(part, "*") {
+			dotOK := strings.HasPrefix(part, ".")
+			for n, d := range st.defs {
+				if esGlob(part, n) && (dotOK || !strings.HasPrefix(n, ".")) && (o.hidden || !d.hidden()) {
+					whole[n] = true
+				}
+			}
+			for al := range st.aliases {
+				if esGlob(part, al) && (dotOK || !strings.HasPrefix(al, ".")) && (o.hidden || !st.aliasHidden(al)) {
+					via(al)
+				}
+			}
+			for name, ds := range st.streams {
+				if esGlob(part, name) && (dotOK || !strings.HasPrefix(name, ".")) && (o.hidden || !ds.Hidden) {
+					stream(ds)
+				}
+			}
+			continue
+		}
+		switch {
+		case st.defs[part] != nil:
+			whole[part] = true
+		case st.aliases[part] != nil:
+			via(part)
+		case st.streams[part] != nil:
+			stream(st.streams[part])
+		}
+	}
+	var out map[string][]byte
+	for n, fs := range filters {
+		if whole[n] {
+			continue
+		}
+		var f any = fs[0]
+		if len(fs) > 1 {
+			f = map[string]any{"bool": map[string]any{"should": fs, "minimum_should_match": 1}}
+		}
+		b, err := json.Marshal(f)
+		if err != nil {
+			continue
+		}
+		if out == nil {
+			out = map[string][]byte{}
+		}
+		out[n] = b
+	}
+	return out
 }
 
 // writeTarget resolves the target of a write: a concrete index, an alias's

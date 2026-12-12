@@ -105,7 +105,16 @@ func (t *TubeControlPlane) Delete(ctx context.Context, table, key string, oldVer
 }
 
 func (t *TubeControlPlane) List(ctx context.Context, table string) ([]Versioned, error) {
-	tkt, err := t.cli.ReadKeyRange(ctx, t.table(table), "", "", false, 0, nil)
+	return t.listRange(ctx, table, "", "")
+}
+
+func (t *TubeControlPlane) ListPrefix(ctx context.Context, table, prefix string) ([]Versioned, error) {
+	return t.listRange(ctx, table, prefix, prefixEnd(prefix))
+}
+
+// listRange lists the keys in [from, to) ("": unbounded).
+func (t *TubeControlPlane) listRange(ctx context.Context, table, from, to string) ([]Versioned, error) {
+	tkt, err := t.cli.ReadKeyRange(ctx, t.table(table), tube.Key(from), tube.Key(to), false, 0, nil)
 	err = classify(ctx, tktErr(tkt, err))
 	if errors.Is(err, ErrNotFound) {
 		return nil, nil

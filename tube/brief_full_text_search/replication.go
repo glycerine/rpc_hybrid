@@ -238,6 +238,8 @@ type Replica struct {
 	fileGiver   string // the giver it admits (KindFileStatus)
 	fileTerm    int64
 	fileRelease func()
+	fileGen     uint64    // the incoming copy's number (watchFileCopy)
+	fileSeen    time.Time // its giver's last frame
 
 	// rec is the latest recovery (Status); guarded by mu
 	rec                    RecoveryRec
@@ -812,7 +814,11 @@ func (r *Replica) waitInSync(stop chan struct{}, end uint64, extra time.Duration
 	timeout := r.t.ReplicaTimeout + extra
 	for {
 		r.mu.Lock()
-		if !r.leadsLocked() {
+		// stop is the writer's stint: once it ends (even if a new one
+		// has begun since, whose resync may have replaced the batch's
+		// ops) the batch is not this writer's to ack. Checked here, not
+		// only in the select below, which may take another ready case.
+		if r.stop != stop || !r.leadsLocked() {
 			r.mu.Unlock()
 			return ErrNotPrimary{}
 		}
@@ -1470,6 +1476,29 @@ func (r *Replica) watchPush(ctx context.Context, cancel func(), peer NodeID, ter
 	}
 }
 
+// watchFileCopy drops incoming copy gen once its giver has sent nothing
+// for twice CopyStallTimeout: a live giver asks after its push every
+// CopyStallTimeout/10 (watchPush). One that went away (crashed, deposed)
+// would otherwise hold the node's file-copy gate, which admits one copy
+// at a time, and the staging directory, until this replica closed.
+func (r *Replica) watchFileCopy(gen uint64) {
+	idle := 2 * r.t.CopyStallTimeout
+	var check func()
+	check = func() {
+		r.hmu.Lock()
+		defer r.hmu.Unlock()
+		if r.fileGen != gen || r.fileGiver == "" || r.isClosed() {
+			return // ended, or a later copy's
+		}
+		if wait := idle - time.Since(r.fileSeen); wait > 0 {
+			time.AfterFunc(wait, check)
+			return
+		}
+		r.dropFileCopyLocked()
+	}
+	time.AfterFunc(idle, check)
+}
+
 // dropFileCopyLocked abandons an incoming file copy. Caller holds hmu.
 func (r *Replica) dropFileCopyLocked() {
 	if r.fileStaging != "" {
@@ -1609,6 +1638,9 @@ func (r *Replica) handleFrame(ctx context.Context, req *ReplicateReq) (*Replicat
 			return nil, err
 		}
 		r.fileStaging, r.fileTerm, r.fileRelease, r.fileGiver = staging, req.Term, release, req.File
+		r.fileGen++
+		r.fileSeen = time.Now()
+		r.watchFileCopy(r.fileGen)
 		r.recPeer(req.Primary, "index")
 		maxFormat := maxStoreFormat
 		if f := testTakerMaxFormat.Load(); f != 0 {
@@ -1619,6 +1651,7 @@ func (r *Replica) handleFrame(ctx context.Context, req *ReplicateReq) (*Replicat
 		if r.fileStaging == "" || r.fileGiver != req.File || r.fileTerm != req.Term {
 			return &ReplicateResp{LCP: m.LCP, Activity: -1}, nil
 		}
+		r.fileSeen = time.Now()
 		return &ReplicateResp{LCP: m.LCP, Activity: stagingActivity(r.fileStaging)}, nil
 	case KindFileEnd:
 		// of the try whose files this replica is taking (File names it),

@@ -233,8 +233,10 @@ func (a *esAPI) startScroll(q *esReq, r *esSearchReq, keep string) error {
 	}
 	id := base64.RawURLEncoding.EncodeToString([]byte("brief-scroll:" + randomHex(12)))
 	a.scroll.mu.Lock()
+	dead := a.sweepScrollsLocked(time.Now())
 	a.scroll.m[id] = s
 	a.scroll.mu.Unlock()
+	a.closeScrolls(dead)
 	res["_scroll_id"] = id
 	return q.ok(osSearchOut(q, res))
 }
@@ -266,16 +268,11 @@ func (a *esAPI) scrollNext(q *esReq) error {
 	a.scroll.mu.Lock()
 	s := a.scroll.m[id]
 	now := time.Now()
-	var dead []*esScroll
-	for k, x := range a.scroll.m {
-		if now.After(x.expiry) {
-			delete(a.scroll.m, k)
-			dead = append(dead, x)
-		}
-	}
+	dead := a.sweepScrollsLocked(now)
 	if s != nil && now.After(s.expiry) {
 		s = nil
 	}
+	var ttl time.Duration
 	if s != nil {
 		if ka, ok := body["scroll"].(string); ok {
 			if d, err := parseESDuration(ka); err == nil {
@@ -287,6 +284,7 @@ func (a *esAPI) scrollNext(q *esReq) error {
 			}
 		}
 		s.expiry = now.Add(s.ttl)
+		ttl = s.ttl
 	}
 	a.scroll.mu.Unlock()
 	a.closeScrolls(dead)
@@ -309,7 +307,7 @@ func (a *esAPI) scrollNext(q *esReq) error {
 	}
 	p := s.paged
 	p.mu.Lock()
-	p.keep = s.ttl
+	p.keep = ttl
 	r := p.req // runSearch sets fields of its request: a copy per page
 	res, err := a.runSearch(q.ctx, p.expr, p.opts, &r)
 	p.mu.Unlock()
@@ -324,6 +322,20 @@ func (a *esAPI) scrollNext(q *esReq) error {
 	delete(res, "aggregations")
 	res["_scroll_id"] = id
 	return q.ok(osSearchOut(q, res))
+}
+
+// sweepScrollsLocked drops the scrolls expired at now and returns them,
+// for closeScrolls once the lock is let go. Opening a scroll sweeps as
+// well as continuing one: a client may never continue its scrolls.
+func (a *esAPI) sweepScrollsLocked(now time.Time) []*esScroll {
+	var dead []*esScroll
+	for k, x := range a.scroll.m {
+		if now.After(x.expiry) {
+			delete(a.scroll.m, k)
+			dead = append(dead, x)
+		}
+	}
+	return dead
 }
 
 // closeScrolls lets go of scrolls' PITs (the shards also drop them

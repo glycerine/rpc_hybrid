@@ -68,6 +68,8 @@ github.com/glycerine/greenpack v0.543.0 h1:bSnEPwc+WY52OAJsyXmk4or7RYsTn13AWkj5k
 github.com/glycerine/greenpack v0.543.0/go.mod h1:OVnamyvEem8s+400++oE+KT4EDDSZMSeNnkNjky1piE=
 github.com/glycerine/idem v0.21.0 h1:w/2Yrb2RIjjRvFSwbs3T/0IFG/V2v46DKgt0VD4L/60=
 github.com/glycerine/idem v0.21.0/go.mod h1:gA9QRaEvbRow2nBLZRrTPV36h9VsZ31Kdz6e0iRVkSo=
+github.com/glycerine/insdict v0.14.6 h1:WK6fjhNICdcYBUtu25I/shHn0zPMl2kGjK9N/6MR/cs=
+github.com/glycerine/insdict v0.14.6/go.mod h1:TqTjrFgLW84SYT7b865Zs4hGPwMExvVekNC6nUGNLI0=
 github.com/glycerine/ipaddr v0.2.7 h1:WRbvTnHOzATK2w2F/NAwYnKulBBsvX7MSp37Mb8BjI0=
 github.com/glycerine/ipaddr v0.2.7/go.mod h1:ook7eYvTG8CSOOEn9oLXaxQwzFo1zcqJbDZT2rxtKVc=
 github.com/glycerine/liner v0.0.0-20160121172638-72909af234e0 h1:4ZegphJXBTc4uFQ08UVoWYmQXorGa+ipXetUj83sMBc=

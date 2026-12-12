@@ -16972,7 +16972,7 @@ func (z *WriteReq) DecodeMsg(dc *msgp.Reader) (err error) {
 
 	var field []byte
 	_ = field
-	const maxFields274zgensym_b622c988693923f0_275 = 8
+	const maxFields274zgensym_b622c988693923f0_275 = 10
 
 	// -- templateDecodeMsg starts here--
 	var totalEncodedFields274zgensym_b622c988693923f0_275 uint32
@@ -17117,6 +17117,31 @@ doneWithStruct274zgensym_b622c988693923f0_275:
 			if err != nil {
 				return
 			}
+		case "ExtVersion_zid08_ptr":
+			found274zgensym_b622c988693923f0_275[8] = true
+			if dc.IsNil() {
+				err = dc.ReadNil()
+				if err != nil {
+					return
+				}
+
+			} else {
+
+				if z.ExtVersion == nil {
+					z.ExtVersion = new(int64)
+				}
+
+				*z.ExtVersion, err = dc.ReadInt64()
+				if err != nil {
+					return
+				}
+			}
+		case "ExtGTE_zid09_boo":
+			found274zgensym_b622c988693923f0_275[9] = true
+			z.ExtGTE, err = dc.ReadBool()
+			if err != nil {
+				return
+			}
 		default:
 			err = dc.Skip()
 			if err != nil {
@@ -17140,16 +17165,16 @@ doneWithStruct274zgensym_b622c988693923f0_275:
 }
 
 // fields of WriteReq
-var decodeMsgFieldOrder274zgensym_b622c988693923f0_275 = []string{"Op_zid00_str", "ID_zid01_str", "Source_zid02_bin", "Upsert_zid03_boo", "IfSeq_zid04_ptr", "IfTerm_zid05_ptr", "Ref_zid06_ptr", "Serial_zid07_u64"}
+var decodeMsgFieldOrder274zgensym_b622c988693923f0_275 = []string{"Op_zid00_str", "ID_zid01_str", "Source_zid02_bin", "Upsert_zid03_boo", "IfSeq_zid04_ptr", "IfTerm_zid05_ptr", "Ref_zid06_ptr", "Serial_zid07_u64", "ExtVersion_zid08_ptr", "ExtGTE_zid09_boo"}
 
-var decodeMsgFieldSkip274zgensym_b622c988693923f0_275 = []bool{false, false, false, false, false, false, false, false}
+var decodeMsgFieldSkip274zgensym_b622c988693923f0_275 = []bool{false, false, false, false, false, false, false, false, false, false}
 
 // fieldsNotEmpty supports omitempty tags
 func (z *WriteReq) fieldsNotEmpty(isempty []bool) uint32 {
 	if len(isempty) == 0 {
-		return 8
+		return 10
 	}
-	var fieldsInUse uint32 = 8
+	var fieldsInUse uint32 = 10
 	isempty[0] = (len(z.Op) == 0) // string, omitempty
 	if isempty[0] {
 		fieldsInUse--
@@ -17182,6 +17207,14 @@ func (z *WriteReq) fieldsNotEmpty(isempty []bool) uint32 {
 	if isempty[7] {
 		fieldsInUse--
 	}
+	isempty[8] = (z.ExtVersion == nil) // pointer, omitempty
+	if isempty[8] {
+		fieldsInUse--
+	}
+	isempty[9] = (!z.ExtGTE) // bool, omitempty
+	if isempty[9] {
+		fieldsInUse--
+	}
 
 	return fieldsInUse
 }
@@ -17193,7 +17226,7 @@ func (z *WriteReq) EncodeMsg(en *msgp.Writer) (err error) {
 	}
 
 	// honor the omitempty tags
-	var empty_zgensym_b622c988693923f0_276 [8]bool
+	var empty_zgensym_b622c988693923f0_276 [10]bool
 	fieldsInUse_zgensym_b622c988693923f0_277 := z.fieldsNotEmpty(empty_zgensym_b622c988693923f0_276[:])
 
 	// map header
@@ -17335,6 +17368,39 @@ func (z *WriteReq) EncodeMsg(en *msgp.Writer) (err error) {
 		}
 	}
 
+	if !empty_zgensym_b622c988693923f0_276[8] {
+		// write "ExtVersion_zid08_ptr"
+		err = en.Append(0xb4, 0x45, 0x78, 0x74, 0x56, 0x65, 0x72, 0x73, 0x69, 0x6f, 0x6e, 0x5f, 0x7a, 0x69, 0x64, 0x30, 0x38, 0x5f, 0x70, 0x74, 0x72)
+		if err != nil {
+			return err
+		}
+		// gPtr.encodeGen():
+
+		if z.ExtVersion == nil {
+			err = en.WriteNil()
+			if err != nil {
+				return
+			}
+		} else {
+			err = en.WriteInt64(*z.ExtVersion)
+			if err != nil {
+				return
+			}
+		}
+	}
+
+	if !empty_zgensym_b622c988693923f0_276[9] {
+		// write "ExtGTE_zid09_boo"
+		err = en.Append(0xb0, 0x45, 0x78, 0x74, 0x47, 0x54, 0x45, 0x5f, 0x7a, 0x69, 0x64, 0x30, 0x39, 0x5f, 0x62, 0x6f, 0x6f)
+		if err != nil {
+			return err
+		}
+		err = en.WriteBool(z.ExtGTE)
+		if err != nil {
+			return
+		}
+	}
+
 	return
 }
 
@@ -17347,7 +17413,7 @@ func (z *WriteReq) MarshalMsg(b []byte) (o []byte, err error) {
 	o = msgp.Require(b, z.Msgsize())
 
 	// honor the omitempty tags
-	var empty [8]bool
+	var empty [10]bool
 	fieldsInUse := z.fieldsNotEmpty(empty[:])
 	o = msgp.AppendMapHeader(o, fieldsInUse)
 
@@ -17426,6 +17492,26 @@ func (z *WriteReq) MarshalMsg(b []byte) (o []byte, err error) {
 		o = msgp.AppendUint64(o, z.Serial)
 	}
 
+	if !empty[8] {
+		// string "ExtVersion_zid08_ptr"
+		o = append(o, 0xb4, 0x45, 0x78, 0x74, 0x56, 0x65, 0x72, 0x73, 0x69, 0x6f, 0x6e, 0x5f, 0x7a, 0x69, 0x64, 0x30, 0x38, 0x5f, 0x70, 0x74, 0x72)
+		// marshalGen.gPtr()
+
+		if z.ExtVersion == nil {
+			o = msgp.AppendNil(o)
+		} else {
+			// hmm.. no en, no place to check en.DedupWriteIsDup(z)
+
+			o = msgp.AppendInt64(o, *z.ExtVersion)
+		}
+	}
+
+	if !empty[9] {
+		// string "ExtGTE_zid09_boo"
+		o = append(o, 0xb0, 0x45, 0x78, 0x74, 0x47, 0x54, 0x45, 0x5f, 0x7a, 0x69, 0x64, 0x30, 0x39, 0x5f, 0x62, 0x6f, 0x6f)
+		o = msgp.AppendBool(o, z.ExtGTE)
+	}
+
 	return
 }
 
@@ -17444,7 +17530,7 @@ func (z *WriteReq) UnmarshalMsgWithCfg(bts []byte, cfg *msgp.RuntimeConfig) (o [
 
 	var field []byte
 	_ = field
-	const maxFields278zgensym_b622c988693923f0_279 = 8
+	const maxFields278zgensym_b622c988693923f0_279 = 10
 
 	// -- templateUnmarshalMsg starts here--
 	var totalEncodedFields278zgensym_b622c988693923f0_279 uint32
@@ -17617,6 +17703,37 @@ doneWithStruct278zgensym_b622c988693923f0_279:
 			if err != nil {
 				return
 			}
+		case "ExtVersion_zid08_ptr":
+			found278zgensym_b622c988693923f0_279[8] = true
+			// unmarshalGen.gPtr(): we have a BaseElem.
+
+			// default gPtr logic.
+			if nbs.PeekNil(bts) && z.ExtVersion == nil {
+				// consume the nil
+				bts, err = nbs.ReadNilBytes(bts)
+				if err != nil {
+					return
+				}
+			} else {
+				// read as-if the wire has bytes, letting nbs take care of nils.
+
+				if z.ExtVersion == nil {
+					z.ExtVersion = new(int64)
+				}
+
+				*z.ExtVersion, bts, err = nbs.ReadInt64Bytes(bts)
+
+				if err != nil {
+					return
+				}
+			}
+		case "ExtGTE_zid09_boo":
+			found278zgensym_b622c988693923f0_279[9] = true
+			z.ExtGTE, bts, err = nbs.ReadBoolBytes(bts)
+
+			if err != nil {
+				return
+			}
 		default:
 			bts, err = msgp.Skip(bts)
 			if err != nil {
@@ -17640,9 +17757,9 @@ doneWithStruct278zgensym_b622c988693923f0_279:
 }
 
 // fields of WriteReq
-var unmarshalMsgFieldOrder278zgensym_b622c988693923f0_279 = []string{"Op_zid00_str", "ID_zid01_str", "Source_zid02_bin", "Upsert_zid03_boo", "IfSeq_zid04_ptr", "IfTerm_zid05_ptr", "Ref_zid06_ptr", "Serial_zid07_u64"}
+var unmarshalMsgFieldOrder278zgensym_b622c988693923f0_279 = []string{"Op_zid00_str", "ID_zid01_str", "Source_zid02_bin", "Upsert_zid03_boo", "IfSeq_zid04_ptr", "IfTerm_zid05_ptr", "Ref_zid06_ptr", "Serial_zid07_u64", "ExtVersion_zid08_ptr", "ExtGTE_zid09_boo"}
 
-var unmarshalMsgFieldSkip278zgensym_b622c988693923f0_279 = []bool{false, false, false, false, false, false, false, false}
+var unmarshalMsgFieldSkip278zgensym_b622c988693923f0_279 = []bool{false, false, false, false, false, false, false, false, false, false}
 
 // Msgsize returns an upper bound estimate of the number of bytes occupied by the serialized message
 func (z *WriteReq) Msgsize() (s int) {
@@ -17664,19 +17781,27 @@ func (z *WriteReq) Msgsize() (s int) {
 	} else {
 		s += z.Ref.Msgsize()
 	}
-	s += 17 + msgp.Uint64Size
+	s += 17 + msgp.Uint64Size + 21
+	if z.ExtVersion == nil {
+		s += msgp.NilSize
+	} else {
+		s += msgp.Int64Size
+	}
+	s += 17 + msgp.BoolSize
 	return
 }
 func (z *WriteReq) Gstring() (r string) {
 	r = "&WriteReq{\n"
-	r += fmt.Sprintf("    Op: \"%v\",\n", z.Op)
-	r += fmt.Sprintf("    ID: \"%v\",\n", z.ID)
-	r += fmt.Sprintf("Source: %v,\n", z.Source)
-	r += fmt.Sprintf("Upsert: %v,\n", z.Upsert)
-	r += fmt.Sprintf(" IfSeq: %v,\n", z.IfSeq)
-	r += fmt.Sprintf("IfTerm: %v,\n", z.IfTerm)
-	r += fmt.Sprintf("   Ref: %v,\n", z.Ref)
-	r += fmt.Sprintf("Serial: %v,\n", z.Serial)
+	r += fmt.Sprintf("        Op: \"%v\",\n", z.Op)
+	r += fmt.Sprintf("        ID: \"%v\",\n", z.ID)
+	r += fmt.Sprintf("    Source: %v,\n", z.Source)
+	r += fmt.Sprintf("    Upsert: %v,\n", z.Upsert)
+	r += fmt.Sprintf("     IfSeq: %v,\n", z.IfSeq)
+	r += fmt.Sprintf("    IfTerm: %v,\n", z.IfTerm)
+	r += fmt.Sprintf("       Ref: %v,\n", z.Ref)
+	r += fmt.Sprintf("    Serial: %v,\n", z.Serial)
+	r += fmt.Sprintf("ExtVersion: %v,\n", z.ExtVersion)
+	r += fmt.Sprintf("    ExtGTE: %v,\n", z.ExtGTE)
 	r += "}\n"
 	return
 }

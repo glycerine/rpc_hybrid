@@ -322,6 +322,9 @@ type shardTarget struct {
 	shard int
 	node  string // PIT: the node holding the snapshot
 	pit   string
+	// filter: the index was named only through filtered aliases; their
+	// filters, or'd, limit the search (esState.aliasFilters)
+	filter []byte
 }
 
 type shardResult struct {
@@ -338,6 +341,17 @@ type esHitOut struct {
 	sv    []any
 	shard int
 	pos   int
+}
+
+// withFilter is query q (JSON; null or empty is match_all) limited to the
+// documents matching filter f, which does not score.
+func withFilter(q, f []byte) []byte {
+	if len(q) == 0 || string(q) == "null" {
+		q = []byte(`{"match_all":{}}`)
+	}
+	b, _ := json.Marshal(map[string]any{"bool": map[string]any{
+		"must": []json.RawMessage{q}, "filter": []json.RawMessage{f}}})
+	return b
 }
 
 // fanOut runs the shard phase on every target.
@@ -364,7 +378,11 @@ func (a *esAPI) fanOut(ctx context.Context, st *esState, targets []shardTarget, 
 			continue
 		}
 		mb, _ := json.Marshal(def.Mappings)
-		rpc := &ESScanRPC{Shard: ShardKey{t.index, t.shard}, Query: qb, Mapping: mb, Sort: sb, Size: size, After: after,
+		q := qb
+		if t.filter != nil {
+			q = withFilter(qb, t.filter)
+		}
+		rpc := &ESScanRPC{Shard: ShardKey{t.index, t.shard}, Query: q, Mapping: mb, Sort: sb, Size: size, After: after,
 			PIT: t.pit, Runtime: rb, Now: r.now, ShardIx: i, Stats: r.dfsStats, DFS: r.dfsGather, OS: r.os,
 			Restrict: a.secRestrict(ctx, t.index), Scroll: r.scroll != nil && !r.dfsGather}
 		if r.shardAggs {
@@ -420,10 +438,11 @@ func (a *esAPI) targetsFor(ctx context.Context, st *esState, expr string, o reso
 	if err != nil {
 		return nil, nil, err
 	}
+	af := st.aliasFilters(expr, o)
 	var ts []shardTarget
 	for _, n := range names {
 		for s := 0; s < st.indices[n].Shards; s++ {
-			ts = append(ts, shardTarget{index: n, shard: s})
+			ts = append(ts, shardTarget{index: n, shard: s, filter: af[n]})
 		}
 	}
 	return ts, names, nil

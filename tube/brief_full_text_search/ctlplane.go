@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"sort"
+	"strings"
 	"sync"
 	"time"
 
@@ -30,6 +31,21 @@ type ControlPlane interface {
 	CAS(ctx context.Context, table, key string, oldVersion int64, val []byte) (int64, error)
 	Delete(ctx context.Context, table, key string, oldVersion int64) error
 	List(ctx context.Context, table string) ([]Versioned, error)
+	// ListPrefix lists the table's records whose keys begin with prefix.
+	ListPrefix(ctx context.Context, table, prefix string) ([]Versioned, error)
+}
+
+// prefixEnd is the least key above every key beginning with prefix (""
+// if there is none: no bound).
+func prefixEnd(prefix string) string {
+	b := []byte(prefix)
+	for i := len(b) - 1; i >= 0; i-- {
+		if b[i] < 0xff {
+			b[i]++
+			return string(b[:i+1])
+		}
+	}
+	return ""
 }
 
 // MemControlPlane is an in-memory ControlPlane with fault injection.
@@ -220,6 +236,24 @@ func (m *MemControlPlane) List(ctx context.Context, table string) ([]Versioned, 
 	for _, v := range m.tables[table] {
 		v.Val = bytes.Clone(v.Val)
 		r = append(r, v)
+	}
+	sort.Slice(r, func(i, j int) bool { return r[i].Key < r[j].Key })
+	return r, nil
+}
+
+func (m *MemControlPlane) ListPrefix(ctx context.Context, table, prefix string) ([]Versioned, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if err := m.fault(); err != nil {
+		return nil, err
+	}
+	m.reads++
+	var r []Versioned
+	for k, v := range m.tables[table] {
+		if strings.HasPrefix(k, prefix) {
+			v.Val = bytes.Clone(v.Val)
+			r = append(r, v)
+		}
 	}
 	sort.Slice(r, func(i, j int) bool { return r[i].Key < r[j].Key })
 	return r, nil

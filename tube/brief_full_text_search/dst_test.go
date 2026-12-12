@@ -82,6 +82,13 @@ func (c *dstCP) List(ctx context.Context, table string) ([]Versioned, error) {
 	return c.ControlPlane.List(ctx, table)
 }
 
+func (c *dstCP) ListPrefix(ctx context.Context, table, prefix string) ([]Versioned, error) {
+	if c.cut.Load() {
+		return nil, ErrUnavailable
+	}
+	return c.ControlPlane.ListPrefix(ctx, table, prefix)
+}
+
 type dstCluster struct {
 	*testCluster
 	ids    []NodeID

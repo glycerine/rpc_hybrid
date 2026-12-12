@@ -29,6 +29,11 @@ type WriteReq struct {
 	// (WriteRPC.Client), which sends the same serial with every try of
 	// it (requests.go). 0: the write has no name.
 	Serial uint64 `json:"-" zid:"7"`
+	// ExtVersion: external versioning (ES version_type=external): the
+	// write applies only if this is above the document's version (at or
+	// above it, ExtGTE), and the document takes it as its version.
+	ExtVersion *int64 `json:"version,omitempty" zid:"8"`
+	ExtGTE     bool   `json:"version_gte,omitempty" zid:"9"`
 }
 
 // FileRef is a document version kept by path: the file the operator

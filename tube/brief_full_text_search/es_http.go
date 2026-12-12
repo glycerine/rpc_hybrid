@@ -22,6 +22,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/glycerine/insdict"
 )
 
 // The REST API at the root of a node's listener (DETAILED_DESIGN §20,
@@ -377,10 +379,8 @@ func (a *esAPI) serve(q *esReq) error {
 		}
 		q.body = body
 	}
-	for name := range q.params {
-		if !best.params[name] {
-			return esErr(400, "illegal_argument_exception", "request [%s] contains unrecognized parameter: [%s]", r.URL.Path, name)
-		}
+	if e := unrecognizedParams(r.URL.RawQuery, best.params, r.URL.Path); e != nil {
+		return e
 	}
 	if !q.os {
 		body, err := readESBody(r, a.cfg.MaxBody)
@@ -789,4 +789,38 @@ func esContentType(accept string) string {
 		return "application/vnd.elasticsearch+json"
 	}
 	return "application/vnd.elasticsearch+json;compatible-with=9"
+}
+
+// paramOrder is the parameter names of a query string, in the order the
+// request gives them (url.Values, a map, has none).
+func paramOrder(raw string) *insdict.Dict[string, struct{}] {
+	d := insdict.NewDict[string, struct{}]()
+	for raw != "" {
+		var kv string
+		kv, raw, _ = strings.Cut(raw, "&")
+		k, _, _ := strings.Cut(kv, "=")
+		if k, err := url.QueryUnescape(k); err == nil && k != "" {
+			d.Put(k, struct{}{})
+		}
+	}
+	return d
+}
+
+// unrecognizedParams is OpenSearch's error for the parameters of a query
+// string a route does not take: every one, in the request's order (the
+// same error for the same request), or nil.
+func unrecognizedParams(raw string, known map[string]bool, path string) *esError {
+	var bad []string
+	for name := range paramOrder(raw).All() {
+		if !known[name] {
+			bad = append(bad, "["+name+"]")
+		}
+	}
+	switch len(bad) {
+	case 0:
+		return nil
+	case 1:
+		return esErr(400, "illegal_argument_exception", "request [%s] contains unrecognized parameter: %s", path, bad[0])
+	}
+	return esErr(400, "illegal_argument_exception", "request [%s] contains unrecognized parameters: %s", path, strings.Join(bad, ", "))
 }
