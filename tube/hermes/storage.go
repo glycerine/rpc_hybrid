@@ -297,7 +297,7 @@ func (r *Replica) openStoreAs(path, cluster, tablespace string, noDisk, reopen, 
 				return err
 			}
 		}
-	} else if d.db.Len() != 0 {
+	} else if d.db.LenApprox() != 0 {
 		return errors.New("Hermes database contains keys without an installed view")
 	} else if restore {
 		r.cells = make(map[string]*cell)

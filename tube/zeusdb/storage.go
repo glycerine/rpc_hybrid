@@ -291,7 +291,7 @@ func openStoreAs(id, path, cluster, tablespace string, noDisk, reopen bool) (sto
 		if !reopen && (d.view.Roster.Members[id] != "" || slices.Contains(d.view.Joined, id)) {
 			return nil, errors.New("ZeusDB restart needs a new Tube incarnation")
 		}
-	} else if d.db.Len() != 0 {
+	} else if d.db.LenApprox() != 0 {
 		return nil, errors.New("ZeusDB header missing")
 	}
 	raw, found, _, _, err = d.db.Get("clock")
