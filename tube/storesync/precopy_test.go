@@ -12,6 +12,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -1212,17 +1213,16 @@ func TestGiverLeavesSnapshotModeWhenTheNodeGoesAway(t *testing.T) {
 
 // space stands in for the free space of the giver's disk: free(k) is what
 // the k-th look finds.
-func space(t *testing.T, free func(look int) (int64, error)) *int {
+func space(t *testing.T, free func(look int) (int64, error)) *atomic.Int64 {
 	t.Helper()
 	native, every := freeSpace, roomEvery
 	t.Cleanup(func() { freeSpace, roomEvery = native, every })
-	looks := new(int)
+	looks := new(atomic.Int64)
 	var mu sync.Mutex
 	freeSpace = func(string) (int64, error) {
 		mu.Lock()
 		defer mu.Unlock()
-		*looks++
-		return free(*looks)
+		return free(int(looks.Add(1)))
 	}
 	roomEvery = 100 * time.Microsecond
 	return looks
@@ -1261,7 +1261,7 @@ func TestGiverKeepsRoomToLeaveSnapshotMode(t *testing.T) {
 		{name: "a system with no call to ask with", free: nil},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			var looks *int
+			var looks *atomic.Int64
 			if tc.free != nil {
 				looks = space(t, tc.free)
 			} else {
@@ -1294,7 +1294,7 @@ func TestGiverKeepsRoomToLeaveSnapshotMode(t *testing.T) {
 				if err != nil || len(stats.Rounds) != 1 {
 					t.Fatalf("pre-copy: %+v, %v", stats, err)
 				}
-				if tc.free != nil && *looks == 0 {
+				if tc.free != nil && looks.Load() == 0 {
 					t.Fatal("the giver never looked at how much room it had")
 				}
 				return

@@ -660,7 +660,12 @@ func (src Source) push(ctx context.Context, c *rpc.Circuit, q precopyAsk, from, 
 	pushing, cancel := context.WithTimeout(ctx, Timeout)
 	defer cancel()
 	short := make(chan error, 1)
+	// watched: the goroutine below has ended. push waits for it: it
+	// calls room, which belongs to the caller, and must not be running
+	// once push has returned.
+	watched := make(chan struct{})
 	go func() {
+		defer close(watched)
 		var look <-chan time.Time
 		if room != nil {
 			tick := time.NewTicker(roomEvery)
@@ -684,6 +689,8 @@ func (src Source) push(ctx context.Context, c *rpc.Circuit, q precopyAsk, from, 
 		}
 	}()
 	sent, err := Push(pushing, src.Srv, src.Base, src.Names.Sync+src.ID, q.Sync, q.Addr, from, to)
+	cancel()
+	<-watched
 	if err != nil {
 		select {
 		case err = <-short:
