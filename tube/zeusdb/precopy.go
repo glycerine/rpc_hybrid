@@ -53,9 +53,38 @@ func replayLog(dir string, log []string) error {
 		return err
 	}
 	db.AllowReads()
-	err = db.InjestSnapshotWAL(log)
+	sess := db.NewSessionPerGoro() // for this private database's life
+	err = sess.InjestSnapshotWAL(log)
+	if cerr := sess.Close(); err == nil {
+		err = cerr
+	}
 	db.Close()
 	return err
+}
+
+// ownSession is the session of a goroutine off the event loop that uses
+// the store's database: made on that goroutine, for the database it is
+// handed (on), and closed by it when it is done.
+type ownSession struct {
+	db   *yogadb.FlexDB
+	sess *yogadb.SessionPerGoro
+}
+
+func (o *ownSession) on(db *yogadb.FlexDB) *yogadb.SessionPerGoro {
+	if o.db != db {
+		o.close()
+		o.db, o.sess = db, db.NewSessionPerGoro()
+	}
+	return o.sess
+}
+
+func (o *ownSession) close() {
+	if o.sess != nil {
+		if err := o.sess.Close(); err != nil {
+			panic(err)
+		}
+		o.db, o.sess = nil, nil
+	}
 }
 
 // canFreeze runs on the event loop. It reports whether this member has a
@@ -79,13 +108,13 @@ func (s *Service) canFreeze() bool {
 // A member gives one pre-copy at a time, so a database that is found in
 // snapshot mode here was left in it by a round that could not end it. It is
 // ended first; nothing else would.
-func (s *Service) beginSnapshot(ctx context.Context) (dir string, files []string, err error) {
+func (s *Service) beginSnapshot(ctx context.Context, own *ownSession) (dir string, files []string, err error) {
 	left := false
 	if lerr := s.onLoop(ctx, func() { left = s.disk != nil && s.disk.frozen }); lerr != nil {
 		return "", nil, lerr
 	}
 	if left {
-		if err := s.endSnapshot(ctx, storesync.RemoveLog); err != nil {
+		if err := s.endSnapshot(ctx, own, storesync.RemoveLog); err != nil {
 			return "", nil, err
 		}
 	}
@@ -95,7 +124,7 @@ func (s *Service) beginSnapshot(ctx context.Context) (dir string, files []string
 			return
 		}
 		var info yogadb.Snapshot
-		if info, err = s.disk.db.BeginSnapshot(); err != nil {
+		if info, err = s.disk.session().BeginSnapshot(); err != nil {
 			return
 		}
 		s.disk.frozen = true
@@ -120,7 +149,9 @@ func (s *Service) beginSnapshot(ctx context.Context) (dir string, files []string
 // so the handle is good for as long as it runs. If the mode cannot be left,
 // for want of room on the disk, the database stays in it and the next
 // pre-copy that is asked of this member tries again.
-func (s *Service) endSnapshot(ctx context.Context, keep func(log []string) error) error {
+//
+// It runs on the goroutine that gives the pre-copy, with its session own.
+func (s *Service) endSnapshot(ctx context.Context, own *ownSession, keep func(log []string) error) error {
 	var d *replicaStore
 	var db *yogadb.FlexDB
 	if err := s.onLoop(ctx, func() {
@@ -133,7 +164,7 @@ func (s *Service) endSnapshot(ctx context.Context, keep func(log []string) error
 	if db == nil {
 		return ErrUnavailable
 	}
-	if err := leaveSnapshot(db, keep); err != nil {
+	if err := leaveSnapshot(own.on(db), keep); err != nil {
 		return err
 	}
 	// If the loop has ended, nobody reads this any more.
@@ -145,8 +176,23 @@ func (s *Service) endSnapshot(ctx context.Context, keep func(log []string) error
 func (s *Service) servePrecopy() error {
 	return storesync.ServePrecopy(storesync.Source{
 		Srv: s.member.TubeClient().Srv, Base: s.transport.local.BaseServerName, Names: serviceNames, ID: s.id,
-		Begin: s.beginSnapshot, End: s.endSnapshot,
+		Begin: s.beginPrecopy,
 	})
+}
+
+// beginPrecopy is the pre-copy's Begin: it runs on the goroutine that gives
+// the pre-copy, which keeps one session for the database from here to the
+// End it returns, where the snapshot mode is left off the event loop.
+func (s *Service) beginPrecopy(ctx context.Context) (dir string, files []string, end storesync.End, err error) {
+	own := &ownSession{}
+	if dir, files, err = s.beginSnapshot(ctx, own); err != nil {
+		own.close()
+		return "", nil, nil, err
+	}
+	return dir, files, func(ctx context.Context, keep func(log []string) error) error {
+		defer own.close()
+		return s.endSnapshot(ctx, own, keep)
+	}, nil
 }
 
 // precopiedFirst moves the member whose directory this node pre-copied to

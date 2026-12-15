@@ -10,7 +10,9 @@ package zeusdb
 
 import (
 	"context"
+	"crypto/sha256"
 	"fmt"
+	"math/rand/v2"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -100,13 +102,16 @@ func TestPrecopyThenJoin(t *testing.T) {
 		h := newPrecopyHarness(t, 98, 830)
 		defer h.done()
 		const records, size = 20, 100 << 10
-		value := func(fill string) string { return strings.Repeat(fill, size) }
+		// Random bytes, distinct for every key and every rewrite of it: no
+		// codec shrinks them and no chunker finds two alike, so the bytes a
+		// push sends measure what it pushed, whatever the codecs.
+		value := func(key, gen string) string { return incompressible(key+"/"+gen, size) }
 
 		a, stopA := h.start("a")
 		defer stopA()
 		waitRoster(t, a, 1)
 		for i := range records {
-			mustTx(t, a, Transaction{txPut(fmt.Sprintf("key-%03d", i), value("v"))})
+			mustTx(t, a, Transaction{txPut(fmt.Sprintf("key-%03d", i), value(fmt.Sprintf("key-%03d", i), "v"))})
 		}
 		var before tube.RMVersionTuple
 		_ = a.onLoop(t.Context(), func() { before = a.m.roster.View })
@@ -187,8 +192,8 @@ func TestPrecopyThenJoin(t *testing.T) {
 
 		// Two more records of 100 KiB change before the node joins, and one
 		// is deleted.
-		mustTx(t, a, Transaction{txPut("key-003", value("w"))})
-		mustTx(t, a, Transaction{txPut("late", value("n")), {Kind: Delete, Key: "key-005"}})
+		mustTx(t, a, Transaction{txPut("key-003", value("key-003", "w"))})
+		mustTx(t, a, Transaction{txPut("late", value("late", "n")), {Kind: Delete, Key: "key-005"}})
 
 		b, stopB := h.start("b")
 		defer stopB()
@@ -205,7 +210,7 @@ func TestPrecopyThenJoin(t *testing.T) {
 		// It holds what a holds: the store, what was written while it
 		// pre-copied, and what was written after.
 		got := mustTx(t, b, Transaction{txGet("key-003"), txGet("late"), txGet("key-005"), txGet("key-019")})
-		if string(got.Before[0].Val) != value("w") || string(got.Before[1].Val) != value("n") || got.Before[2] != nil || string(got.Before[3].Val) != value("v") {
+		if string(got.Before[0].Val) != value("key-003", "w") || string(got.Before[1].Val) != value("late", "n") || got.Before[2] != nil || string(got.Before[3].Val) != value("key-019", "v") {
 			t.Fatal("the node that joined from a pre-copy does not hold the current store")
 		}
 		for n := range during {
@@ -346,6 +351,8 @@ func TestPrecopySkipped(t *testing.T) {
 func TestJoinWhileAMemberGivesAPrecopy(t *testing.T) {
 	defer runtime.GOMAXPROCS(runtime.GOMAXPROCS(1))
 	synctest.Test(t, func(t *testing.T) {
+		own := &ownSession{} // the bubble's session for the database
+		defer own.close()
 		h := newPrecopyHarness(t, 101, 833)
 		defer h.done()
 		value := strings.Repeat("v", 50<<10)
@@ -356,7 +363,7 @@ func TestJoinWhileAMemberGivesAPrecopy(t *testing.T) {
 			mustTx(t, a, Transaction{txPut(fmt.Sprintf("key-%d", i), value)})
 		}
 		// As at the start of a round for some node that is pre-copying.
-		if _, _, err := a.beginSnapshot(t.Context()); err != nil {
+		if _, _, err := a.beginSnapshot(t.Context(), own); err != nil {
 			t.Fatal(err)
 		}
 		handle, _, _ := state(t, a)
@@ -382,7 +389,7 @@ func TestJoinWhileAMemberGivesAPrecopy(t *testing.T) {
 		}
 
 		// The pre-copy ends. The member is in ordinary mode, holding all of it.
-		if err := a.endSnapshot(t.Context(), storesync.RemoveLog); err != nil {
+		if err := a.endSnapshot(t.Context(), own, storesync.RemoveLog); err != nil {
 			t.Fatal(err)
 		}
 		mustTx(t, a, Transaction{txPut("after", "the snapshot")})
@@ -407,4 +414,12 @@ func TestJoinWhileAMemberGivesAPrecopy(t *testing.T) {
 			t.Fatal("the third node does not hold what the members hold")
 		}
 	})
+}
+
+// incompressible is size random bytes, the same for the same seed and
+// different for different ones.
+func incompressible(seed string, size int) string {
+	b := make([]byte, size)
+	rand.NewChaCha8(sha256.Sum256([]byte(seed))).Read(b)
+	return string(b)
 }

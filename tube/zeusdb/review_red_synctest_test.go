@@ -247,13 +247,16 @@ func TestDirectorySyncSendsOnlyWhatDiffers(t *testing.T) {
 			return got
 		}
 		const records, size = 20, 100 << 10
-		value := func(fill string) string { return strings.Repeat(fill, size) }
+		// Random bytes, distinct for every key and every rewrite of it: no
+		// codec shrinks them and no chunker finds two alike, so the bytes a
+		// push sends measure what it pushed, whatever the codecs.
+		value := func(key, gen string) string { return incompressible(key+"/"+gen, size) }
 
 		a, stopA := start("a")
 		defer stopA()
 		waitRoster(t, a, 1)
 		for i := range records {
-			mustTx(t, a, Transaction{txPut(fmt.Sprintf("key-%03d", i), value("v"))})
+			mustTx(t, a, Transaction{txPut(fmt.Sprintf("key-%03d", i), value(fmt.Sprintf("key-%03d", i), "v"))})
 		}
 
 		// A new member has nothing: the whole store is sent.
@@ -264,15 +267,15 @@ func TestDirectorySyncSendsOnlyWhatDiffers(t *testing.T) {
 		if first.from != a.id || first.bytes < records*size {
 			t.Fatalf("a new member was given %d bytes by %q; want the %d-byte store from %s by directory sync", first.bytes, first.from, records*size, a.id)
 		}
-		if got := mustTx(t, b, Transaction{txGet("key-007")}); got.Before[0] == nil || string(got.Before[0].Val) != value("v") {
+		if got := mustTx(t, b, Transaction{txGet("key-007")}); got.Before[0] == nil || string(got.Before[0].Val) != value("key-007", "v") {
 			t.Fatal("the new member does not hold the store")
 		}
 
 		// The member goes away and its node is dropped. Two records change.
 		stopB()
 		waitRoster(t, a, 1)
-		mustTx(t, a, Transaction{txPut("key-003", value("w"))})
-		mustTx(t, a, Transaction{txPut("new", value("n")), {Kind: Delete, Key: "key-005"}})
+		mustTx(t, a, Transaction{txPut("key-003", value("key-003", "w"))})
+		mustTx(t, a, Transaction{txPut("new", value("new", "n")), {Kind: Delete, Key: "key-005"}})
 		time.Sleep(time.Second) // the simulated host frees its name
 
 		// It comes back on its old directory.
@@ -290,7 +293,7 @@ func TestDirectorySyncSendsOnlyWhatDiffers(t *testing.T) {
 		}
 		t.Logf("whole store: %d bytes sent; catching up after two records changed: %d bytes sent", first.bytes, second.bytes)
 		got := mustTx(t, back, Transaction{txGet("key-003"), txGet("new"), txGet("key-005"), txGet("key-019")})
-		if string(got.Before[0].Val) != value("w") || string(got.Before[1].Val) != value("n") || got.Before[2] != nil || string(got.Before[3].Val) != value("v") {
+		if string(got.Before[0].Val) != value("key-003", "w") || string(got.Before[1].Val) != value("new", "n") || got.Before[2] != nil || string(got.Before[3].Val) != value("key-019", "v") {
 			t.Fatal("the returning member does not hold the current store")
 		}
 		// And the pair works.

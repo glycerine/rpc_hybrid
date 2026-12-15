@@ -35,8 +35,15 @@ type diskView struct {
 type replicaStore struct {
 	clock tube.HLC
 	db    *yogadb.FlexDB
-	lock  io.Closer
-	view  diskView
+	// sess is the session through which the database is used; use
+	// session(). A yogadb.SessionPerGoro belongs to the goroutine that made
+	// it. The store is loaded on one goroutine (Attach, or takeDir's
+	// reopenStore) and then served by the event loop, so the session is
+	// made by the first goroutine to use the store, and a loader closes its
+	// own when it is done (handOff): the loop then makes the loop's.
+	sess *yogadb.SessionPerGoro
+	lock io.Closer
+	view diskView
 	// path is the database directory; noDisk says there is none, and the
 	// database lives in a filesystem in memory.
 	path   string
@@ -89,7 +96,7 @@ func (d *replicaStore) update(fn func(tx *yogadb.WriteTx) error) error {
 		return errors.New("ZeusDB store is closed for a directory copy")
 	}
 	start := time.Now()
-	err := d.db.Update(fn)
+	err := d.session().Update(fn)
 	if err == nil {
 		d.syncs++
 		d.syncTime += time.Since(start)
@@ -173,8 +180,29 @@ func (d *replicaStore) onDisk() bool { return !d.noDisk }
 // a complete and still image that nobody else opens. resume opens it again.
 func (d *replicaStore) suspend() {
 	if d.db != nil {
+		d.handOff()
 		d.db.Close()
 		d.db = nil
+	}
+}
+
+// session returns the store's session, made by the calling goroutine if
+// the store has none (see sess).
+func (d *replicaStore) session() *yogadb.SessionPerGoro {
+	if d.sess == nil {
+		d.sess = d.db.NewSessionPerGoro()
+	}
+	return d.sess
+}
+
+// handOff closes the session of the goroutine that has finished with the
+// store, so that the goroutine it goes to makes its own.
+func (d *replicaStore) handOff() {
+	if d.sess != nil {
+		if err := d.sess.Close(); err != nil {
+			panic(err)
+		}
+		d.sess = nil
 	}
 }
 
@@ -195,8 +223,8 @@ func (d *replicaStore) resume() error {
 // gives keep the log of what was written in that mode: files, in the order
 // to replay them, that are keep's from then on. A database that is in no
 // snapshot is left as it is.
-func leaveSnapshot(db *yogadb.FlexDB, keep func(log []string) error) error {
-	log, err := db.EndSnapshot()
+func leaveSnapshot(sess *yogadb.SessionPerGoro, keep func(log []string) error) error {
+	log, err := sess.EndSnapshot()
 	switch {
 	case errors.Is(err, yogadb.ErrNoSnapshot), errors.Is(err, fs.ErrNotExist):
 		// In no snapshot. The second is what YogaDB says of the last one once
@@ -273,11 +301,11 @@ func openStoreAs(id, path, cluster, tablespace string, noDisk, reopen bool) (sto
 	if !noDisk {
 		// A process that stopped while it was giving a pre-copy left its
 		// database in snapshot mode. Nobody is going to replay that log.
-		if err = leaveSnapshot(d.db, storesync.RemoveLog); err != nil {
+		if err = leaveSnapshot(d.session(), storesync.RemoveLog); err != nil {
 			return nil, fmt.Errorf("leaving the snapshot mode that an earlier pre-copy left the database in: %w", err)
 		}
 	}
-	raw, found, _, _, err := d.db.Get("view")
+	raw, found, _, _, err := d.session().Get("view")
 	if err != nil {
 		return nil, err
 	}
@@ -291,10 +319,10 @@ func openStoreAs(id, path, cluster, tablespace string, noDisk, reopen bool) (sto
 		if !reopen && (d.view.Roster.Members[id] != "" || slices.Contains(d.view.Joined, id)) {
 			return nil, errors.New("ZeusDB restart needs a new Tube incarnation")
 		}
-	} else if d.db.LenApprox() != 0 {
+	} else if d.session().LenApprox() != 0 {
 		return nil, errors.New("ZeusDB header missing")
 	}
-	raw, found, _, _, err = d.db.Get("clock")
+	raw, found, _, _, err = d.session().Get("clock")
 	if err != nil {
 		return nil, err
 	}
@@ -310,6 +338,8 @@ func openStoreAs(id, path, cluster, tablespace string, noDisk, reopen bool) (sto
 			return nil, err
 		}
 	}
+	// Loaded: the event loop that serves the store makes its own session.
+	d.handOff()
 	return d, nil
 }
 func encode(x any) ([]byte, error) {
@@ -327,6 +357,11 @@ func putEncoded(tx *yogadb.WriteTx, k string, x any) error {
 	return err
 }
 func (d *replicaStore) close() {
+	// close runs on whichever goroutine is last with the store (the event
+	// loop's end, the halt watcher, a failed Attach), not always the one
+	// whose session it holds: let the session go without closing it from
+	// another goroutine. Closing the database retires it.
+	d.sess = nil
 	d.detach()
 }
 func slotKey(o string, j uint64) string {
@@ -522,7 +557,7 @@ func (d *replicaStore) snapshot(full bool) (Snapshot, error) {
 	if full {
 		snap.Keys = map[string]*Value{}
 	}
-	err := d.db.View(func(tx *yogadb.ReadOnlyTx) error {
+	err := d.session().View(func(tx *yogadb.ReadOnlyTx) error {
 		var scanErr error
 		tx.AscendRange("j", "k", func(k string, b []byte, _ uint64, _ yogadb.HLC) bool {
 			var s Slot

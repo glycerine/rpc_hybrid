@@ -256,7 +256,11 @@ func (s *Service) Run(ctx context.Context) error {
 		workers.Wait()
 		s.closeStore()
 	}()
-	if err := dbclient.Serve(ctx, s.member.TubeClient().Srv, dbclient.Zeus, s.clientRequest); err != nil {
+	if err := dbclient.Serve(ctx, s.member.TubeClient().Srv, dbclient.Zeus, func() (dbclient.Execute, func()) {
+		// A client request reaches the store only through the event loop,
+		// whose session it is: a circuit needs none of its own.
+		return s.clientRequest, func() {}
+	}); err != nil {
 		return err
 	}
 	workers.Add(1)

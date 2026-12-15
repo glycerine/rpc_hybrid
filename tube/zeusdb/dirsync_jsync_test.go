@@ -16,7 +16,7 @@ import (
 )
 
 // Directory sync by jsync over real rpc_hybrid connections and real
-// directories: a second member joins a tablespace that holds a megabyte and
+// directories: a second member joins a tablespace that holds a megabyte of values and
 // is given the founder's store directory through the jsync API, on whatever
 // transport rpc_hybrid is configured for. The simulated-network tests cover
 // the protocol; this one covers a real network. It waits out real leases, so
@@ -64,13 +64,16 @@ func TestDirectorySyncByJsyncOverRealConnections(t *testing.T) {
 	if err := b.onLoop(t.Context(), func() { taken = b.lastSync }); err != nil {
 		t.Fatal(err)
 	}
-	if taken.from != a.id || taken.bytes < records*size {
-		t.Fatalf("the joining member was given %d bytes by %q; want the %d-byte store from %s by directory sync", taken.bytes, taken.from, records*size, a.id)
+	// What the store weighs on disk or on the wire depends on the codecs
+	// that YogaDB and jsync use. What it holds does not: the joining member
+	// was given the founder's directory, and reads back every record.
+	if taken.from != a.id || taken.bytes == 0 {
+		t.Fatalf("the joining member was given %d bytes by %q; want the store from %s by directory sync", taken.bytes, taken.from, a.id)
 	}
 	for i := range records {
 		got := tx(b, Transaction{txGet(fmt.Sprintf("key-%02d", i))})
-		if got.Before[0] == nil || len(got.Before[0].Val) != size {
-			t.Fatalf("the joining member lacks key-%02d", i)
+		if got.Before[0] == nil || string(got.Before[0].Val) != strings.Repeat("v", size) {
+			t.Fatalf("the joining member does not hold key-%02d as it was written", i)
 		}
 	}
 	tx(b, Transaction{txPut("after", "join")})
