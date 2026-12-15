@@ -772,6 +772,13 @@ func (s *TubeNode) Start(
 	}
 	defer s.startRunning.Store(false)
 
+	// rpc_hybrid may also call Start again on a node that has been shut
+	// down. That Start reopened the store and, leaving on its context
+	// rather than on the halt (which alone runs shutdown), kept it open:
+	// a node restarted on the same directory then found the store locked.
+	if s.Halt.ReqStop.IsClosed() {
+		return rpc.ErrHaltRequested
+	}
 	s.Ctx = myPeer.Ctx
 	//vv("%v (PeerID: '%v') top of TubeNode.Start(); newCircuitCh = %p ; s.MyPeer.NewCircuitCh = %p [last two equal = %v]", s.name, myPeer.PeerID, newCircuitCh, myPeer.NewCircuitCh, newCircuitCh == myPeer.NewCircuitCh)
 
@@ -815,6 +822,20 @@ func (s *TubeNode) Start(
 				cktP.ckt.Close(nil)
 				//vv("%v ckt closed: '%v'", s.name, cktP.ckt)
 			}
+		}
+
+		// Every Start opens a saver and the store (in
+		// onRestartRecoverPersistentRaftStateFromDisk); close them
+		// however this one ends, and before Halt.Done, on which Close
+		// waits: the next Start, or the next node on this directory,
+		// opens them again. shutdown closes them too on a halt; closing
+		// twice is fine. The WAL is opened once per node, so shutdown
+		// alone closes it.
+		if s.saver != nil {
+			_ = s.saver.close()
+		}
+		if s.state != nil && s.state.KVstore != nil {
+			s.state.KVstore.Close()
 		}
 
 		s.Halt.ReqStop.Close()
