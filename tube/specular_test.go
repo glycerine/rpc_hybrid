@@ -265,7 +265,7 @@ func specularLeaseWrite(id string, idx int64, logTm, until time.Time) *Ticket {
 	return &Ticket{
 		TicketID:        id,
 		Op:              WRITE,
-		Table:           "t",
+		Path:            "t",
 		Key:             "czar",
 		Val:             Val([]byte("c1 is czar")),
 		Leasor:          "c1",
@@ -370,10 +370,10 @@ func Test1004_read_does_not_auto_delete_outside_log(t *testing.T) {
 	}
 
 	// leader-local read (leaderServedLocalRead calls doReadKey)
-	rd := &Ticket{TicketID: "r1", Op: READ, Table: "t", Key: "czar"}
+	rd := &Ticket{TicketID: "r1", Op: READ, Path: "t", Key: "czar"}
 	node.doReadKey(rd)
 	// and a range scan, which has the same hazard.
-	rg := &Ticket{TicketID: "r2", Op: READ_KEYRANGE, Table: "t", Key: "", KeyEndx: ""}
+	rg := &Ticket{TicketID: "r2", Op: READ_KEYRANGE, Path: "t", Key: "", KeyEndx: ""}
 	node.doReadKeyRange(rg)
 
 	if _, err := node.state.KVstore.GetLeaf("t", "czar", false); err != nil {
@@ -1577,7 +1577,7 @@ func TestClosedSessionWriteSkipsApplication(t *testing.T) {
 	appendTicket(&Ticket{Op: SESS_END, EndSessReq_SessionID: "s1", TicketID: "end"})
 	addWrite := func(session string) {
 		appendTicket(&Ticket{Op: WRITE, SessionID: session, SessionSerial: 1,
-			TicketID: "write-" + session, Table: "data", Key: "count", Val: Val("value")})
+			TicketID: "write-" + session, Path: "data", Key: "count", Val: Val("value")})
 	}
 	addWrite("s1")
 	specularApplyAll(n)
@@ -1738,12 +1738,12 @@ func TestRestartRebuildsSessionExpiryIndex(t *testing.T) {
 	}
 }
 
-// CR-D-60: DELETE_TABLE and RENAME_TABLE destroyed live
+// CR-D-60: DELETE_DIR and MOVE_DIR destroyed live
 // leases that DELETE_KEY refuses to remove.
 func TestTableOpsHonorLiveLeases(t *testing.T) {
 	t0 := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
 	until := t0.Add(5 * time.Second)
-	for _, op := range []TicketOp{DELETE_TABLE, RENAME_TABLE} {
+	for _, op := range []TicketOp{DELETE_DIR, MOVE_DIR} {
 		n := specularNode(t, "n1", FOLLOWER, 1, []int64{1}, "n1", "n2")
 		specularMarkApplied(n, 1)
 		n.cfg.ClockDriftBound = 500 * time.Millisecond
@@ -1754,7 +1754,7 @@ func TestTableOpsHonorLiveLeases(t *testing.T) {
 		}
 		add(specularLeaseWrite("w2", 2, t0, until))
 		tableOp := func(id string, idx int64, tm time.Time) *Ticket {
-			return &Ticket{TicketID: id, Op: op, Table: "t", NewTableName: "t2",
+			return &Ticket{TicketID: id, Op: op, Path: "t", NewPath: "t2",
 				FromID: "op_id", FromName: "op", RaftLogEntryTm: tm, LogIndex: idx, Term: 1}
 		}
 		// apply runs on a copy of each log ticket, so we check the store.
@@ -1785,7 +1785,7 @@ func TestDryRunAllowsTakeoverOfExpiredLease(t *testing.T) {
 	panicOn(err)
 	specularApplyAll(n)
 
-	take := &Ticket{TicketID: "take", Op: WRITE, Table: "t", Key: "czar",
+	take := &Ticket{TicketID: "take", Op: WRITE, Path: "t", Key: "czar",
 		Val: Val("c2 is czar"), Leasor: "c2", FromID: "c2_id", FromName: "c2",
 		LeaseRequestDur: 5 * time.Second}
 	if !n.kvstoreWouldWriteLease(take) {
@@ -1884,7 +1884,7 @@ func TestOversizedKeyInLogFailsTicketAtApply(t *testing.T) {
 	specularMarkApplied(n, 1)
 	n.state.KVstore = newKVStore()
 	tm := time.Now()
-	tkt := &Ticket{TicketID: "w2", Op: WRITE, Table: "t", Key: Key(strings.Repeat("k", yogadb.MaxKeySize+1)),
+	tkt := &Ticket{TicketID: "w2", Op: WRITE, Path: "t", Key: Key(strings.Repeat("k", yogadb.MaxKeySize+1)),
 		Val: Val("v"), FromID: "c1_id", FromName: "c1", RaftLogEntryTm: tm, LogIndex: 2, Term: 1}
 	_, err := n.wal.saveRaftLogEntry(&RaftLogEntry{Index: 2, Term: 1, Tm: tm, Ticket: tkt})
 	panicOn(err)

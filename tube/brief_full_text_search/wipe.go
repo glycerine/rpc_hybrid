@@ -151,7 +151,7 @@ var controlPlaneTables = []string{TableNodes, TableCatalog, TableShardMap, Table
 // with this one (brief-prod- under brief-), and so is the membership
 // tablespace, whose leases lapse by themselves.
 func (t *TubeControlPlane) DropTables(ctx context.Context) ([]string, error) {
-	tkt, err := t.cli.ShowKeys(ctx, "", 0, nil)
+	tkt, err := t.cli.ListDir(ctx, "", 0, nil)
 	err = classify(ctx, tktErr(tkt, err))
 	if errors.Is(err, ErrNotFound) {
 		return nil, nil
@@ -175,7 +175,7 @@ func (t *TubeControlPlane) DropTables(ctx context.Context) ([]string, error) {
 	sort.Strings(names)
 	var dropped []string
 	for _, name := range names {
-		tkt, err := t.cli.DeleteTable(ctx, tube.Key(name), 0, nil)
+		tkt, err := t.cli.DeleteDir(ctx, tube.Key(name), true, 0, nil)
 		if err := classify(ctx, tktErr(tkt, err)); err != nil && !errors.Is(err, ErrNotFound) {
 			return dropped, fmt.Errorf("drop table %s: %w", name, err)
 		}

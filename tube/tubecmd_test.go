@@ -39,7 +39,7 @@ func savedReplica(t *testing.T, dir string) (restarted, earlier *TubeNode) {
 	st.MC = mc
 	st.KVstore = newKVStore()
 	earlier.state = st
-	tkt := &Ticket{Table: "base", Key: "k", Val: Val("saved by the earlier run"), RaftLogEntryTm: time.Now()}
+	tkt := &Ticket{Path: "base", Key: "k", Val: Val("saved by the earlier run"), RaftLogEntryTm: time.Now()}
 	if !earlier.kvstoreWrite(tkt, false, false) {
 		t.Fatal("fixture write failed", tkt.Err)
 	}

@@ -229,8 +229,7 @@ func parBeginUndoWithIO(path string, disk parUndoIO, state ...*RaftState) (undo 
 		if rawApplication {
 			copy := *state[0]
 			kv := state[0].KVstore
-			copy.KVstore = &KVStore{Leafz: kv.Leafz, Tables: kv.Tables,
-				LeafTables: kv.LeafTables, SnapshotValid: kv.SnapshotValid}
+			copy.KVstore = &KVStore{Rows: kv.Rows, SnapshotValid: kv.SnapshotValid}
 			old = &copy
 		} else {
 			old = state[0].clone()

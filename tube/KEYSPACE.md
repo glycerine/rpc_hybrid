@@ -1,6 +1,8 @@
 # KEYSPACE.md: nested key paths for the Tube key-value store
 
-Status: plan. Nothing here is built yet.
+Status: built, except `READ_SUBTREE` and tup `find` (see Implementation
+steps). The code is in `keypath.go`, `kv.go`, `dirhandle.go`, `actions.go`
+and `cmd/tup/paths.go`.
 
 ## Goal
 
@@ -113,8 +115,14 @@ Tube's workload is lookups, not moves, so the costs win.
     enc(path)  = esc(s1) 0x00 0x01  esc(s2) 0x00 0x01 ... esc(sn) 0x00 0x01
     enc(root)  = ""
 
-    directory marker row:  enc(p) 0x00 0x00       → DirMeta (greenpack)
-    leaf row:              enc(p) 0x00 0x02 key   → leased.Leaf (msgpack, as today)
+    directory marker row:  "K" enc(p) 0x00 0x00       → "dir"
+    leaf row:              "K" enc(p) 0x00 0x02 key   → leased.Leaf (msgpack, as today)
+
+Every row of the tree starts with the byte `K`, so the whole tree is the key
+range `["K", "L")`. The same yogadb also holds PAR's checkpoint row
+(`parApplicationKey`, "tube PAR application checkpoint"). Without the prefix
+that row would sit among the root's child directories, and a recursive delete
+of the root would erase it. The range tables below leave the `K` out.
 
 A segment may not be empty. Any other bytes are allowed in a segment,
 including `/` and `0x00`.
@@ -170,8 +178,9 @@ decodes back into its path and key unambiguously.
 
 ### Directory markers and invariant I1
 
-Every directory has a marker row, the root included. Markers are what let
-empty directories exist and let "not found" differ from "empty".
+Every directory except the root has a marker row. Markers are what let
+empty directories exist and let "not found" differ from "empty". The root
+needs none: it always exists.
 
 **Invariant I1:** if any row exists under path `p`, then the markers of `p`
 and of every ancestor of `p` exist.
@@ -186,11 +195,8 @@ I1 keeps writes cheap:
 
 Today a write does two `Put`s.
 
-`DirMeta` holds the log index that created the directory. It can grow later,
+A marker's value is the bytes `dir`. It can become a metadata record later,
 for example to hold access rules.
-
-The root's marker is created when the store is created, so the root always
-exists.
 
 ### Key size
 
@@ -222,8 +228,9 @@ result.
 - `DeleteDir(p, recursive=false)` deletes `p`'s keys and its marker. It fails
   if `p` has child directories.
 - `DeleteDir(p, recursive=true)` deletes the whole subtree.
-- Deleting the root removes everything below it and leaves the root's marker,
-  so the root still exists, empty.
+- Deleting the root removes everything below it. The root itself still
+  exists, empty. PAR's checkpoint row, outside the tree, stays.
+- Deleting a directory that does not exist succeeds and changes nothing.
 
 Either form is **one log entry**: the new op `DELETE_DIR`. Each replica
 applies it as a range delete within one transaction.
@@ -262,7 +269,8 @@ It costs O(subtree) at apply time, as delete does.
 
     type Path []Key                      // segments; empty = root
     func ParsePath(s string) (Path, error)
-    func (p Path) String() string        // "universe/solarsystem"
+    func (p Path) String() string        // "/universe/solarsystem"; the root is "/"
+    func (p Path) Text() Key             // String() as a Key, for the methods below
 
 Text syntax:
 
@@ -272,8 +280,10 @@ Text syntax:
 - An empty segment, as in `a//b`, is an error.
 - API paths are always absolute. Only tup has relative paths.
 
-The table methods are replaced. Each one that took `table Key` now takes a
-path string, `p string`, and parses it:
+The table methods are replaced. Each one that took `table Key` now takes path
+text in its place, still of type `Key`: "hermes", "universe/solarsystem", or
+"" for the root. The methods are on `Session`, and on `TubeNode` with a
+trailing `sess` argument:
 
 | Method | Op | Notes |
 |---|---|---|
@@ -284,7 +294,7 @@ path string, `p string`, and parses it:
 | `ReadKeyRange(ctx, p, key, keyEndx, …)` | `READ_KEYRANGE` | within `p` |
 | `ReadPrefixRange(ctx, p, prefix, …)` | `READ_PREFIX_RANGE` | within `p` |
 | `ShowKeys(ctx, p, …)` | `SHOW_KEYS` | the keys of `p` |
-| `List(ctx, p, …)` | `LIST_DIR` | the child directories of `p` |
+| `ListDir(ctx, p, …)` | `LIST_DIR` | the child directories of `p`, as leaves named by the child |
 | `MakeDir(ctx, p, …)` | `MAKE_DIR` | replaces `MakeTable` |
 | `DeleteDir(ctx, p, recursive, …)` | `DELETE_DIR` | replaces `DeleteTable` |
 | `MoveDir(ctx, old, new, …)` | `MOVE_DIR` | replaces `RenameTable` |
@@ -292,22 +302,28 @@ path string, `p string`, and parses it:
 Programs that build paths can use a directory handle instead of formatting
 strings. Its methods build the same tickets:
 
-    d := sess.Dir(tube.Path{"universe", "solarsystem"})
-    d.Write(ctx, key, val, …); d.Read(ctx, key, …); d.List(ctx); d.MoveTo(ctx, newPath) …
+    d := sess.Dir(tube.Path{"universe", "solarsystem"})   // or sess.DirAt("universe/solarsystem")
+    d.Write(ctx, key, val, …); d.Read(ctx, key, …); d.List(ctx, …); d.Child("earth") …
+    d.MoveTo(ctx, newPath, …)   // the handle then names newPath
 
 ## Wire and ticket changes
 
 `Ticket` fields change as follows:
 
-- `Table Key` is replaced by `Path []Key`, which holds the parsed segments.
-  The client parses the path once.
-- `NewTableName` is replaced by `NewPath []Key`, used by `MOVE_DIR`.
-- `Recursive bool` is added, used by `DELETE_DIR`.
-- An empty `Path` means the root.
+- `Table Key` (zid 5) is replaced by `Path Key` (zid 5): the path text as
+  the caller gave it. An empty `Path` means the root.
+- `NewTableName` is replaced by `NewPath Key` (zid 9), used by `MOVE_DIR`.
+- `Recursive bool` (zid 84) is added, used by `DELETE_DIR`.
+
+The path travels as text. The leader parses it at admission
+(`validateTicketKeySizes`): a path that does not parse, or a path and key too
+long to store, fails the ticket there and never reaches the log. Each replica
+parses the text again when it applies the entry. Parsing is deterministic, so
+every replica gets the same segments.
 
 The ops `MAKE_TABLE`, `DELETE_TABLE` and `RENAME_TABLE` are renamed to
-`MAKE_DIR`, `DELETE_DIR` and `MOVE_DIR`. `LIST_DIR` is added. `READ_SUBTREE`
-comes later.
+`MAKE_DIR`, `DELETE_DIR` and `MOVE_DIR`. `LIST_DIR` (20) is added; it is a read,
+served like `SHOW_KEYS`. `READ_SUBTREE` comes later.
 
 On the server, every op works on `Path`. That covers the apply functions, the
 reads, `leaderServedLocalRead` and `validateTicketKeySizes`, which then
@@ -320,7 +336,7 @@ by raw rows:
 
     Rows []KVRow   // {K string; V []byte}: yogadb rows in key order
 
-`snapshotData` copies the rows out and `replaceWithSnapshot` writes them back,
+`snapshotRows` copies the rows out and `replaceWithSnapshot` writes them back,
 with no knowledge of the encoding. `par.go` and `persistor.go` copy `Rows`.
 
 `KVStore.All`, `String`, `Len`, `Merge` and `clone` are rewritten over the row
@@ -330,9 +346,12 @@ iterator. `KVTable` becomes `KVDir`.
 
 - **czar, member, hermes:** the table `hermes` becomes the path `hermes`. The
   calls change only in their types.
-- **brief:** the table-name prefix (`brief-prod-` + name) becomes a directory
-  (`brief/prod/` + name). `DropTables` becomes one recursive
-  `DeleteDir("brief/prod")`.
+- **brief:** keeps its table-name prefixes (`brief-prod-` + name) for now:
+  each of its tables is a directory one level below the root. `DropTables`
+  lists the root's directories with `ListDir("")` and deletes its own with
+  `DeleteDir(name, recursive=true)`. Turning the prefix into a real directory
+  (`brief/prod/` + name, dropped by one `DeleteDir("brief/prod")`) changes
+  brief's table names and its tests, so it is left for later.
 - **tup:** see the next section.
 
 ## tup
@@ -342,12 +361,13 @@ tup gets a current directory, shown in the prompt:
 
 | Command | Meaning |
 |---|---|
-| `cd path`, `cd ..`, `cd /` | change the current directory (`use` is removed) |
-| `ls [path]` | child directories (with a trailing `/`), then keys |
+| `cd path`, `cd ..`, `cd /`, `cd` | change the current directory; `cd` alone goes to `/` (`use` is removed) |
+| `ls [path]`, `show [path]`, `,,` | child directories (with a trailing `/`), then keys |
 | `mkdir path` | `mkdir -p` |
 | `rmdir path` | delete a directory that has no child directories |
 | `rmdir -r path` | delete a subtree |
 | `mv old new` | move a directory |
+| (`newtable`, `rmtable`) | removed: use `mkdir` and `rmdir` |
 | `find path` | `READ_SUBTREE`, once it exists |
 
 The other commands keep their syntax. Wherever they take a table today, they
@@ -357,34 +377,39 @@ directory.
 
 ## Implementation steps
 
-Each step is one commit, with tests, and leaves the build green.
+Steps 1 to 5 are built. The tests:
 
-1. **The `Path` type, `ParsePath`/`String`, and `enc`/`dec`.** Property tests:
-   - round trip of the text syntax and of the encoding;
-   - encoded order equals segment-wise lexicographic order;
-   - the encoding is prefix-free;
-   - marker < leaves < children under every path;
-   - for random trees, the child skip-scan matches an oracle.
-2. **`KVStore` on the new encoding.**
-   - Rewrite the row functions (`putLeafTx`, `getLeafTx`, `scanTable`).
-   - Add `MakeDir`, `DeleteDir(recursive)`, `MoveDir` and `ListDir`, with
-     subtree lease checks.
-   - Replace the snapshot image with `Rows`.
-   - Tests: random op sequences against a map-of-maps oracle, checking after
-     every op that invariant I1 holds and that `ListDir`/`ShowKeys` match the
-     oracle; snapshot round trip; key size at depth.
-3. **Ticket and ops.**
-   - Replace `Table`/`NewTableName` with `Path`/`NewPath`, and rename the
-     ops.
-   - Route apply, local reads, key size validation and `dead` through `Path`.
-   - Rewrite the `Session` and `TubeNode` methods, and add `Dir` handles.
-   - Update the existing tests to paths.
-   - New simnet cluster tests: deep writes, reads, CAS and leases; delete and
-     move blocked by a live lease; snapshot install of a deep tree; follower
-     read-your-writes at depth.
-4. **Callers.**
-   - czar, member, hermes and brief.
-   - Run the czar, hermes and brief test suites.
-5. **tup:** `cd`, `ls`, `mkdir`, `rmdir`, `mv`, and path arguments in every
-   command. Test: a scripted tup session against a simnet cluster.
+1. **The `Path` type, `ParsePath`/`String`, and `enc`/`dec`** (`keypath.go`).
+   `keypath_test.go`:
+   - `TestParsePathAndString`, `TestPathRelations`: the text syntax and its
+     round trip, bad paths, parent/child/contains.
+   - `TestRowEncodingOrderAndRanges`: on random paths over the bytes the
+     encoding must handle (`00`, `01`, `02`, `FF`, `/`), row order equals the
+     path-then-marker-then-leaves-then-children order; rows decode back; and
+     the subtree, leaf and child ranges hold exactly the rows they should.
+     PAR's checkpoint row lies outside the tree.
+2. **`KVStore` on the new encoding** (`kv.go`). `keypath_test.go`:
+   - `TestKVStoreDirectoriesAgainstOracle`: 1500 random puts, deletes,
+     mkdirs, deletes of directories (recursive or not) and moves, on paths
+     that collide often, against a map-based oracle. After every step every
+     directory, child list and key matches, and I1 holds. At the end, a clone
+     and a store opened from its row image match too.
+   - `TestKVStoreDirectoryEdges`: empty versus missing directories, keys at
+     the root, a key and a directory sharing a name, deep moves, refusing a
+     move into itself, deleting the root without touching PAR's row, bad
+     paths, and over-long paths.
+3. **Ticket and ops, `Session`/`TubeNode` methods, `Dir` handles.**
+   `kvdir_cluster_test.go`, on a 3-node cluster:
+   - `TestKVDirectoriesReplicated`: deep write, read, CAS and prefix scan;
+     keys at the root; list, mkdir, an empty directory and a missing one; a
+     bad path refused at admission; a move that keeps versions; a lease that
+     blocks a recursive delete and a move; delete refused with children and
+     done recursively; and every replica ends with the same tree.
+   - `TestKVDirHandle`: the `Dir` handle through a client session.
+4. **Callers.** czar, member and hermes needed no change. brief's
+   `DropTables` uses `ListDir` and `DeleteDir`; its prefixes stay (see Users
+   to update).
+5. **tup** (`cmd/tup/tup.go`, `cmd/tup/paths.go`). `TestResolvePath` covers
+   relative and absolute paths, `..`, `.` and escapes. There is no scripted
+   tup session test: tup's main dials a real cluster.
 6. **Later:** `READ_SUBTREE` and tup `find`.

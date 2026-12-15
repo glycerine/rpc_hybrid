@@ -97,7 +97,7 @@ func (s *Session) prepareCommand(ctx context.Context) error {
 // This provides the strongest and most intuitive
 // consistency. It also gives us composability --
 // a synonym for ease of use.
-func (s *TubeNode) Write(ctx context.Context, table, key Key, val Val, waitForDur time.Duration, sess *Session, vtype string, leaseDur time.Duration, leaseAutoDel bool) (tkt *Ticket, err error) {
+func (s *TubeNode) Write(ctx context.Context, path, key Key, val Val, waitForDur time.Duration, sess *Session, vtype string, leaseDur time.Duration, leaseAutoDel bool) (tkt *Ticket, err error) {
 
 	if leaseDur != 0 {
 		// sanity check
@@ -116,7 +116,7 @@ func (s *TubeNode) Write(ctx context.Context, table, key Key, val Val, waitForDu
 	if leaseDur > 0 {
 		desc += fmt.Sprintf("; leaseDur='%v' requested for Leasor '%v' (autoDel: %v)", leaseDur, s.name, leaseAutoDel)
 	}
-	tkt = s.NewTicket(desc, table, key, val, s.PeerID, s.name, WRITE, waitForDur, ctx)
+	tkt = s.NewTicket(desc, path, key, val, s.PeerID, s.name, WRITE, waitForDur, ctx)
 	tkt.Vtype = vtype
 	if leaseDur > 0 {
 		tkt.LeaseRequestDur = leaseDur
@@ -188,7 +188,7 @@ func (s *TubeNode) Write(ctx context.Context, table, key Key, val Val, waitForDu
 // If all three are not specified (oldVersion=0, and oldLeaseEpochCAS=0,
 // and oldval=nil), then the CAS is equivalent to a Write.
 // The leasing operations are still applied as usual for a Write.
-func (s *TubeNode) CAS(ctx context.Context, table, key Key, oldval, newval Val, waitForDur time.Duration, sess *Session, newVtype string, leaseDur time.Duration, leaseAutoDel bool, oldVersionCAS, oldLeaseEpochCAS int64) (tkt *Ticket, err error) {
+func (s *TubeNode) CAS(ctx context.Context, path, key Key, oldval, newval Val, waitForDur time.Duration, sess *Session, newVtype string, leaseDur time.Duration, leaseAutoDel bool, oldVersionCAS, oldLeaseEpochCAS int64) (tkt *Ticket, err error) {
 
 	if ctx.Err() != nil {
 		err = ctx.Err()
@@ -226,7 +226,7 @@ func (s *TubeNode) CAS(ctx context.Context, table, key Key, oldval, newval Val, 
 		}
 	}
 
-	desc := fmt.Sprintf("cas(table(%v), key(%v) write newval '%v'", table, key, string(newval))
+	desc := fmt.Sprintf("cas(path(%v), key(%v) write newval '%v'", path, key, string(newval))
 	if len(oldval) > 0 {
 		//desc += fmt.Sprintf("; if oldval(len %v) present", len(oldval))
 		desc += fmt.Sprintf("; if oldval('%v') present", string(oldval))
@@ -244,7 +244,7 @@ func (s *TubeNode) CAS(ctx context.Context, table, key Key, oldval, newval Val, 
 	if leaseDur > 0 {
 		desc += fmt.Sprintf("; leaseDur='%v' requested for Leasor '%v'", leaseDur, s.name)
 	}
-	tkt = s.NewTicket(desc, table, key, newval, s.PeerID, s.name, CAS, waitForDur, ctx)
+	tkt = s.NewTicket(desc, path, key, newval, s.PeerID, s.name, CAS, waitForDur, ctx)
 	tkt.OldVal = oldval
 	tkt.Vtype = newVtype
 	tkt.OldVersionCAS = oldVersionCAS
@@ -329,10 +329,10 @@ func (s *TubeNode) CAS(ctx context.Context, table, key Key, oldval, newval Val, 
 // when the returned error is nil. Non-nil errors can
 // include ErrTimeOut, ErrShutDown, and ErrNotFound, in
 // which case val will be undefined but typically nil.
-func (s *TubeNode) Read(ctx context.Context, table, key Key, waitForDur time.Duration, sess *Session) (tkt *Ticket, err error) {
+func (s *TubeNode) Read(ctx context.Context, path, key Key, waitForDur time.Duration, sess *Session) (tkt *Ticket, err error) {
 
 	desc := fmt.Sprintf("read key(%v)", key)
-	tkt = s.NewTicket(desc, table, key, nil, s.PeerID, s.name, READ, waitForDur, ctx)
+	tkt = s.NewTicket(desc, path, key, nil, s.PeerID, s.name, READ, waitForDur, ctx)
 	if sess != nil {
 		tkt.SessionID = sess.SessionID
 		tkt.SessionSerial = sess.SessionSerial
@@ -373,10 +373,10 @@ func (s *TubeNode) Read(ctx context.Context, table, key Key, waitForDur time.Dur
 	}
 }
 
-func (s *TubeNode) ReadKeyRange(ctx context.Context, table, key, keyEndx Key, descend bool, waitForDur time.Duration, sess *Session) (tkt *Ticket, err error) {
+func (s *TubeNode) ReadKeyRange(ctx context.Context, path, key, keyEndx Key, descend bool, waitForDur time.Duration, sess *Session) (tkt *Ticket, err error) {
 
-	desc := fmt.Sprintf("read key range [%v, %v) from table '%v' (descend:%v)", key, keyEndx, table, descend)
-	tkt = s.NewTicket(desc, table, key, nil, s.PeerID, s.name, READ_KEYRANGE, waitForDur, ctx)
+	desc := fmt.Sprintf("read key range [%v, %v) from path '%v' (descend:%v)", key, keyEndx, path, descend)
+	tkt = s.NewTicket(desc, path, key, nil, s.PeerID, s.name, READ_KEYRANGE, waitForDur, ctx)
 	tkt.KeyEndx = keyEndx
 	tkt.ScanDescend = descend
 	if sess != nil {
@@ -426,10 +426,10 @@ func (s *TubeNode) ReadKeyRange(ctx context.Context, table, key, keyEndx Key, de
 	}
 }
 
-func (s *TubeNode) DeleteKey(ctx context.Context, table, key Key, waitForDur time.Duration, sess *Session) (tkt *Ticket, err error) {
+func (s *TubeNode) DeleteKey(ctx context.Context, path, key Key, waitForDur time.Duration, sess *Session) (tkt *Ticket, err error) {
 
 	desc := fmt.Sprintf("delete key(%v)", key)
-	tkt = s.NewTicket(desc, table, key, nil, s.PeerID, s.name, DELETE_KEY, waitForDur, ctx)
+	tkt = s.NewTicket(desc, path, key, nil, s.PeerID, s.name, DELETE_KEY, waitForDur, ctx)
 	if sess != nil {
 		tkt.SessionID = sess.SessionID
 		tkt.SessionSerial = sess.SessionSerial
@@ -470,11 +470,21 @@ func (s *TubeNode) DeleteKey(ctx context.Context, table, key Key, waitForDur tim
 	}
 }
 
-// empty table means list all the tables
-func (s *TubeNode) ShowKeys(ctx context.Context, table Key, waitForDur time.Duration, sess *Session) (tkt *Ticket, err error) {
+// ShowKeys lists the keys in directory path. Its child directories
+// are listed by ListDir.
+func (s *TubeNode) ShowKeys(ctx context.Context, path Key, waitForDur time.Duration, sess *Session) (tkt *Ticket, err error) {
+	return s.readDir(ctx, path, SHOW_KEYS, fmt.Sprintf("show keys (%v)", path), waitForDur, sess)
+}
 
-	desc := fmt.Sprintf("show (%v)", table)
-	tkt = s.NewTicket(desc, table, "", nil, s.PeerID, s.name, SHOW_KEYS, waitForDur, ctx)
+// ListDir lists the child directories of path, each as a leaf of
+// tkt.KeyValRangeScan whose Key is the child's name.
+func (s *TubeNode) ListDir(ctx context.Context, path Key, waitForDur time.Duration, sess *Session) (tkt *Ticket, err error) {
+	return s.readDir(ctx, path, LIST_DIR, fmt.Sprintf("list directory (%v)", path), waitForDur, sess)
+}
+
+// readDir submits SHOW_KEYS or LIST_DIR on path and waits for it.
+func (s *TubeNode) readDir(ctx context.Context, path Key, op TicketOp, desc string, waitForDur time.Duration, sess *Session) (tkt *Ticket, err error) {
+	tkt = s.NewTicket(desc, path, "", nil, s.PeerID, s.name, op, waitForDur, ctx)
 	if sess != nil {
 		tkt.SessionID = sess.SessionID
 		tkt.SessionSerial = sess.SessionSerial
@@ -495,7 +505,7 @@ func (s *TubeNode) ShowKeys(ctx context.Context, table Key, waitForDur time.Dura
 	}
 
 	select {
-	case <-tkt.Done.Chan: // ShowKeys() waits for completion
+	case <-tkt.Done.Chan: // readDir waits for completion
 		err = tkt.Err
 		if sess != nil && tkt.AsOfLogIndex > sess.LastKnownIndex {
 			sess.LastKnownIndex = tkt.AsOfLogIndex
@@ -516,10 +526,16 @@ func (s *TubeNode) ShowKeys(ctx context.Context, table Key, waitForDur time.Dura
 	}
 }
 
-func (s *TubeNode) DeleteTable(ctx context.Context, table Key, waitForDur time.Duration, sess *Session) (tkt *Ticket, err error) {
+// DeleteDir deletes directory path: its keys and the directory itself.
+// Unless recursive, it fails if the directory has child directories;
+// with recursive it deletes everything below path too. Deleting the root
+// ("" or "/") empties it; the root itself always exists. A live lease on
+// any key deleted blocks the delete.
+func (s *TubeNode) DeleteDir(ctx context.Context, path Key, recursive bool, waitForDur time.Duration, sess *Session) (tkt *Ticket, err error) {
 
-	desc := fmt.Sprintf("delete table '%v'", table)
-	tkt = s.NewTicket(desc, table, "", nil, s.PeerID, s.name, DELETE_TABLE, waitForDur, ctx)
+	desc := fmt.Sprintf("delete directory '%v' (recursive: %v)", path, recursive)
+	tkt = s.NewTicket(desc, path, "", nil, s.PeerID, s.name, DELETE_DIR, waitForDur, ctx)
+	tkt.Recursive = recursive
 
 	if sess != nil {
 		tkt.SessionID = sess.SessionID
@@ -540,7 +556,7 @@ func (s *TubeNode) DeleteTable(ctx context.Context, table Key, waitForDur time.D
 	}
 
 	select {
-	case <-tkt.Done.Chan: // DeleteTable waits for completion
+	case <-tkt.Done.Chan: // DeleteDir waits for completion
 		err = tkt.Err
 		if sess != nil && tkt.AsOfLogIndex > sess.LastKnownIndex {
 			sess.LastKnownIndex = tkt.AsOfLogIndex
@@ -593,7 +609,7 @@ func (s *TubeNode) kvstoreWrite(tkt *Ticket, dry, testingImmut bool) (wouldWrite
 	if dry {
 		clockDriftBound = s.cfg.ClockDriftBound
 	}
-	tktTable := tkt.Table
+	tktPath := tkt.Path
 	tktKey := tkt.Key
 	tktVal := tkt.Val
 
@@ -607,7 +623,7 @@ func (s *TubeNode) kvstoreWrite(tkt *Ticket, dry, testingImmut bool) (wouldWrite
 	var leaf *leased.Leaf
 	var found bool
 	var readErr error
-	leaf, readErr = st.KVstore.GetLeaf(tktTable, tktKey, false)
+	leaf, readErr = st.KVstore.GetLeaf(tktPath, tktKey, false)
 	if readErr == nil {
 		found = true
 	} else if readErr != ErrKeyNotFound {
@@ -634,7 +650,7 @@ func (s *TubeNode) kvstoreWrite(tkt *Ticket, dry, testingImmut bool) (wouldWrite
 		tkt.LeaseWriteRaftLogIndex = leaf.WriteRaftLogIndex
 		tkt.LeaseEpochT0 = leaf.LeaseEpochT0
 
-		if err := st.KVstore.PutLeaf(tktTable, leaf); err != nil {
+		if err := st.KVstore.PutLeaf(tktPath, leaf); err != nil {
 			tkt.Err = err
 			return false
 		}
@@ -676,7 +692,7 @@ func (s *TubeNode) kvstoreWrite(tkt *Ticket, dry, testingImmut bool) (wouldWrite
 		tkt.LeaseEpoch = leaf.LeaseEpoch
 		tkt.LeaseWriteRaftLogIndex = leaf.WriteRaftLogIndex
 
-		if err := st.KVstore.PutLeaf(tktTable, leaf); err != nil {
+		if err := st.KVstore.PutLeaf(tktPath, leaf); err != nil {
 			tkt.Err = err
 			return false
 		}
@@ -704,7 +720,7 @@ func (s *TubeNode) kvstoreWrite(tkt *Ticket, dry, testingImmut bool) (wouldWrite
 			leaseUntilTm = now.Add(tkt.LeaseRequestDur)
 		}
 		if lte(leaseUntilTm, leaf.LeaseUntilTm) {
-			tkt.Err = fmt.Errorf(rejectedWritePrefix+" because non-increasing LeaseUntilTm rejected. table='%v'; key='%v'; current leasor='%v' (LeasorPeerID: '%v'); leaf.LeaseUntilTm='%v' >= tkt.LeaseUntilTm='%v'; rejecting attempted tkt.Leasor='%v' at now/tkt.RaftLogEntryTm='%v');", tktTable, tktKey, leaf.Leasor, leaf.LeasorPeerID, leaf.LeaseUntilTm.Format(rfc3339NanoNumericTZ0pad), leaseUntilTm.Format(rfc3339NanoNumericTZ0pad), tkt.Leasor, now.Format(rfc3339NanoNumericTZ0pad))
+			tkt.Err = fmt.Errorf(rejectedWritePrefix+" because non-increasing LeaseUntilTm rejected. path='%v'; key='%v'; current leasor='%v' (LeasorPeerID: '%v'); leaf.LeaseUntilTm='%v' >= tkt.LeaseUntilTm='%v'; rejecting attempted tkt.Leasor='%v' at now/tkt.RaftLogEntryTm='%v');", tktPath, tktKey, leaf.Leasor, leaf.LeasorPeerID, leaf.LeaseUntilTm.Format(rfc3339NanoNumericTZ0pad), leaseUntilTm.Format(rfc3339NanoNumericTZ0pad), tkt.Leasor, now.Format(rfc3339NanoNumericTZ0pad))
 			if !testingImmut {
 				s.writeFailedSetCurrentVal(tkt, leaf, clockDriftBound)
 			}
@@ -731,7 +747,7 @@ func (s *TubeNode) kvstoreWrite(tkt *Ticket, dry, testingImmut bool) (wouldWrite
 
 			tkt.LeaseEpoch = leaf.LeaseEpoch
 			tkt.LeaseWriteRaftLogIndex = leaf.WriteRaftLogIndex
-			if err := st.KVstore.PutLeaf(tktTable, leaf); err != nil {
+			if err := st.KVstore.PutLeaf(tktPath, leaf); err != nil {
 				tkt.Err = err
 				return false
 			}
@@ -774,7 +790,7 @@ func (s *TubeNode) kvstoreWrite(tkt *Ticket, dry, testingImmut bool) (wouldWrite
 
 		tkt.LeaseEpoch = leaf.LeaseEpoch
 		tkt.LeaseWriteRaftLogIndex = leaf.WriteRaftLogIndex
-		if err := st.KVstore.PutLeaf(tktTable, leaf); err != nil {
+		if err := st.KVstore.PutLeaf(tktPath, leaf); err != nil {
 			tkt.Err = err
 			return false
 		}
@@ -782,7 +798,7 @@ func (s *TubeNode) kvstoreWrite(tkt *Ticket, dry, testingImmut bool) (wouldWrite
 		return true
 	}
 	// key is already leased by a different leasor, and lease has not expired: reject.
-	tkt.Err = fmt.Errorf(rejectedWritePrefix+" to leased key. table='%v'; key='%v'; current leasor='%v'; leasedUntilTm='%v'; LeaseEpoch='%v'; rejecting attempted tkt.Leasor='%v' at now/tkt.RaftLogEntryTm='%v' (left on lease: '%v'); ClockDriftBound='%v'", tktTable, tktKey, leaf.Leasor, leaf.LeaseUntilTm.Format(rfc3339NanoNumericTZ0pad), leaf.LeaseEpoch, tkt.Leasor, now.Format(rfc3339NanoNumericTZ0pad), leaf.LeaseUntilTm.Sub(now), clockDriftBound)
+	tkt.Err = fmt.Errorf(rejectedWritePrefix+" to leased key. path='%v'; key='%v'; current leasor='%v'; leasedUntilTm='%v'; LeaseEpoch='%v'; rejecting attempted tkt.Leasor='%v' at now/tkt.RaftLogEntryTm='%v' (left on lease: '%v'); ClockDriftBound='%v'", tktPath, tktKey, leaf.Leasor, leaf.LeaseUntilTm.Format(rfc3339NanoNumericTZ0pad), leaf.LeaseEpoch, tkt.Leasor, now.Format(rfc3339NanoNumericTZ0pad), leaf.LeaseUntilTm.Sub(now), clockDriftBound)
 
 	// to allow simple client czar election (not the
 	// raft leader election but an application level
@@ -823,81 +839,94 @@ func (s *TubeNode) writeFailedSetCurrentVal(tkt *Ticket, leaf *leased.Leaf, cloc
 }
 
 func (s *TubeNode) doDeleteKey(tkt *Ticket) {
-	//vv("%v DELETE_KEY called on %v:%v", s.me(), tkt.Table, tkt.Key)
+	//vv("%v DELETE_KEY called on %v:%v", s.me(), tkt.Path, tkt.Key)
 	if s.state.KVstore == nil {
 		return
 	}
 	var doDelete bool
 	var leaf *leased.Leaf
-	leaf, tkt.Err = s.state.KVStoreReadLeaf(tkt, tkt.Table, tkt.Key)
+	leaf, tkt.Err = s.state.KVStoreReadLeaf(tkt, tkt.Path, tkt.Key)
 	if leaf != nil {
-		tkt.Err = leaseBlocksRemoval(tkt, tkt.Table, leaf)
+		tkt.Err = leaseBlocksRemoval(tkt, tkt.Path, leaf)
 		doDelete = tkt.Err == nil
 	}
 	if doDelete {
-		tkt.Err = s.state.KVstore.DeleteLeaf(tkt.Table, tkt.Key)
+		tkt.Err = s.state.KVstore.DeleteLeaf(tkt.Path, tkt.Key)
 	}
 }
 
-func (s *TubeNode) doMakeTable(tkt *Ticket) {
-	if tkt.Table == "" {
-		return // noop
-	}
+func (s *TubeNode) doMakeDir(tkt *Ticket) {
 	if s.state.KVstore == nil {
 		s.state.KVstore = newKVStore()
 	}
-	tkt.Err = s.state.KVstore.MakeTable(tkt.Table)
+	tkt.Err = s.state.KVstore.MakeDir(tkt.Path)
 }
 
 // leaseBlocksRemoval applies the DeleteKey lease rule to leaf
 // at the ticket's replicated log time: only the leasor may
 // remove a key whose lease has not expired.
-func leaseBlocksRemoval(tkt *Ticket, table Key, leaf *leased.Leaf) error {
+func leaseBlocksRemoval(tkt *Ticket, dir Key, leaf *leased.Leaf) error {
 	if leaf.Leasor == "" || leaf.LeaseUntilTm.IsZero() || leaf.Leasor == tkt.Leasor ||
 		tkt.RaftLogEntryTm.After(leaf.LeaseUntilTm.Add(tkt.logClockDriftBound())) {
 		return nil
 	}
-	return fmt.Errorf("prior lease on key is not expired. table='%v'; key='%v'; Leasor='%v'; LeaseUntilTm='%v'", table, leaf.Key, leaf.Leasor, nice(leaf.LeaseUntilTm))
+	return fmt.Errorf("prior lease on key is not expired. path='%v'; key='%v'; Leasor='%v'; LeaseUntilTm='%v'", dir, leaf.Key, leaf.Leasor, nice(leaf.LeaseUntilTm))
 }
 
-// tableLeaseBlocksRemoval reports the first key in table
-// whose live lease forbids deleting or renaming the table.
-func (s *TubeNode) tableLeaseBlocksRemoval(tkt *Ticket) error {
-	for _, leaf := range s.state.KVstore.mustTableLeaves(tkt.Table) {
-		if err := leaseBlocksRemoval(tkt, tkt.Table, leaf); err != nil {
+// dirLeaseBlocksRemoval reports the first key in directory tkt.Path,
+// or with recursive anywhere below it, whose live lease forbids
+// deleting or moving the directory.
+func (s *TubeNode) dirLeaseBlocksRemoval(tkt *Ticket, recursive bool) error {
+	leaves, err := s.state.KVstore.subtreeLeaves(tkt.Path, recursive)
+	if err != nil {
+		return err
+	}
+	for _, pl := range leaves {
+		if err := leaseBlocksRemoval(tkt, pl.dir.Text(), pl.leaf); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
-func (s *TubeNode) doDeleteTable(tkt *Ticket) {
-	//vv("%v doDeleteTable called on %v", s.me(), tkt.Table)
-	if s.state.KVstore == nil || tkt.Table == "" {
+func (s *TubeNode) doDeleteDir(tkt *Ticket) {
+	//vv("%v doDeleteDir called on %v", s.me(), tkt.Path)
+	if s.state.KVstore == nil {
 		return // noop
 	}
-	if tkt.Err = s.tableLeaseBlocksRemoval(tkt); tkt.Err != nil {
+	if tkt.Err = s.dirLeaseBlocksRemoval(tkt, tkt.Recursive); tkt.Err != nil {
 		return
 	}
-	tkt.Err = s.state.KVstore.DeleteTable(tkt.Table)
+	tkt.Err = s.state.KVstore.DeleteDir(tkt.Path, tkt.Recursive)
 }
 
-func (s *TubeNode) doRenameTable(tkt *Ticket) {
-	//vv("%v doRenameTable called on %v:%v", s.me(), tkt.Table, tkt.NewTableName)
+func (s *TubeNode) doMoveDir(tkt *Ticket) {
+	//vv("%v doMoveDir called on %v:%v", s.me(), tkt.Path, tkt.NewPath)
 	if s.state.KVstore == nil {
 		tkt.Err = ErrKeyNotFound
 		return
 	}
-	if tkt.Err = s.tableLeaseBlocksRemoval(tkt); tkt.Err != nil {
+	if tkt.Err = s.dirLeaseBlocksRemoval(tkt, true); tkt.Err != nil {
 		return
 	}
-	tkt.Err = s.state.KVstore.RenameTable(tkt.Table, tkt.NewTableName)
+	tkt.Err = s.state.KVstore.MoveDir(tkt.Path, tkt.NewPath)
 }
 
-func (s *TubeNode) RenameTable(ctx context.Context, table, newTableName Key, waitForDur time.Duration, sess *Session) (tkt *Ticket, err error) {
-	desc := fmt.Sprintf("rename table '%v' -> '%v'", table, newTableName)
-	tkt = s.NewTicket(desc, table, "", nil, s.PeerID, s.name, RENAME_TABLE, waitForDur, ctx)
-	tkt.NewTableName = newTableName
+func (s *TubeNode) doListDir(tkt *Ticket) {
+	if s.state.KVstore == nil {
+		tkt.Err = ErrKeyNotFound
+		return
+	}
+	tkt.KeyValRangeScan, tkt.Err = s.state.KVstore.ListDir(tkt.Path)
+}
+
+// MoveDir moves directory path, with everything below it, to newPath,
+// making newPath's missing ancestors. newPath must not exist and must not
+// lie inside path. A live lease on any key below path blocks the move.
+func (s *TubeNode) MoveDir(ctx context.Context, path, newPath Key, waitForDur time.Duration, sess *Session) (tkt *Ticket, err error) {
+	desc := fmt.Sprintf("move directory '%v' -> '%v'", path, newPath)
+	tkt = s.NewTicket(desc, path, "", nil, s.PeerID, s.name, MOVE_DIR, waitForDur, ctx)
+	tkt.NewPath = newPath
 	if sess != nil {
 		tkt.SessionID = sess.SessionID
 		tkt.SessionSerial = sess.SessionSerial
@@ -917,7 +946,7 @@ func (s *TubeNode) RenameTable(ctx context.Context, table, newTableName Key, wai
 	}
 
 	select {
-	case <-tkt.Done.Chan: // RenameTable waits for completion
+	case <-tkt.Done.Chan: // MoveDir waits for completion
 		err = tkt.Err
 		if sess != nil && tkt.AsOfLogIndex > sess.LastKnownIndex {
 			sess.LastKnownIndex = tkt.AsOfLogIndex
@@ -938,10 +967,12 @@ func (s *TubeNode) RenameTable(ctx context.Context, table, newTableName Key, wai
 	}
 }
 
-func (s *TubeNode) MakeTable(ctx context.Context, table Key, waitForDur time.Duration, sess *Session) (tkt *Ticket, err error) {
+// MakeDir makes directory path and any missing ancestors (mkdir -p).
+// It succeeds if the directory exists already.
+func (s *TubeNode) MakeDir(ctx context.Context, path Key, waitForDur time.Duration, sess *Session) (tkt *Ticket, err error) {
 
-	desc := fmt.Sprintf("make table '%v'", table)
-	tkt = s.NewTicket(desc, table, "", nil, s.PeerID, s.name, MAKE_TABLE, waitForDur, ctx)
+	desc := fmt.Sprintf("make directory '%v'", path)
+	tkt = s.NewTicket(desc, path, "", nil, s.PeerID, s.name, MAKE_DIR, waitForDur, ctx)
 	if sess != nil {
 		tkt.SessionID = sess.SessionID
 		tkt.SessionSerial = sess.SessionSerial
@@ -961,7 +992,7 @@ func (s *TubeNode) MakeTable(ctx context.Context, table Key, waitForDur time.Dur
 	}
 
 	select {
-	case <-tkt.Done.Chan: // MakeTable waits for completion
+	case <-tkt.Done.Chan: // MakeDir waits for completion
 		err = tkt.Err
 		if sess != nil && tkt.AsOfLogIndex > sess.LastKnownIndex {
 			sess.LastKnownIndex = tkt.AsOfLogIndex
@@ -987,7 +1018,7 @@ func (s *TubeNode) doShowKeys(tkt *Ticket) {
 		tkt.Err = ErrKeyNotFound
 		return
 	}
-	tkt.KeyValRangeScan, tkt.Err = s.state.KVstore.ShowKeys(tkt.Table)
+	tkt.KeyValRangeScan, tkt.Err = s.state.KVstore.ShowKeys(tkt.Path)
 }
 
 // CAS is also known as Compare and Swap.
@@ -1014,7 +1045,7 @@ func (s *TubeNode) doShowKeys(tkt *Ticket) {
 // The leasing operations are still applied as usual for a Write.
 //
 // If ctx is nill we will use s.ctx instead.
-func (s *Session) CAS(ctx context.Context, table, key Key, oldVal, newVal Val, waitForDur time.Duration, newVtype string, leaseDur time.Duration, leaseAutoDel bool, oldVersionCAS, oldLeaseEpochCAS int64) (tkt *Ticket, err error) {
+func (s *Session) CAS(ctx context.Context, path, key Key, oldVal, newVal Val, waitForDur time.Duration, newVtype string, leaseDur time.Duration, leaseAutoDel bool, oldVersionCAS, oldLeaseEpochCAS int64) (tkt *Ticket, err error) {
 	if s.cli == nil {
 		return nil, fmt.Errorf("error in Session.Write: cli is nil, Session.Errs='%v'", s.Errs)
 	}
@@ -1037,11 +1068,11 @@ func (s *Session) CAS(ctx context.Context, table, key Key, oldVal, newVal Val, w
 		return nil, err
 	}
 	s.SessionSerial++
-	return s.cli.CAS(ctx, table, key, oldVal, newVal, waitForDur, s, newVtype, leaseDur, leaseAutoDel, oldVersionCAS, oldLeaseEpochCAS)
+	return s.cli.CAS(ctx, path, key, oldVal, newVal, waitForDur, s, newVtype, leaseDur, leaseAutoDel, oldVersionCAS, oldLeaseEpochCAS)
 }
 
 // if ctx is nill we will use s.ctx
-func (s *Session) Write(ctx context.Context, table, key Key, val Val, waitForDur time.Duration, vtype string, leaseDur time.Duration, leaseAutoDel bool) (tkt *Ticket, err error) {
+func (s *Session) Write(ctx context.Context, path, key Key, val Val, waitForDur time.Duration, vtype string, leaseDur time.Duration, leaseAutoDel bool) (tkt *Ticket, err error) {
 	if s.cli == nil {
 		return nil, fmt.Errorf("error in Session.Write: cli is nil, Session.Errs='%v'", s.Errs)
 	}
@@ -1053,12 +1084,12 @@ func (s *Session) Write(ctx context.Context, table, key Key, val Val, waitForDur
 		return nil, err
 	}
 	s.SessionSerial++
-	return s.cli.Write(ctx, table, key, val, waitForDur, s, vtype, leaseDur, leaseAutoDel)
+	return s.cli.Write(ctx, path, key, val, waitForDur, s, vtype, leaseDur, leaseAutoDel)
 }
 
-func (s *Session) RenameTable(ctx context.Context, table, newTableName Key, waitForDur time.Duration) (tkt *Ticket, err error) {
+func (s *Session) MoveDir(ctx context.Context, path, newPath Key, waitForDur time.Duration) (tkt *Ticket, err error) {
 	if s.cli == nil {
-		return nil, fmt.Errorf("error in Session.RenameTable: cli is nil, Session.Errs='%v'", s.Errs)
+		return nil, fmt.Errorf("error in Session.MoveDir: cli is nil, Session.Errs='%v'", s.Errs)
 	}
 	if ctx == nil {
 		ctx = s.ctx
@@ -1067,12 +1098,12 @@ func (s *Session) RenameTable(ctx context.Context, table, newTableName Key, wait
 		return nil, err
 	}
 	s.SessionSerial++
-	return s.cli.RenameTable(ctx, table, newTableName, waitForDur, s)
+	return s.cli.MoveDir(ctx, path, newPath, waitForDur, s)
 }
 
-func (s *Session) MakeTable(ctx context.Context, table Key, waitForDur time.Duration) (tkt *Ticket, err error) {
+func (s *Session) MakeDir(ctx context.Context, path Key, waitForDur time.Duration) (tkt *Ticket, err error) {
 	if s.cli == nil {
-		return nil, fmt.Errorf("error in Session.MakeTable: cli is nil, Session.Errs='%v'", s.Errs)
+		return nil, fmt.Errorf("error in Session.MakeDir: cli is nil, Session.Errs='%v'", s.Errs)
 	}
 	if ctx == nil {
 		ctx = s.ctx
@@ -1081,12 +1112,12 @@ func (s *Session) MakeTable(ctx context.Context, table Key, waitForDur time.Dura
 		return nil, err
 	}
 	s.SessionSerial++
-	return s.cli.MakeTable(ctx, table, waitForDur, s)
+	return s.cli.MakeDir(ctx, path, waitForDur, s)
 }
 
-func (s *Session) DeleteTable(ctx context.Context, table Key, waitForDur time.Duration) (tkt *Ticket, err error) {
+func (s *Session) DeleteDir(ctx context.Context, path Key, recursive bool, waitForDur time.Duration) (tkt *Ticket, err error) {
 	if s.cli == nil {
-		return nil, fmt.Errorf("error in Session.DeleteTable: cli is nil, Session.Errs='%v'", s.Errs)
+		return nil, fmt.Errorf("error in Session.DeleteDir: cli is nil, Session.Errs='%v'", s.Errs)
 	}
 	if ctx == nil {
 		ctx = s.ctx
@@ -1095,11 +1126,11 @@ func (s *Session) DeleteTable(ctx context.Context, table Key, waitForDur time.Du
 		return nil, err
 	}
 	s.SessionSerial++
-	return s.cli.DeleteTable(ctx, table, waitForDur, s)
+	return s.cli.DeleteDir(ctx, path, recursive, waitForDur, s)
 }
 
 // if ctx is nill we will use s.ctx
-func (s *Session) Read(ctx context.Context, table, key Key, waitForDur time.Duration) (tkt *Ticket, err error) {
+func (s *Session) Read(ctx context.Context, path, key Key, waitForDur time.Duration) (tkt *Ticket, err error) {
 	if s.cli == nil {
 		return nil, fmt.Errorf("error in Session.Read: cli is nil, Session.Errs='%v'", s.Errs)
 	}
@@ -1110,11 +1141,11 @@ func (s *Session) Read(ctx context.Context, table, key Key, waitForDur time.Dura
 		return nil, err
 	}
 	s.SessionSerial++
-	return s.cli.Read(ctx, table, key, waitForDur, s)
+	return s.cli.Read(ctx, path, key, waitForDur, s)
 }
 
 // if ctx is nill we will use s.ctx
-func (s *Session) DeleteKey(ctx context.Context, table, key Key, waitForDur time.Duration) (tkt *Ticket, err error) {
+func (s *Session) DeleteKey(ctx context.Context, path, key Key, waitForDur time.Duration) (tkt *Ticket, err error) {
 	if s.cli == nil {
 		return nil, fmt.Errorf("error in Session.DeleteKey: cli is nil, Session.Errs='%v'", s.Errs)
 	}
@@ -1125,12 +1156,12 @@ func (s *Session) DeleteKey(ctx context.Context, table, key Key, waitForDur time
 		return nil, err
 	}
 	s.SessionSerial++
-	return s.cli.DeleteKey(ctx, table, key, waitForDur, s)
+	return s.cli.DeleteKey(ctx, path, key, waitForDur, s)
 }
 
-// empty table means list all the tables.
+// ShowKeys lists the keys of directory path.
 // if ctx is nill we will use s.ctx
-func (s *Session) ShowKeys(ctx context.Context, table Key, waitForDur time.Duration) (tkt *Ticket, err error) {
+func (s *Session) ShowKeys(ctx context.Context, path Key, waitForDur time.Duration) (tkt *Ticket, err error) {
 	if s.cli == nil {
 		return nil, fmt.Errorf("error in Session.ShowKeys: cli is nil, Session.Errs='%v'", s.Errs)
 	}
@@ -1141,10 +1172,26 @@ func (s *Session) ShowKeys(ctx context.Context, table Key, waitForDur time.Durat
 		return nil, err
 	}
 	s.SessionSerial++
-	return s.cli.ShowKeys(ctx, table, waitForDur, s)
+	return s.cli.ShowKeys(ctx, path, waitForDur, s)
 }
 
-func (s *Session) ReadKeyRange(ctx context.Context, table, key, keyEndx Key, descend bool, waitForDur time.Duration) (tkt *Ticket, err error) {
+// ListDir lists the child directories of path.
+// if ctx is nill we will use s.ctx
+func (s *Session) ListDir(ctx context.Context, path Key, waitForDur time.Duration) (tkt *Ticket, err error) {
+	if s.cli == nil {
+		return nil, fmt.Errorf("error in Session.ListDir: cli is nil, Session.Errs='%v'", s.Errs)
+	}
+	if ctx == nil {
+		ctx = s.ctx
+	}
+	if err = s.prepareCommand(ctx); err != nil {
+		return nil, err
+	}
+	s.SessionSerial++
+	return s.cli.ListDir(ctx, path, waitForDur, s)
+}
+
+func (s *Session) ReadKeyRange(ctx context.Context, path, key, keyEndx Key, descend bool, waitForDur time.Duration) (tkt *Ticket, err error) {
 	if s.cli == nil {
 		return nil, fmt.Errorf("error in Session.ReadKeyRange: cli is nil, Session.Errs='%v'", s.Errs)
 	}
@@ -1155,10 +1202,10 @@ func (s *Session) ReadKeyRange(ctx context.Context, table, key, keyEndx Key, des
 		return nil, err
 	}
 	s.SessionSerial++
-	return s.cli.ReadKeyRange(ctx, table, key, keyEndx, descend, waitForDur, s)
+	return s.cli.ReadKeyRange(ctx, path, key, keyEndx, descend, waitForDur, s)
 }
 
-func (s *Session) ReadPrefixRange(ctx context.Context, table, prefix Key, descend bool, waitForDur time.Duration) (tkt *Ticket, err error) {
+func (s *Session) ReadPrefixRange(ctx context.Context, path, prefix Key, descend bool, waitForDur time.Duration) (tkt *Ticket, err error) {
 	if s.cli == nil {
 		return nil, fmt.Errorf("error in Session.ReadPrefixRange: cli is nil, Session.Errs='%v'", s.Errs)
 	}
@@ -1169,13 +1216,13 @@ func (s *Session) ReadPrefixRange(ctx context.Context, table, prefix Key, descen
 		return nil, err
 	}
 	s.SessionSerial++
-	return s.cli.ReadPrefixRange(ctx, table, prefix, descend, waitForDur, s)
+	return s.cli.ReadPrefixRange(ctx, path, prefix, descend, waitForDur, s)
 }
 
-func (s *TubeNode) ReadPrefixRange(ctx context.Context, table, prefix Key, descend bool, waitForDur time.Duration, sess *Session) (tkt *Ticket, err error) {
+func (s *TubeNode) ReadPrefixRange(ctx context.Context, path, prefix Key, descend bool, waitForDur time.Duration, sess *Session) (tkt *Ticket, err error) {
 
-	desc := fmt.Sprintf("read prefix('%v') range from table '%v' (descend:%v)", prefix, table, descend)
-	tkt = s.NewTicket(desc, table, prefix, nil, s.PeerID, s.name, READ_PREFIX_RANGE, waitForDur, ctx)
+	desc := fmt.Sprintf("read prefix('%v') range from path '%v' (descend:%v)", prefix, path, descend)
+	tkt = s.NewTicket(desc, path, prefix, nil, s.PeerID, s.name, READ_PREFIX_RANGE, waitForDur, ctx)
 	tkt.ScanDescend = descend
 	if sess != nil {
 		tkt.SessionID = sess.SessionID

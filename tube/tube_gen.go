@@ -20217,7 +20217,7 @@ func (z *Ticket) DecodeMsg(dc *msgp.Reader) (err error) {
 
 	var field []byte
 	_ = field
-	const maxFields272zgensym_8df0a91a1f250219_273 = 86
+	const maxFields272zgensym_8df0a91a1f250219_273 = 87
 
 	// -- templateDecodeMsg starts here--
 	var totalEncodedFields272zgensym_8df0a91a1f250219_273 uint32
@@ -20308,12 +20308,12 @@ doneWithStruct272zgensym_8df0a91a1f250219_273:
 			if err != nil {
 				return
 			}
-		case "Table_zid05_rct":
+		case "Path_zid05_rct":
 			found272zgensym_8df0a91a1f250219_273[5] = true
 			{
 				var zgensym_8df0a91a1f250219_277 string
 				zgensym_8df0a91a1f250219_277, err = dc.ReadString()
-				z.Table = Key(zgensym_8df0a91a1f250219_277)
+				z.Path = Key(zgensym_8df0a91a1f250219_277)
 			}
 			if err != nil {
 				return
@@ -20344,12 +20344,12 @@ doneWithStruct272zgensym_8df0a91a1f250219_273:
 			if err != nil {
 				return
 			}
-		case "NewTableName_zid09_rct":
+		case "NewPath_zid09_rct":
 			found272zgensym_8df0a91a1f250219_273[9] = true
 			{
 				var zgensym_8df0a91a1f250219_280 string
 				zgensym_8df0a91a1f250219_280, err = dc.ReadString()
-				z.NewTableName = Key(zgensym_8df0a91a1f250219_280)
+				z.NewPath = Key(zgensym_8df0a91a1f250219_280)
 			}
 			if err != nil {
 				return
@@ -20984,6 +20984,12 @@ doneWithStruct272zgensym_8df0a91a1f250219_273:
 			if err != nil {
 				return
 			}
+		case "Recursive_zid84_boo":
+			found272zgensym_8df0a91a1f250219_273[84] = true
+			z.Recursive, err = dc.ReadBool()
+			if err != nil {
+				return
+			}
 		default:
 			err = dc.Skip()
 			if err != nil {
@@ -21007,16 +21013,16 @@ doneWithStruct272zgensym_8df0a91a1f250219_273:
 }
 
 // fields of Ticket
-var decodeMsgFieldOrder272zgensym_8df0a91a1f250219_273 = []string{"TSN_zid00_i64", "T0_zid01_tim", "CreateHLC_zid02_rct", "Key_zid03_rct", "Val_zid04_rct", "Table_zid05_rct", "OldVal_zid06_rct", "CASwapped_zid07_boo", "CASRejectedBecauseCurVal_zid08_rct", "NewTableName_zid09_rct", "Vtype_zid10_str", "FromID_zid11_str", "FromName_zid12_str", "ClusterID_zid13_str", "Errs_zid14_str", "TicketID_zid15_str", "Op_zid16_rct", "LogIndex_zid17_i64", "Term_zid18_i64", "Desc_zid19_str", "Committed_zid20_boo", "Applied_zid21_boo", "ClientAcked_zid22_boo", "AsOfLogIndex_zid23_i64", "LeaderID_zid24_str", "LeaderName_zid25_str", "LeaderURL_zid26_str", "LeaderStampSN_zid27_i64", "SessionID_zid28_str", "SessionSerial_zid29_i64", "SessionLastKnownIndex_zid30_i64", "Stage_zid31_str", "DoneClosedOnPeerID_zid32_str", "AddPeerName_zid33_str", "AddPeerID_zid34_str", "AddPeerServiceName_zid35_str", "AddPeerServiceNameVersion_zid36_str", "AddPeerBaseServerHostPort_zid37_str", "RemovePeerName_zid38_str", "RemovePeerID_zid39_str", "RemovePeerServiceName_zid40_str", "RemovePeerServiceNameVersion_zid41_str", "RemovePeerBaseServerHostPort_zid42_str", "GuessLeaderURL_zid43_str", "Insp_zid44_ptr", "MC_zid45_ptr", "LeaderGotTicketTm_zid46_tim", "LeaderLocalReadGoodUntil_zid47_tim", "LeaderLocalReadAtTm_zid48_tim", "LeaderLocalReadHLC_zid49_rct", "ClientLocalSubmitTm_zid50_tim", "ClientLocalResponseTm_zid51_tim", "ClientHighestLogIndexSeen_zid52_i64", "NewSessReq_zid53_ptr", "NewSessReply_zid54_ptr", "DupDetected_zid55_boo", "MinSessSerialWaiting_zid56_i64", "EndSessReq_SessionID_zid57_str", "HighestSerialSeenFromClient_zid58_i64", "StateSnapshot_zid59_ptr", "KeyEndx_zid60_rct", "ScanDescend_zid61_boo", "KeyValRangeScan_zid62_ptr", "UserDefinedOpCode_zid63_i64", "WaitLeaderDeadline_zid64_tim", "ForceChangeMC_zid65_boo", "LeaseRequestDur_zid66_dur", "Leasor_zid67_str", "LeaseUntilTm_zid68_tim", "LeaseEpoch_zid69_i64", "LeaseWriteRaftLogIndex_zid70_i64", "LeasorPeerID_zid71_str", "LeaseAutoDel_zid72_boo", "RaftLogEntryTm_zid73_tim", "OldVersionCAS_zid74_i64", "VersionRead_zid75_i64", "Batch_zid76_slc", "PrevLeaseVal_zid77_rct", "PrevLeaseVtype_zid78_str", "OldLeaseEpochCAS_zid79_i64", "LeaseEpochT0_zid80_tim", "CurValOnFailedWrite_zid81_rct", "LeaseClockDriftBound_zid82_dur", "HasLeaseClockDriftBound_zid83_boo", "", ""}
+var decodeMsgFieldOrder272zgensym_8df0a91a1f250219_273 = []string{"TSN_zid00_i64", "T0_zid01_tim", "CreateHLC_zid02_rct", "Key_zid03_rct", "Val_zid04_rct", "Path_zid05_rct", "OldVal_zid06_rct", "CASwapped_zid07_boo", "CASRejectedBecauseCurVal_zid08_rct", "NewPath_zid09_rct", "Vtype_zid10_str", "FromID_zid11_str", "FromName_zid12_str", "ClusterID_zid13_str", "Errs_zid14_str", "TicketID_zid15_str", "Op_zid16_rct", "LogIndex_zid17_i64", "Term_zid18_i64", "Desc_zid19_str", "Committed_zid20_boo", "Applied_zid21_boo", "ClientAcked_zid22_boo", "AsOfLogIndex_zid23_i64", "LeaderID_zid24_str", "LeaderName_zid25_str", "LeaderURL_zid26_str", "LeaderStampSN_zid27_i64", "SessionID_zid28_str", "SessionSerial_zid29_i64", "SessionLastKnownIndex_zid30_i64", "Stage_zid31_str", "DoneClosedOnPeerID_zid32_str", "AddPeerName_zid33_str", "AddPeerID_zid34_str", "AddPeerServiceName_zid35_str", "AddPeerServiceNameVersion_zid36_str", "AddPeerBaseServerHostPort_zid37_str", "RemovePeerName_zid38_str", "RemovePeerID_zid39_str", "RemovePeerServiceName_zid40_str", "RemovePeerServiceNameVersion_zid41_str", "RemovePeerBaseServerHostPort_zid42_str", "GuessLeaderURL_zid43_str", "Insp_zid44_ptr", "MC_zid45_ptr", "LeaderGotTicketTm_zid46_tim", "LeaderLocalReadGoodUntil_zid47_tim", "LeaderLocalReadAtTm_zid48_tim", "LeaderLocalReadHLC_zid49_rct", "ClientLocalSubmitTm_zid50_tim", "ClientLocalResponseTm_zid51_tim", "ClientHighestLogIndexSeen_zid52_i64", "NewSessReq_zid53_ptr", "NewSessReply_zid54_ptr", "DupDetected_zid55_boo", "MinSessSerialWaiting_zid56_i64", "EndSessReq_SessionID_zid57_str", "HighestSerialSeenFromClient_zid58_i64", "StateSnapshot_zid59_ptr", "KeyEndx_zid60_rct", "ScanDescend_zid61_boo", "KeyValRangeScan_zid62_ptr", "UserDefinedOpCode_zid63_i64", "WaitLeaderDeadline_zid64_tim", "ForceChangeMC_zid65_boo", "LeaseRequestDur_zid66_dur", "Leasor_zid67_str", "LeaseUntilTm_zid68_tim", "LeaseEpoch_zid69_i64", "LeaseWriteRaftLogIndex_zid70_i64", "LeasorPeerID_zid71_str", "LeaseAutoDel_zid72_boo", "RaftLogEntryTm_zid73_tim", "OldVersionCAS_zid74_i64", "VersionRead_zid75_i64", "Batch_zid76_slc", "PrevLeaseVal_zid77_rct", "PrevLeaseVtype_zid78_str", "OldLeaseEpochCAS_zid79_i64", "LeaseEpochT0_zid80_tim", "CurValOnFailedWrite_zid81_rct", "LeaseClockDriftBound_zid82_dur", "HasLeaseClockDriftBound_zid83_boo", "Recursive_zid84_boo", "", ""}
 
-var decodeMsgFieldSkip272zgensym_8df0a91a1f250219_273 = []bool{false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, true, true}
+var decodeMsgFieldSkip272zgensym_8df0a91a1f250219_273 = []bool{false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, true, true}
 
 // fieldsNotEmpty supports omitempty tags
 func (z *Ticket) fieldsNotEmpty(isempty []bool) uint32 {
 	if len(isempty) == 0 {
-		return 84
+		return 85
 	}
-	var fieldsInUse uint32 = 84
+	var fieldsInUse uint32 = 85
 	isempty[0] = (z.TSN == 0) // number, omitempty
 	if isempty[0] {
 		fieldsInUse--
@@ -21037,7 +21043,7 @@ func (z *Ticket) fieldsNotEmpty(isempty []bool) uint32 {
 	if isempty[4] {
 		fieldsInUse--
 	}
-	isempty[5] = (len(z.Table) == 0) // string, omitempty
+	isempty[5] = (len(z.Path) == 0) // string, omitempty
 	if isempty[5] {
 		fieldsInUse--
 	}
@@ -21053,7 +21059,7 @@ func (z *Ticket) fieldsNotEmpty(isempty []bool) uint32 {
 	if isempty[8] {
 		fieldsInUse--
 	}
-	isempty[9] = (len(z.NewTableName) == 0) // string, omitempty
+	isempty[9] = (len(z.NewPath) == 0) // string, omitempty
 	if isempty[9] {
 		fieldsInUse--
 	}
@@ -21353,6 +21359,10 @@ func (z *Ticket) fieldsNotEmpty(isempty []bool) uint32 {
 	if isempty[83] {
 		fieldsInUse--
 	}
+	isempty[84] = (!z.Recursive) // bool, omitempty
+	if isempty[84] {
+		fieldsInUse--
+	}
 
 	return fieldsInUse
 }
@@ -21364,7 +21374,7 @@ func (z *Ticket) EncodeMsg(en *msgp.Writer) (err error) {
 	}
 
 	// honor the omitempty tags
-	var empty_zgensym_8df0a91a1f250219_287 [86]bool
+	var empty_zgensym_8df0a91a1f250219_287 [87]bool
 	fieldsInUse_zgensym_8df0a91a1f250219_288 := z.fieldsNotEmpty(empty_zgensym_8df0a91a1f250219_287[:])
 
 	// map header
@@ -21444,12 +21454,12 @@ func (z *Ticket) EncodeMsg(en *msgp.Writer) (err error) {
 	}
 
 	if !empty_zgensym_8df0a91a1f250219_287[5] {
-		// write "Table_zid05_rct"
-		err = en.Append(0xaf, 0x54, 0x61, 0x62, 0x6c, 0x65, 0x5f, 0x7a, 0x69, 0x64, 0x30, 0x35, 0x5f, 0x72, 0x63, 0x74)
+		// write "Path_zid05_rct"
+		err = en.Append(0xae, 0x50, 0x61, 0x74, 0x68, 0x5f, 0x7a, 0x69, 0x64, 0x30, 0x35, 0x5f, 0x72, 0x63, 0x74)
 		if err != nil {
 			return err
 		}
-		err = en.WriteString(string(z.Table))
+		err = en.WriteString(string(z.Path))
 		if err != nil {
 			return
 		}
@@ -21492,12 +21502,12 @@ func (z *Ticket) EncodeMsg(en *msgp.Writer) (err error) {
 	}
 
 	if !empty_zgensym_8df0a91a1f250219_287[9] {
-		// write "NewTableName_zid09_rct"
-		err = en.Append(0xb6, 0x4e, 0x65, 0x77, 0x54, 0x61, 0x62, 0x6c, 0x65, 0x4e, 0x61, 0x6d, 0x65, 0x5f, 0x7a, 0x69, 0x64, 0x30, 0x39, 0x5f, 0x72, 0x63, 0x74)
+		// write "NewPath_zid09_rct"
+		err = en.Append(0xb1, 0x4e, 0x65, 0x77, 0x50, 0x61, 0x74, 0x68, 0x5f, 0x7a, 0x69, 0x64, 0x30, 0x39, 0x5f, 0x72, 0x63, 0x74)
 		if err != nil {
 			return err
 		}
-		err = en.WriteString(string(z.NewTableName))
+		err = en.WriteString(string(z.NewPath))
 		if err != nil {
 			return
 		}
@@ -22460,6 +22470,18 @@ func (z *Ticket) EncodeMsg(en *msgp.Writer) (err error) {
 		}
 	}
 
+	if !empty_zgensym_8df0a91a1f250219_287[84] {
+		// write "Recursive_zid84_boo"
+		err = en.Append(0xb3, 0x52, 0x65, 0x63, 0x75, 0x72, 0x73, 0x69, 0x76, 0x65, 0x5f, 0x7a, 0x69, 0x64, 0x38, 0x34, 0x5f, 0x62, 0x6f, 0x6f)
+		if err != nil {
+			return err
+		}
+		err = en.WriteBool(z.Recursive)
+		if err != nil {
+			return
+		}
+	}
+
 	return
 }
 
@@ -22472,7 +22494,7 @@ func (z *Ticket) MarshalMsg(b []byte) (o []byte, err error) {
 	o = msgp.Require(b, z.Msgsize())
 
 	// honor the omitempty tags
-	var empty [86]bool
+	var empty [87]bool
 	fieldsInUse := z.fieldsNotEmpty(empty[:])
 	o = msgp.AppendMapHeader(o, fieldsInUse)
 
@@ -22507,9 +22529,9 @@ func (z *Ticket) MarshalMsg(b []byte) (o []byte, err error) {
 	}
 
 	if !empty[5] {
-		// string "Table_zid05_rct"
-		o = append(o, 0xaf, 0x54, 0x61, 0x62, 0x6c, 0x65, 0x5f, 0x7a, 0x69, 0x64, 0x30, 0x35, 0x5f, 0x72, 0x63, 0x74)
-		o = msgp.AppendString(o, string(z.Table))
+		// string "Path_zid05_rct"
+		o = append(o, 0xae, 0x50, 0x61, 0x74, 0x68, 0x5f, 0x7a, 0x69, 0x64, 0x30, 0x35, 0x5f, 0x72, 0x63, 0x74)
+		o = msgp.AppendString(o, string(z.Path))
 	}
 
 	if !empty[6] {
@@ -22531,9 +22553,9 @@ func (z *Ticket) MarshalMsg(b []byte) (o []byte, err error) {
 	}
 
 	if !empty[9] {
-		// string "NewTableName_zid09_rct"
-		o = append(o, 0xb6, 0x4e, 0x65, 0x77, 0x54, 0x61, 0x62, 0x6c, 0x65, 0x4e, 0x61, 0x6d, 0x65, 0x5f, 0x7a, 0x69, 0x64, 0x30, 0x39, 0x5f, 0x72, 0x63, 0x74)
-		o = msgp.AppendString(o, string(z.NewTableName))
+		// string "NewPath_zid09_rct"
+		o = append(o, 0xb1, 0x4e, 0x65, 0x77, 0x50, 0x61, 0x74, 0x68, 0x5f, 0x7a, 0x69, 0x64, 0x30, 0x39, 0x5f, 0x72, 0x63, 0x74)
+		o = msgp.AppendString(o, string(z.NewPath))
 	}
 
 	if !empty[10] {
@@ -23060,6 +23082,12 @@ func (z *Ticket) MarshalMsg(b []byte) (o []byte, err error) {
 		o = msgp.AppendBool(o, z.HasLeaseClockDriftBound)
 	}
 
+	if !empty[84] {
+		// string "Recursive_zid84_boo"
+		o = append(o, 0xb3, 0x52, 0x65, 0x63, 0x75, 0x72, 0x73, 0x69, 0x76, 0x65, 0x5f, 0x7a, 0x69, 0x64, 0x38, 0x34, 0x5f, 0x62, 0x6f, 0x6f)
+		o = msgp.AppendBool(o, z.Recursive)
+	}
+
 	return
 }
 
@@ -23078,7 +23106,7 @@ func (z *Ticket) UnmarshalMsgWithCfg(bts []byte, cfg *msgp.RuntimeConfig) (o []b
 
 	var field []byte
 	_ = field
-	const maxFields289zgensym_8df0a91a1f250219_290 = 86
+	const maxFields289zgensym_8df0a91a1f250219_290 = 87
 
 	// -- templateUnmarshalMsg starts here--
 	var totalEncodedFields289zgensym_8df0a91a1f250219_290 uint32
@@ -23185,7 +23213,7 @@ doneWithStruct289zgensym_8df0a91a1f250219_290:
 				}
 				z.Val = Val(zgensym_8df0a91a1f250219_293)
 			}
-		case "Table_zid05_rct":
+		case "Path_zid05_rct":
 			found289zgensym_8df0a91a1f250219_290[5] = true
 			{
 				var zgensym_8df0a91a1f250219_294 string
@@ -23194,7 +23222,7 @@ doneWithStruct289zgensym_8df0a91a1f250219_290:
 				if err != nil {
 					return
 				}
-				z.Table = Key(zgensym_8df0a91a1f250219_294)
+				z.Path = Key(zgensym_8df0a91a1f250219_294)
 			}
 		case "OldVal_zid06_rct":
 			found289zgensym_8df0a91a1f250219_290[6] = true
@@ -23245,7 +23273,7 @@ doneWithStruct289zgensym_8df0a91a1f250219_290:
 				}
 				z.CASRejectedBecauseCurVal = Val(zgensym_8df0a91a1f250219_296)
 			}
-		case "NewTableName_zid09_rct":
+		case "NewPath_zid09_rct":
 			found289zgensym_8df0a91a1f250219_290[9] = true
 			{
 				var zgensym_8df0a91a1f250219_297 string
@@ -23254,7 +23282,7 @@ doneWithStruct289zgensym_8df0a91a1f250219_290:
 				if err != nil {
 					return
 				}
-				z.NewTableName = Key(zgensym_8df0a91a1f250219_297)
+				z.NewPath = Key(zgensym_8df0a91a1f250219_297)
 			}
 		case "Vtype_zid10_str":
 			found289zgensym_8df0a91a1f250219_290[10] = true
@@ -23992,6 +24020,13 @@ doneWithStruct289zgensym_8df0a91a1f250219_290:
 			if err != nil {
 				return
 			}
+		case "Recursive_zid84_boo":
+			found289zgensym_8df0a91a1f250219_290[84] = true
+			z.Recursive, bts, err = nbs.ReadBoolBytes(bts)
+
+			if err != nil {
+				return
+			}
 		default:
 			bts, err = msgp.Skip(bts)
 			if err != nil {
@@ -24015,13 +24050,13 @@ doneWithStruct289zgensym_8df0a91a1f250219_290:
 }
 
 // fields of Ticket
-var unmarshalMsgFieldOrder289zgensym_8df0a91a1f250219_290 = []string{"TSN_zid00_i64", "T0_zid01_tim", "CreateHLC_zid02_rct", "Key_zid03_rct", "Val_zid04_rct", "Table_zid05_rct", "OldVal_zid06_rct", "CASwapped_zid07_boo", "CASRejectedBecauseCurVal_zid08_rct", "NewTableName_zid09_rct", "Vtype_zid10_str", "FromID_zid11_str", "FromName_zid12_str", "ClusterID_zid13_str", "Errs_zid14_str", "TicketID_zid15_str", "Op_zid16_rct", "LogIndex_zid17_i64", "Term_zid18_i64", "Desc_zid19_str", "Committed_zid20_boo", "Applied_zid21_boo", "ClientAcked_zid22_boo", "AsOfLogIndex_zid23_i64", "LeaderID_zid24_str", "LeaderName_zid25_str", "LeaderURL_zid26_str", "LeaderStampSN_zid27_i64", "SessionID_zid28_str", "SessionSerial_zid29_i64", "SessionLastKnownIndex_zid30_i64", "Stage_zid31_str", "DoneClosedOnPeerID_zid32_str", "AddPeerName_zid33_str", "AddPeerID_zid34_str", "AddPeerServiceName_zid35_str", "AddPeerServiceNameVersion_zid36_str", "AddPeerBaseServerHostPort_zid37_str", "RemovePeerName_zid38_str", "RemovePeerID_zid39_str", "RemovePeerServiceName_zid40_str", "RemovePeerServiceNameVersion_zid41_str", "RemovePeerBaseServerHostPort_zid42_str", "GuessLeaderURL_zid43_str", "Insp_zid44_ptr", "MC_zid45_ptr", "LeaderGotTicketTm_zid46_tim", "LeaderLocalReadGoodUntil_zid47_tim", "LeaderLocalReadAtTm_zid48_tim", "LeaderLocalReadHLC_zid49_rct", "ClientLocalSubmitTm_zid50_tim", "ClientLocalResponseTm_zid51_tim", "ClientHighestLogIndexSeen_zid52_i64", "NewSessReq_zid53_ptr", "NewSessReply_zid54_ptr", "DupDetected_zid55_boo", "MinSessSerialWaiting_zid56_i64", "EndSessReq_SessionID_zid57_str", "HighestSerialSeenFromClient_zid58_i64", "StateSnapshot_zid59_ptr", "KeyEndx_zid60_rct", "ScanDescend_zid61_boo", "KeyValRangeScan_zid62_ptr", "UserDefinedOpCode_zid63_i64", "WaitLeaderDeadline_zid64_tim", "ForceChangeMC_zid65_boo", "LeaseRequestDur_zid66_dur", "Leasor_zid67_str", "LeaseUntilTm_zid68_tim", "LeaseEpoch_zid69_i64", "LeaseWriteRaftLogIndex_zid70_i64", "LeasorPeerID_zid71_str", "LeaseAutoDel_zid72_boo", "RaftLogEntryTm_zid73_tim", "OldVersionCAS_zid74_i64", "VersionRead_zid75_i64", "Batch_zid76_slc", "PrevLeaseVal_zid77_rct", "PrevLeaseVtype_zid78_str", "OldLeaseEpochCAS_zid79_i64", "LeaseEpochT0_zid80_tim", "CurValOnFailedWrite_zid81_rct", "LeaseClockDriftBound_zid82_dur", "HasLeaseClockDriftBound_zid83_boo", "", ""}
+var unmarshalMsgFieldOrder289zgensym_8df0a91a1f250219_290 = []string{"TSN_zid00_i64", "T0_zid01_tim", "CreateHLC_zid02_rct", "Key_zid03_rct", "Val_zid04_rct", "Path_zid05_rct", "OldVal_zid06_rct", "CASwapped_zid07_boo", "CASRejectedBecauseCurVal_zid08_rct", "NewPath_zid09_rct", "Vtype_zid10_str", "FromID_zid11_str", "FromName_zid12_str", "ClusterID_zid13_str", "Errs_zid14_str", "TicketID_zid15_str", "Op_zid16_rct", "LogIndex_zid17_i64", "Term_zid18_i64", "Desc_zid19_str", "Committed_zid20_boo", "Applied_zid21_boo", "ClientAcked_zid22_boo", "AsOfLogIndex_zid23_i64", "LeaderID_zid24_str", "LeaderName_zid25_str", "LeaderURL_zid26_str", "LeaderStampSN_zid27_i64", "SessionID_zid28_str", "SessionSerial_zid29_i64", "SessionLastKnownIndex_zid30_i64", "Stage_zid31_str", "DoneClosedOnPeerID_zid32_str", "AddPeerName_zid33_str", "AddPeerID_zid34_str", "AddPeerServiceName_zid35_str", "AddPeerServiceNameVersion_zid36_str", "AddPeerBaseServerHostPort_zid37_str", "RemovePeerName_zid38_str", "RemovePeerID_zid39_str", "RemovePeerServiceName_zid40_str", "RemovePeerServiceNameVersion_zid41_str", "RemovePeerBaseServerHostPort_zid42_str", "GuessLeaderURL_zid43_str", "Insp_zid44_ptr", "MC_zid45_ptr", "LeaderGotTicketTm_zid46_tim", "LeaderLocalReadGoodUntil_zid47_tim", "LeaderLocalReadAtTm_zid48_tim", "LeaderLocalReadHLC_zid49_rct", "ClientLocalSubmitTm_zid50_tim", "ClientLocalResponseTm_zid51_tim", "ClientHighestLogIndexSeen_zid52_i64", "NewSessReq_zid53_ptr", "NewSessReply_zid54_ptr", "DupDetected_zid55_boo", "MinSessSerialWaiting_zid56_i64", "EndSessReq_SessionID_zid57_str", "HighestSerialSeenFromClient_zid58_i64", "StateSnapshot_zid59_ptr", "KeyEndx_zid60_rct", "ScanDescend_zid61_boo", "KeyValRangeScan_zid62_ptr", "UserDefinedOpCode_zid63_i64", "WaitLeaderDeadline_zid64_tim", "ForceChangeMC_zid65_boo", "LeaseRequestDur_zid66_dur", "Leasor_zid67_str", "LeaseUntilTm_zid68_tim", "LeaseEpoch_zid69_i64", "LeaseWriteRaftLogIndex_zid70_i64", "LeasorPeerID_zid71_str", "LeaseAutoDel_zid72_boo", "RaftLogEntryTm_zid73_tim", "OldVersionCAS_zid74_i64", "VersionRead_zid75_i64", "Batch_zid76_slc", "PrevLeaseVal_zid77_rct", "PrevLeaseVtype_zid78_str", "OldLeaseEpochCAS_zid79_i64", "LeaseEpochT0_zid80_tim", "CurValOnFailedWrite_zid81_rct", "LeaseClockDriftBound_zid82_dur", "HasLeaseClockDriftBound_zid83_boo", "Recursive_zid84_boo", "", ""}
 
-var unmarshalMsgFieldSkip289zgensym_8df0a91a1f250219_290 = []bool{false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, true, true}
+var unmarshalMsgFieldSkip289zgensym_8df0a91a1f250219_290 = []bool{false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, true, true}
 
 // Msgsize returns an upper bound estimate of the number of bytes occupied by the serialized message
 func (z *Ticket) Msgsize() (s int) {
-	s = 3 + 14 + msgp.Int64Size + 13 + msgp.TimeSize + 20 + msgp.Int64Size + 14 + msgp.StringPrefixSize + len(string(z.Key)) + 14 + msgp.BytesPrefixSize + len([]byte(z.Val)) + 16 + msgp.StringPrefixSize + len(string(z.Table)) + 17 + msgp.BytesPrefixSize + len([]byte(z.OldVal)) + 20 + msgp.BoolSize + 36 + msgp.BytesPrefixSize + len([]byte(z.CASRejectedBecauseCurVal)) + 23 + msgp.StringPrefixSize + len(string(z.NewTableName)) + 16 + msgp.StringPrefixSize + len(z.Vtype) + 17 + msgp.StringPrefixSize + len(z.FromID) + 19 + msgp.StringPrefixSize + len(z.FromName) + 20 + msgp.StringPrefixSize + len(z.ClusterID) + 15 + msgp.StringPrefixSize + len(z.Errs) + 19 + msgp.StringPrefixSize + len(z.TicketID) + 13 + msgp.Int64Size + 19 + msgp.Int64Size + 15 + msgp.Int64Size + 15 + msgp.StringPrefixSize + len(z.Desc) + 20 + msgp.BoolSize + 18 + msgp.BoolSize + 22 + msgp.BoolSize + 23 + msgp.Int64Size + 19 + msgp.StringPrefixSize + len(z.LeaderID) + 21 + msgp.StringPrefixSize + len(z.LeaderName) + 20 + msgp.StringPrefixSize + len(z.LeaderURL) + 24 + msgp.Int64Size + 20 + msgp.StringPrefixSize + len(z.SessionID) + 24 + msgp.Int64Size + 32 + msgp.Int64Size + 16 + msgp.StringPrefixSize + len(z.Stage) + 29 + msgp.StringPrefixSize + len(z.DoneClosedOnPeerID) + 22 + msgp.StringPrefixSize + len(z.AddPeerName) + 20 + msgp.StringPrefixSize + len(z.AddPeerID) + 29 + msgp.StringPrefixSize + len(z.AddPeerServiceName) + 37 + msgp.StringPrefixSize + len(z.AddPeerServiceNameVersion) + 37 + msgp.StringPrefixSize + len(z.AddPeerBaseServerHostPort) + 25 + msgp.StringPrefixSize + len(z.RemovePeerName) + 23 + msgp.StringPrefixSize + len(z.RemovePeerID) + 32 + msgp.StringPrefixSize + len(z.RemovePeerServiceName) + 40 + msgp.StringPrefixSize + len(z.RemovePeerServiceNameVersion) + 40 + msgp.StringPrefixSize + len(z.RemovePeerBaseServerHostPort) + 25 + msgp.StringPrefixSize + len(z.GuessLeaderURL) + 15
+	s = 3 + 14 + msgp.Int64Size + 13 + msgp.TimeSize + 20 + msgp.Int64Size + 14 + msgp.StringPrefixSize + len(string(z.Key)) + 14 + msgp.BytesPrefixSize + len([]byte(z.Val)) + 15 + msgp.StringPrefixSize + len(string(z.Path)) + 17 + msgp.BytesPrefixSize + len([]byte(z.OldVal)) + 20 + msgp.BoolSize + 36 + msgp.BytesPrefixSize + len([]byte(z.CASRejectedBecauseCurVal)) + 18 + msgp.StringPrefixSize + len(string(z.NewPath)) + 16 + msgp.StringPrefixSize + len(z.Vtype) + 17 + msgp.StringPrefixSize + len(z.FromID) + 19 + msgp.StringPrefixSize + len(z.FromName) + 20 + msgp.StringPrefixSize + len(z.ClusterID) + 15 + msgp.StringPrefixSize + len(z.Errs) + 19 + msgp.StringPrefixSize + len(z.TicketID) + 13 + msgp.Int64Size + 19 + msgp.Int64Size + 15 + msgp.Int64Size + 15 + msgp.StringPrefixSize + len(z.Desc) + 20 + msgp.BoolSize + 18 + msgp.BoolSize + 22 + msgp.BoolSize + 23 + msgp.Int64Size + 19 + msgp.StringPrefixSize + len(z.LeaderID) + 21 + msgp.StringPrefixSize + len(z.LeaderName) + 20 + msgp.StringPrefixSize + len(z.LeaderURL) + 24 + msgp.Int64Size + 20 + msgp.StringPrefixSize + len(z.SessionID) + 24 + msgp.Int64Size + 32 + msgp.Int64Size + 16 + msgp.StringPrefixSize + len(z.Stage) + 29 + msgp.StringPrefixSize + len(z.DoneClosedOnPeerID) + 22 + msgp.StringPrefixSize + len(z.AddPeerName) + 20 + msgp.StringPrefixSize + len(z.AddPeerID) + 29 + msgp.StringPrefixSize + len(z.AddPeerServiceName) + 37 + msgp.StringPrefixSize + len(z.AddPeerServiceNameVersion) + 37 + msgp.StringPrefixSize + len(z.AddPeerBaseServerHostPort) + 25 + msgp.StringPrefixSize + len(z.RemovePeerName) + 23 + msgp.StringPrefixSize + len(z.RemovePeerID) + 32 + msgp.StringPrefixSize + len(z.RemovePeerServiceName) + 40 + msgp.StringPrefixSize + len(z.RemovePeerServiceNameVersion) + 40 + msgp.StringPrefixSize + len(z.RemovePeerBaseServerHostPort) + 25 + msgp.StringPrefixSize + len(z.GuessLeaderURL) + 15
 	if z.Insp == nil {
 		s += msgp.NilSize
 	} else {
@@ -24065,7 +24100,7 @@ func (z *Ticket) Msgsize() (s int) {
 			s += z.Batch[zgensym_8df0a91a1f250219_271].Msgsize()
 		}
 	}
-	s += 23 + msgp.BytesPrefixSize + len([]byte(z.PrevLeaseVal)) + 25 + msgp.StringPrefixSize + len(z.PrevLeaseVtype) + 27 + msgp.Int64Size + 23 + msgp.TimeSize + 30 + msgp.BytesPrefixSize + len([]byte(z.CurValOnFailedWrite)) + 31 + msgp.DurationSize + 35 + msgp.BoolSize
+	s += 23 + msgp.BytesPrefixSize + len([]byte(z.PrevLeaseVal)) + 25 + msgp.StringPrefixSize + len(z.PrevLeaseVtype) + 27 + msgp.Int64Size + 23 + msgp.TimeSize + 30 + msgp.BytesPrefixSize + len([]byte(z.CurValOnFailedWrite)) + 31 + msgp.DurationSize + 35 + msgp.BoolSize + 20 + msgp.BoolSize
 	return
 }
 func (z *Ticket) Gstring() (r string) {
@@ -24075,11 +24110,11 @@ func (z *Ticket) Gstring() (r string) {
 	r += fmt.Sprintf("                   CreateHLC: %v,\n", z.CreateHLC)
 	r += fmt.Sprintf("                         Key: %v,\n", z.Key)
 	r += fmt.Sprintf("                         Val: %v,\n", z.Val)
-	r += fmt.Sprintf("                       Table: %v,\n", z.Table)
+	r += fmt.Sprintf("                        Path: %v,\n", z.Path)
 	r += fmt.Sprintf("                      OldVal: %v,\n", z.OldVal)
 	r += fmt.Sprintf("                   CASwapped: %v,\n", z.CASwapped)
 	r += fmt.Sprintf("    CASRejectedBecauseCurVal: %v,\n", z.CASRejectedBecauseCurVal)
-	r += fmt.Sprintf("                NewTableName: %v,\n", z.NewTableName)
+	r += fmt.Sprintf("                     NewPath: %v,\n", z.NewPath)
 	r += fmt.Sprintf("                       Vtype: \"%v\",\n", z.Vtype)
 	r += fmt.Sprintf("                      FromID: \"%v\",\n", z.FromID)
 	r += fmt.Sprintf("                    FromName: \"%v\",\n", z.FromName)
@@ -24154,6 +24189,7 @@ func (z *Ticket) Gstring() (r string) {
 	r += fmt.Sprintf("         CurValOnFailedWrite: %v,\n", z.CurValOnFailedWrite)
 	r += fmt.Sprintf("        LeaseClockDriftBound: %v,\n", z.LeaseClockDriftBound)
 	r += fmt.Sprintf("     HasLeaseClockDriftBound: %v,\n", z.HasLeaseClockDriftBound)
+	r += fmt.Sprintf("                   Recursive: %v,\n", z.Recursive)
 	r += "}\n"
 	return
 }

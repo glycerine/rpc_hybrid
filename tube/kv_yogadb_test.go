@@ -11,7 +11,7 @@ func TestKVStoreYogaDBBasicAndRename(t *testing.T) {
 	store := newKVStore()
 	defer store.Close()
 
-	if err := store.MakeTable("alpha"); err != nil {
+	if err := store.MakeDir("alpha"); err != nil {
 		t.Fatal(err)
 	}
 	leaf := leased.NewLeaf("key1", []byte("value1"), "bytes")
@@ -28,7 +28,7 @@ func TestKVStoreYogaDBBasicAndRename(t *testing.T) {
 		t.Fatalf("unexpected leaf after put: %#v", got)
 	}
 
-	if err := store.RenameTable("alpha", "beta"); err != nil {
+	if err := store.MoveDir("alpha", "beta"); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := store.GetLeaf("alpha", "key1", false); err != ErrKeyNotFound {
@@ -73,8 +73,8 @@ func TestKVStoreYogaDBSnapshotClone(t *testing.T) {
 	if !clone.SnapshotValid {
 		t.Fatalf("expected clone to keep portable snapshot fields")
 	}
-	if len(clone.LeafTables) != len(clone.Leafz) {
-		t.Fatalf("leaf table count mismatch: %d table names for %d leaves", len(clone.LeafTables), len(clone.Leafz))
+	if len(clone.Rows) != 4 { // two directory markers, two leaves
+		t.Fatalf("clone image has %d rows; want 4", len(clone.Rows))
 	}
 	for _, tc := range []struct {
 		table Key
@@ -92,4 +92,16 @@ func TestKVStoreYogaDBSnapshotClone(t *testing.T) {
 			t.Fatalf("clone %q:%q value = %q, want %q", tc.table, tc.key, got.Value, tc.want)
 		}
 	}
+}
+
+// rootDirNames lists the names of the root's child directories.
+func (s *KVStore) rootDirNames() (names []Key, err error) {
+	scan, err := s.ListDir("")
+	if err != nil {
+		return nil, err
+	}
+	for name := range scan.Ascend() {
+		names = append(names, name)
+	}
+	return names, nil
 }

@@ -1334,7 +1334,7 @@ s.nextElection='%v' < shouldHaveElectTO '%v'`,
 			//s.checkCoordOrFollowerFailed()
 
 		case tkt := <-s.writeReqCh:
-			// WRITE, DELETE_TABLE, MAKE_TABLE, RENAME_TABLE,
+			// WRITE, DELETE_DIR, MAKE_DIR, MOVE_DIR,
 			// CAS, ADD_SHADOW_NON_VOTING, REMOVE_SHADOW_NON_VOTING,
 			// are all submitted here.
 			s.countWriteCh++
@@ -5513,13 +5513,13 @@ type Ticket struct {
 
 	Key                 Key `zid:"3"`
 	Val                 Val `zid:"4"` // Read/Write. For CAS: new value.
-	Table               Key `zid:"5"` // like a database table, a namespace.
+	Path                Key `zid:"5"` // the directory: path text, see ParsePath.
 	OldVal              Val `zid:"6"` // For CAS: (input) old value (tested for).
 	CurValOnFailedWrite Val `zid:"81"`
 
 	CASwapped                bool   `zid:"7"`
 	CASRejectedBecauseCurVal Val    `zid:"8"`
-	NewTableName             Key    `zid:"9"`
+	NewPath                  Key    `zid:"9"` // MOVE_DIR's destination path text.
 	Vtype                    string `zid:"10"`
 
 	FromID    string `zid:"11"`
@@ -5645,6 +5645,7 @@ type Ticket struct {
 
 	// key range scan input
 	KeyEndx     Key  `zid:"60"`
+	Recursive   bool `zid:"84"` // DELETE_DIR: delete the whole subtree.
 	ScanDescend bool `zid:"61"` // default ascending
 	// key range scan output
 	KeyValRangeScan *KVScan `zid:"62"`
@@ -5725,9 +5726,9 @@ const (
 	DELETE_KEY        TicketOp = 9
 	SHOW_KEYS         TicketOp = 10
 	CAS               TicketOp = 11 // Compare-And-Swap
-	MAKE_TABLE        TicketOp = 12
-	DELETE_TABLE      TicketOp = 13
-	RENAME_TABLE      TicketOp = 14
+	MAKE_DIR          TicketOp = 12
+	DELETE_DIR        TicketOp = 13
+	MOVE_DIR          TicketOp = 14
 	READ_KEYRANGE     TicketOp = 15
 	READ_PREFIX_RANGE TicketOp = 16
 
@@ -5735,6 +5736,8 @@ const (
 	REMOVE_SHADOW_NON_VOTING TicketOp = 18
 
 	USER_DEFINED_FSM_OP TicketOp = 19
+
+	LIST_DIR TicketOp = 20 // the child directories of Path; a read.
 )
 
 func (t TicketOp) String() (r string) {
@@ -5763,12 +5766,14 @@ func (t TicketOp) String() (r string) {
 		return "SHOW_KEYS"
 	case CAS:
 		return "CAS"
-	case MAKE_TABLE:
-		return "MAKE_TABLE"
-	case DELETE_TABLE:
-		return "DELETE_TABLE"
-	case RENAME_TABLE:
-		return "RENAME_TABLE"
+	case MAKE_DIR:
+		return "MAKE_DIR"
+	case DELETE_DIR:
+		return "DELETE_DIR"
+	case MOVE_DIR:
+		return "MOVE_DIR"
+	case LIST_DIR:
+		return "LIST_DIR"
 	case READ_KEYRANGE:
 		return "READ_KEYRANGE"
 	case READ_PREFIX_RANGE:
@@ -6077,7 +6082,7 @@ func (t *Ticket) Short() string {
 
 func (s *TubeNode) NewTicket(
 	desc string,
-	table Key,
+	path Key,
 	key Key,
 	val Val,
 	fromID string,
@@ -6095,7 +6100,7 @@ func (s *TubeNode) NewTicket(
 		T0:           t0, // for gc of abandonded tickets.
 		CreateHLC:    hlc,
 		Op:           op,
-		Table:        table,
+		Path:         path,
 		Key:          key,
 		Val:          val,
 		Done:         idem.NewIdemCloseChan(),
@@ -10930,16 +10935,16 @@ func (s *TubeNode) commitWhatWeCan(calledOnLeader bool) (saved bool) {
 			s.doCAS(tkt)
 			tkt.Applied = true
 
-		case MAKE_TABLE:
-			s.doMakeTable(tkt)
+		case MAKE_DIR:
+			s.doMakeDir(tkt)
 			tkt.Applied = true
 
-		case DELETE_TABLE:
-			s.doDeleteTable(tkt)
+		case DELETE_DIR:
+			s.doDeleteDir(tkt)
 			tkt.Applied = true
 
-		case RENAME_TABLE:
-			s.doRenameTable(tkt)
+		case MOVE_DIR:
+			s.doMoveDir(tkt)
 			tkt.Applied = true
 
 		case DELETE_KEY:
@@ -10948,6 +10953,10 @@ func (s *TubeNode) commitWhatWeCan(calledOnLeader bool) (saved bool) {
 
 		case SHOW_KEYS:
 			s.doShowKeys(tkt)
+			tkt.Applied = true
+
+		case LIST_DIR:
+			s.doListDir(tkt)
 			tkt.Applied = true
 
 		case READ:
@@ -11463,7 +11472,7 @@ func (s *TubeNode) answerToQuestionTicket(answer, question *Ticket) {
 		question.CASwapped = answer.CASwapped
 		question.CASRejectedBecauseCurVal = answer.CASRejectedBecauseCurVal
 
-	case READ_KEYRANGE, READ_PREFIX_RANGE, SHOW_KEYS:
+	case READ_KEYRANGE, READ_PREFIX_RANGE, SHOW_KEYS, LIST_DIR:
 		question.KeyValRangeScan = answer.KeyValRangeScan
 	}
 	if question.Op != WRITE || answer.Err != nil {
@@ -12327,6 +12336,8 @@ func (s *TubeNode) leaderServedLocalRead(tkt *Ticket, isWriteCheckLease bool) bo
 		s.doReadKey(tkt)
 	case SHOW_KEYS:
 		s.doShowKeys(tkt)
+	case LIST_DIR:
+		s.doListDir(tkt)
 	case READ_KEYRANGE:
 		s.doReadKeyRange(tkt)
 	case READ_PREFIX_RANGE:
@@ -12402,7 +12413,7 @@ func (s *TubeNode) doCAS(tkt *Ticket) {
 		}
 	}
 
-	leaf, err := s.state.KVstore.GetLeaf(tkt.Table, tkt.Key, false)
+	leaf, err := s.state.KVstore.GetLeaf(tkt.Path, tkt.Key, false)
 	if err == ErrKeyNotFound {
 		if tkt.OldVersionCAS > 0 || tkt.OldLeaseEpochCAS > 0 {
 			tkt.Err = ErrKeyNotFound
@@ -12430,7 +12441,7 @@ func (s *TubeNode) doCAS(tkt *Ticket) {
 	amLeasor := leaseInForce && (leaf.Leasor == tkt.Leasor)
 	//vv("hasLease = %v; leaseInForce = %v; amLeasor = %v", hasLease, leaseInForce, amLeasor) // false, false
 	if leaseInForce && !amLeasor {
-		tkt.Err = fmt.Errorf(rejectedWritePrefix+" to leased key CAS. table='%v'; key='%v'; current leasor='%v'; leasedUntilTm='%v'; LeaseEpoch='%v'; rejecting attempted tkt.Leasor='%v' at tkt.RaftLogEntryTm='%v' (left on lease: '%v'); ClockDriftBound='%v'", tkt.Table, tkt.Key, leaf.Leasor, leaf.LeaseUntilTm.Format(rfc3339NanoNumericTZ0pad), leaf.LeaseEpoch, tkt.Leasor, tkt.RaftLogEntryTm.Format(rfc3339NanoNumericTZ0pad), leaf.LeaseUntilTm.Sub(tkt.RaftLogEntryTm), tkt.logClockDriftBound())
+		tkt.Err = fmt.Errorf(rejectedWritePrefix+" to leased key CAS. table='%v'; key='%v'; current leasor='%v'; leasedUntilTm='%v'; LeaseEpoch='%v'; rejecting attempted tkt.Leasor='%v' at tkt.RaftLogEntryTm='%v' (left on lease: '%v'); ClockDriftBound='%v'", tkt.Path, tkt.Key, leaf.Leasor, leaf.LeaseUntilTm.Format(rfc3339NanoNumericTZ0pad), leaf.LeaseEpoch, tkt.Leasor, tkt.RaftLogEntryTm.Format(rfc3339NanoNumericTZ0pad), leaf.LeaseUntilTm.Sub(tkt.RaftLogEntryTm), tkt.logClockDriftBound())
 
 		s.writeFailedSetCurrentVal(tkt, leaf, tkt.logClockDriftBound())
 		return
@@ -12490,7 +12501,7 @@ func (s *TubeNode) doCAS(tkt *Ticket) {
 
 		agree := bytes.Equal(curVal, tkt.OldVal)
 		//if agree {
-		//vv("%v cas: have curVal = '%v' for key='%v' from table '%v'; tkt.OldVal='%v'; will swap = %v (new val = '%v')", s.name, string(curVal), tkt.Key, tkt.Table, string(tkt.OldVal), agree, string(tkt.Val))
+		//vv("%v cas: have curVal = '%v' for key='%v' from table '%v'; tkt.OldVal='%v'; will swap = %v (new val = '%v')", s.name, string(curVal), tkt.Key, tkt.Path, string(tkt.OldVal), agree, string(tkt.Val))
 		//}
 		if !agree { // reject CAS
 			tkt.CASRejectedBecauseCurVal = append([]byte{}, curVal...)
@@ -12539,7 +12550,7 @@ func (s *TubeNode) doReadKey(tkt *Ticket) {
 		return
 	}
 	var leaf *leased.Leaf
-	leaf, tkt.Err = s.state.KVStoreReadLeaf(tkt, tkt.Table, tkt.Key)
+	leaf, tkt.Err = s.state.KVStoreReadLeaf(tkt, tkt.Path, tkt.Key)
 	if leaf == nil {
 		if tkt.Err == nil {
 			panicf("assert: tkt.Err must be set if no tkt.Err")
@@ -12566,7 +12577,7 @@ func (s *TubeNode) doReadKeyRange(tkt *Ticket) {
 		return
 	}
 	tkt.KeyValRangeScan, tkt.Err =
-		s.state.kvstoreRangeScan(tkt, tkt.Table, tkt.Key, tkt.KeyEndx, tkt.ScanDescend)
+		s.state.kvstoreRangeScan(tkt, tkt.Path, tkt.Key, tkt.KeyEndx, tkt.ScanDescend)
 }
 
 func (s *TubeNode) doReadPrefixRange(tkt *Ticket) {
@@ -12575,7 +12586,7 @@ func (s *TubeNode) doReadPrefixRange(tkt *Ticket) {
 		return
 	}
 	tkt.KeyValRangeScan, tkt.Err =
-		s.state.kvstorePrefixScan(tkt, tkt.Table, tkt.Key, tkt.ScanDescend)
+		s.state.kvstorePrefixScan(tkt, tkt.Path, tkt.Key, tkt.ScanDescend)
 }
 
 func (s *TubeNode) setConfigDefaultsIfZero() {
@@ -16759,7 +16770,7 @@ func (tkt *Ticket) takeCachedSessionResult(prior *Ticket) {
 
 	//switch prior.Op {
 	//case READ, READ_KEYRANGE, READ_PREFIX_RANGE, SHOW_KEYS, CAS, WRITE:
-	// why not DELETE_KEY, MAKE_TABLE, DELETE_TABLE, RENAME_TABLE too?
+	// why not DELETE_KEY, MAKE_DIR, DELETE_DIR, MOVE_DIR too?
 	// return the previous read, to preserve linz.
 
 	// READ and SHOW_KEYS, CAS and WRITE:
@@ -16806,7 +16817,7 @@ func (s *TubeNode) appliedSessionDuplicate(tkt *Ticket) (dup bool, prior *Ticket
 	}
 	switch tkt.Op {
 	case READ, WRITE, CAS, DELETE_KEY, READ_KEYRANGE, READ_PREFIX_RANGE,
-		MAKE_TABLE, DELETE_TABLE, RENAME_TABLE, SHOW_KEYS:
+		MAKE_DIR, DELETE_DIR, MOVE_DIR, SHOW_KEYS, LIST_DIR:
 	default:
 		return
 	}
@@ -16820,7 +16831,7 @@ func (s *TubeNode) appliedSessionDuplicate(tkt *Ticket) (dup bool, prior *Ticket
 		return true, p
 	}
 	switch tkt.Op {
-	case READ, READ_KEYRANGE, READ_PREFIX_RANGE, SHOW_KEYS:
+	case READ, READ_KEYRANGE, READ_PREFIX_RANGE, SHOW_KEYS, LIST_DIR:
 		// reads are idempotent; as at admission, only a
 		// cached result is replayed.
 		return
@@ -16840,7 +16851,7 @@ func (s *TubeNode) leaderDoneEarlyOnSessionStuff(tkt *Ticket) (doneEarly, needSa
 	}
 	switch tkt.Op {
 	case READ, WRITE, CAS, DELETE_KEY, READ_KEYRANGE, READ_PREFIX_RANGE,
-		MAKE_TABLE, DELETE_TABLE, RENAME_TABLE, SHOW_KEYS,
+		MAKE_DIR, DELETE_DIR, MOVE_DIR, SHOW_KEYS, LIST_DIR,
 		MEMBERSHIP_SET_UPDATE:
 		// check these below
 	default: // NOOP, MEMBERSHIP_*, SESS_*
@@ -16973,7 +16984,7 @@ func (s *TubeNode) leaderDoneEarlyOnSessionStuff(tkt *Ticket) (doneEarly, needSa
 	// smaller numbered WRITE ops; per
 	// https://martin.kleppmann.com/2016/02/08/how-to-do-distributed-locking.html
 	switch tkt.Op {
-	case READ, READ_KEYRANGE, READ_PREFIX_RANGE, SHOW_KEYS:
+	case READ, READ_KEYRANGE, READ_PREFIX_RANGE, SHOW_KEYS, LIST_DIR:
 		// reads are idempotent so no need to reject them.
 		// only need to analyze writes...
 	default:
@@ -17640,15 +17651,21 @@ func peerNamesAsString(peers map[string]*RaftNodeInfo) (r string) {
 // by dispatchAwaitingLeaderTickets(),
 // and by resubmitStalledTickets().
 // Calls s.replicateTicket(tkt) at the end.
-// validateTicketKeySizes reports whether tkt's table and key fit
-// the state store. The leader checks before replicating, so an
-// unstorable key never reaches the log.
+// validateTicketKeySizes reports whether tkt's paths parse, and its
+// path and key fit the state store. The leader checks before
+// replicating, so a bad path or an unstorable key never reaches the log.
 func (s *TubeNode) validateTicketKeySizes(tkt *Ticket) (err error) {
 	switch tkt.Op {
-	case WRITE, CAS, MAKE_TABLE:
-		err = keySizeError(tkt.Table, tkt.Key)
-	case RENAME_TABLE:
-		err = keySizeError(tkt.NewTableName, "")
+	case WRITE, CAS:
+		err = leafSizeError(tkt.Path, tkt.Key)
+	case MAKE_DIR:
+		err = dirSizeError(tkt.Path)
+	case MOVE_DIR:
+		if _, err = ParsePath(string(tkt.Path)); err == nil {
+			err = dirSizeError(tkt.NewPath)
+		}
+	case DELETE_DIR, DELETE_KEY, READ, SHOW_KEYS, LIST_DIR, READ_KEYRANGE, READ_PREFIX_RANGE:
+		_, err = ParsePath(string(tkt.Path))
 	}
 	if v, ok := err.(*parValidationError); ok {
 		return v.err
@@ -17687,7 +17704,7 @@ func (s *TubeNode) commandSpecificLocalActionsThenReplicateTicket(tkt *Ticket, f
 		s.changeMembership(tkt)
 		//vv("%v changeMembership finished, returning from commandSpecificLocalActionsThenReplicateTicket without doing replicateTicket().", s.me())
 		return
-	case READ, SHOW_KEYS, READ_KEYRANGE, READ_PREFIX_RANGE:
+	case READ, SHOW_KEYS, LIST_DIR, READ_KEYRANGE, READ_PREFIX_RANGE:
 		if s.leaderServedLocalRead(tkt, false) {
 			//vv("%v leaderServedLocalRead true, returning early! tkt='%v'", s.name, tkt.Short())
 			tkt.Stage += ":RedirectTicketToLeaderMsg_leaderServedLocalRead_true"

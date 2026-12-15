@@ -22,7 +22,7 @@ func TestTubeTableNames(t *testing.T) {
 		n := c.Nodes[leadi]
 		ctx := context.Background()
 		tables := func() []string {
-			tkt, err := n.ShowKeys(ctx, "", 0, nil)
+			tkt, err := n.ListDir(ctx, "", 0, nil)
 			if err = tktErr(tkt, err); err != nil {
 				t.Fatal(err)
 			}

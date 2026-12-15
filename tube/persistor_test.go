@@ -33,7 +33,7 @@ func Test301_raftStatePersistorSaveLoad(t *testing.T) {
 		versions = append(versions, state)
 
 		tkt := &Ticket{
-			Table:          "hello",
+			Path:           "hello",
 			Key:            "world",
 			Val:            Val("43"),
 			RaftLogEntryTm: time.Now(),

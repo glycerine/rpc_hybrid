@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"iter"
 	"sort"
-	"strings"
 	"time"
 
 	"github.com/glycerine/rpc_hybrid/tube/leased"
@@ -13,8 +12,6 @@ import (
 )
 
 //go:generate greenpack
-
-const kvCompositeSep = "\x00"
 
 // KVScan is the serializable result set returned by ShowKeys and range scans.
 type KVScan struct {
@@ -74,28 +71,32 @@ func (s *KVScan) Descend() iter.Seq2[Key, *leased.Leaf] {
 	}
 }
 
-type KVTable struct {
+// KVDir is a read-only view of one directory of a KVStore.
+type KVDir struct {
 	store *KVStore
-	name  Key
+	path  Path
 }
 
-func (s *KVTable) Len() int {
+// Path is the directory's path text.
+func (s *KVDir) Path() Key { return s.path.Text() }
+
+func (s *KVDir) Len() int {
 	if s == nil || s.store == nil {
 		return 0
 	}
-	scan, err := s.store.scanTable(s.name, "", "", false, false, nil)
+	scan, err := s.store.scanDirPath(s.path, "", "", false, false, nil)
 	if err != nil {
 		return 0
 	}
 	return scan.Size()
 }
 
-func (s *KVTable) All() iter.Seq2[Key, *leased.Leaf] {
+func (s *KVDir) All() iter.Seq2[Key, *leased.Leaf] {
 	return func(yield func(Key, *leased.Leaf) bool) {
 		if s == nil || s.store == nil {
 			return
 		}
-		scan, err := s.store.scanTable(s.name, "", "", false, false, nil)
+		scan, err := s.store.scanDirPath(s.path, "", "", false, false, nil)
 		if err != nil {
 			return
 		}
@@ -107,13 +108,25 @@ func (s *KVTable) All() iter.Seq2[Key, *leased.Leaf] {
 	}
 }
 
-func (s *KVTable) String() (r string) {
+func (s *KVDir) String() (r string) {
 	for k, lf := range s.All() {
 		r += fmt.Sprintf("%v : %v\n", k, string(lf.Value))
 	}
 	return
 }
 
+// KVRow is one raw row of the store: the portable snapshot image is the
+// store's rows in key order.
+type KVRow struct {
+	K string `zid:"0"`
+	V []byte `zid:"1"`
+}
+
+// KVStore is the replicated key-value state: a tree of directories,
+// each holding leaves (keys) and child directories. See KEYSPACE.md and
+// keypath.go for the row layout in yogadb.
+//
+// Every method names a directory by path text (see ParsePath).
 type KVStore struct {
 	db *yogadb.FlexDB `msg:"-"`
 	// sess is the session through which every call on db is made; use
@@ -134,12 +147,10 @@ type KVStore struct {
 	parFaultPath string                 `msg:"-"`
 	parFS        vfs.FS                 `msg:"-"` // Per-store backend fault injection; nil uses disk.
 
-	// Leafz/Tables are populated only for portable state snapshots. The live
-	// store is yogadb; ordinary persistor saves leave these empty.
-	Leafz         []*leased.Leaf `zid:"0"`
-	Tables        []Key          `zid:"1"`
-	SnapshotValid bool           `zid:"2"`
-	LeafTables    []Key          `zid:"3"`
+	// Rows is populated only for portable state snapshots. The live
+	// store is yogadb; ordinary persistor saves leave it empty.
+	Rows          []KVRow `zid:"0"`
+	SnapshotValid bool    `zid:"1"`
 }
 
 func newKVStore() (r *KVStore) {
@@ -170,9 +181,7 @@ func (s *KVStore) Open(path string, noDisk bool) error {
 	}
 	s.parAppReady = false
 	loadSnapshot := s.SnapshotValid
-	tables := cloneKeys(s.Tables)
-	leafTables := cloneKeys(s.LeafTables)
-	leafz := cloneLeaves(s.Leafz)
+	rows := cloneRows(s.Rows)
 
 	if s.db != nil {
 		s.handOff()
@@ -196,12 +205,10 @@ func (s *KVStore) Open(path string, noDisk bool) error {
 	s.path = path
 	s.noDisk = noDisk
 	if loadSnapshot {
-		if err := s.replaceWithSnapshot(tables, leafTables, leafz); err != nil {
+		if err := s.replaceWithSnapshot(rows); err != nil {
 			return err
 		}
-		s.Leafz = nil
-		s.Tables = nil
-		s.LeafTables = nil
+		s.Rows = nil
 		s.SnapshotValid = false
 	}
 	// The loading is done; whoever serves the store makes its own session.
@@ -231,13 +238,11 @@ func (s *KVStore) Attach(path string, noDisk bool) error {
 	if s.parFault != nil {
 		return ErrPARRecovering
 	}
-	tables, leafTables, leafz, err := s.snapshotData()
+	rows, err := s.snapshotRows()
 	if err != nil {
 		return err
 	}
-	s.Tables = tables
-	s.LeafTables = leafTables
-	s.Leafz = leafz
+	s.Rows = rows
 	s.SnapshotValid = true
 	return s.Open(path, noDisk)
 }
@@ -275,47 +280,20 @@ func (s *KVStore) ensureDB() error {
 func (s *KVStore) PostLoadHook() {
 	// Opening the in-memory transport image consumes its portable fields.
 	// Preserve them until Attach/Open installs the image at its durable path.
-	valid, tables, leafTables, leafz := s.SnapshotValid, s.Tables, s.LeafTables, s.Leafz
+	valid, rows := s.SnapshotValid, s.Rows
 	panicOn(s.Open("", true))
-	s.SnapshotValid, s.Tables, s.LeafTables, s.Leafz = valid, tables, leafTables, leafz
+	s.SnapshotValid, s.Rows = valid, rows
 }
 
-func cloneKeys(in []Key) []Key {
+func cloneRows(in []KVRow) []KVRow {
 	if len(in) == 0 {
 		return nil
 	}
-	out := make([]Key, len(in))
-	copy(out, in)
-	return out
-}
-
-func cloneLeaves(in []*leased.Leaf) []*leased.Leaf {
-	if len(in) == 0 {
-		return nil
-	}
-	out := make([]*leased.Leaf, 0, len(in))
-	for _, lf := range in {
-		if lf != nil {
-			out = append(out, lf.Clone())
-		}
+	out := make([]KVRow, len(in))
+	for i, r := range in {
+		out[i] = KVRow{K: r.K, V: append([]byte(nil), r.V...)}
 	}
 	return out
-}
-
-func compositeKey(table, key Key) string {
-	return string(table) + kvCompositeSep + string(key)
-}
-
-func tablePrefix(table Key) string {
-	return string(table) + kvCompositeSep
-}
-
-func splitCompositeKey(k string) (table, key Key, ok bool) {
-	i := strings.IndexByte(k, 0)
-	if i < 0 {
-		return "", "", false
-	}
-	return Key(k[:i]), Key(k[i+1:]), true
 }
 
 func prefixEnd(prefix string) string {
@@ -332,11 +310,7 @@ func prefixEnd(prefix string) string {
 	return ""
 }
 
-type yogaReader interface {
-	Get(key string) ([]byte, bool, uint64, yogadb.HLC, error)
-}
-
-func decodeStoredLeaf(table, key Key, val []byte) (*leased.Leaf, error) {
+func decodeStoredLeaf(key Key, val []byte) (*leased.Leaf, error) {
 	lf := &leased.Leaf{}
 	left, err := lf.UnmarshalMsg(val)
 	if err != nil {
@@ -349,158 +323,222 @@ func decodeStoredLeaf(table, key Key, val []byte) (*leased.Leaf, error) {
 	return lf, nil
 }
 
-// keySizeError reports a table and key whose stored form exceeds
-// yogadb.MaxKeySize. It is a validation error: the operation fails
-// its ticket without faulting the state store.
-func keySizeError(table, key Key) error {
-	if n := len(compositeKey(table, key)); n > yogadb.MaxKeySize {
-		return &parValidationError{fmt.Errorf("%w: table plus key is %v bytes; the limit is %v", ErrKeyTooLarge, n, yogadb.MaxKeySize-1)}
+// parsePathArg parses path text given to the store. A bad path is a
+// validation error: it fails the operation without faulting the store.
+func parsePathArg(text Key) (Path, error) {
+	return ParsePath(string(text))
+}
+
+// rowSizeError reports a row key longer than yogadb.MaxKeySize. It is a
+// validation error: the operation fails its ticket without faulting the
+// state store.
+func rowSizeError(row string) error {
+	if n := len(row); n > yogadb.MaxKeySize {
+		return &parValidationError{fmt.Errorf("%w: path plus key is %v bytes stored; the limit is %v", ErrKeyTooLarge, n, yogadb.MaxKeySize)}
 	}
 	return nil
 }
 
-func putLeafTx(tx *yogadb.WriteTx, table Key, lf *leased.Leaf) error {
-	if lf == nil {
-		return nil
-	}
-	if err := keySizeError(table, Key(lf.Key)); err != nil {
-		return err
-	}
-	lf2 := lf.Clone()
-	b, err := lf2.MarshalMsg(nil)
+// leafSizeError reports whether key in directory pathText fits the store.
+func leafSizeError(pathText, key Key) error {
+	p, err := parsePathArg(pathText)
 	if err != nil {
 		return err
 	}
-	if _, err := tx.Put(tablePrefix(table), []byte("table"), 0); err != nil {
+	return rowSizeError(leafRow(p, key))
+}
+
+// dirSizeError reports whether directory pathText fits the store.
+func dirSizeError(pathText Key) error {
+	p, err := parsePathArg(pathText)
+	if err != nil {
 		return err
 	}
-	_, err = tx.Put(compositeKey(table, Key(lf2.Key)), b, 0)
+	return rowSizeError(dirMarkerRow(p))
+}
+
+// dirExistsTx reports whether directory p exists. The root always does.
+func dirExistsTx(tx yogadb.ReadOnlyDB, p Path) (bool, error) {
+	if p.IsRoot() {
+		return true, nil
+	}
+	_, found, _, _, err := tx.Get(dirMarkerRow(p))
+	return found, err
+}
+
+// ensureDirTx makes directory p and any missing ancestors (mkdir -p).
+// Invariant I1 (a directory's marker exists only if its ancestors'
+// markers do) lets it stop at the first one that exists.
+func ensureDirTx(tx *yogadb.WriteTx, p Path) error {
+	if p.IsRoot() {
+		return nil
+	}
+	row := dirMarkerRow(p)
+	_, found, _, _, err := tx.Get(row)
+	if err != nil || found {
+		return err
+	}
+	if err := rowSizeError(row); err != nil {
+		return err
+	}
+	if err := ensureDirTx(tx, p.Parent()); err != nil {
+		return err
+	}
+	_, err = tx.Put(row, dirMarkerValue, 0)
 	return err
 }
 
-func getLeafTx(tx yogaReader, table, key Key) (*leased.Leaf, bool, error) {
-	val, found, _, _, err := tx.Get(compositeKey(table, key))
+func putLeafTx(tx *yogadb.WriteTx, p Path, lf *leased.Leaf) error {
+	if lf == nil {
+		return nil
+	}
+	row := leafRow(p, Key(lf.Key))
+	if err := rowSizeError(row); err != nil {
+		return err
+	}
+	b, err := lf.Clone().MarshalMsg(nil)
+	if err != nil {
+		return err
+	}
+	if err := ensureDirTx(tx, p); err != nil {
+		return err
+	}
+	_, err = tx.Put(row, b, 0)
+	return err
+}
+
+func getLeafTx(tx yogadb.ReadOnlyDB, p Path, key Key) (*leased.Leaf, bool, error) {
+	val, found, _, _, err := tx.Get(leafRow(p, key))
 	if err != nil || !found {
 		return nil, false, err
 	}
-	lf, err := decodeStoredLeaf(table, key, val)
+	lf, err := decodeStoredLeaf(key, val)
 	if err != nil {
 		return nil, false, err
 	}
 	return lf, true, nil
 }
 
-func tableExistsTx(tx yogaReader, table Key) (bool, error) {
-	_, found, _, _, err := tx.Get(tablePrefix(table))
-	if err != nil || found {
-		return found, err
-	}
-	prefix := tablePrefix(table)
-	end := prefixEnd(prefix)
-	found = false
-	if scanner, ok := tx.(interface {
-		AscendRange(string, string, func(string, []byte, uint64, yogadb.HLC) bool)
-	}); ok {
-		scanner.AscendRange(prefix, end, func(k string, _ []byte, _ uint64, _ yogadb.HLC) bool {
-			if k != prefix {
-				found = true
-				return false
-			}
-			return true
-		})
-	}
-	return found, nil
+// hasChildDirTx reports whether directory p has a child directory.
+func hasChildDirTx(tx yogadb.ReadOnlyDB, p Path) bool {
+	found := false
+	tx.AscendRange(leafRowsEnd(p), subtreeEnd(p), func(string, []byte, uint64, yogadb.HLC) bool {
+		found = true
+		return false
+	})
+	return found
 }
 
-func (s *KVStore) MakeTable(table Key) error {
-	if table == "" {
-		return nil
+// MakeDir makes directory pathText and any missing ancestors. It
+// succeeds if the directory exists already.
+func (s *KVStore) MakeDir(pathText Key) error {
+	p, err := parsePathArg(pathText)
+	if err != nil {
+		return err
 	}
 	if err := s.ensureDB(); err != nil {
 		return err
 	}
 	return s.parUpdate(func(tx *yogadb.WriteTx) error {
-		if err := keySizeError(table, ""); err != nil {
+		return ensureDirTx(tx, p)
+	})
+}
+
+// DeleteDir deletes directory pathText: its keys and its marker. Unless
+// recursive, it fails with ErrDirHasChildren if the directory has child
+// directories; with recursive it deletes the whole subtree. Deleting the
+// root deletes what it holds and leaves the root itself, which always
+// exists. Deleting a directory that does not exist succeeds.
+func (s *KVStore) DeleteDir(pathText Key, recursive bool) error {
+	p, err := parsePathArg(pathText)
+	if err != nil {
+		return err
+	}
+	if err := s.ensureDB(); err != nil {
+		return err
+	}
+	return s.parUpdate(func(tx *yogadb.WriteTx) error {
+		exists, err := dirExistsTx(tx, p)
+		if err != nil || !exists {
 			return err
 		}
-		_, err := tx.Put(tablePrefix(table), []byte("table"), 0)
-		return err
+		if recursive {
+			_, _, err = tx.DeleteRange(true, subtreeStart(p), subtreeEnd(p), true, false)
+			return err
+		}
+		if hasChildDirTx(tx, p) {
+			return &parValidationError{fmt.Errorf("%w: '%v'", ErrDirHasChildren, p)}
+		}
+		if _, _, err = tx.DeleteRange(true, leafRowBase(p), leafRowsEnd(p), true, false); err != nil {
+			return err
+		}
+		if p.IsRoot() {
+			return nil
+		}
+		return tx.Delete(dirMarkerRow(p))
 	})
 }
 
-func (s *KVStore) DeleteTable(table Key) error {
+// MoveDir moves directory oldText, with its whole subtree, to newText,
+// making newText's missing ancestors. newText must not exist, and must
+// not lie inside oldText. Leaves keep their versions, leases and values.
+func (s *KVStore) MoveDir(oldText, newText Key) error {
+	oldp, err := parsePathArg(oldText)
+	if err != nil {
+		return err
+	}
+	newp, err := parsePathArg(newText)
+	if err != nil {
+		return err
+	}
+	if oldp.IsRoot() || newp.IsRoot() {
+		return fmt.Errorf("%w: cannot move the root directory, or move a directory onto it", ErrBadPath)
+	}
+	if oldp.Equal(newp) {
+		return nil
+	}
+	if oldp.Contains(newp) {
+		return fmt.Errorf("%w: cannot move '%v' inside itself, to '%v'", ErrBadPath, oldp, newp)
+	}
 	if err := s.ensureDB(); err != nil {
 		return err
 	}
-	if table == "" {
-		return nil
-	}
-	prefix := tablePrefix(table)
-	end := prefixEnd(prefix)
 	return s.parUpdate(func(tx *yogadb.WriteTx) error {
-		_, _, err := tx.DeleteRange(true, prefix, end, true, false)
-		return err
-	})
-}
-
-func (s *KVStore) RenameTable(oldName, newName Key) error {
-	if err := s.ensureDB(); err != nil {
-		return err
-	}
-	if oldName == "" {
-		return fmt.Errorf("error in rename table: no existing table name supplied.")
-	}
-	if newName == "" {
-		return fmt.Errorf("error in rename table: no new table name supplied.")
-	}
-	if oldName == newName {
-		return nil
-	}
-	return s.parUpdate(func(tx *yogadb.WriteTx) error {
-		exists, err := tableExistsTx(tx, newName)
+		exists, err := dirExistsTx(tx, newp)
 		if err != nil {
 			return err
 		}
 		if exists {
-			return &parValidationError{fmt.Errorf("error in rename table: target new table '%v' already exists.", newName)}
+			return &parValidationError{fmt.Errorf("error in move directory: target '%v' already exists", newp)}
 		}
-		exists, err = tableExistsTx(tx, oldName)
+		exists, err = dirExistsTx(tx, oldp)
 		if err != nil {
 			return err
 		}
 		if !exists {
-			return &parValidationError{fmt.Errorf("error in rename table: existing table '%v' not found.", oldName)}
+			return &parValidationError{fmt.Errorf("error in move directory: '%v' not found", oldp)}
 		}
-
-		var leafz []*leased.Leaf
-		var scanErr error
-		prefix := tablePrefix(oldName)
-		end := prefixEnd(prefix)
-		tx.AscendRange(prefix, end, func(k string, val []byte, _ uint64, _ yogadb.HLC) bool {
-			_, key, ok := splitCompositeKey(k)
-			if !ok || key == "" {
-				return true
-			}
-			lf, err := decodeStoredLeaf(oldName, key, val)
-			if err != nil {
-				scanErr = err
-				return false
-			}
-			leafz = append(leafz, lf)
+		oldStart, newStart := subtreeStart(oldp), subtreeStart(newp)
+		var rows []KVRow
+		tx.AscendRange(oldStart, subtreeEnd(oldp), func(k string, v []byte, _ uint64, _ yogadb.HLC) bool {
+			rows = append(rows, KVRow{K: newStart + k[len(oldStart):], V: append([]byte(nil), v...)})
 			return true
 		})
-		if scanErr != nil {
-			return scanErr
+		// Check every new row's size before the first write, so a move
+		// that does not fit fails without a change.
+		for _, r := range rows {
+			if err := rowSizeError(r.K); err != nil {
+				return err
+			}
 		}
-		_, _, err = tx.DeleteRange(true, prefix, end, true, false)
-		if err != nil {
+		if _, _, err := tx.DeleteRange(true, oldStart, subtreeEnd(oldp), true, false); err != nil {
 			return err
 		}
-		if _, err := tx.Put(tablePrefix(newName), []byte("table"), 0); err != nil {
+		if err := ensureDirTx(tx, newp.Parent()); err != nil {
 			return err
 		}
-		for _, lf := range leafz {
-			if err := putLeafTx(tx, newName, lf); err != nil {
+		for _, r := range rows {
+			if _, err := tx.Put(r.K, r.V, 0); err != nil {
 				return err
 			}
 		}
@@ -508,21 +546,29 @@ func (s *KVStore) RenameTable(oldName, newName Key) error {
 	})
 }
 
-func (s *KVStore) PutLeaf(table Key, lf *leased.Leaf) error {
+func (s *KVStore) PutLeaf(pathText Key, lf *leased.Leaf) error {
+	p, err := parsePathArg(pathText)
+	if err != nil {
+		return err
+	}
 	if err := s.ensureDB(); err != nil {
 		return err
 	}
 	return s.parUpdate(func(tx *yogadb.WriteTx) error {
-		return putLeafTx(tx, table, lf)
+		return putLeafTx(tx, p, lf)
 	})
 }
 
-func (s *KVStore) DeleteLeaf(table, key Key) error {
+func (s *KVStore) DeleteLeaf(pathText, key Key) error {
+	p, err := parsePathArg(pathText)
+	if err != nil {
+		return err
+	}
 	if err := s.ensureDB(); err != nil {
 		return err
 	}
 	return s.parUpdate(func(tx *yogadb.WriteTx) error {
-		return tx.Delete(compositeKey(table, key))
+		return tx.Delete(leafRow(p, key))
 	})
 }
 
@@ -535,29 +581,33 @@ func (s *KVStore) DeleteLeaf(table, key Key) error {
 // transaction decided by this replica's own clock; a
 // leader-local read did so outside the log, so replicas
 // diverged. Now expiry only hides the leaf from the reader.
-func (s *KVStore) GetLeaf(table, key Key, autoDelete bool) (*leased.Leaf, error) {
+func (s *KVStore) GetLeaf(pathText, key Key, autoDelete bool) (*leased.Leaf, error) {
 	var now *time.Time
 	if autoDelete {
 		tm := time.Now()
 		now = &tm
 	}
-	return s.getLeafAsOf(table, key, now)
+	return s.getLeafAsOf(pathText, key, now)
 }
 
 // getLeafAsOf reads one leaf; if now is not nil, an
 // auto-delete leaf expired as of now reads as
 // ErrKeyNotFound. It never changes the store.
-func (s *KVStore) getLeafAsOf(table, key Key, now *time.Time) (*leased.Leaf, error) {
+func (s *KVStore) getLeafAsOf(pathText, key Key, now *time.Time) (*leased.Leaf, error) {
+	p, err := parsePathArg(pathText)
+	if err != nil {
+		return nil, err
+	}
 	if err := s.ensureDB(); err != nil {
 		return nil, err
 	}
 	var out *leased.Leaf
-	err := s.parView(func(tx yogadb.ReadOnlyDB) error {
-		lf, found, err := getLeafTx(tx, table, key)
+	err = s.parView(func(tx yogadb.ReadOnlyDB) error {
+		lf, found, err := getLeafTx(tx, p, key)
 		if err != nil || !found {
 			return err
 		}
-		if leafExpiredAutoDelete(table, lf, now) {
+		if leafExpiredAutoDelete(p, lf, now) {
 			return nil // hidden from readers, but not deleted.
 		}
 		out = lf
@@ -572,59 +622,66 @@ func (s *KVStore) getLeafAsOf(table, key Key, now *time.Time) (*leased.Leaf, err
 	return out, nil
 }
 
+// deadDir is where expired auto-delete leaves were once moved; its
+// leaves never expire from view.
+var deadDir = Path{"dead"}
+
 // leafExpiredAutoDelete reports whether a reader at time
 // now should treat lf as gone. It never changes the store.
-func leafExpiredAutoDelete(table Key, lf *leased.Leaf, now *time.Time) bool {
-	return now != nil && lf.AutoDelete && table != "dead" && lf.Leasor != "" && lf.LeaseUntilTm.Before(*now)
+func leafExpiredAutoDelete(p Path, lf *leased.Leaf, now *time.Time) bool {
+	return now != nil && lf.AutoDelete && !p.Equal(deadDir) && lf.Leasor != "" && lf.LeaseUntilTm.Before(*now)
 }
 
-func (s *KVStore) scanTable(table Key, start Key, endx Key, descend bool, prefixMode bool, now *time.Time) (*KVScan, error) {
+func (s *KVStore) scanDir(pathText Key, start Key, endx Key, descend bool, prefixMode bool, now *time.Time) (*KVScan, error) {
+	p, err := parsePathArg(pathText)
+	if err != nil {
+		return nil, err
+	}
+	return s.scanDirPath(p, start, endx, descend, prefixMode, now)
+}
+
+func (s *KVStore) scanDirPath(p Path, start Key, endx Key, descend bool, prefixMode bool, now *time.Time) (*KVScan, error) {
 	if err := s.ensureDB(); err != nil {
 		return nil, err
 	}
 	results := newKVScan()
 	// Specular Bug 4: scans are reads; a read-only view.
 	err := s.parView(func(tx yogadb.ReadOnlyDB) error {
-		exists, err := tableExistsTx(tx, table)
+		exists, err := dirExistsTx(tx, p)
 		if err != nil {
 			return err
 		}
 		if !exists {
 			return ErrKeyNotFound
 		}
-		base := tablePrefix(table)
-		var lower, upper string
-		if prefixMode {
-			lower = base + string(start)
+		base := leafRowBase(p)
+		lower := base + string(start)
+		var upper string
+		switch {
+		case prefixMode:
 			upper = prefixEnd(lower)
-		} else {
-			lower = base + string(start)
-			if endx == "" {
-				upper = prefixEnd(base)
-			} else {
-				upper = base + string(endx)
-			}
+		case endx != "":
+			upper = base + string(endx)
 		}
-		if upper == "" {
-			upper = prefixEnd(base)
+		if upper == "" || upper > leafRowsEnd(p) {
+			upper = leafRowsEnd(p)
 		}
 		var scanErr error
+		visit := func(k string, val []byte) bool {
+			key := Key(k[len(base):])
+			lf, err := decodeStoredLeaf(key, val)
+			if err != nil {
+				scanErr = err
+				return false
+			}
+			if !leafExpiredAutoDelete(p, lf, now) {
+				results.InsertLeaf(lf)
+			}
+			return true
+		}
 		if !descend {
 			tx.AscendRange(lower, upper, func(k string, val []byte, _ uint64, _ yogadb.HLC) bool {
-				_, key, ok := splitCompositeKey(k)
-				if !ok || key == "" {
-					return true
-				}
-				lf, err := decodeStoredLeaf(table, key, val)
-				if err != nil {
-					scanErr = err
-					return false
-				}
-				if leafExpiredAutoDelete(table, lf, now) {
-					return true
-				}
-				results.InsertLeaf(lf)
-				return true
+				return visit(k, val)
 			})
 			return scanErr
 		}
@@ -635,20 +692,7 @@ func (s *KVStore) scanTable(table Key, start Key, endx Key, descend bool, prefix
 			if k < lower {
 				return false
 			}
-			_, key, ok := splitCompositeKey(k)
-			if !ok || key == "" {
-				return true
-			}
-			lf, err := decodeStoredLeaf(table, key, val)
-			if err != nil {
-				scanErr = err
-				return false
-			}
-			if leafExpiredAutoDelete(table, lf, now) {
-				return true
-			}
-			results.InsertLeaf(lf)
-			return true
+			return visit(k, val)
 		})
 		return scanErr
 	})
@@ -658,44 +702,144 @@ func (s *KVStore) scanTable(table Key, start Key, endx Key, descend bool, prefix
 	return results, nil
 }
 
-func (s *KVStore) ShowKeys(table Key) (*KVScan, error) {
+// ShowKeys lists the keys of directory pathText, hiding expired
+// auto-delete leaves.
+func (s *KVStore) ShowKeys(pathText Key) (*KVScan, error) {
+	now := time.Now()
+	return s.scanDir(pathText, "", "", false, false, &now)
+}
+
+// ListDir lists the child directories of pathText. Each is returned as a
+// leaf whose Key is the child's name, with no value.
+func (s *KVStore) ListDir(pathText Key) (*KVScan, error) {
+	p, err := parsePathArg(pathText)
+	if err != nil {
+		return nil, err
+	}
 	if err := s.ensureDB(); err != nil {
 		return nil, err
 	}
 	results := newKVScan()
-	if table == "" {
-		tables, _, _, err := s.snapshotData()
+	err = s.parView(func(tx yogadb.ReadOnlyDB) error {
+		exists, err := dirExistsTx(tx, p)
 		if err != nil {
-			return nil, err
+			return err
 		}
-		if len(tables) == 0 {
-			return nil, ErrKeyNotFound
+		if !exists {
+			return ErrKeyNotFound
 		}
-		for _, tableName := range tables {
-			results.InsertLeaf(leased.NewLeaf(string(tableName), nil, ""))
+		names, err := childDirsTx(tx, p)
+		for _, name := range names {
+			results.InsertLeaf(leased.NewLeaf(string(name), nil, ""))
 		}
-		return results, nil
+		return err
+	})
+	if err != nil {
+		return nil, err
 	}
-	now := time.Now()
-	return s.scanTable(table, "", "", false, false, &now)
+	return results, nil
 }
 
+// childDirsTx lists p's child directories in order. It reads one row per
+// child: after each child it seeks past that child's whole subtree.
+func childDirsTx(tx yogadb.ReadOnlyDB, p Path) (names []Key, err error) {
+	enc := subtreeStart(p)
+	lo, hi := leafRowsEnd(p), subtreeEnd(p)
+	for {
+		var next string
+		found := false
+		tx.AscendRange(lo, hi, func(k string, _ []byte, _ uint64, _ yogadb.HLC) bool {
+			next, found = k, true
+			return false
+		})
+		if !found {
+			return
+		}
+		name, ok := firstSegmentAfter(next, enc)
+		if !ok {
+			return names, fmt.Errorf("corrupt key-value row %q below '%v'", next, p)
+		}
+		names = append(names, name)
+		lo = subtreeEnd(p.Child(name))
+	}
+}
+
+// pathLeaf is a leaf with the directory it is in.
+type pathLeaf struct {
+	dir  Path
+	leaf *leased.Leaf
+}
+
+// subtreeLeaves returns every leaf in directory pathText, and with
+// recursive, every leaf below it too.
+func (s *KVStore) subtreeLeaves(pathText Key, recursive bool) ([]pathLeaf, error) {
+	p, err := parsePathArg(pathText)
+	if err != nil {
+		return nil, err
+	}
+	if err := s.ensureDB(); err != nil {
+		return nil, err
+	}
+	lo, hi := leafRowBase(p), leafRowsEnd(p)
+	if recursive {
+		lo, hi = subtreeStart(p), subtreeEnd(p)
+	}
+	var out []pathLeaf
+	err = s.parView(func(tx yogadb.ReadOnlyDB) error {
+		var scanErr error
+		tx.AscendRange(lo, hi, func(k string, val []byte, _ uint64, _ yogadb.HLC) bool {
+			dir, kind, key, ok := decodeRow(k)
+			if !ok {
+				scanErr = fmt.Errorf("corrupt key-value row %q", k)
+				return false
+			}
+			if kind != rowLeaf {
+				return true
+			}
+			lf, err := decodeStoredLeaf(key, val)
+			if err != nil {
+				scanErr = err
+				return false
+			}
+			out = append(out, pathLeaf{dir: dir, leaf: lf})
+			return true
+		})
+		return scanErr
+	})
+	return out, err
+}
+
+// Len is the number of leaves in the store.
 func (s *KVStore) Len() int {
-	tables, _, _, err := s.snapshotData()
+	rows, err := s.snapshotRows()
 	if err != nil {
 		return 0
 	}
-	return len(tables)
+	n := 0
+	for _, r := range rows {
+		if _, kind, _, ok := decodeRow(r.K); ok && kind == rowLeaf {
+			n++
+		}
+	}
+	return n
 }
 
-func (s *KVStore) All() iter.Seq2[Key, *KVTable] {
-	return func(yield func(Key, *KVTable) bool) {
-		tables, _, _, err := s.snapshotData()
+// All yields every directory in path order, the root first.
+func (s *KVStore) All() iter.Seq2[Key, *KVDir] {
+	return func(yield func(Key, *KVDir) bool) {
+		rows, err := s.snapshotRows()
 		if err != nil {
 			return
 		}
-		for _, tableName := range tables {
-			if !yield(tableName, &KVTable{store: s, name: tableName}) {
+		if !yield(Path(nil).Text(), &KVDir{store: s}) {
+			return
+		}
+		for _, r := range rows {
+			p, kind, _, ok := decodeRow(r.K)
+			if !ok || kind != rowMarker {
+				continue
+			}
+			if !yield(p.Text(), &KVDir{store: s, path: p}) {
 				return
 			}
 		}
@@ -706,99 +850,88 @@ func (s *KVStore) String() (r string) {
 	if s == nil {
 		return "<nil>"
 	}
-	for tableName, tab := range s.All() {
-		for _, leaf := range tab.store.mustTableLeaves(tableName) {
-			r += fmt.Sprintf("table:'%v' key:'%v' value:'%v' vtype:'%v'\n", tableName, leaf.Key, string(leaf.Value), leaf.Vtype)
+	rows, err := s.snapshotRows()
+	if err != nil {
+		return fmt.Sprintf("<KVStore error: %v>", err)
+	}
+	for _, row := range rows {
+		p, kind, key, ok := decodeRow(row.K)
+		if !ok || kind != rowLeaf {
+			continue
 		}
+		leaf, err := decodeStoredLeaf(key, row.V)
+		if err != nil {
+			continue
+		}
+		r += fmt.Sprintf("path:'%v' key:'%v' value:'%v' vtype:'%v'\n", p, leaf.Key, string(leaf.Value), leaf.Vtype)
 	}
 	return
 }
 
-func (s *KVStore) mustTableLeaves(table Key) []*leased.Leaf {
-	scan, err := s.scanTable(table, "", "", false, false, nil)
+// mustDirLeaves returns the leaves of directory pathText, or nil.
+func (s *KVStore) mustDirLeaves(pathText Key) []*leased.Leaf {
+	scan, err := s.scanDir(pathText, "", "", false, false, nil)
 	if err != nil {
 		return nil
 	}
 	return scan.sorted(false)
 }
 
+// Merge copies every row of r into s.
 func (s *KVStore) Merge(r *KVStore) {
 	if s == nil || r == nil {
 		return
 	}
-	_, leafTables, leafz, err := r.snapshotData()
+	rows, err := r.snapshotRows()
 	panicOn(err)
-	for i, lf := range leafz {
-		if i >= len(leafTables) {
-			break
+	panicOn(s.ensureDB())
+	panicOn(s.parUpdate(func(tx *yogadb.WriteTx) error {
+		for _, row := range rows {
+			if _, err := tx.Put(row.K, row.V, 0); err != nil {
+				return err
+			}
 		}
-		panicOn(s.PutLeaf(leafTables[i], lf))
-	}
+		return nil
+	}))
 }
 
 func (s *KVStore) clone() (r *KVStore) {
 	if s != nil && s.parFault != nil {
 		// Inspection/cloning must not turn unavailable rows into a valid empty
 		// portable snapshot at the saved LastApplied boundary.
-		r = &KVStore{Tables: cloneKeys(s.Tables), LeafTables: cloneKeys(s.LeafTables),
-			Leafz: cloneLeaves(s.Leafz), SnapshotValid: s.SnapshotValid}
+		r = &KVStore{Rows: cloneRows(s.Rows), SnapshotValid: s.SnapshotValid}
 		r.PostLoadHook()
 		r.parFault, r.parFaultPath = s.parFault, s.parFaultPath
 		return r
 	}
-	tables, leafTables, leafz, err := s.snapshotData()
+	rows, err := s.snapshotRows()
 	panicOn(err)
-	r = &KVStore{
-		Tables:        cloneKeys(tables),
-		LeafTables:    cloneKeys(leafTables),
-		Leafz:         cloneLeaves(leafz),
-		SnapshotValid: true,
-	}
+	r = &KVStore{Rows: cloneRows(rows), SnapshotValid: true}
 	panicOn(r.Open("", true))
-	r.Tables = cloneKeys(tables)
-	r.LeafTables = cloneKeys(leafTables)
-	r.Leafz = cloneLeaves(leafz)
+	r.Rows = cloneRows(rows)
 	r.SnapshotValid = true
 	return
 }
 
-func (s *KVStore) snapshotData() (tables []Key, leafTables []Key, leafz []*leased.Leaf, err error) {
+// snapshotRows copies out every row of the tree, in key order.
+func (s *KVStore) snapshotRows() (rows []KVRow, err error) {
 	if s == nil {
-		return nil, nil, nil, nil
+		return nil, nil
 	}
 	if err = s.ensureDB(); err != nil {
-		return nil, nil, nil, err
+		return nil, err
 	}
-	seen := make(map[Key]bool)
-	var scanErr error
 	err = s.parView(func(tx yogadb.ReadOnlyDB) error {
-		tx.Ascend("", func(k string, val []byte, _ uint64, _ yogadb.HLC) bool {
-			table, key, ok := splitCompositeKey(k)
-			if !ok {
-				return true
-			}
-			if !seen[table] {
-				seen[table] = true
-				tables = append(tables, table)
-			}
-			if key == "" {
-				return true
-			}
-			lf, err := decodeStoredLeaf(table, key, val)
-			if err != nil {
-				scanErr = err
-				return false
-			}
-			leafTables = append(leafTables, table)
-			leafz = append(leafz, lf)
+		tx.AscendRange(kvRowPrefix, kvRowEnd, func(k string, val []byte, _ uint64, _ yogadb.HLC) bool {
+			rows = append(rows, KVRow{K: k, V: append([]byte(nil), val...)})
 			return true
 		})
-		return scanErr
+		return nil
 	})
 	return
 }
 
-func (s *KVStore) replaceWithSnapshot(tables []Key, leafTables []Key, leafz []*leased.Leaf) error {
+func (s *KVStore) replaceWithSnapshot(rows []KVRow) error {
 	if err := s.ensureDB(); err != nil {
 		return err
 	}
@@ -806,20 +939,8 @@ func (s *KVStore) replaceWithSnapshot(tables []Key, leafTables []Key, leafz []*l
 		if _, err := tx.Clear(true); err != nil {
 			return err
 		}
-		for _, table := range tables {
-			if _, err := tx.Put(tablePrefix(table), []byte("table"), 0); err != nil {
-				return err
-			}
-		}
-		for i, lf := range leafz {
-			if lf == nil {
-				continue
-			}
-			if i >= len(leafTables) {
-				return fmt.Errorf("kv snapshot leaf table count mismatch: %d tables for %d leaves", len(leafTables), len(leafz))
-			}
-			table := leafTables[i]
-			if err := putLeafTx(tx, table, lf); err != nil {
+		for _, r := range rows {
+			if _, err := tx.Put(r.K, r.V, 0); err != nil {
 				return err
 			}
 		}
@@ -837,31 +958,31 @@ func readAsOf(tkt *Ticket) time.Time {
 	return time.Now()
 }
 
-func (state *RaftState) kvstoreRangeScan(tkt *Ticket, tktTable, tktKey, tktKeyEndx Key, descend bool) (results *KVScan, err error) {
+func (state *RaftState) kvstoreRangeScan(tkt *Ticket, path, tktKey, tktKeyEndx Key, descend bool) (results *KVScan, err error) {
 	if state == nil || state.KVstore == nil {
 		return nil, ErrKeyNotFound
 	}
 	now := readAsOf(tkt)
-	return state.KVstore.scanTable(tktTable, tktKey, tktKeyEndx, descend, false, &now)
+	return state.KVstore.scanDir(path, tktKey, tktKeyEndx, descend, false, &now)
 }
 
-func (state *RaftState) kvstorePrefixScan(tkt *Ticket, tktTable, tktPrefix Key, descend bool) (results *KVScan, err error) {
+func (state *RaftState) kvstorePrefixScan(tkt *Ticket, path, tktPrefix Key, descend bool) (results *KVScan, err error) {
 	if state == nil || state.KVstore == nil {
 		return nil, ErrKeyNotFound
 	}
 	now := readAsOf(tkt)
-	return state.KVstore.scanTable(tktTable, tktPrefix, "", descend, true, &now)
+	return state.KVstore.scanDir(path, tktPrefix, "", descend, true, &now)
 }
 
-func (state *RaftState) KVStoreRead(tkt *Ticket, tktTable, tktKey Key) ([]byte, string, error) {
-	lf, err := state.KVStoreReadLeaf(tkt, tktTable, tktKey)
+func (state *RaftState) KVStoreRead(tkt *Ticket, path, tktKey Key) ([]byte, string, error) {
+	lf, err := state.KVStoreReadLeaf(tkt, path, tktKey)
 	if err != nil {
 		return nil, "", err
 	}
 	return lf.Value, lf.Vtype, nil
 }
 
-func (state *RaftState) KVStoreReadLeaf(tkt *Ticket, tktTable, tktKey Key) (*leased.Leaf, error) {
+func (state *RaftState) KVStoreReadLeaf(tkt *Ticket, path, tktKey Key) (*leased.Leaf, error) {
 	if state == nil || state.KVstore == nil {
 		return nil, ErrKeyNotFound
 	}
@@ -870,14 +991,14 @@ func (state *RaftState) KVStoreReadLeaf(tkt *Ticket, tktTable, tktKey Key) (*lea
 	// decides the same; only an unlogged (leader-local)
 	// read uses the local clock.
 	now := readAsOf(tkt)
-	return state.KVstore.getLeafAsOf(tktTable, tktKey, &now)
+	return state.KVstore.getLeafAsOf(path, tktKey, &now)
 }
 
 func (state *RaftState) ensureDeadzone() error {
 	if state == nil || state.KVstore == nil {
 		return ErrKeyNotFound
 	}
-	return state.KVstore.MakeTable("dead")
+	return state.KVstore.MakeDir(deadDir.Text())
 }
 
 func (state *RaftState) DumpStdoutAnnotatePath(path string) {
@@ -887,8 +1008,8 @@ func (state *RaftState) DumpStdoutAnnotatePath(path string) {
 		fmt.Printf("\nRaftState from path '%v':\n%v\n", path, state.String())
 		if state.KVstore != nil {
 			fmt.Printf("KVstore: (len %v)\n", state.KVstore.Len())
-			for table, tab := range state.KVstore.All() {
-				fmt.Printf("    table '%v' (len %v):\n", table, tab.Len())
+			for dir, tab := range state.KVstore.All() {
+				fmt.Printf("    directory '%v' (len %v):\n", dir, tab.Len())
 				var extra string
 				for key, leaf := range tab.All() {
 					if leaf.Leasor == "" {

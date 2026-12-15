@@ -134,7 +134,7 @@ func Test078_leases_not_broken_early(t *testing.T) {
 	dur := time.Minute
 	until0 := now.Add(dur)
 	tkt := &Ticket{
-		Table:           Key("table"),
+		Path:            Key("table"),
 		Key:             Key("key"),
 		Val:             Val("val"),
 		FromID:          "A",
@@ -146,7 +146,7 @@ func Test078_leases_not_broken_early(t *testing.T) {
 	}
 	until1 := until0.Add(dur)
 	casEarly := &Ticket{
-		Table:            Key("table"),
+		Path:             Key("table"),
 		Key:              Key("key"),
 		Val:              Val("val"),
 		OldLeaseEpochCAS: 1,
@@ -158,7 +158,7 @@ func Test078_leases_not_broken_early(t *testing.T) {
 		Leasor:           "B",
 	}
 	casEarlyWrongPriorEpoch := &Ticket{
-		Table:            Key("table"),
+		Path:             Key("table"),
 		Key:              Key("key"),
 		Val:              Val("val"),
 		OldLeaseEpochCAS: 2, // accurate is 1
@@ -170,7 +170,7 @@ func Test078_leases_not_broken_early(t *testing.T) {
 		Leasor:           "B",
 	}
 	casExpired := &Ticket{
-		Table:            Key("table"),
+		Path:             Key("table"),
 		Key:              Key("key"),
 		Val:              Val("val"),
 		OldLeaseEpochCAS: 1,
@@ -182,7 +182,7 @@ func Test078_leases_not_broken_early(t *testing.T) {
 		Leasor:           "B",
 	}
 	casExpiredWrongPriorEpoch := &Ticket{
-		Table:            Key("table"),
+		Path:             Key("table"),
 		Key:              Key("key"),
 		Val:              Val("val"),
 		OldLeaseEpochCAS: 2, // wrong, correct is 1.
@@ -194,7 +194,7 @@ func Test078_leases_not_broken_early(t *testing.T) {
 		Leasor:           "B",
 	}
 	renew := &Ticket{
-		Table:            Key("table"),
+		Path:             Key("table"),
 		Key:              Key("key"),
 		Val:              Val("val"),
 		OldLeaseEpochCAS: 1,
@@ -206,7 +206,7 @@ func Test078_leases_not_broken_early(t *testing.T) {
 		Leasor:           "A",
 	}
 	renewWrongPriorEpoch := &Ticket{
-		Table:            Key("table"),
+		Path:             Key("table"),
 		Key:              Key("key"),
 		Val:              Val("val"),
 		OldLeaseEpochCAS: 2, // wrong, should be 1.

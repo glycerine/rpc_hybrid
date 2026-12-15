@@ -176,9 +176,11 @@ func main() {
 
 	reader := bufio.NewReader(os.Stdin)
 
-	table := "base"
+	// cwd is the current directory; relative paths resolve against it.
+	var cwd tube.Path
 	if cfg.TupDefaultTable != "" {
-		table = cfg.TupDefaultTable
+		cwd, err = resolvePath(nil, cfg.TupDefaultTable)
+		panicOn(err)
 	}
 	fmt.Printf(`tup: the tube updater; use tup -v for diagnostics.
 commands: launch zeus        : launch ZeusDB on Tube voters and shadows
@@ -186,38 +188,40 @@ commands: launch zeus        : launch ZeusDB on Tube voters and shadows
           ps                 : show the nodes and membership, as tubels does
           ps -ckt | -ckt2    :  ... with circuits (-ckt2: only those with dups)
           ps -c node         :  ... contacting node first
-          ,,                 : show all keys from current table
-          .key               : read key from current table
-          key                : read key from current table (if not keyword)
-          !key newval        : write newval to key in current table
-          &10s key newval    : write newval to key in current table, 10s lease
-          @table key newval  : write newval to key in table
-          ,table key         : read key from table
-          +table {key} {endx}: read  ascending key, key+1, ..., endx from table
-          -table {key} {endx}: read descending key, key-1, ..., endx from table
-                             :  {key} {endx} optional. + alone for current table
-          ^prefix {table}    : prefix scan table, returning only keys with prefix.
-          del key            : delete key from current table
-          show               : show all tables
-          show table         : show all keys in table
-          ls                 : show all keys in current table
-          mv old new         : rename table old to new
-          use table          : table becomes the current table
-          rmtable table      : drop the named table
-          newtable table     : make a new table
+          ,,                 : list the current directory
+          .key               : read key from current directory
+          key                : read key from current directory (if not keyword)
+          !key newval        : write newval to key in current directory
+          &10s key newval    : write newval to key in current directory, 10s lease
+          @dir key newval    : write newval to key in dir
+          ,dir key           : read key from dir
+          +dir {key} {endx}  : read  ascending key, key+1, ..., endx from dir
+          -dir {key} {endx}  : read descending key, key-1, ..., endx from dir
+                             :  {key} {endx} optional. + alone for current directory
+          ^prefix {dir}      : prefix scan dir, returning only keys with prefix.
+          del key            : delete key from current directory
+          ls {dir}           : list dir's directories (ending in /) and keys
+          show {dir}         : same as ls
+          cd {dir}           : dir becomes the current directory; cd alone: /
+          mkdir dir          : make dir, and any missing parents
+          rmdir dir          : delete dir and its keys; fails if dir has subdirectories
+          rmdir -r dir       : delete dir and everything below it
+          mv old new         : move directory old to new
+paths: a/b/c is relative to the current directory, /a/b/c is absolute;
+       .. is the parent; \/ is a slash inside a name.
           cas key old new    : if key holds old, replace old with new (compare and swap).
 
-keywords: launch, ps, cas, newtable, rmtable, use, mv, ls, show, del
+keywords: launch, ps, cas, cd, ls, show, mkdir, rmdir, mv, del
 
 `)
 repl:
 	for {
-		targetTable := table
+		targetTable := "." // the directory a command acts on: cwd unless named
 		lead, ok := node.MyPeer.UserMeta.Get("leaderName")
 		if ok && lead != "" {
 			leaderName = lead
 		}
-		fmt.Printf("[%v connected](table '%v') > ", leaderName, table)
+		fmt.Printf("[%v connected](%v) > ", leaderName, cwd)
 		line, err := getLine(reader)
 		if err != nil {
 			if err != io.EOF {
@@ -254,7 +258,7 @@ repl:
 
 		na := len(args)
 		if na > 4 {
-			fmt.Fprintf(os.Stderr, "tup syntax error: too many words.\n{use,rename,ls,show {table},cas key old new\n!x 100 will assign 100 to x.")
+			fmt.Fprintf(os.Stderr, "tup syntax error: too many words.\n{cd,mv,ls,show {dir},cas key old new\n!x 100 will assign 100 to x.")
 			continue repl
 		}
 
@@ -270,6 +274,7 @@ repl:
 		isPrefixScan := false
 		isPrefixScanDescend := false
 		var leaseDur time.Duration
+		var recursive bool
 
 		var newTableName, keyEndx string
 		key := args[0]
@@ -277,15 +282,12 @@ repl:
 		switch len(args) {
 		case 1:
 			switch key {
-			case "show": // list all tables
+			case "show", ",,", "ls": // list the current directory
 				isShowKeys = true
 				key = ""
-			case ",,": // list all keys in current table.
-				isShowKeys = true
-				key = table
-			case "ls": // list all keys of current table
-				isShowKeys = true
-				key = targetTable
+			case "cd":
+				cwd = nil
+				continue repl
 			default:
 				if key[0] == '.' {
 					if key == "." {
@@ -295,11 +297,11 @@ repl:
 					isGet = true
 				} else if key[0] == ',' {
 					if key == "," {
-						fmt.Printf("no table to read from\n")
+						fmt.Printf("no directory to read from\n")
 						continue repl
 					}
 					targetTable = key[1:]
-					fmt.Printf("error: from table '%v': no key requested\n", targetTable)
+					fmt.Printf("error: from directory '%v': no key requested\n", targetTable)
 					continue repl
 				} else if key[0] == '+' {
 					// full table key range scan, ascending
@@ -336,9 +338,18 @@ repl:
 			}
 		case 2:
 			switch key {
-			case "use":
-				table = args[1]
-				fmt.Printf("using table '%v'\n", table)
+			case "cd":
+				dir, err := resolvePath(cwd, args[1])
+				if err != nil {
+					fmt.Printf("error: %v\n", err)
+					continue repl
+				}
+				if _, err := sess.ListDir(ctx, dir.Text(), 0); err != nil {
+					fmt.Printf("cd %v: %v\n", dir, err)
+					sess = needNewSess(sess, err)
+					continue repl
+				}
+				cwd = dir
 			case "del":
 				isDel = true
 				key = args[1]
@@ -348,10 +359,10 @@ repl:
 			case "ls":
 				isShowKeys = true
 				key = args[1]
-			case "newtable":
+			case "mkdir":
 				isMakeTable = true
 				key = args[1]
-			case "rmtable":
+			case "rmdir":
 				isDeleteTable = true
 				key = args[1]
 			default:
@@ -365,7 +376,7 @@ repl:
 					value = args[1]
 				} else if key[0] == ',' {
 					if key == "," {
-						fmt.Printf("no table to read from\n")
+						fmt.Printf("no directory to read from\n")
 						continue repl
 					}
 					targetTable = key[1:]
@@ -374,18 +385,18 @@ repl:
 					isGet = true
 				} else if key[0] == '@' {
 					if key == "@" {
-						fmt.Printf("no table to write to\n")
+						fmt.Printf("no directory to write to\n")
 						continue repl
 					}
 					targetTable = key[1:]
 					key = args[1]
-					fmt.Printf("error: no value supplied to write to key '%v' in table '%v'\n", key, targetTable)
+					fmt.Printf("error: no value supplied to write to key '%v' in directory '%v'\n", key, targetTable)
 					continue
 
 				} else if key[0] == '+' {
 					// key range scan, ascending, no endx
 					if key == "+" {
-						fmt.Printf("no table to read key range from\n")
+						fmt.Printf("no directory to read key range from\n")
 						continue repl
 					}
 					isRangeScan = true
@@ -407,7 +418,7 @@ repl:
 				} else if key[0] == '-' {
 					// key range scan, descending, no endx
 					if key == "-" {
-						fmt.Printf("no table to read key range from\n")
+						fmt.Printf("no directory to read key range from\n")
 						continue repl
 					}
 					isRangeScan = true
@@ -424,10 +435,18 @@ repl:
 				isRenameTable = true
 				key = args[1]
 				newTableName = args[2]
+			case "rmdir":
+				if args[1] != "-r" {
+					fmt.Printf("usage: rmdir dir | rmdir -r dir\n")
+					continue repl
+				}
+				isDeleteTable = true
+				recursive = true
+				key = args[2]
 			default:
 				if key[0] == '@' {
 					if key == "@" {
-						fmt.Printf("no table to write to\n")
+						fmt.Printf("no directory to write to\n")
 						continue repl
 					}
 					isSet = true
@@ -453,7 +472,7 @@ repl:
 				} else if key[0] == '+' {
 					// key range scan, ascending
 					if key == "+" {
-						fmt.Printf("no table to read key range from\n")
+						fmt.Printf("no directory to read key range from\n")
 						continue repl
 					}
 					isRangeScan = true
@@ -465,7 +484,7 @@ repl:
 				} else if key[0] == '-' {
 					// key range scan, descending
 					if key == "-" {
-						fmt.Printf("no table to read key range from\n")
+						fmt.Printf("no directory to read key range from\n")
 						continue repl
 					}
 					isRangeScan = true
@@ -490,7 +509,7 @@ repl:
 				}
 				newval := args[3]
 				const leaseAutoDel = false
-				tkt, err := sess.CAS(ctx, tube.Key(table), tube.Key(key), tube.Val(oldval), tube.Val(newval), 0, "", leaseDur, leaseAutoDel, 0, 0)
+				tkt, err := sess.CAS(ctx, cwd.Text(), tube.Key(key), tube.Val(oldval), tube.Val(newval), 0, "", leaseDur, leaseAutoDel, 0, 0)
 				if err != nil {
 					fmt.Printf("error: %v\n", err)
 					sess = needNewSess(sess, err)
@@ -507,20 +526,25 @@ repl:
 			}
 		}
 
+		dir, err := resolvePath(cwd, targetTable)
+		if err != nil {
+			fmt.Printf("error: %v\n", err)
+			continue repl
+		}
 		switch {
 		case isPrefixScan:
-			tktRange, err := sess.ReadPrefixRange(ctx, tube.Key(targetTable), tube.Key(key), isPrefixScanDescend, 0)
+			tktRange, err := sess.ReadPrefixRange(ctx, dir.Text(), tube.Key(key), isPrefixScanDescend, 0)
 			if err != nil {
-				fmt.Printf("error in prefix-range scan of table '%v' for keys prefixed with '%v'; error= %v\n", targetTable, key, err)
+				fmt.Printf("error in prefix-range scan of directory '%v' for keys prefixed with '%v'; error= %v\n", dir, key, err)
 				sess = needNewSess(sess, err)
 			} else {
 				if tktRange.Err != nil {
-					fmt.Printf("error in prefix-range scan of table '%v' with prefix '%v': %v\n", targetTable, key, tktRange.Err)
+					fmt.Printf("error in prefix-range scan of directory '%v' with prefix '%v': %v\n", dir, key, tktRange.Err)
 					sess = needNewSess(sess, err)
 
 				} else {
 					if tktRange.KeyValRangeScan == nil {
-						fmt.Printf("(0 keys back)\n") // empty result set back (from range scan of table from '%v' to '%v').\n", targetTable, key, keyEndx)
+						fmt.Printf("(0 keys back)\n") // empty result set back (from range scan of table from '%v' to '%v').\n", dir, key, keyEndx)
 					} else {
 						seen := 0
 						if isPrefixScanDescend {
@@ -529,7 +553,7 @@ repl:
 								if leaf.Leasor != "" {
 									leaseInfo = leaseInfoFromLeaf(leaf)
 								}
-								fmt.Printf("\n[%03d] (from table '%v') read key '%v' of type '%v': %v%v\n", seen, targetTable, string(k), leaf.Vtype, tube.StringFromVtype(leaf.Value, leaf.Vtype), leaseInfo)
+								fmt.Printf("\n[%03d] (from directory '%v') read key '%v' of type '%v': %v%v\n", seen, dir, string(k), leaf.Vtype, tube.StringFromVtype(leaf.Value, leaf.Vtype), leaseInfo)
 								seen++
 							}
 						} else {
@@ -539,7 +563,7 @@ repl:
 									leaseInfo = leaseInfoFromLeaf(leaf)
 								}
 
-								fmt.Printf("\n[%03d] (from table '%v') read key '%v' of type '%v': %v%v\n", seen, targetTable, string(k), leaf.Vtype, tube.StringFromVtype(leaf.Value, leaf.Vtype), leaseInfo)
+								fmt.Printf("\n[%03d] (from directory '%v') read key '%v' of type '%v': %v%v\n", seen, dir, string(k), leaf.Vtype, tube.StringFromVtype(leaf.Value, leaf.Vtype), leaseInfo)
 								seen++
 							}
 						}
@@ -549,18 +573,18 @@ repl:
 			}
 
 		case isRangeScan:
-			tktRange, err := sess.ReadKeyRange(ctx, tube.Key(targetTable), tube.Key(key), tube.Key(keyEndx), isRangeScanDescend, 0)
+			tktRange, err := sess.ReadKeyRange(ctx, dir.Text(), tube.Key(key), tube.Key(keyEndx), isRangeScanDescend, 0)
 			if err != nil {
-				fmt.Printf("error in range scan of table '%v' for keys from '%v':'%v'; error= %v\n", targetTable, key, keyEndx, err)
+				fmt.Printf("error in range scan of directory '%v' for keys from '%v':'%v'; error= %v\n", dir, key, keyEndx, err)
 				sess = needNewSess(sess, err)
 			} else {
 				if tktRange.Err != nil {
-					fmt.Printf("error in range scan of table '%v' from '%v' to '%v': %v\n", targetTable, key, keyEndx, tktRange.Err)
+					fmt.Printf("error in range scan of directory '%v' from '%v' to '%v': %v\n", dir, key, keyEndx, tktRange.Err)
 					sess = needNewSess(sess, err)
 
 				} else {
 					if tktRange.KeyValRangeScan == nil {
-						fmt.Printf("(0 keys back)\n") // empty result set back (from range scan of table from '%v' to '%v').\n", targetTable, key, keyEndx)
+						fmt.Printf("(0 keys back)\n") // empty result set back (from range scan of table from '%v' to '%v').\n", dir, key, keyEndx)
 					} else {
 						seen := 0
 						if isRangeScanDescend {
@@ -570,7 +594,7 @@ repl:
 									leaseInfo = leaseInfoFromLeaf(leaf)
 								}
 
-								fmt.Printf("\n[%03d] (from table '%v') read key '%v' (version: %v) of type '%v': %v%v\n", seen, targetTable, string(k), leaf.Version, leaf.Vtype, tube.StringFromVtype(leaf.Value, leaf.Vtype), leaseInfo)
+								fmt.Printf("\n[%03d] (from directory '%v') read key '%v' (version: %v) of type '%v': %v%v\n", seen, dir, string(k), leaf.Version, leaf.Vtype, tube.StringFromVtype(leaf.Value, leaf.Vtype), leaseInfo)
 								seen++
 							}
 						} else {
@@ -580,7 +604,7 @@ repl:
 									leaseInfo = leaseInfoFromLeaf(leaf)
 								}
 
-								fmt.Printf("\n[%03d] (from table '%v') read key '%v' (version %v) of type '%v': %v%v\n", seen, targetTable, string(k), leaf.Version, leaf.Vtype, tube.StringFromVtype(leaf.Value, leaf.Vtype), leaseInfo)
+								fmt.Printf("\n[%03d] (from directory '%v') read key '%v' (version %v) of type '%v': %v%v\n", seen, dir, string(k), leaf.Version, leaf.Vtype, tube.StringFromVtype(leaf.Value, leaf.Vtype), leaseInfo)
 								seen++
 							}
 						}
@@ -590,85 +614,83 @@ repl:
 			}
 
 		case isRenameTable:
-			_, err := sess.RenameTable(ctx, tube.Key(key), tube.Key(newTableName), 0)
-			if err != nil {
-				fmt.Printf("error renaming table from '%v' to '%v': %v\n", key, newTableName, err)
-				sess = needNewSess(sess, err)
-
-			} else {
-				fmt.Printf("renamed table: '%v' -> '%v'\n", key, newTableName)
+			from, err := resolvePath(cwd, key)
+			if err == nil {
+				var to tube.Path
+				if to, err = resolvePath(cwd, newTableName); err == nil {
+					if _, err = sess.MoveDir(ctx, from.Text(), to.Text(), 0); err == nil {
+						fmt.Printf("moved directory: '%v' -> '%v'\n", from, to)
+						continue repl
+					}
+				}
 			}
+			fmt.Printf("error moving directory '%v' to '%v': %v\n", key, newTableName, err)
+			sess = needNewSess(sess, err)
+
 		case isMakeTable:
-			_, err := sess.MakeTable(ctx, tube.Key(key), 0)
+			mk, err := resolvePath(cwd, key)
+			if err == nil {
+				_, err = sess.MakeDir(ctx, mk.Text(), 0)
+			}
 			if err != nil {
-				fmt.Printf("error on make table '%v': %v\n", key, err)
+				fmt.Printf("error on mkdir '%v': %v\n", key, err)
 				sess = needNewSess(sess, err)
 			} else {
-				fmt.Printf("made table: '%v'\n", key)
+				fmt.Printf("made directory: '%v'\n", mk)
 			}
 
 		case isDeleteTable:
-			_, err := sess.DeleteTable(ctx, tube.Key(key), 0)
+			rm, err := resolvePath(cwd, key)
+			if err == nil {
+				_, err = sess.DeleteDir(ctx, rm.Text(), recursive, 0)
+			}
 			if err != nil {
-				fmt.Printf("error on delete table '%v': %v\n", key, err)
+				fmt.Printf("error on rmdir '%v': %v\n", key, err)
 				sess = needNewSess(sess, err)
-
 			} else {
-				fmt.Printf("deleted table: '%v'\n", key)
+				fmt.Printf("deleted directory: '%v' (recursive: %v)\n", rm, recursive)
+				if rm.Contains(cwd) && !rm.Equal(nil) {
+					cwd = rm.Parent()
+				}
 			}
 
 		case isDel:
-			_, err := sess.DeleteKey(ctx, tube.Key(table), tube.Key(key), 0)
+			_, err := sess.DeleteKey(ctx, cwd.Text(), tube.Key(key), 0)
 			if err != nil {
-				fmt.Printf("error on delete key '%v' from table '%v': %v\n", key, table, err)
+				fmt.Printf("error on delete key '%v' from '%v': %v\n", key, cwd, err)
 				sess = needNewSess(sess, err)
 
 			} else {
-				fmt.Printf("deleted from table '%v' key: '%v'\n", table, key)
+				fmt.Printf("deleted from '%v' key: '%v'\n", cwd, key)
 			}
 
 		case isShowKeys:
-			tkt, err := sess.ShowKeys(ctx, tube.Key(key), 0)
+			ls, err := resolvePath(cwd, key)
+			if err == nil {
+				err = lsDir(ctx, os.Stdout, sess, ls)
+			}
 			if err != nil {
 				fmt.Printf("error: %v\n", err)
 				sess = needNewSess(sess, err)
-
-			} else {
-				var sz int
-				var str string
-				if tkt.KeyValRangeScan == nil || tkt.KeyValRangeScan.Size() == 0 {
-				} else {
-					sz = tkt.KeyValRangeScan.Size()
-					i := 0
-					for key := range tkt.KeyValRangeScan.Ascend() {
-						str += fmt.Sprintf("[%02d] %v\n", i, string(key))
-						i++
-					}
-				}
-				if key == "" {
-					fmt.Printf("available tables:\n%v\n(%v tables back)\n", str, sz)
-				} else {
-					fmt.Printf("available keys in table '%v':\n%v\n(%v keys back)\n", key, str, sz)
-				}
-
 			}
+
 		case isSet:
 			const leaseAutoDelFalse = false
-			_, err := sess.Write(ctx, tube.Key(targetTable), tube.Key(key), tube.Val(value), 0, "", leaseDur, leaseAutoDelFalse)
+			_, err := sess.Write(ctx, dir.Text(), tube.Key(key), tube.Val(value), 0, "", leaseDur, leaseAutoDelFalse)
 			if err != nil {
 				fmt.Printf("error: %v\n", err)
 				sess = needNewSess(sess, err)
 
 			} else {
 				if leaseDur > 0 {
-					fmt.Printf("wrote: %v <- %v (in table '%v') (leaseDur: %v)\n", key, value, targetTable, leaseDur)
+					fmt.Printf("wrote: %v <- %v (in directory '%v') (leaseDur: %v)\n", key, value, dir, leaseDur)
 				} else {
-					fmt.Printf("wrote: %v <- %v (in table '%v')\n", key, value, targetTable)
+					fmt.Printf("wrote: %v <- %v (in directory '%v')\n", key, value, dir)
 				}
 			}
 
 		case isGet:
-			tktR, err := sess.Read(ctx, tube.Key(targetTable), tube.Key(key), 0)
+			tktR, err := sess.Read(ctx, dir.Text(), tube.Key(key), 0)
 			if err != nil {
 				fmt.Printf("error on read key '%v': %v\n", key, err)
 				sess = needNewSess(sess, err)
@@ -686,7 +708,7 @@ repl:
 					}
 					leaseInfo = leaseInfoFromLeaf(leaf)
 				}
-				fmt.Printf("(from table '%v') read key '%v' (version %v) of type '%v': %v%v\n", targetTable, key, tktR.VersionRead, tktR.Vtype, tube.StringFromVtype(readVal, tktR.Vtype), leaseInfo)
+				fmt.Printf("(from directory '%v') read key '%v' (version %v) of type '%v': %v%v\n", dir, key, tktR.VersionRead, tktR.Vtype, tube.StringFromVtype(readVal, tktR.Vtype), leaseInfo)
 			}
 		}
 	} // end repl for loop

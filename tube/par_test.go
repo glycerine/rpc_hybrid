@@ -650,15 +650,15 @@ func TestPar_publication_IO_failures(t *testing.T) {
 						}
 						return data
 					}
-					if err := state.KVstore.MakeTable("old"); err != nil {
+					if err := state.KVstore.MakeDir("old"); err != nil {
 						t.Fatal(err)
 					}
 					oldState = encode()
-					if err := state.KVstore.MakeTable("new"); err != nil {
+					if err := state.KVstore.MakeDir("new"); err != nil {
 						t.Fatal(err)
 					}
 					newState = encode()
-					if err := state.KVstore.DeleteTable("new"); err != nil {
+					if err := state.KVstore.DeleteDir("new", false); err != nil {
 						t.Fatal(err)
 					}
 					states = []*RaftState{state}
@@ -753,7 +753,7 @@ func TestPar_publication_IO_failures(t *testing.T) {
 						t.Fatal(err)
 					}
 					defer state.KVstore.Close()
-					tables, _, _, err := state.KVstore.snapshotData()
+					tables, err := state.KVstore.rootDirNames()
 					wantTables := 1
 					if !wantOld {
 						wantTables = 2
@@ -801,7 +801,7 @@ func TestPar_snapshot_before_image_restores_application_and_local_vote(t *testin
 				writeIndex := int64(3)
 				write := func(value string) {
 					writeIndex++
-					if !node.kvstoreWrite(&Ticket{Table: "data", Key: "key", Val: Val(value), LogIndex: writeIndex, RaftLogEntryTm: time.Now()}, false, false) {
+					if !node.kvstoreWrite(&Ticket{Path: "data", Key: "key", Val: Val(value), LogIndex: writeIndex, RaftLogEntryTm: time.Now()}, false, false) {
 						t.Fatal("fixture application write rejected")
 					}
 				}
@@ -1787,7 +1787,7 @@ func TestPar_application_transaction_crash_cuts(t *testing.T) {
 
 func TestPar_application_table_transaction_crash_cuts(t *testing.T) {
 	parFullOnly(t)
-	for _, op := range []TicketOp{MAKE_TABLE, DELETE_TABLE, RENAME_TABLE, DELETE_KEY} {
+	for _, op := range []TicketOp{MAKE_DIR, DELETE_DIR, MOVE_DIR, DELETE_KEY} {
 		for _, committed := range []bool{false, true} {
 			t.Run(fmt.Sprintf("%s/committed_%v", op, committed), func(t *testing.T) {
 				bubbleOrNot(t, func(t *testing.T) {
@@ -1801,9 +1801,9 @@ func TestPar_application_table_transaction_crash_cuts(t *testing.T) {
 					node.state.CommitIndex, node.state.CommitIndexEntryTerm = 1, 1
 					node.commitWhatWeCan(false)
 					ticket := node.NewTicket("table operation", "base", "key", nil, node.PeerID, node.name, op, time.Second, context.Background())
-					ticket.LogIndex, ticket.Term, ticket.RaftLogEntryTm, ticket.NewTableName = 2, 1, time.Now(), "renamed"
-					if op == MAKE_TABLE {
-						ticket.Table = "fresh"
+					ticket.LogIndex, ticket.Term, ticket.RaftLogEntryTm, ticket.NewPath = 2, 1, time.Now(), "renamed"
+					if op == MAKE_DIR {
+						ticket.Path = "fresh"
 					}
 					if _, err := node.wal.saveRaftLogEntry(&RaftLogEntry{Index: 2, Term: 1, Ticket: ticket, Tm: ticket.RaftLogEntryTm}); err != nil {
 						t.Fatal(err)
@@ -1815,12 +1815,12 @@ func TestPar_application_table_transaction_crash_cuts(t *testing.T) {
 					}
 					defer application.abort()
 					switch op {
-					case MAKE_TABLE:
-						node.doMakeTable(ticket)
-					case DELETE_TABLE:
-						node.doDeleteTable(ticket)
-					case RENAME_TABLE:
-						node.doRenameTable(ticket)
+					case MAKE_DIR:
+						node.doMakeDir(ticket)
+					case DELETE_DIR:
+						node.doDeleteDir(ticket)
+					case MOVE_DIR:
+						node.doMoveDir(ticket)
 					case DELETE_KEY:
 						node.doDeleteKey(ticket)
 					}
@@ -1867,18 +1867,18 @@ func TestPar_application_table_transaction_crash_cuts(t *testing.T) {
 					defer restarted.wal.close()
 					restarted.state.CommitIndex, restarted.state.CommitIndexEntryTerm = 2, 1
 					restarted.commitWhatWeCan(false)
-					tables, _, _, err := state.KVstore.snapshotData()
+					tables, err := state.KVstore.rootDirNames()
 					if err != nil {
 						t.Fatal(err)
 					}
 					sort.Slice(tables, func(i, j int) bool { return tables[i] < tables[j] })
 					want := []Key{"base"}
 					switch op {
-					case MAKE_TABLE:
+					case MAKE_DIR:
 						want = []Key{"base", "fresh"}
-					case DELETE_TABLE:
+					case DELETE_DIR:
 						want = nil
-					case RENAME_TABLE:
+					case MOVE_DIR:
 						want = []Key{"renamed"}
 					}
 					if fmt.Sprint(tables) != fmt.Sprint(want) || state.LastApplied != 2 {
@@ -1888,9 +1888,9 @@ func TestPar_application_table_transaction_crash_cuts(t *testing.T) {
 						if _, _, err := state.KVStoreRead(&Ticket{}, "base", "key"); !errors.Is(err, ErrKeyNotFound) {
 							t.Fatal("deleted key reappeared", err)
 						}
-					} else if op == MAKE_TABLE || op == RENAME_TABLE {
+					} else if op == MAKE_DIR || op == MOVE_DIR {
 						table := Key("base")
-						if op == RENAME_TABLE {
+						if op == MOVE_DIR {
 							table = "renamed"
 						}
 						leaf, err := state.KVstore.GetLeaf(table, "key", false)
@@ -1918,7 +1918,7 @@ func TestPar_first_state_publication_IO_failures(t *testing.T) {
 		node.state.MC = node.NewMemberConfig("first publication")
 		node.state.MC.ConfigVersion = 7
 		node.state.MC.PeerNames.Set(node.name, &PeerDetail{Name: node.name, PeerID: node.PeerID})
-		if !node.kvstoreWrite(&Ticket{Table: "base", Key: "seed", Val: Val("initial"), RaftLogEntryTm: time.Now()}, false, false) {
+		if !node.kvstoreWrite(&Ticket{Path: "base", Key: "seed", Val: Val("initial"), RaftLogEntryTm: time.Now()}, false, false) {
 			t.Fatal("initial application fixture")
 		}
 		defer node.state.KVstore.Close()
@@ -2218,7 +2218,7 @@ func TestPar_application_fault_preserves_local_metadata(t *testing.T) {
 				if err := state.KVstore.Attach(node.GetKVStorePath(), false); !errors.Is(err, ErrPARRecovering) || state.KVstore.SnapshotValid {
 					t.Fatal("unavailable application became an empty portable snapshot", err)
 				}
-				if err := state.KVstore.MakeTable("unsafe"); !errors.Is(err, ErrPARRecovering) {
+				if err := state.KVstore.MakeDir("unsafe"); !errors.Is(err, ErrPARRecovering) {
 					t.Fatal("unavailable application accepted a mutation", err)
 				}
 				if err := saver.parSaveApplication(state); !errors.Is(err, ErrPARRecovering) {
@@ -2740,19 +2740,19 @@ func TestPar_application_validation_vs_storage_failure(t *testing.T) {
 				}
 				defer application.abort()
 				// Rejected preflight validation does not poison the enclosing batch.
-				if err := node.state.KVstore.RenameTable("missing", "renamed"); err == nil {
+				if err := node.state.KVstore.MoveDir("missing", "renamed"); err == nil {
 					t.Fatal("missing rename source accepted")
 				}
 				if node.state.KVstore.parTxFailure != nil {
 					t.Fatal("normal command validation poisoned the application batch")
 				}
-				if err := node.state.KVstore.MakeTable("fresh"); err != nil {
+				if err := node.state.KVstore.MakeDir("fresh"); err != nil {
 					t.Fatal(err)
 				}
 				if storageFailure {
 					injected := errors.New("injected failure after a partial mutation")
 					err := node.state.KVstore.parUpdate(func(tx *yogadb.WriteTx) error {
-						if err := tx.Delete(compositeKey("base", "key")); err != nil {
+						if err := tx.Delete(leafRow(Path{"base"}, "key")); err != nil {
 							return err
 						}
 						return injected
@@ -2793,7 +2793,7 @@ func TestPar_application_validation_vs_storage_failure(t *testing.T) {
 				}
 				defer reopened.close()
 				defer state.KVstore.Close()
-				tables, _, _, err := state.KVstore.snapshotData()
+				tables, err := state.KVstore.rootDirNames()
 				if err != nil || len(tables) != 2 || state.LastApplied != 2 {
 					t.Fatal("normal validation failure prevented durable progress", err)
 				}
@@ -3501,7 +3501,7 @@ func parLiveClusterState(t *testing.T, faults [][]int, down, lagging map[int]boo
 		for index := int64(1); index <= count; index++ {
 			tm := time.Date(2000, time.January, 1, 0, 0, 0, int(index), time.UTC)
 			tkt := &Ticket{TicketID: fmt.Sprintf("par-live-ticket-%d", index), ClusterID: cfg.ClusterID,
-				Op: WRITE, Table: "base", Key: Key(fmt.Sprint(index)), Val: value, LogIndex: index, Term: 1, FromName: "par-client", FromID: "par-client", RaftLogEntryTm: tm}
+				Op: WRITE, Path: "base", Key: Key(fmt.Sprint(index)), Val: value, LogIndex: index, Term: 1, FromName: "par-client", FromID: "par-client", RaftLogEntryTm: tm}
 			e := &RaftLogEntry{Index: index, Term: 1, Ticket: tkt, Tm: tm}
 			if _, err := wal.saveRaftLogEntry(e); err != nil {
 				t.Fatal(err)
@@ -3523,7 +3523,7 @@ func parLiveClusterState(t *testing.T, faults [][]int, down, lagging map[int]boo
 		st.ShadowReplicas = shadows.Clone()
 		if compacted {
 			for index := int64(1); index <= 3; index++ {
-				tkt := &Ticket{Table: "base", Key: Key(fmt.Sprint(index)), Val: value, LogIndex: index,
+				tkt := &Ticket{Path: "base", Key: Key(fmt.Sprint(index)), Val: value, LogIndex: index,
 					RaftLogEntryTm: time.Date(2000, time.January, 1, 0, 0, 0, int(index), time.UTC)}
 				if !node.kvstoreWrite(tkt, false, false) {
 					t.Fatal("snapshot fixture write failed", tkt.Err)

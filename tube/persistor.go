@@ -191,8 +191,7 @@ func (cfg *TubeConfig) newRaftStatePersistor(path string, node *TubeNode, readOn
 	}
 	if state != nil && state.KVstore != nil {
 		portable := state.KVstore.SnapshotValid
-		image := KVStore{Leafz: state.KVstore.Leafz, Tables: state.KVstore.Tables,
-			LeafTables: state.KVstore.LeafTables, SnapshotValid: portable}
+		image := KVStore{Rows: state.KVstore.Rows, SnapshotValid: portable}
 		err = state.KVstore.Open(s.kvPath, false)
 		if err != nil && readOnly {
 			// A reader is still given the raft state as it was saved. The
