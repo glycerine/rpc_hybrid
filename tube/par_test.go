@@ -815,7 +815,7 @@ func TestPar_snapshot_before_image_restores_application_and_local_vote(t *testin
 				}
 				// Simulate separate durable components of snapshot installation.
 				write("new")
-				if err := state.KVstore.sess.Sync(); err != nil {
+				if err := state.KVstore.session().Sync(); err != nil {
 					t.Fatal(err)
 				}
 				if cut != "application" {
@@ -1709,7 +1709,7 @@ func TestPar_application_transaction_crash_cuts(t *testing.T) {
 						}
 					}
 					if cut == "corrupt_checkpoint" || cut == "missing_checkpoint" {
-						if err := node.state.KVstore.sess.Update(func(tx *yogadb.WriteTx) error {
+						if err := node.state.KVstore.session().Update(func(tx *yogadb.WriteTx) error {
 							if cut == "missing_checkpoint" {
 								return tx.Delete(parApplicationKey)
 							}
@@ -2190,7 +2190,7 @@ func TestPar_application_fault_preserves_local_metadata(t *testing.T) {
 						t.Fatal(err)
 					}
 				}
-				if err := node.state.KVstore.sess.Update(func(tx *yogadb.WriteTx) error {
+				if err := node.state.KVstore.session().Update(func(tx *yogadb.WriteTx) error {
 					if fault == "missing_checkpoint" {
 						return tx.Delete(parApplicationKey)
 					}
@@ -2769,7 +2769,7 @@ func TestPar_application_validation_vs_storage_failure(t *testing.T) {
 					if err != nil || string(value) != "old" {
 						t.Fatal("failed transaction did not restore the previous row", err)
 					}
-					data, _, _, _, err := node.state.KVstore.sess.Get(parApplicationKey)
+					data, _, _, _, err := node.state.KVstore.session().Get(parApplicationKey)
 					if err != nil {
 						t.Fatal(err)
 					}
@@ -3590,7 +3590,7 @@ func parLiveClusterState(t *testing.T, faults [][]int, down, lagging map[int]boo
 					}
 				}
 				if slot == -7 {
-					if err := st.KVstore.sess.Update(func(tx *yogadb.WriteTx) error {
+					if err := st.KVstore.session().Update(func(tx *yogadb.WriteTx) error {
 						_, err := tx.Put(parApplicationKey, []byte("damaged checkpoint"), 0)
 						return err
 					}); err != nil {

@@ -116,9 +116,13 @@ func (s *KVTable) String() (r string) {
 
 type KVStore struct {
 	db *yogadb.FlexDB `msg:"-"`
-	// sess is the session through which every call on db is made. A tube
-	// server runs its store on one goroutine, so one session serves it
-	// (yogadb.SessionPerGoro: never share it between goroutines).
+	// sess is the session through which every call on db is made; use
+	// session(). A yogadb.SessionPerGoro belongs to the goroutine that
+	// made it, and a store changes hands: it is loaded (Open) or copied
+	// (clone, for Inspect) on one goroutine and then served or read on
+	// another. So the session is made by the first goroutine to use the
+	// store, and whoever prepares a store for another goroutine closes its
+	// own when done (handOff), leaving the next user to make one.
 	sess         *yogadb.SessionPerGoro `msg:"-"`
 	path         string                 `msg:"-"`
 	noDisk       bool                   `msg:"-"`
@@ -171,8 +175,9 @@ func (s *KVStore) Open(path string, noDisk bool) error {
 	leafz := cloneLeaves(s.Leafz)
 
 	if s.db != nil {
+		s.handOff()
 		s.db.Close()
-		s.db, s.sess = nil, nil
+		s.db = nil
 	}
 	if path == "" {
 		path = newKVStoreMemoryPath()
@@ -188,7 +193,6 @@ func (s *KVStore) Open(path string, noDisk bool) error {
 	}
 	db.AllowReads()
 	s.db = db
-	s.sess = db.NewSessionPerGoro()
 	s.path = path
 	s.noDisk = noDisk
 	if loadSnapshot {
@@ -200,7 +204,27 @@ func (s *KVStore) Open(path string, noDisk bool) error {
 		s.LeafTables = nil
 		s.SnapshotValid = false
 	}
+	// The loading is done; whoever serves the store makes its own session.
+	s.handOff()
 	return nil
+}
+
+// session returns the store's session, made by the calling goroutine if
+// the store has none (see sess).
+func (s *KVStore) session() *yogadb.SessionPerGoro {
+	if s.sess == nil {
+		s.sess = s.db.NewSessionPerGoro()
+	}
+	return s.sess
+}
+
+// handOff closes the session of the goroutine that has finished with the
+// store, so that the goroutine it goes to makes its own.
+func (s *KVStore) handOff() {
+	if s.sess != nil {
+		panicOn(s.sess.Close())
+		s.sess = nil
+	}
 }
 
 func (s *KVStore) Attach(path string, noDisk bool) error {
@@ -229,8 +253,9 @@ func (s *KVStore) Close() {
 		panicOn(s.parTx.Rollback())
 		s.parTx = nil
 	}
+	s.handOff()
 	s.db.Close()
-	s.db, s.sess = nil, nil
+	s.db = nil
 }
 
 func (s *KVStore) isPersistent() bool {
