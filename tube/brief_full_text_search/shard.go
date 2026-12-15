@@ -1217,7 +1217,7 @@ func (s *Shard) opsFrom(sess *Session, from uint64, maxOps, maxBytes int, withPr
 	if !s.rlockDB() {
 		return nil, ErrClosed
 	}
-	sess.on(s.db).View(func(tx *yogadb.ReadOnlyTx) error {
+	verr := sess.on(s.db).View(func(tx *yogadb.ReadOnlyTx) error {
 		tx.AscendRange(opKey(from), "o0", func(k string, v []byte, _ uint64, _ yogadb.HLC) bool {
 			var op OpRec
 			if err = unmarshalMsg(v, &op); err != nil {
@@ -1244,6 +1244,9 @@ func (s *Shard) opsFrom(sess *Session, from uint64, maxOps, maxBytes int, withPr
 		return nil
 	})
 	s.dbmu.RUnlock()
+	if err == nil {
+		err = verr // a View that failed (an I/O error) read only part
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -1273,7 +1276,7 @@ func (s *Shard) opHeadsFrom(sess *Session, from uint64, maxOps, maxBytes int) ([
 	if !s.rlockDB() {
 		return nil, ErrClosed
 	}
-	sess.on(s.db).View(func(tx *yogadb.ReadOnlyTx) error {
+	verr := sess.on(s.db).View(func(tx *yogadb.ReadOnlyTx) error {
 		tx.AscendRange(opKey(from), "o0", func(k string, v []byte, _ uint64, _ yogadb.HLC) bool {
 			// the sources alias v, which the iterator may reuse: only
 			// the seq and doc id (a string, so copied) are kept
@@ -1294,6 +1297,9 @@ func (s *Shard) opHeadsFrom(sess *Session, from uint64, maxOps, maxBytes int) ([
 		return nil
 	})
 	s.dbmu.RUnlock()
+	if err == nil {
+		err = verr // a View that failed (an I/O error) read only part
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -1335,7 +1341,7 @@ func (s *Shard) Truncate(sess *Session, target uint64) error {
 	if !s.rlockDB() {
 		return ErrClosed
 	}
-	sess.on(s.db).View(func(tx *yogadb.ReadOnlyTx) error {
+	verr := sess.on(s.db).View(func(tx *yogadb.ReadOnlyTx) error {
 		tx.AscendRange(opKey(s.meta.OplogLow), opKey(floor+1), func(k string, v []byte, _ uint64, _ yogadb.HLC) bool {
 			var op OpRec
 			if err = unmarshalAliasing(v, &op); err != nil {
@@ -1349,6 +1355,9 @@ func (s *Shard) Truncate(sess *Session, target uint64) error {
 		return nil
 	})
 	s.dbmu.RUnlock()
+	if err == nil {
+		err = verr // a View that failed (an I/O error) read only part
+	}
 	if err != nil {
 		return err
 	}
@@ -1401,7 +1410,7 @@ func (s *Shard) DocPage(sess *Session, after string, maxBytes int) (docs []DocRe
 	if !s.rlockDB() {
 		return nil, false, ErrClosed
 	}
-	sess.on(s.db).View(func(tx *yogadb.ReadOnlyTx) error {
+	verr := sess.on(s.db).View(func(tx *yogadb.ReadOnlyTx) error {
 		tx.AscendRange(start, "d0", func(k string, v []byte, _ uint64, _ yogadb.HLC) bool {
 			if len(docs) > 0 && size >= maxBytes {
 				more = true
@@ -1421,6 +1430,9 @@ func (s *Shard) DocPage(sess *Session, after string, maxBytes int) (docs []DocRe
 		return nil
 	})
 	s.dbmu.RUnlock()
+	if err == nil {
+		err = verr // a View that failed (an I/O error) read only part
+	}
 	return
 }
 

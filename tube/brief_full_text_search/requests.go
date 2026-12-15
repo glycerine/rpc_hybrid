@@ -473,7 +473,7 @@ func (s *Shard) Names(sess *Session) (lcp, reqLow uint64, packed []byte, err err
 	if !s.rlockDB() {
 		return 0, 0, nil, ErrClosed
 	}
-	sess.on(s.db).View(func(tx *yogadb.ReadOnlyTx) error {
+	verr := sess.on(s.db).View(func(tx *yogadb.ReadOnlyTx) error {
 		add := func(k string, v []byte, _ uint64, _ yogadb.HLC) bool {
 			packed = binary.AppendUvarint(packed, uint64(len(k)))
 			packed = append(packed, k...)
@@ -486,6 +486,12 @@ func (s *Shard) Names(sess *Session) (lcp, reqLow uint64, packed []byte, err err
 		return nil
 	})
 	s.dbmu.RUnlock()
+	if err == nil {
+		err = verr // a View that failed (an I/O error) read only part
+	}
+	if err != nil {
+		return 0, 0, nil, err
+	}
 	return s.meta.LCP, max(s.meta.ReqLow, 1), packed, nil
 }
 
@@ -720,7 +726,7 @@ func (s *Shard) trimWriters(sess *Session) error {
 	if !s.rlockDB() {
 		return ErrClosed
 	}
-	sess.on(s.db).View(func(tx *yogadb.ReadOnlyTx) error {
+	verr := sess.on(s.db).View(func(tx *yogadb.ReadOnlyTx) error {
 		tx.AscendRange("c/", "c0", func(k string, v []byte, _ uint64, _ yogadb.HLC) bool {
 			var w WriterRec
 			if err = unmarshalMsg(v, &w); err != nil {
@@ -734,6 +740,9 @@ func (s *Shard) trimWriters(sess *Session) error {
 		return nil
 	})
 	s.dbmu.RUnlock()
+	if err == nil {
+		err = verr // a View that failed (an I/O error) read only part
+	}
 	if err != nil {
 		return err
 	}
