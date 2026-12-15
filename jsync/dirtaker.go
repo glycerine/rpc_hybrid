@@ -993,8 +993,12 @@ func (s *SyncService) dirTakerRequestIndivFiles(
 				// ckt2 is the local peer's, not a child of ckt, so it
 				// does not end when the take is given up. End it then,
 				// so that Taker returns and this worker with it.
-				takeEnded := make(chan struct{})
+				// The worker waits for this watcher (watched) before it
+				// goes on, so that the watcher too has finished when the
+				// directory take returns.
+				takeEnded, watched := make(chan struct{}), make(chan struct{})
 				go func() {
+					defer close(watched)
 					select {
 					case <-done:
 					case <-done0:
@@ -1007,6 +1011,7 @@ func (s *SyncService) dirTakerRequestIndivFiles(
 				//vv("dirtaker worker: about to call s.Taker()")
 				errg := s.Taker(ctx2, ckt2, myPeer, syncReq)
 				close(takeEnded)
+				<-watched
 				//vv("dirtaker worker: got from Taker errg = '%v'", errg)
 				if errg != nil && givenUp(done, done0, batchHalt) {
 					return // the take was given up; not this file's error
