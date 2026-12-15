@@ -1334,7 +1334,7 @@ s.nextElection='%v' < shouldHaveElectTO '%v'`,
 			//s.checkCoordOrFollowerFailed()
 
 		case tkt := <-s.writeReqCh:
-			// WRITE, DELETE_DIR, MAKE_DIR, MOVE_DIR,
+			// WRITE, DELETE_DIR, MAKE_DIR, MOVE_DIR, MAKE_SYMLINK,
 			// CAS, ADD_SHADOW_NON_VOTING, REMOVE_SHADOW_NON_VOTING,
 			// are all submitted here.
 			s.countWriteCh++
@@ -5519,7 +5519,7 @@ type Ticket struct {
 
 	CASwapped                bool   `zid:"7"`
 	CASRejectedBecauseCurVal Val    `zid:"8"`
-	NewPath                  Key    `zid:"9"` // MOVE_DIR's destination path text.
+	NewPath                  Key    `zid:"9"` // MOVE_DIR's destination; MAKE_SYMLINK's target.
 	Vtype                    string `zid:"10"`
 
 	FromID    string `zid:"11"`
@@ -5738,6 +5738,8 @@ const (
 	USER_DEFINED_FSM_OP TicketOp = 19
 
 	LIST_DIR TicketOp = 20 // the child directories of Path; a read.
+
+	MAKE_SYMLINK TicketOp = 21 // a symbolic link at Path to NewPath.
 )
 
 func (t TicketOp) String() (r string) {
@@ -5768,6 +5770,8 @@ func (t TicketOp) String() (r string) {
 		return "CAS"
 	case MAKE_DIR:
 		return "MAKE_DIR"
+	case MAKE_SYMLINK:
+		return "MAKE_SYMLINK"
 	case DELETE_DIR:
 		return "DELETE_DIR"
 	case MOVE_DIR:
@@ -10937,6 +10941,10 @@ func (s *TubeNode) commitWhatWeCan(calledOnLeader bool) (saved bool) {
 
 		case MAKE_DIR:
 			s.doMakeDir(tkt)
+			tkt.Applied = true
+
+		case MAKE_SYMLINK:
+			s.doMakeSymlink(tkt)
 			tkt.Applied = true
 
 		case DELETE_DIR:
@@ -16817,7 +16825,7 @@ func (s *TubeNode) appliedSessionDuplicate(tkt *Ticket) (dup bool, prior *Ticket
 	}
 	switch tkt.Op {
 	case READ, WRITE, CAS, DELETE_KEY, READ_KEYRANGE, READ_PREFIX_RANGE,
-		MAKE_DIR, DELETE_DIR, MOVE_DIR, SHOW_KEYS, LIST_DIR:
+		MAKE_DIR, DELETE_DIR, MOVE_DIR, SHOW_KEYS, LIST_DIR, MAKE_SYMLINK:
 	default:
 		return
 	}
@@ -16851,7 +16859,7 @@ func (s *TubeNode) leaderDoneEarlyOnSessionStuff(tkt *Ticket) (doneEarly, needSa
 	}
 	switch tkt.Op {
 	case READ, WRITE, CAS, DELETE_KEY, READ_KEYRANGE, READ_PREFIX_RANGE,
-		MAKE_DIR, DELETE_DIR, MOVE_DIR, SHOW_KEYS, LIST_DIR,
+		MAKE_DIR, DELETE_DIR, MOVE_DIR, SHOW_KEYS, LIST_DIR, MAKE_SYMLINK,
 		MEMBERSHIP_SET_UPDATE:
 		// check these below
 	default: // NOOP, MEMBERSHIP_*, SESS_*
@@ -17663,6 +17671,10 @@ func (s *TubeNode) validateTicketKeySizes(tkt *Ticket) (err error) {
 	case MOVE_DIR:
 		if _, err = ParsePath(string(tkt.Path)); err == nil {
 			err = dirSizeError(tkt.NewPath)
+		}
+	case MAKE_SYMLINK:
+		if _, err = ParsePath(string(tkt.NewPath)); err == nil {
+			err = linkSizeError(tkt.Path)
 		}
 	case DELETE_DIR, DELETE_KEY, READ, SHOW_KEYS, LIST_DIR, READ_KEYRANGE, READ_PREFIX_RANGE:
 		_, err = ParsePath(string(tkt.Path))

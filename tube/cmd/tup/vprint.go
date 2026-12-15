@@ -14,8 +14,8 @@ import (
 	//"sync"
 	"time"
 
-	_ "time/tzdata"
 	rpc "github.com/glycerine/rpc_hybrid"
+	_ "time/tzdata"
 )
 
 // for tons of debug output

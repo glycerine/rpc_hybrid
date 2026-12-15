@@ -357,6 +357,18 @@ func dirSizeError(pathText Key) error {
 	return rowSizeError(dirMarkerRow(p))
 }
 
+// linkSizeError reports whether a link at path linkText fits the store.
+func linkSizeError(linkText Key) error {
+	p, err := parsePathArg(linkText)
+	if err != nil {
+		return err
+	}
+	if p.IsRoot() {
+		return fmt.Errorf("%w: the root cannot be a symbolic link", ErrBadPath)
+	}
+	return rowSizeError(linkRow(p.Parent(), p[len(p)-1]))
+}
+
 // dirExistsTx reports whether directory p exists. The root always does.
 func dirExistsTx(tx yogadb.ReadOnlyDB, p Path) (bool, error) {
 	if p.IsRoot() {
@@ -422,7 +434,7 @@ func getLeafTx(tx yogadb.ReadOnlyDB, p Path, key Key) (*leased.Leaf, bool, error
 // hasChildDirTx reports whether directory p has a child directory.
 func hasChildDirTx(tx yogadb.ReadOnlyDB, p Path) bool {
 	found := false
-	tx.AscendRange(leafRowsEnd(p), subtreeEnd(p), func(string, []byte, uint64, yogadb.HLC) bool {
+	tx.AscendRange(linkRowsEnd(p), subtreeEnd(p), func(string, []byte, uint64, yogadb.HLC) bool {
 		found = true
 		return false
 	})
@@ -440,15 +452,25 @@ func (s *KVStore) MakeDir(pathText Key) error {
 		return err
 	}
 	return s.parUpdate(func(tx *yogadb.WriteTx) error {
-		return ensureDirTx(tx, p)
+		w := &linkWalk{}
+		real, _, err := w.dir(tx, p)
+		if err != nil {
+			return err
+		}
+		if w.dangling != nil {
+			return w.dangling
+		}
+		return ensureDirTx(tx, real)
 	})
 }
 
-// DeleteDir deletes directory pathText: its keys and its marker. Unless
-// recursive, it fails with ErrDirHasChildren if the directory has child
-// directories; with recursive it deletes the whole subtree. Deleting the
-// root deletes what it holds and leaves the root itself, which always
-// exists. Deleting a directory that does not exist succeeds.
+// DeleteDir deletes directory pathText: its keys, its links and its
+// marker. Unless recursive, it fails with ErrDirHasChildren if the
+// directory has child directories; with recursive it deletes the whole
+// subtree. Deleting the root deletes what it holds and leaves the root
+// itself, which always exists. Deleting a directory that does not exist
+// succeeds. Links on the path are followed, but not a link that the last
+// segment names: deleting that is refused.
 func (s *KVStore) DeleteDir(pathText Key, recursive bool) error {
 	p, err := parsePathArg(pathText)
 	if err != nil {
@@ -458,9 +480,16 @@ func (s *KVStore) DeleteDir(pathText Key, recursive bool) error {
 		return err
 	}
 	return s.parUpdate(func(tx *yogadb.WriteTx) error {
-		exists, err := dirExistsTx(tx, p)
-		if err != nil || !exists {
+		w := &linkWalk{}
+		p, exists, isLink, err := w.lastDir(tx, p)
+		if err != nil {
 			return err
+		}
+		if isLink {
+			return &parValidationError{fmt.Errorf("%w: '%v' is a symbolic link, not a directory; delete it as a key", ErrBadPath, p)}
+		}
+		if !exists {
+			return nil
 		}
 		if recursive {
 			_, _, err = tx.DeleteRange(true, subtreeStart(p), subtreeEnd(p), true, false)
@@ -469,7 +498,7 @@ func (s *KVStore) DeleteDir(pathText Key, recursive bool) error {
 		if hasChildDirTx(tx, p) {
 			return &parValidationError{fmt.Errorf("%w: '%v'", ErrDirHasChildren, p)}
 		}
-		if _, _, err = tx.DeleteRange(true, leafRowBase(p), leafRowsEnd(p), true, false); err != nil {
+		if _, _, err = tx.DeleteRange(true, leafRowBase(p), linkRowsEnd(p), true, false); err != nil {
 			return err
 		}
 		if p.IsRoot() {
@@ -482,6 +511,8 @@ func (s *KVStore) DeleteDir(pathText Key, recursive bool) error {
 // MoveDir moves directory oldText, with its whole subtree, to newText,
 // making newText's missing ancestors. newText must not exist, and must
 // not lie inside oldText. Leaves keep their versions, leases and values.
+// Links on both paths are followed, but not a link that either last
+// segment names. Links that move keep their targets, as in Unix.
 func (s *KVStore) MoveDir(oldText, newText Key) error {
 	oldp, err := parsePathArg(oldText)
 	if err != nil {
@@ -497,27 +528,50 @@ func (s *KVStore) MoveDir(oldText, newText Key) error {
 	if oldp.Equal(newp) {
 		return nil
 	}
-	if oldp.Contains(newp) {
-		return fmt.Errorf("%w: cannot move '%v' inside itself, to '%v'", ErrBadPath, oldp, newp)
-	}
 	if err := s.ensureDB(); err != nil {
 		return err
 	}
 	return s.parUpdate(func(tx *yogadb.WriteTx) error {
-		exists, err := dirExistsTx(tx, newp)
+		w := &linkWalk{}
+		oldReal, exists, isLink, err := w.lastDir(tx, oldp)
 		if err != nil {
 			return err
 		}
-		if exists {
-			return &parValidationError{fmt.Errorf("error in move directory: target '%v' already exists", newp)}
-		}
-		exists, err = dirExistsTx(tx, oldp)
-		if err != nil {
-			return err
+		if isLink {
+			return &parValidationError{fmt.Errorf("%w: '%v' is a symbolic link, not a directory; to move it, delete it and make it again", ErrBadPath, oldp)}
 		}
 		if !exists {
 			return &parValidationError{fmt.Errorf("error in move directory: '%v' not found", oldp)}
 		}
+		newParent, _, err := w.dir(tx, newp.Parent())
+		if err != nil {
+			return err
+		}
+		if w.dangling != nil {
+			return w.dangling
+		}
+		name := newp[len(newp)-1]
+		newReal := newParent.Child(name)
+		if oldReal.Equal(newReal) {
+			return nil
+		}
+		if oldReal.Contains(newReal) {
+			return &parValidationError{fmt.Errorf("%w: cannot move '%v' inside itself, to '%v'", ErrBadPath, oldReal, newReal)}
+		}
+		exists, err = dirExistsTx(tx, newReal)
+		if err != nil {
+			return err
+		}
+		if exists {
+			return &parValidationError{fmt.Errorf("error in move directory: target '%v' already exists", newReal)}
+		}
+		if _, found, _, _, err := tx.Get(linkRow(newParent, name)); err != nil || found {
+			if err != nil {
+				return err
+			}
+			return &parValidationError{fmt.Errorf("%w: '%v' already holds a symbolic link named '%v'", ErrNameInUse, newParent, name)}
+		}
+		oldp, newp := oldReal, newReal
 		oldStart, newStart := subtreeStart(oldp), subtreeStart(newp)
 		var rows []KVRow
 		tx.AscendRange(oldStart, subtreeEnd(oldp), func(k string, v []byte, _ uint64, _ yogadb.HLC) bool {
@@ -555,7 +609,15 @@ func (s *KVStore) PutLeaf(pathText Key, lf *leased.Leaf) error {
 		return err
 	}
 	return s.parUpdate(func(tx *yogadb.WriteTx) error {
-		return putLeafTx(tx, p, lf)
+		w := &linkWalk{}
+		real, _, err := w.dir(tx, p)
+		if err != nil {
+			return err
+		}
+		if w.dangling != nil {
+			return w.dangling
+		}
+		return putLeafTx(tx, real, lf)
 	})
 }
 
@@ -568,7 +630,12 @@ func (s *KVStore) DeleteLeaf(pathText, key Key) error {
 		return err
 	}
 	return s.parUpdate(func(tx *yogadb.WriteTx) error {
-		return tx.Delete(leafRow(p, key))
+		w := &linkWalk{}
+		real, exists, err := w.dir(tx, p)
+		if err != nil || !exists {
+			return err
+		}
+		return tx.Delete(leafRow(real, key))
 	})
 }
 
@@ -594,6 +661,12 @@ func (s *KVStore) GetLeaf(pathText, key Key, autoDelete bool) (*leased.Leaf, err
 // auto-delete leaf expired as of now reads as
 // ErrKeyNotFound. It never changes the store.
 func (s *KVStore) getLeafAsOf(pathText, key Key, now *time.Time) (*leased.Leaf, error) {
+	return s.getLeafAt(pathText, key, now, true)
+}
+
+// getLeafAt reads one leaf, following links on the path, and with
+// followKey a link that key names too.
+func (s *KVStore) getLeafAt(pathText, key Key, now *time.Time, followKey bool) (*leased.Leaf, error) {
 	p, err := parsePathArg(pathText)
 	if err != nil {
 		return nil, err
@@ -602,7 +675,21 @@ func (s *KVStore) getLeafAsOf(pathText, key Key, now *time.Time) (*leased.Leaf, 
 		return nil, err
 	}
 	var out *leased.Leaf
+	var opErr error
 	err = s.parView(func(tx yogadb.ReadOnlyDB) error {
+		w := &linkWalk{}
+		var err error
+		if followKey {
+			p, key, err = w.leaf(tx, p, key)
+		} else {
+			p, _, err = w.dir(tx, p)
+		}
+		if err != nil {
+			return viewErr(err, &opErr)
+		}
+		if w.dangling != nil {
+			return nil // a dangling link: not found
+		}
 		lf, found, err := getLeafTx(tx, p, key)
 		if err != nil || !found {
 			return err
@@ -613,6 +700,9 @@ func (s *KVStore) getLeafAsOf(pathText, key Key, now *time.Time) (*leased.Leaf, 
 		out = lf
 		return nil
 	})
+	if err == nil {
+		err = opErr
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -645,11 +735,13 @@ func (s *KVStore) scanDirPath(p Path, start Key, endx Key, descend bool, prefixM
 		return nil, err
 	}
 	results := newKVScan()
+	var opErr error
 	// Specular Bug 4: scans are reads; a read-only view.
 	err := s.parView(func(tx yogadb.ReadOnlyDB) error {
-		exists, err := dirExistsTx(tx, p)
+		w := &linkWalk{}
+		p, exists, err := w.dir(tx, p)
 		if err != nil {
-			return err
+			return viewErr(err, &opErr)
 		}
 		if !exists {
 			return ErrKeyNotFound
@@ -696,6 +788,9 @@ func (s *KVStore) scanDirPath(p Path, start Key, endx Key, descend bool, prefixM
 		})
 		return scanErr
 	})
+	if err == nil {
+		err = opErr
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -709,8 +804,10 @@ func (s *KVStore) ShowKeys(pathText Key) (*KVScan, error) {
 	return s.scanDir(pathText, "", "", false, false, &now)
 }
 
-// ListDir lists the child directories of pathText. Each is returned as a
-// leaf whose Key is the child's name, with no value.
+// ListDir lists the child directories and the symbolic links of
+// pathText, following links to it. Each is returned as a leaf whose Key
+// is its name: a directory has Vtype VtypeDir and no value; a link has
+// Vtype VtypeSymlink and its target's path text as value.
 func (s *KVStore) ListDir(pathText Key) (*KVScan, error) {
 	p, err := parsePathArg(pathText)
 	if err != nil {
@@ -720,20 +817,29 @@ func (s *KVStore) ListDir(pathText Key) (*KVScan, error) {
 		return nil, err
 	}
 	results := newKVScan()
+	var opErr error
 	err = s.parView(func(tx yogadb.ReadOnlyDB) error {
-		exists, err := dirExistsTx(tx, p)
+		w := &linkWalk{}
+		p, exists, err := w.dir(tx, p)
 		if err != nil {
-			return err
+			return viewErr(err, &opErr)
 		}
 		if !exists {
 			return ErrKeyNotFound
 		}
+		links, targets := linksTx(tx, p)
+		for i, name := range links {
+			results.InsertLeaf(leased.NewLeaf(string(name), []byte(targets[i]), VtypeSymlink))
+		}
 		names, err := childDirsTx(tx, p)
 		for _, name := range names {
-			results.InsertLeaf(leased.NewLeaf(string(name), nil, ""))
+			results.InsertLeaf(leased.NewLeaf(string(name), nil, VtypeDir))
 		}
 		return err
 	})
+	if err == nil {
+		err = opErr
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -744,7 +850,7 @@ func (s *KVStore) ListDir(pathText Key) (*KVScan, error) {
 // child: after each child it seeks past that child's whole subtree.
 func childDirsTx(tx yogadb.ReadOnlyDB, p Path) (names []Key, err error) {
 	enc := subtreeStart(p)
-	lo, hi := leafRowsEnd(p), subtreeEnd(p)
+	lo, hi := linkRowsEnd(p), subtreeEnd(p)
 	for {
 		var next string
 		found := false
@@ -771,7 +877,8 @@ type pathLeaf struct {
 }
 
 // subtreeLeaves returns every leaf in directory pathText, and with
-// recursive, every leaf below it too.
+// recursive, every leaf below it too. It resolves the path as DeleteDir
+// and MoveDir do; a path naming a link, or nothing, has no leaves.
 func (s *KVStore) subtreeLeaves(pathText Key, recursive bool) ([]pathLeaf, error) {
 	p, err := parsePathArg(pathText)
 	if err != nil {
@@ -780,12 +887,21 @@ func (s *KVStore) subtreeLeaves(pathText Key, recursive bool) ([]pathLeaf, error
 	if err := s.ensureDB(); err != nil {
 		return nil, err
 	}
-	lo, hi := leafRowBase(p), leafRowsEnd(p)
-	if recursive {
-		lo, hi = subtreeStart(p), subtreeEnd(p)
-	}
 	var out []pathLeaf
+	var opErr error
 	err = s.parView(func(tx yogadb.ReadOnlyDB) error {
+		w := &linkWalk{}
+		p, exists, _, err := w.lastDir(tx, p)
+		if err != nil {
+			return viewErr(err, &opErr)
+		}
+		if !exists {
+			return nil
+		}
+		lo, hi := leafRowBase(p), leafRowsEnd(p)
+		if recursive {
+			lo, hi = subtreeStart(p), subtreeEnd(p)
+		}
 		var scanErr error
 		tx.AscendRange(lo, hi, func(k string, val []byte, _ uint64, _ yogadb.HLC) bool {
 			dir, kind, key, ok := decodeRow(k)
@@ -806,6 +922,9 @@ func (s *KVStore) subtreeLeaves(pathText Key, recursive bool) ([]pathLeaf, error
 		})
 		return scanErr
 	})
+	if err == nil {
+		err = opErr
+	}
 	return out, err
 }
 
@@ -856,6 +975,9 @@ func (s *KVStore) String() (r string) {
 	}
 	for _, row := range rows {
 		p, kind, key, ok := decodeRow(row.K)
+		if ok && kind == rowLink {
+			r += fmt.Sprintf("path:'%v' link:'%v' -> '%v'\n", p, key, string(row.V))
+		}
 		if !ok || kind != rowLeaf {
 			continue
 		}
@@ -992,6 +1114,16 @@ func (state *RaftState) KVStoreReadLeaf(tkt *Ticket, path, tktKey Key) (*leased.
 	// read uses the local clock.
 	now := readAsOf(tkt)
 	return state.KVstore.getLeafAsOf(path, tktKey, &now)
+}
+
+// KVStoreReadLeafNoFollow is KVStoreReadLeaf without following a link
+// that tktKey names: DeleteKey removes the link itself.
+func (state *RaftState) KVStoreReadLeafNoFollow(tkt *Ticket, path, tktKey Key) (*leased.Leaf, error) {
+	if state == nil || state.KVstore == nil {
+		return nil, ErrKeyNotFound
+	}
+	now := readAsOf(tkt)
+	return state.KVstore.getLeafAt(path, tktKey, &now, false)
 }
 
 func (state *RaftState) ensureDeadzone() error {

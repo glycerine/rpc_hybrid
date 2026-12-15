@@ -122,36 +122,43 @@ func TestKVDirectoriesReplicated(t *testing.T) {
 		}
 
 		// every replica applies the same tree
-		lastIndex := leader.Inspect().State.LastApplied
-		want := ""
-		for i, n := range c.Nodes {
-			var look *Inspection
-			for {
-				look = n.Inspect()
-				if look.State.LastApplied >= lastIndex || ctx.Err() != nil {
-					break
-				}
-				look.State.KVstore.Close()
-				time.Sleep(20 * time.Millisecond)
-			}
-			got := look.State.KVstore.String()
-			for dir := range look.State.KVstore.All() {
-				got += "dir " + string(dir) + "\n"
-			}
-			look.State.KVstore.Close()
-			if i == 0 {
-				want = got
-			} else if got != want {
-				t.Fatalf("replica %v's tree differs:\n%v\nwant:\n%v", n.name, got, want)
-			}
-		}
+		want := sameTreeOnEveryReplica(t, ctx, c, leader)
 		if !strings.Contains(want, "dir /universe/andromeda/empty\n") || strings.Contains(want, "solarsystem") {
 			t.Fatalf("replicated tree is not the expected one:\n%v", want)
 		}
-		if errors.Is(ctx.Err(), context.DeadlineExceeded) {
-			t.Fatal("timed out waiting for the replicas")
-		}
 	})
+}
+
+// sameTreeOnEveryReplica waits for every node to apply what leader has,
+// checks they all hold the same tree, and returns it as text.
+func sameTreeOnEveryReplica(t *testing.T, ctx context.Context, c *TubeCluster, leader *TubeNode) (want string) {
+	t.Helper()
+	lastIndex := leader.Inspect().State.LastApplied
+	for i, n := range c.Nodes {
+		var look *Inspection
+		for {
+			look = n.Inspect()
+			if look.State.LastApplied >= lastIndex || ctx.Err() != nil {
+				break
+			}
+			look.State.KVstore.Close()
+			time.Sleep(20 * time.Millisecond)
+		}
+		got := look.State.KVstore.String()
+		for dir := range look.State.KVstore.All() {
+			got += "dir " + string(dir) + "\n"
+		}
+		look.State.KVstore.Close()
+		if i == 0 {
+			want = got
+		} else if got != want {
+			t.Fatalf("replica %v's tree differs:\n%v\nwant:\n%v", n.name, got, want)
+		}
+	}
+	if errors.Is(ctx.Err(), context.DeadlineExceeded) {
+		t.Fatal("timed out waiting for the replicas")
+	}
+	return want
 }
 
 // A Dir handle reaches the same tree as path text, through a session.
@@ -201,6 +208,17 @@ func TestKVDirHandle(t *testing.T) {
 		}
 		if _, err := sys.ShowKeys(ctx, 0); err == nil {
 			t.Fatal("deleted directory still lists")
+		}
+		// a link made through the handle
+		if _, err := sess.Dir(Path{"galaxy"}).MakeDir(ctx, 0); err != nil {
+			t.Fatal(err)
+		}
+		fav := sess.Dir(Path{"fav"})
+		if _, err := fav.Symlink(ctx, Path{"galaxy"}, "u", 0); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := fav.Child("u").List(ctx, 0); err != nil {
+			t.Fatalf("list through a link made by the handle: %v", err)
 		}
 		if _, err := sess.DirAt("a//b"); !errors.Is(err, ErrBadPath) {
 			t.Fatalf("DirAt of a bad path: %v", err)

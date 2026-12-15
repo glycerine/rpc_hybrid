@@ -1238,7 +1238,6 @@ fullRestart:
 		}
 		//vv("begin main loop at haveSess")
 
-
 	haveSess:
 		for ii := 0; ; ii++ {
 			////vv("main loop ii = %v   fullRestart j = %v   cState = %v", ii, j, CzarState(czar.cState.Load()))
@@ -1988,6 +1987,7 @@ func removeTcp(s string) string {
 	}
 	return s
 }
+
 // identityChanged reports a change in who a member is or how peers reach
 // its listening service. Addr is deliberately not compared: the czar
 // overwrites it with the pinger connection's ephemeral source address, which

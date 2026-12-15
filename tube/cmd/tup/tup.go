@@ -207,11 +207,15 @@ commands: launch zeus        : launch ZeusDB on Tube voters and shadows
           rmdir dir          : delete dir and its keys; fails if dir has subdirectories
           rmdir -r dir       : delete dir and everything below it
           mv old new         : move directory old to new
+          ln -s target link  : make link, a symbolic link to target (a key or a
+                             :  directory); the -s is optional. With no link, it is
+                             :  made here under target's name; if link is a directory,
+                             :  inside it. del link deletes a link.
 paths: a/b/c is relative to the current directory, /a/b/c is absolute;
        .. is the parent; \/ is a slash inside a name.
           cas key old new    : if key holds old, replace old with new (compare and swap).
 
-keywords: launch, ps, cas, cd, ls, show, mkdir, rmdir, mv, del
+keywords: launch, ps, cas, cd, ls, show, mkdir, rmdir, mv, ln, del
 
 `)
 repl:
@@ -238,6 +242,14 @@ repl:
 
 		if args[0] == "ps" {
 			psCmd(ctx, os.Stdout, node, cfg, args[1:])
+			continue repl
+		}
+
+		if args[0] == "ln" {
+			if err := lnCmd(ctx, os.Stdout, sess, cwd, args[1:]); err != nil {
+				fmt.Printf("error: %v\n", err)
+				sess = needNewSess(sess, err)
+			}
 			continue repl
 		}
 

@@ -1,8 +1,8 @@
 # KEYSPACE.md: nested key paths for the Tube key-value store
 
-Status: built, except `READ_SUBTREE` and tup `find` (see Implementation
-steps). The code is in `keypath.go`, `kv.go`, `dirhandle.go`, `actions.go`
-and `cmd/tup/paths.go`.
+Status: built, symbolic links included, except `READ_SUBTREE` and tup
+`find` (see Implementation steps). The code is in `keypath.go`, `kv.go`,
+`symlink.go`, `dirhandle.go`, `actions.go` and `cmd/tup/paths.go`.
 
 ## Goal
 
@@ -225,8 +225,9 @@ result.
 
 ### Deleting a directory
 
-- `DeleteDir(p, recursive=false)` deletes `p`'s keys and its marker. It fails
-  if `p` has child directories.
+- `DeleteDir(p, recursive=false)` deletes `p`'s keys, its symbolic links and
+  its marker. It fails if `p` has child directories. Links are entries, not
+  child directories, so they never block it.
 - `DeleteDir(p, recursive=true)` deletes the whole subtree.
 - Deleting the root removes everything below it. The root itself still
   exists, empty. PAR's checkpoint row, outside the tree, stays.
@@ -265,6 +266,134 @@ It costs O(subtree) at apply time, as delete does.
 - The `"dead"` table becomes the path `dead`. `leafExpiredAutoDelete` compares
   paths instead of table names.
 
+## Symbolic links
+
+A symbolic link is a named entry in a directory that points at another path:
+a key or a directory. A link may point anywhere, including at a target that
+does not exist yet (a dangling link), as in Unix.
+
+### Storage
+
+A link is a row in the `K` tree with a third tag, `00 03`:
+
+    symbolic link row:  "K" enc(p) 0x00 0x03 name   → the target's path text
+
+Under a directory the order becomes: its marker (`00 00`), its keys
+(`00 02`), its links (`00 03`), then its child directories. Child segments
+start with a byte from `01` to `FF`, or with `00 FF`, so they still sort after
+every tag.
+
+The links are stored inside the tree, not under a separate yogadb prefix such
+as `S`. That keeps every subtree one key range. A recursive delete, a move or
+a snapshot carries a directory's links with it, and lease checks and child
+listing skip them by range. Under a separate prefix, each of those would have
+to walk a second range in step with the first.
+
+| Wanted | Key range (after the `K`) |
+|---|---|
+| the links of `p` | `[enc(p) 00 03, enc(p) 00 04)` |
+| the child directories of `p` | the skip-scan now starts at `enc(p) 00 04` |
+
+### Targets
+
+- A target is stored as absolute path text, in the canonical form
+  `Path.String()` gives: `/universe/solarsystem/sun`.
+- The API, like every API path, takes absolute paths. Only tup resolves a
+  relative target, against its current directory, when you make the link.
+- The last segment of a target names a key or a directory. Which one depends
+  on how the link is used (below).
+
+### Names
+
+A link occupies a name in both namespaces of its directory:
+
+- A link cannot share a name with a key: making a link where a key of that
+  name exists fails, and writing a key through a link's name writes the
+  link's target instead.
+- A link cannot share a name with a child directory: making a link where a
+  directory of that name exists fails, and so does moving a directory onto a
+  link's name.
+
+So each name in a directory is a key, a link, or a directory, except that a
+key and a directory may still share a name, as before.
+
+### Following links
+
+The server follows links when it applies an operation. Following is a pure
+function of the replicated state, so every replica follows them the same way.
+
+- **A directory segment that is a link** is followed, for every operation:
+  `a/l/b` with `l -> /x/y` is `/x/y/b`. The real directory wins: a segment is
+  looked up as a link only when no directory of that name exists.
+- **The key of `Read`, `Write` and `CAS`** is followed when it names a link:
+  these act on the target key, as Unix `open` does. A write through a link
+  can create the target key. The target's directory must exist: writing
+  through a link never creates directories at the link's target.
+- **The key of `DeleteKey`** is not followed: deleting a link's name deletes
+  the link, as Unix `rm` does. The lease rule applies only to keys, so a lease
+  on the target does not stop removing a link to it.
+- **The last segment of `DeleteDir` and `MoveDir`** is not followed. Both act
+  only on real directories. `DeleteDir` of a link's name fails and says to
+  delete the link with `DeleteKey`. Moving a link is done by deleting it and
+  making it again.
+- **Scans and lists** (`ShowKeys`, `ListDir`, `ReadKeyRange`,
+  `ReadPrefixRange`) follow a link named by their path, to list the target
+  directory.
+- **Making directories** through a link makes them in the target. A link
+  that points at no directory (dangling, or at a key) fails `MakeDir` and
+  any write below it with "key not found", rather than making the target.
+- **Loops**: following stops after 40 links within one operation and fails
+  with `ErrLinkLoop`, as Linux stops with `ELOOP`.
+- **Cost**: a path or key with no links costs no more lookups than before.
+  The server first looks the path up literally and follows links only when
+  that lookup misses. By invariant I1, a directory that exists literally has
+  no links on its path.
+
+### Listing
+
+`ListDir` returns a directory's links as well as its child directories. Each
+is a leaf of the result. Its `Vtype` says which it is:
+
+- `tube.VtypeDir` ("tube/dir") for a directory;
+- `tube.VtypeSymlink` ("tube/symlink") for a link, with the target's path
+  text as its `Value`.
+
+`ShowKeys` and the range scans return keys only, never links.
+
+### API and tickets
+
+    // on TubeNode, with a trailing sess; and on Session
+    Symlink(ctx, target, link Key, waitForDur) (*Ticket, error)
+    // on a Dir handle: makes the link name in d, pointing at target
+    d.Symlink(ctx, target Path, name Key, waitForDur)
+
+`link` is the full path of the new link, the link's name being its last
+segment: `Symlink(ctx, "/universe/solarsystem/sun", "/fav/star", …)` makes
+link `star` in directory `fav`. Missing directories on the link's path are
+made, following any links on that path.
+
+It is the new write op `MAKE_SYMLINK` (21). The ticket's `Path` is the link's
+full path and its `NewPath` is the target. The leader checks at admission
+that both parse and that the link's row fits the key limit.
+
+### tup
+
+    ln -s existing_target new_link_path
+    ln    existing_target new_link_path     (the -s may be left out)
+    ln -s existing_target                   (makes the link in the current
+                                             directory, named after the
+                                             target's last segment)
+
+- Both paths may be relative to the current directory. tup resolves the
+  target to an absolute path before making the link.
+- As with Unix `ln -s`, if `new_link_path` is an existing directory, the link
+  is made inside it, named after the target's last segment.
+- `ls` shows a link as `name -> /target/path`.
+- `del name` deletes a link.
+- `cd` through links works. The current directory keeps the path as you typed
+  it, as a shell's logical `pwd` does, so `cd ..` goes back up the way you
+  came.
+
 ## API
 
     type Path []Key                      // segments; empty = root
@@ -298,6 +427,7 @@ trailing `sess` argument:
 | `MakeDir(ctx, p, …)` | `MAKE_DIR` | replaces `MakeTable` |
 | `DeleteDir(ctx, p, recursive, …)` | `DELETE_DIR` | replaces `DeleteTable` |
 | `MoveDir(ctx, old, new, …)` | `MOVE_DIR` | replaces `RenameTable` |
+| `Symlink(ctx, target, link, …)` | `MAKE_SYMLINK` | see Symbolic links |
 
 Programs that build paths can use a directory handle instead of formatting
 strings. Its methods build the same tickets:
@@ -323,7 +453,8 @@ every replica gets the same segments.
 
 The ops `MAKE_TABLE`, `DELETE_TABLE` and `RENAME_TABLE` are renamed to
 `MAKE_DIR`, `DELETE_DIR` and `MOVE_DIR`. `LIST_DIR` (20) is added; it is a read,
-served like `SHOW_KEYS`. `READ_SUBTREE` comes later.
+served like `SHOW_KEYS`. `MAKE_SYMLINK` (21) is added; its target travels in
+`NewPath`. `READ_SUBTREE` comes later.
 
 On the server, every op works on `Path`. That covers the apply functions, the
 reads, `leaderServedLocalRead` and `validateTicketKeySizes`, which then
@@ -412,4 +543,26 @@ Steps 1 to 5 are built. The tests:
 5. **tup** (`cmd/tup/tup.go`, `cmd/tup/paths.go`). `TestResolvePath` covers
    relative and absolute paths, `..`, `.` and escapes. There is no scripted
    tup session test: tup's main dials a real cluster.
-6. **Later:** `READ_SUBTREE` and tup `find`.
+6. **Symbolic links** (`symlink.go`; see Symbolic links). Tests:
+   - `TestRowEncodingOrderAndRanges` now mixes in link rows: marker <
+     leaves < links < children, and each range holds exactly its rows.
+   - `TestKVStoreSymlinkEdges`: links to directories and to keys, read,
+     written and listed through; deleting a link leaves its target;
+     dangling links, which writes refuse and reads find empty, until the
+     target appears; loops; exactly 40 links followed, 41 refused; taken
+     names; `DeleteDir` and `MoveDir` refusing a link but following links
+     before the last segment; links deleted, moved and snapshotted with
+     their directory; a link to the root.
+   - `TestKVStoreSymlinksAgainstOracle`: 4000 random writes, reads, mkdirs,
+     links, deletes and recursive deletes over three names, so loops and
+     dangling links are common, against a map model that resolves every
+     path by walking it from the root. Breaking key-following or making
+     `DeleteDir` follow its last segment fails it.
+   - `TestKVSymlinksReplicated` (cluster): reads, a write sent to a
+     follower, and CAS, all through links; `ListDir`; a taken name, a bad
+     target and a loop refused; a leased target does not stop deleting a
+     link to it; replicas identical. `TestKVDirHandle` makes a link through
+     a `Dir` handle.
+   - `TestParseLn` (tup): `ln` with and without `-s`, with no link name,
+     relative paths, and a link into a directory.
+7. **Later:** `READ_SUBTREE` and tup `find`.

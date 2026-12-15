@@ -65,18 +65,22 @@ func TestPathRelations(t *testing.T) {
 }
 
 // rowToken is one element of the order the row encoding must keep: the
-// path segment by segment, then the marker, a leaf, or a child segment.
+// path segment by segment, then the marker, a leaf, a link, or a child
+// segment.
 type rowToken struct {
-	kind  int // 0 marker, 1 leaf key, 2 path segment
+	kind  int // 0 marker, 1 leaf key, 2 link name, 3 path segment
 	bytes string
 }
 
 func rowTokens(p Path, kind rowKind, key Key) (toks []rowToken) {
 	for _, seg := range p {
-		toks = append(toks, rowToken{2, string(seg)})
+		toks = append(toks, rowToken{3, string(seg)})
 	}
-	if kind == rowMarker {
+	switch kind {
+	case rowMarker:
 		return append(toks, rowToken{0, ""})
+	case rowLink:
+		return append(toks, rowToken{2, string(key)})
 	}
 	return append(toks, rowToken{1, string(key)})
 }
@@ -116,7 +120,7 @@ func randomPath(r *mathrand.Rand) (p Path) {
 }
 
 // Row keys sort as (path segment by segment, then marker < leaves <
-// children, then key); they decode back to what made them; and every
+// links < children, then key or name); they decode back to what made them; and every
 // group the store scans is the key range the encoding promises.
 func TestRowEncodingOrderAndRanges(t *testing.T) {
 	r := mathrand.New(mathrand.NewSource(1))
@@ -129,9 +133,13 @@ func TestRowEncodingOrderAndRanges(t *testing.T) {
 	var rows []row
 	for i := 0; i < 3000; i++ {
 		p := randomPath(r)
-		if r.Intn(3) == 0 {
+		switch r.Intn(4) {
+		case 0:
 			rows = append(rows, row{p, rowMarker, "", dirMarkerRow(p)})
-		} else {
+		case 1:
+			k := randomName(r, true)
+			rows = append(rows, row{p, rowLink, k, linkRow(p, k)})
+		default:
 			k := randomName(r, true)
 			rows = append(rows, row{p, rowLeaf, k, leafRow(p, k)})
 		}
@@ -163,7 +171,11 @@ func TestRowEncodingOrderAndRanges(t *testing.T) {
 		if inLeaves != (x.kind == rowLeaf && x.p.Equal(d)) {
 			t.Fatalf("row %q in leaf range of %q: %v", x.enc, d, inLeaves)
 		}
-		inChildren := x.enc >= leafRowsEnd(d) && x.enc < subtreeEnd(d)
+		inLinks := x.enc >= linkRowBase(d) && x.enc < linkRowsEnd(d)
+		if inLinks != (x.kind == rowLink && x.p.Equal(d)) {
+			t.Fatalf("row %q in link range of %q: %v", x.enc, d, inLinks)
+		}
+		inChildren := x.enc >= linkRowsEnd(d) && x.enc < subtreeEnd(d)
 		if inChildren != (len(x.p) > len(d) && d.Contains(x.p)) {
 			t.Fatalf("row %q in children range of %q: %v", x.enc, d, inChildren)
 		}

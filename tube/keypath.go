@@ -37,6 +37,8 @@ const (
 	tagMarker = "\x00\x00" // a directory's own marker row
 	tagLeaf   = "\x00\x02" // starts a leaf's key
 	tagLeafHi = "\x00\x03" // the first byte string after every leaf
+	tagLink   = "\x00\x03" // starts a symbolic link's name
+	tagLinkHi = "\x00\x04" // the first byte string after every link; child directories follow
 )
 
 // dirMarkerValue is the value of a directory's marker row.
@@ -186,16 +188,26 @@ func leafRowBase(p Path) string { return kvRowPrefix + encPath(p) + tagLeaf }
 // leafRowsEnd is the first row key past p's leaves.
 func leafRowsEnd(p Path) string { return kvRowPrefix + encPath(p) + tagLeafHi }
 
-// rowKind tells a directory marker row from a leaf row.
+func linkRow(p Path, name Key) string { return linkRowBase(p) + string(name) }
+
+// linkRowBase is the start of p's symbolic link rows.
+func linkRowBase(p Path) string { return kvRowPrefix + encPath(p) + tagLink }
+
+// linkRowsEnd is the first row key past p's links: p's child
+// directories start here.
+func linkRowsEnd(p Path) string { return kvRowPrefix + encPath(p) + tagLinkHi }
+
+// rowKind tells a directory marker row from a leaf row and a link row.
 type rowKind int
 
 const (
 	rowMarker rowKind = 1
 	rowLeaf   rowKind = 2
+	rowLink   rowKind = 3
 )
 
 // decodeRow splits a row key into its path, its kind and, for a leaf,
-// its key. ok is false for any key that is not a row of the store.
+// its key or link name. ok is false for any key that is not a row of the store.
 func decodeRow(k string) (p Path, kind rowKind, key Key, ok bool) {
 	if !strings.HasPrefix(k, kvRowPrefix) {
 		return nil, 0, "", false
@@ -231,6 +243,11 @@ func decodeRow(k string) (p Path, kind rowKind, key Key, ok bool) {
 				return nil, 0, "", false
 			}
 			return p, rowLeaf, Key(k[i+2:]), true
+		case 0x03:
+			if len(seg) != 0 {
+				return nil, 0, "", false
+			}
+			return p, rowLink, Key(k[i+2:]), true
 		default:
 			return nil, 0, "", false
 		}

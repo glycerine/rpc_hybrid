@@ -82,6 +82,12 @@ func (d *Dir) DeleteDir(ctx context.Context, recursive bool, waitForDur time.Dur
 	return d.sess.DeleteDir(ctx, d.path.Text(), recursive, waitForDur)
 }
 
+// Symlink makes a symbolic link named name in this directory, pointing
+// at target.
+func (d *Dir) Symlink(ctx context.Context, target Path, name Key, waitForDur time.Duration) (*Ticket, error) {
+	return d.sess.Symlink(ctx, target.Text(), d.path.Child(name).Text(), waitForDur)
+}
+
 // MoveTo moves the directory, with everything below it, to newPath. On
 // success the handle names the new place.
 func (d *Dir) MoveTo(ctx context.Context, newPath Path, waitForDur time.Duration) (*Ticket, error) {

@@ -620,6 +620,19 @@ func (s *TubeNode) kvstoreWrite(tkt *Ticket, dry, testingImmut bool) (wouldWrite
 		st.KVstore = newKVStore()
 	}
 
+	// A write through a symbolic link writes its target (see
+	// "Following links" in KEYSPACE.md). Resolving reads only replicated
+	// state, so every replica writes the same row.
+	realPath, realKey, err := st.KVstore.ResolveLeaf(tktPath, tktKey)
+	if err != nil {
+		if dry {
+			return true // the logged write reports it
+		}
+		tkt.Err = err
+		return false
+	}
+	tktPath, tktKey = realPath, realKey
+
 	var leaf *leased.Leaf
 	var found bool
 	var readErr error
@@ -845,14 +858,31 @@ func (s *TubeNode) doDeleteKey(tkt *Ticket) {
 	}
 	var doDelete bool
 	var leaf *leased.Leaf
-	leaf, tkt.Err = s.state.KVStoreReadLeaf(tkt, tkt.Path, tkt.Key)
+	// A key naming a symbolic link deletes the link, not its target.
+	leaf, tkt.Err = s.state.KVStoreReadLeafNoFollow(tkt, tkt.Path, tkt.Key)
 	if leaf != nil {
 		tkt.Err = leaseBlocksRemoval(tkt, tkt.Path, leaf)
 		doDelete = tkt.Err == nil
 	}
 	if doDelete {
 		tkt.Err = s.state.KVstore.DeleteLeaf(tkt.Path, tkt.Key)
+		return
 	}
+	if tkt.Err == ErrKeyNotFound {
+		found, err := s.state.KVstore.DeleteLink(tkt.Path, tkt.Key)
+		if err != nil {
+			tkt.Err = err
+		} else if found {
+			tkt.Err = nil
+		}
+	}
+}
+
+func (s *TubeNode) doMakeSymlink(tkt *Ticket) {
+	if s.state.KVstore == nil {
+		s.state.KVstore = newKVStore()
+	}
+	tkt.Err = s.state.KVstore.MakeSymlink(tkt.Path, tkt.NewPath)
 }
 
 func (s *TubeNode) doMakeDir(tkt *Ticket) {
@@ -1013,6 +1043,56 @@ func (s *TubeNode) MakeDir(ctx context.Context, path Key, waitForDur time.Durati
 	}
 }
 
+// Symlink makes a symbolic link at path link, pointing at path target
+// (ln -s target link). link's last segment is the link's name; missing
+// directories before it are made. target is absolute and need not
+// exist. It fails with ErrNameInUse if the name holds a key, a link or a
+// directory already.
+func (s *TubeNode) Symlink(ctx context.Context, target, link Key, waitForDur time.Duration, sess *Session) (tkt *Ticket, err error) {
+
+	desc := fmt.Sprintf("make symbolic link '%v' -> '%v'", link, target)
+	tkt = s.NewTicket(desc, link, "", nil, s.PeerID, s.name, MAKE_SYMLINK, waitForDur, ctx)
+	tkt.NewPath = target
+	if sess != nil {
+		tkt.SessionID = sess.SessionID
+		tkt.SessionSerial = sess.SessionSerial
+		tkt.MinSessSerialWaiting = sess.MinSessSerialWaiting
+		tkt.SessionLastKnownIndex = sess.LastKnownIndex
+	}
+	select {
+	case s.writeReqCh <- tkt:
+		// proceed to wait below for txt.Done
+	case <-ctx.Done():
+		err = ctx.Err()
+		return
+	case <-s.Halt.ReqStop.Chan:
+		tkt = nil
+		err = ErrShutDown // ErrTimeOut
+		return
+	}
+
+	select {
+	case <-tkt.Done.Chan: // Symlink waits for completion
+		err = tkt.Err
+		if sess != nil && tkt.AsOfLogIndex > sess.LastKnownIndex {
+			sess.LastKnownIndex = tkt.AsOfLogIndex
+		}
+		if sess != nil && err == nil {
+			if tkt.SessionSerial > sess.MinSessSerialWaiting {
+				sess.MinSessSerialWaiting = tkt.SessionSerial
+			}
+		}
+		return
+	case <-ctx.Done():
+		err = ctx.Err()
+		return
+	case <-s.Halt.ReqStop.Chan:
+		tkt = nil
+		err = ErrShutDown
+		return
+	}
+}
+
 func (s *TubeNode) doShowKeys(tkt *Ticket) {
 	if s.state.KVstore == nil {
 		tkt.Err = ErrKeyNotFound
@@ -1113,6 +1193,20 @@ func (s *Session) MakeDir(ctx context.Context, path Key, waitForDur time.Duratio
 	}
 	s.SessionSerial++
 	return s.cli.MakeDir(ctx, path, waitForDur, s)
+}
+
+func (s *Session) Symlink(ctx context.Context, target, link Key, waitForDur time.Duration) (tkt *Ticket, err error) {
+	if s.cli == nil {
+		return nil, fmt.Errorf("error in Session.Symlink: cli is nil, Session.Errs='%v'", s.Errs)
+	}
+	if ctx == nil {
+		ctx = s.ctx
+	}
+	if err = s.prepareCommand(ctx); err != nil {
+		return nil, err
+	}
+	s.SessionSerial++
+	return s.cli.Symlink(ctx, target, link, waitForDur, s)
 }
 
 func (s *Session) DeleteDir(ctx context.Context, path Key, recursive bool, waitForDur time.Duration) (tkt *Ticket, err error) {
