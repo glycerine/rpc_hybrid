@@ -3,6 +3,7 @@ package jsync
 import (
 	//"bufio"
 	"context"
+	"errors"
 	"fmt"
 	//"io"
 	"io/fs"
@@ -70,9 +71,22 @@ func (s *SyncService) DirTaker(ctx0 context.Context, ckt *rpc.Circuit, myPeer *r
 		}
 	}
 
+	// checkers counts the goroutines that check (and take) the files of
+	// the giver's listing. They write into the taker's directory, so
+	// DirTaker does not return, or report itself done, until they have
+	// stopped: whoever handles the directory next (the next take of it,
+	// a commit, a removal) must not find files still changing.
+	var checkers sync.WaitGroup
+
 	defer func(reqDir *RequestToSyncDir) {
 		//vv("%v: (ckt '%v') defer running! finishing DirTaker; reqDir=%p; err0='%v'", name, ckt.Name, reqDir, err0)
 		//vv("bt = '%#v'", bt)
+
+		if haltIndivFileCheck != nil {
+			haltIndivFileCheck.ReqStop.Close()
+		}
+		ckt.Close(err0) // also stops the checkers: they watch ckt.Halt
+		checkers.Wait()
 
 		// only close Done for local (client, typically) if we were started locally.
 		if reqDir != nil {
@@ -85,7 +99,6 @@ func (s *SyncService) DirTaker(ctx0 context.Context, ckt *rpc.Circuit, myPeer *r
 			}
 			reqDir.SR.Done.Close() // only AFTER setting Errs, please!
 		}
-		ckt.Close(err0)
 
 		// suppress context cancelled shutdowns
 		if r := recover(); r != nil {
@@ -278,9 +291,11 @@ func (s *SyncService) DirTaker(ctx0 context.Context, ckt *rpc.Circuit, myPeer *r
 						goroHalt := idem.NewHalterNamed(fmt.Sprintf("goroHalt i = %v", i))
 						haltIndivFileCheck.AddChild(goroHalt)
 
+						checkers.Add(1)
 						go func(i int, reqDir *RequestToSyncDir,
 							fileUpdateCh chan *File,
 							needUpdate *rpc.Mutexmap[string, *File]) {
+							defer checkers.Done() // last, after the deferred recover below
 
 							//vv("26 starting dirtaker task goro %v", GoroNumber()) // these 26-er goro (8 of them) were matched up on the 220 hang...so they are not the problem, we think
 							defer func() {
@@ -410,11 +425,26 @@ func (s *SyncService) DirTaker(ctx0 context.Context, ckt *rpc.Circuit, myPeer *r
 						err = s.dirTakerRequestIndivFiles(myPeer, needUpdate,
 							reqDir, ckt, done, done0, bt, useTempDir)
 
-						if err != nil {
-							if err != idem.ErrTasksAllDone {
-								alwaysPrintf("dirTakerRequestIndivFiles err = '%v'", err)
-							}
+						if err != nil && err != idem.ErrTasksAllDone && !givenUp(done, done0, nil) {
+							// A file was not taken: the directory is not
+							// the giver's, and a FIN would say it is.
+							return fmt.Errorf("dirTakerRequestIndivFiles: %w", err)
 						}
+					}
+					// A take that was given up stops here. What
+					// follows (removing the files only the taker has,
+					// setting directory modes, the FIN) finishes a
+					// complete take: run after a partial one, it
+					// changed a directory that its owner had already
+					// moved on from, under the next take's walk.
+					select {
+					case <-done:
+						return errGiveUp
+					case <-done0:
+						return errGiveUp
+					case <-ckt.Halt.ReqStop.Chan:
+						return errGiveUp
+					default:
 					}
 
 					//vv("and end, takerCatalog = '%#v'", takerCatalog.GetKeySlice())
@@ -716,13 +746,18 @@ func (s *SyncService) dirTakerRequestIndivFiles(
 
 	batchHalt := idem.NewHalter()
 	//vv("batchHalt = %p", batchHalt)
-	// if we return early, this will shut down the
-	// worker pool, since they have each have
-	// a goroHalt that is added as a child.
-	//defer func() {
-	//	vv("dirTakerRequestIndivFiles, so doing batchHalt.ReqStop.Close()")
-	defer batchHalt.ReqStop.Close()
-	//}()
+	// On every return, given up included: stop the worker pool (each
+	// worker's goroHalt is a child of batchHalt) and wait for every
+	// worker to exit. A worker still taking a file writes into the
+	// taker's directory, which our caller may hand on or remove as soon
+	// as we return: a cancelled push's taker went on writing into the
+	// staging directory that the next push was walking, and the walk
+	// crashed on a file removed under it.
+	var workers sync.WaitGroup
+	defer func() {
+		batchHalt.ReqStop.Close()
+		workers.Wait()
+	}()
 
 	//var totalFileBytes int64
 
@@ -754,7 +789,9 @@ func (s *SyncService) dirTakerRequestIndivFiles(
 		// We are similar to rsync, within 2x the time
 		// rsync: 1.6s vs jcp 2.8s to restore linux/Documentation
 		// over LAN.
+		workers.Add(1)
 		go func(fileCh chan *File, goroHalt *idem.Halter, bt *byteTracker, w int) {
+			defer workers.Done() // last, after the deferred recover below
 			//vv("999999 starting: background batch goro %v maps go goroHalt = %p", GoroNumber(), goroHalt)
 			defer func() {
 				//vv("999999 exiting: background batch goro %v maps go goroHalt = %p", GoroNumber(), goroHalt) // not seen!!! none were seen.
@@ -953,9 +990,27 @@ func (s *SyncService) dirTakerRequestIndivFiles(
 					}
 				}()
 
+				// ckt2 is the local peer's, not a child of ckt, so it
+				// does not end when the take is given up. End it then,
+				// so that Taker returns and this worker with it.
+				takeEnded := make(chan struct{})
+				go func() {
+					select {
+					case <-done:
+					case <-done0:
+					case <-batchHalt.ReqStop.Chan:
+					case <-takeEnded:
+						return
+					}
+					ckt2.Close(errGiveUp)
+				}()
 				//vv("dirtaker worker: about to call s.Taker()")
 				errg := s.Taker(ctx2, ckt2, myPeer, syncReq)
+				close(takeEnded)
 				//vv("dirtaker worker: got from Taker errg = '%v'", errg)
+				if errg != nil && givenUp(done, done0, batchHalt) {
+					return // the take was given up; not this file's error
+				}
 				panicOn(errg)
 				left := batchHalt.ReqStop.TaskDone()
 				_ = left
@@ -1023,4 +1078,29 @@ func (s *SyncService) dirTakerRequestIndivFiles(
 
 	//vv("end dirTakerRequestIndivFiles: elap = '%v'; gbt='%#v'; err0 = '%v'", time.Since(t0), gbt, err0)
 	return
+}
+
+// errGiveUp ends the circuit of a file that a given-up directory take was
+// still taking.
+var errGiveUp = errors.New("jsync: directory take given up")
+
+// givenUp reports whether a directory take has been given up: its circuit
+// or service ended, or its batch of file takes was stopped.
+func givenUp(done, done0 <-chan struct{}, batchHalt *idem.Halter) bool {
+	select {
+	case <-done:
+		return true
+	case <-done0:
+		return true
+	default:
+	}
+	if batchHalt == nil {
+		return false
+	}
+	select {
+	case <-batchHalt.ReqStop.Chan:
+		return true
+	default:
+		return false
+	}
 }

@@ -29,12 +29,14 @@ func TestCancelledPushJoinsItsGiver(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer Discard(staging)
-	gate.Expect(names.Sync + giver.id)
-	defer gate.Expect("")
 	for round := 0; round < 3; round++ {
 		ctx, cancel := context.WithCancel(t.Context())
 		time.AfterFunc(time.Duration(50+100*round)*time.Millisecond, cancel)
+		// As a taker does: open the gate for one push, and shut it (which
+		// waits for this node's taker of that push) before the next.
+		gate.Expect(names.Sync + giver.id)
 		_, err := Push(ctx, giver.srv, "srv_"+giver.id, names.Sync+giver.id, service, taker.addr, giver.dir, staging)
+		gate.Expect("")
 		cancel()
 		if err == nil {
 			continue // finished before the cancel: nothing to check this round

@@ -1,6 +1,7 @@
 package jsync
 
 import (
+	"errors"
 	"fmt"
 	"io/fs"
 	"iter"
@@ -656,6 +657,16 @@ func (di *DirIter) ParallelWalk(root string) (files []*File) {
 		}()
 
 		pwalk.Walk(root, func(path string, fi os.FileInfo, hasSubdirs bool, err error) error {
+
+			// On an error parallelwalk passes no FileInfo (fi is nil).
+			if err != nil {
+				if errors.Is(err, fs.ErrNotExist) {
+					// Removed between listing its directory and
+					// looking at it: it is not in the tree now.
+					return nil
+				}
+				panic(fmt.Sprintf("jsync: walking '%v': %v", path, err))
+			}
 
 			if fi.Mode()&fs.ModeSymlink != 0 {
 				//vv("have symlink '%v'", resolveMe)

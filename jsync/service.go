@@ -112,6 +112,10 @@ type SyncService struct {
 	// takers, ownership): they outlive Start, and Wait joins them.
 	work sync.WaitGroup
 
+	// admitted holds the circuits Admit counted in work before it
+	// handed them to Start, which does not count them again.
+	admitted sync.Map
+
 	SyncPathRequestCh chan *RequestToSyncPath
 
 	U rpc.UniversalCliSrv
@@ -695,24 +699,36 @@ func (s *SyncService) Start(
 			//vv("%v: newCircuitCh got rckt! service sees new peerURL: '%v'", name, rckt.RemoteCircuitURL())
 			// we are the "remote"
 
+			// A circuit handed over by Admit is counted in s.work
+			// already; any other is counted here.
+			if _, counted := s.admitted.LoadAndDelete(rckt); !counted {
+				s.work.Add(1)
+			}
+			serve := func(f func()) {
+				go func() {
+					defer s.work.Done()
+					f()
+				}()
+			}
 			switch rckt.Name {
 
 			case ownershipCircuitName:
-				track2(s, s.serveOwnership, ctx0, rckt)
+				serve(func() { s.serveOwnership(ctx0, rckt) })
 
 			case rsyncRemoteTakesString:
 				// we, the remote, take a file
-				track4(s, s.Taker, ctx0, rckt, myPeer, nil)
+				serve(func() { s.Taker(ctx0, rckt, myPeer, nil) })
 			case rsyncRemoteGivesString:
 				// we, the remote, give a file
-				track4(s, s.Giver, ctx0, rckt, myPeer, nil)
+				serve(func() { s.Giver(ctx0, rckt, myPeer, nil) })
 			case rsyncRemoteTakesDirString:
 				// we, the remote, take a directory
-				track4(s, s.DirTaker, ctx0, rckt, myPeer, nil)
+				serve(func() { s.DirTaker(ctx0, rckt, myPeer, nil) })
 			case rsyncRemoteGivesDirString:
 				// we, the remote, give a directory
-				track4(s, s.DirGiver, ctx0, rckt, myPeer, nil)
+				serve(func() { s.DirGiver(ctx0, rckt, myPeer, nil) })
 			default:
+				s.work.Done()
 				panic(fmt.Sprintf("sync service does not recognize circuit name '%v'", rckt.Name))
 			}
 
@@ -1108,6 +1124,26 @@ func (s *SyncService) sendFIN(ckt *rpc.Circuit, frag *rpc.Fragment, op int) {
 	ckt.Close(fmt.Errorf("jsync: FIN %v send failed: %w", rpc.FragOpDecode(op), err))
 }
 
+// Admit hands the circuit c to Start through newCircuitCh, the channel
+// Start was given, as a send on it does, unless cancel closes first; it
+// reports whether c was handed over. Unlike a plain send, Admit counts the
+// goroutine that will serve c in Wait before it sends: a Wait that begins
+// after Admit returns waits for that goroutine too. A plain send leaves a
+// moment, after Start has received c and before it has counted the
+// goroutine, in which Wait would return although c is about to be served.
+func (s *SyncService) Admit(c *rpc.Circuit, newCircuitCh chan<- *rpc.Circuit, cancel <-chan struct{}) bool {
+	s.work.Add(1)
+	s.admitted.Store(c, struct{}{})
+	select {
+	case newCircuitCh <- c:
+		return true
+	case <-cancel:
+		s.admitted.Delete(c)
+		s.work.Done()
+		return false
+	}
+}
+
 // Wait waits up to d for every transfer goroutine Start launched to
 // return, and reports whether they all did. Close the service's peer
 // first (that cancels them): a caller that is about to remove the files
@@ -1126,16 +1162,8 @@ func (s *SyncService) Wait(d time.Duration) bool {
 	}
 }
 
-// track2, track3 and track4 run f on its own goroutine, counted in
+// track3 and track4 run f on its own goroutine, counted in
 // s.work; the arguments are evaluated at the call, as for a go statement.
-func track2[A, B any](s *SyncService, f func(A, B), a A, b B) {
-	s.work.Add(1)
-	go func() {
-		defer s.work.Done()
-		f(a, b)
-	}()
-}
-
 func track3[A, B, C any](s *SyncService, f func(A, B, C), a A, b B, c C) {
 	s.work.Add(1)
 	go func() {

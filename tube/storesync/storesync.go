@@ -42,23 +42,87 @@ var ErrRefused = errors.New("store directory push refused")
 // Gate admits jsync circuits only from the one service a taker has asked for
 // its directory, and only while it waits for it. jsync writes where the
 // pushing side says, so nobody else may push.
+//
+// Shutting the gate also ends what it let in: the taker that served a push
+// writes into the destination directory, and a push can end on the giver
+// (cancelled, failed, timed out) before the taker on this node has seen it
+// end. A taker that went on would change the directory under whatever the
+// node does next with it: the next push into it walks it, Commit makes it
+// the store, Discard removes it.
 type Gate struct {
-	mu   sync.Mutex
-	from string
+	mu       sync.Mutex
+	from     string
+	circuits map[*rpc.Circuit]struct{}       // admitted since the gate last shut
+	services map[*jsync.SyncService]struct{} // one per start of Listen
+	handing  sync.WaitGroup                  // admitted circuits not yet handed to jsync
 }
 
 // Expect opens the gate to circuits from the peer service named service, or
-// shuts it when service is empty.
+// shuts it when service is empty. Whenever it shuts the gate, or turns it to
+// another service, it first ends the circuits the gate admitted and waits
+// for jsync's work on them to stop, so that a destination directory is no
+// longer written to once Expect returns.
 func (g *Gate) Expect(service string) {
 	g.mu.Lock()
+	if g.from == service {
+		g.mu.Unlock()
+		return
+	}
 	g.from = service
+	ending := g.circuits
+	g.circuits = nil
+	services := make([]*jsync.SyncService, 0, len(g.services))
+	for svc := range g.services {
+		services = append(services, svc)
+	}
 	g.mu.Unlock()
+	if len(ending) == 0 {
+		return
+	}
+	for c := range ending {
+		c.Close(ErrGateShut)
+	}
+	// Every circuit admitted before the gate turned is handed to jsync
+	// (and counted in its Wait) or dropped once this returns.
+	g.handing.Wait()
+	for _, svc := range services {
+		if !svc.Wait(pushJoinTimeout) {
+			log.Printf("storesync: the jsync work on circuits from %q did not stop within %v of the gate shutting", service, pushJoinTimeout)
+		}
+	}
 }
 
-func (g *Gate) admits(service string) bool {
+// ErrGateShut ends a circuit that a gate admitted, when the gate shuts.
+var ErrGateShut = errors.New("store directory gate shut")
+
+// admit reports whether the gate admits the circuit c and, if it does,
+// counts it as being handed to jsync: the caller calls g.handing.Done
+// when it has handed c over, or given up.
+func (g *Gate) admit(c *rpc.Circuit) bool {
 	g.mu.Lock()
 	defer g.mu.Unlock()
-	return g.from != "" && service == g.from
+	if g.from == "" || c.RemoteServiceName != g.from {
+		return false
+	}
+	if g.circuits == nil {
+		g.circuits = make(map[*rpc.Circuit]struct{})
+	}
+	g.circuits[c] = struct{}{}
+	g.handing.Add(1)
+	return true
+}
+
+func (g *Gate) serving(svc *jsync.SyncService, on bool) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	if !on {
+		delete(g.services, svc)
+		return
+	}
+	if g.services == nil {
+		g.services = make(map[*jsync.SyncService]struct{})
+	}
+	g.services[svc] = struct{}{}
 }
 
 var aliasOps sync.Once
@@ -72,6 +136,13 @@ func Listen(srv *rpc.Server, service string, gate *Gate) error {
 		svc := jsync.NewSyncService(make(chan *jsync.RequestToSyncPath))
 		svc.U = srv
 		svc.ServiceName = service
+		gate.serving(svc, true)
+		defer func() {
+			// The transfers outlive Start; a gate shutting must still wait
+			// for them, so the service leaves the gate only after they end.
+			svc.Wait(pushJoinTimeout)
+			gate.serving(svc, false)
+		}()
 		admitted := make(chan *rpc.Circuit)
 		go func() {
 			for {
@@ -80,13 +151,15 @@ func Listen(srv *rpc.Server, service string, gate *Gate) error {
 					if c == nil {
 						return
 					}
-					if !gate.admits(c.RemoteServiceName) {
+					if !gate.admit(c) {
 						c.Close(ErrRefused)
 						continue
 					}
-					select {
-					case admitted <- c:
-					case <-ctx.Done():
+					// Admit counts c's work in svc.Wait before it hands
+					// c over, so a gate shutting after this cannot miss it.
+					handed := svc.Admit(c, admitted, ctx.Done())
+					gate.handing.Done()
+					if !handed {
 						return
 					}
 				case <-ctx.Done():
