@@ -29,9 +29,10 @@ func openYoga(t *testing.T, dir string) *yogadb.FlexDB {
 	return db
 }
 
-// leaveYoga is what a data plane's End does around EndSnapshot.
-func leaveYoga(db *yogadb.FlexDB, keep func(log []string) error) error {
-	log, err := db.EndSnapshot()
+// leaveYoga is what a data plane's End does around EndSnapshot, on the
+// session of the goroutine that calls it.
+func leaveYoga(sess *yogadb.SessionPerGoro, keep func(log []string) error) error {
+	log, err := sess.EndSnapshot()
 	if errors.Is(err, yogadb.ErrNoSnapshot) || errors.Is(err, fs.ErrNotExist) {
 		return nil
 	}
@@ -53,7 +54,10 @@ func replayYoga(dir string, log []string) error {
 		return err
 	}
 	db.AllowReads()
-	err = db.InjestSnapshotWAL(log)
+	// A database of its own, opened and closed by this goroutine.
+	sess := db.NewSessionPerGoro()
+	err = sess.InjestSnapshotWAL(log)
+	sess.Close()
 	db.Close()
 	return err
 }
@@ -77,9 +81,11 @@ func held(t *testing.T, dir string, upTo int) int {
 	t.Helper()
 	db := openYoga(t, dir)
 	defer db.Close()
+	sess := db.NewSessionPerGoro()
+	defer sess.Close()
 	n := -1
 	for i := range upTo {
-		v, found, _, _, err := db.Get(yogaKey(i))
+		v, found, _, _, err := sess.Get(yogaKey(i))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -95,7 +101,11 @@ func held(t *testing.T, dir string, upTo int) int {
 	if n < 0 {
 		n = upTo
 	}
-	if got := db.Len(); got != int64(n) {
+	got, err := sess.LenExact()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got != int64(n) {
 		t.Fatalf("the database holds %d keys, of which %d are the giver's", got, n)
 	}
 	return n
@@ -119,7 +129,8 @@ func TestPrecopyOfAYogaDBThatIsWrittenTo(t *testing.T) {
 	const preload = 6000
 	g, c := startNode(t, "giver"), startNode(t, "joiner")
 	db := openYoga(t, g.dir)
-	batch := db.NewBatch()
+	sess := db.NewSessionPerGoro() // the test's goroutine's
+	batch := sess.NewBatch()
 	for i := range preload {
 		if err := batch.Set(yogaKey(i), yogaValue(i), 0); err != nil {
 			t.Fatal(err)
@@ -139,13 +150,15 @@ func TestPrecopyOfAYogaDBThatIsWrittenTo(t *testing.T) {
 	writer.Add(1)
 	go func() {
 		defer writer.Done()
+		ws := db.NewSessionPerGoro()
+		defer ws.Close()
 		for i := preload; ; i++ {
 			select {
 			case <-stop:
 				return
 			default:
 			}
-			if _, err := db.Put(yogaKey(i), yogaValue(i), 0); err != nil {
+			if _, err := ws.Put(yogaKey(i), yogaValue(i), 0); err != nil {
 				t.Errorf("a write to a database that is giving a pre-copy: %v", err)
 				return
 			}
@@ -156,19 +169,25 @@ func TestPrecopyOfAYogaDBThatIsWrittenTo(t *testing.T) {
 	var atBegin, beforeEnd, afterEnd int64
 	var frozenFiles []string
 	err := ServePrecopy(Source{Srv: g.srv, Base: "srv_" + g.id, Names: names, ID: g.id,
-		Begin: func(context.Context) (string, []string, error) {
-			info, err := db.BeginSnapshot()
+		Begin: func(context.Context) (string, []string, End, error) {
+			// The give goroutine's session, for Begin and its end.
+			gs := db.NewSessionPerGoro()
+			info, err := gs.BeginSnapshot()
+			if err != nil {
+				gs.Close()
+				return "", nil, nil, err
+			}
 			atBegin = written.Load()
 			for _, f := range info.Files {
 				frozenFiles = append(frozenFiles, f.AbsPath)
 			}
-			return g.dir, frozenFiles, err
-		},
-		End: func(_ context.Context, keep func(log []string) error) error {
-			beforeEnd = written.Load()
-			err := leaveYoga(db, keep)
-			afterEnd = written.Load()
-			return err
+			return g.dir, frozenFiles, func(_ context.Context, keep func(log []string) error) error {
+				defer gs.Close()
+				beforeEnd = written.Load()
+				err := leaveYoga(gs, keep)
+				afterEnd = written.Load()
+				return err
+			}, nil
 		}})
 	if err != nil {
 		t.Fatal(err)
@@ -180,7 +199,7 @@ func TestPrecopyOfAYogaDBThatIsWrittenTo(t *testing.T) {
 		t.Fatal(err)
 	}
 	// It reads, as it has all along.
-	if v, found, _, _, err := db.Get(yogaKey(preload)); err != nil || !found || string(v) != string(yogaValue(preload)) {
+	if v, found, _, _, err := sess.Get(yogaKey(preload)); err != nil || !found || string(v) != string(yogaValue(preload)) {
 		t.Fatalf("a read of the member's database after the round: found %v, %v", found, err)
 	}
 	close(stop)
@@ -210,7 +229,7 @@ func TestPrecopyOfAYogaDBThatIsWrittenTo(t *testing.T) {
 
 	// The member: in no snapshot, nothing of one left in or beside its
 	// directory, and everything it was given.
-	if _, err := db.EndSnapshot(); !errors.Is(err, yogadb.ErrNoSnapshot) && !errors.Is(err, fs.ErrNotExist) {
+	if _, err := sess.EndSnapshot(); !errors.Is(err, yogadb.ErrNoSnapshot) && !errors.Is(err, fs.ErrNotExist) {
 		t.Fatalf("the member's database after the round: EndSnapshot says %v; want that it is in none", err)
 	}
 	if left := beside(g.dir); len(left) != 0 {
@@ -222,15 +241,16 @@ func TestPrecopyOfAYogaDBThatIsWrittenTo(t *testing.T) {
 		}
 	}
 	// A second snapshot can follow the first.
-	if _, err := db.BeginSnapshot(); err != nil {
+	if _, err := sess.BeginSnapshot(); err != nil {
 		t.Fatalf("a snapshot after the round: %v", err)
 	}
-	if err := leaveYoga(db, RemoveLog); err != nil {
+	if err := leaveYoga(sess, RemoveLog); err != nil {
 		t.Fatal(err)
 	}
 
 	// The node joins. The member's database is closed for that push, as a
 	// giver's is in the view change, and the push starts from the pre-copy.
+	sess.Close()
 	db.Close()
 	size := dirSize(g.dir)
 	if err := os.MkdirAll(c.dir, 0700); err != nil {
@@ -257,24 +277,27 @@ func TestPrecopyOfAYogaDBThatIsWrittenTo(t *testing.T) {
 func TestLeavingASnapshotThatAnEarlierProcessLeft(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "store")
 	db := openYoga(t, dir)
+	sess := db.NewSessionPerGoro()
 	for i := range 100 {
-		if _, err := db.Put(yogaKey(i), yogaValue(i), 0); err != nil {
+		if _, err := sess.Put(yogaKey(i), yogaValue(i), 0); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if _, err := db.BeginSnapshot(); err != nil {
+	if _, err := sess.BeginSnapshot(); err != nil {
 		t.Fatal(err)
 	}
 	for i := 100; i < 200; i++ {
-		if _, err := db.Put(yogaKey(i), yogaValue(i), 0); err != nil {
+		if _, err := sess.Put(yogaKey(i), yogaValue(i), 0); err != nil {
 			t.Fatal(err)
 		}
 	}
+	sess.Close()
 	db.Close() // the process stops
 
 	db = openYoga(t, dir)
+	sess = db.NewSessionPerGoro()
 	kept := 0
-	if err := leaveYoga(db, func(log []string) error {
+	if err := leaveYoga(sess, func(log []string) error {
 		kept = len(log)
 		return RemoveLog(log)
 	}); err != nil {
@@ -285,13 +308,14 @@ func TestLeavingASnapshotThatAnEarlierProcessLeft(t *testing.T) {
 	}
 	// Again, as the next open does: nothing to leave, and that is no error.
 	for range 2 {
-		if err := leaveYoga(db, func([]string) error { t.Error("a log was handed over twice"); return nil }); err != nil {
+		if err := leaveYoga(sess, func([]string) error { t.Error("a log was handed over twice"); return nil }); err != nil {
 			t.Fatalf("leaving a snapshot that has been left: %v", err)
 		}
 	}
 	if left, _ := filepath.Glob(filepath.Join(dir, "YOGA-SNAPSHOT-WAL-*")); len(left) != 0 {
 		t.Fatalf("left in the store directory: %v", left)
 	}
+	sess.Close()
 	db.Close()
 	if got := held(t, dir, 300); got != 200 {
 		t.Fatalf("the database holds %d keys; 100 were written before the snapshot and 100 in it", got)
@@ -299,7 +323,9 @@ func TestLeavingASnapshotThatAnEarlierProcessLeft(t *testing.T) {
 	// A database that was never in one.
 	fresh := openYoga(t, filepath.Join(t.TempDir(), "fresh"))
 	defer fresh.Close()
-	if err := leaveYoga(fresh, func([]string) error { t.Error("a log from no snapshot"); return nil }); err != nil {
+	freshSess := fresh.NewSessionPerGoro()
+	defer freshSess.Close()
+	if err := leaveYoga(freshSess, func([]string) error { t.Error("a log from no snapshot"); return nil }); err != nil {
 		t.Fatalf("leaving no snapshot: %v", err)
 	}
 }

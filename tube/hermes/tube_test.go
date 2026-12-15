@@ -23,6 +23,8 @@ func TestYogaDBServiceRestart(t *testing.T) {
 	base := t.TempDir()
 	t.Setenv("HERMES_DATA_DIR", "")
 	synctest.Test(t, func(t *testing.T) {
+		sess := sessions{} // this bubble's goroutine's
+		defer sess.close()
 		clus, _, _, _ := tube.SetupTestClusterWithCustomConfig(nil, t, 3, 0, 815)
 		defer clus.Close()
 		cfg := *clus.Cfg
@@ -41,7 +43,7 @@ func TestYogaDBServiceRestart(t *testing.T) {
 			t.Helper()
 			ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
 			defer cancel()
-			got, err := s.Do(ctx, q)
+			got, err := s.Do(ctx, sess.svc(s), q)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -73,7 +75,8 @@ func TestYogaDBServiceRestart(t *testing.T) {
 
 // A cannot receive a certificate during the partition. The followers must
 // publish on peer votes while A still has the candidate marked Invalid.
-func checkCircuitO3(t *testing.T, clus *tube.TubeCluster, a, b, c *Service) {
+// sess is the calling goroutine's.
+func checkCircuitO3(t *testing.T, sess sessions, clus *tube.TubeCluster, a, b, c *Service) {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 	defer cancel()
@@ -92,7 +95,7 @@ func checkCircuitO3(t *testing.T, clus *tube.TubeCluster, a, b, c *Service) {
 		}
 	}()
 	q := Request{Key: "o3", ID: 1, Kind: Put, Write: Bytes("binary\xff")}
-	if _, done, err := a.localTry(q, nil); done || err != nil {
+	if _, done, err := a.localTry(sess.svc(a), q, nil); done || err != nil {
 		t.Fatalf("origin admission: done=%t err=%v", done, err)
 	}
 	read := Request{Key: "o3", ID: 2}
@@ -100,7 +103,7 @@ func checkCircuitO3(t *testing.T, clus *tube.TubeCluster, a, b, c *Service) {
 	// Poll with fresh logical reads until the new value is visible.
 	for i := range 80 {
 		read.ID = uint64(2 + i)
-		got, done, err := c.localTry(read, nil)
+		got, done, err := c.localTry(sess.svc(c), read, nil)
 		if done && err == nil && resultMatches(q.Key, got, Result{Before: q.Write}) {
 			a.replica.mu.Lock()
 			originValid := a.replica.cell(q.Key).valid
@@ -178,6 +181,8 @@ func TestRAMOnlyOpensNoStore(t *testing.T) {
 	t.Setenv("HERMES_DATA_DIR", dir)
 	useRAMOnly(t)
 	synctest.Test(t, func(t *testing.T) {
+		sess := sessions{} // this bubble's goroutine's
+		defer sess.close()
 		clus, _, _, _ := tube.SetupTestClusterWithCustomConfig(nil, t, 3, 0, 815)
 		defer clus.Close()
 		cfg := *clus.Cfg
@@ -188,10 +193,10 @@ func TestRAMOnlyOpensNoStore(t *testing.T) {
 		waitInstalled(t, s, 1)
 		ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
 		defer cancel()
-		if _, err := s.Do(ctx, Request{Key: "k", ID: 1, Kind: Put, Write: Bytes("in memory")}); err != nil {
+		if _, err := s.Do(ctx, sess.svc(s), Request{Key: "k", ID: 1, Kind: Put, Write: Bytes("in memory")}); err != nil {
 			t.Fatal(err)
 		}
-		got, err := s.Do(ctx, Request{Key: "k"})
+		got, err := s.Do(ctx, sess.svc(s), Request{Key: "k"})
 		if err != nil || got.Before == nil || string(got.Before.Value) != "in memory" {
 			t.Fatalf("read %+v, %v", got.Before, err)
 		}
@@ -210,12 +215,14 @@ func TestRAMOnlyOpensNoStore(t *testing.T) {
 func TestRAMOnlyTotalLossStaysClosed(t *testing.T) {
 	useRAMOnly(t)
 	synctest.Test(t, func(t *testing.T) {
+		sess := sessions{} // this bubble's goroutine's
+		defer sess.close()
 		clus, _, _, _ := tube.SetupTestClusterWithCustomConfig(nil, t, 3, 0, 815)
 		defer clus.Close()
 		a, stop := startMember(t, clus, "member-a")
 		waitInstalled(t, a, 1)
 		ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
-		if _, err := a.Do(ctx, Request{Key: "k", ID: 1, Kind: Put, Write: Bytes("only copy")}); err != nil {
+		if _, err := a.Do(ctx, sess.svc(a), Request{Key: "k", ID: 1, Kind: Put, Write: Bytes("only copy")}); err != nil {
 			t.Fatal(err)
 		}
 		cancel()
@@ -241,13 +248,15 @@ func TestRAMOnlyTotalLossStaysClosed(t *testing.T) {
 
 func membershipAndActivation(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
+		sess := sessions{} // this bubble's goroutine's
+		defer sess.close()
 		clus, _, leader, _ := tube.SetupTestClusterWithCustomConfig(nil, t, 3, 0, 815)
 		defer clus.Close()
 		do := func(s *Service, q Request, want Result) Result {
 			t.Helper()
 			ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 			defer cancel()
-			got, err := s.Do(ctx, q)
+			got, err := s.Do(ctx, sess.svc(s), q)
 			if err != nil || !resultMatches(q.Key, got, want) {
 				t.Fatalf("request %+v got %+v, %v; want %+v", q, got, err, want)
 			}
@@ -285,7 +294,7 @@ func membershipAndActivation(t *testing.T) {
 		waitInstalled(t, c, 3)
 		do(c, read, Result{Before: stored})
 		do(c, Request{Key: "k", ID: 3, Kind: CAS, Expect: Bytes("one"), Write: Bytes("two")}, Result{Before: Bytes("one"), Swapped: true})
-		checkCircuitO3(t, clus, a, b, c)
+		checkCircuitO3(t, sess, clus, a, b, c)
 		// Partition C's input. Two concurrent origins can invalidate one
 		// another, but neither can complete without C's vote.
 		c.member.TubeClient().DeafToReads(1)
@@ -296,9 +305,11 @@ func membershipAndActivation(t *testing.T) {
 		responses := make(chan response, 2)
 		for i, svc := range []*Service{a, b} {
 			go func() {
+				sess := sessions{} // this goroutine's
+				defer sess.close()
 				ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 				defer cancel()
-				result, err := svc.Do(ctx, Request{Key: "counter", ID: uint64(20 + i), Kind: FetchAdd, Write: Bytes("\x01")})
+				result, err := svc.Do(ctx, sess.svc(svc), Request{Key: "counter", ID: uint64(20 + i), Kind: FetchAdd, Write: Bytes("\x01")})
 				responses <- response{result, err}
 			}()
 		}

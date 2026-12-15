@@ -452,19 +452,26 @@ type Source struct {
 	Names Names
 	ID    string
 	// Begin puts the member's database into snapshot mode. It returns the
-	// store directory and the absolute paths of the files that now hold one
-	// moment of the database, and that nothing writes to before End. It
-	// refuses if the member has no directory or is not in a state to give
-	// one.
-	Begin func(ctx context.Context) (dir string, files []string, err error)
-	// End takes the database out of snapshot mode again. It gives keep the
-	// log of what was written since Begin: files, in the order to replay
-	// them, that are keep's to move or to remove, and that lie in the store
-	// directory until it has. Only when keep has returned may the member
-	// close its database or give its directory to anyone. End follows every
-	// Begin that succeeded, whatever became of the push.
-	End func(ctx context.Context, keep func(log []string) error) error
+	// store directory, the absolute paths of the files that now hold one
+	// moment of the database and that nothing writes to before end, and
+	// end, which takes the database out of that mode. It refuses if the
+	// member has no directory or is not in a state to give one.
+	//
+	// Begin and its end run on one goroutine, the one that gives the
+	// pre-copy, and end is called once after every Begin that succeeded. So
+	// what Begin makes for that goroutine, end can use and then end: a
+	// yogadb session, which belongs to the goroutine that made it, is made
+	// in Begin and closed in end.
+	Begin func(ctx context.Context) (dir string, files []string, end End, err error)
 }
+
+// End takes a member's database out of snapshot mode again. It gives keep
+// the log of what was written since Begin: files, in the order to replay
+// them, that are keep's to move or to remove, and that lie in the store
+// directory until it has. Only when keep has returned may the member close
+// its database or give its directory to anyone. It is called once, after
+// the Begin that returned it, whatever became of the push.
+type End func(ctx context.Context, keep func(log []string) error) error
 
 // precopyAsk asks a member to push its database's frozen files into Dir, and
 // then the log of what it wrote meanwhile into LogDir, on the node whose
@@ -504,7 +511,7 @@ const errBusy = "busy with another pre-copy"
 // rpc_hybrid has authenticated, and that is all that is asked of it: whoever
 // may connect to a member may be given what it holds.
 func ServePrecopy(src Source) error {
-	if src.Srv == nil || src.ID == "" || src.Begin == nil || src.End == nil || src.Names.Sync == "" || src.Names.Precopy == "" {
+	if src.Srv == nil || src.ID == "" || src.Begin == nil || src.Names.Sync == "" || src.Names.Precopy == "" {
 		return errors.New("invalid pre-copy source")
 	}
 	busy := new(atomic.Bool)
@@ -584,7 +591,10 @@ func (src Source) give(ctx context.Context, c *rpc.Circuit, q precopyAsk, busy *
 		return
 	}
 	defer busy.Store(false)
-	dir, files, err := src.Begin(ctx)
+	dir, files, end, err := src.Begin(ctx)
+	if err == nil && end == nil {
+		err = errors.New("Begin gave no way out of snapshot mode")
+	}
 	if err != nil {
 		a.Err = fmt.Sprintf("its database was not put into snapshot mode: %v", err)
 		return
@@ -594,7 +604,7 @@ func (src Source) give(ctx context.Context, c *rpc.Circuit, q precopyAsk, busy *
 	ended := false
 	defer func() {
 		if !ended {
-			_ = src.End(context.Background(), RemoveLog)
+			_ = end(context.Background(), RemoveLog)
 		}
 	}()
 	// Beside the store, so on its filesystem: the frozen files get second
@@ -625,7 +635,7 @@ func (src Source) give(ctx context.Context, c *rpc.Circuit, q precopyAsk, busy *
 	logs := filepath.Join(scratch, logDir)
 	if err = os.Mkdir(logs, 0700); err == nil {
 		ended = true
-		err = src.End(ctx, func(log []string) (err error) {
+		err = end(ctx, func(log []string) (err error) {
 			a.Segments, a.LogBytes, err = moveLog(log, logs)
 			return err
 		})

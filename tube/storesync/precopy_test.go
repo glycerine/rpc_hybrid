@@ -285,11 +285,11 @@ func (db *fakeDB) counts() (begun, ended int, frozen bool) {
 	return db.begun, db.ended, db.frozen
 }
 
-func (db *fakeDB) begin(ctx context.Context) (string, []string, error) {
+func (db *fakeDB) begin(ctx context.Context) (string, []string, End, error) {
 	db.mu.Lock()
 	if db.beginErr != nil {
 		defer db.mu.Unlock()
-		return "", nil, db.beginErr
+		return "", nil, nil, db.beginErr
 	}
 	left := db.frozen
 	db.mu.Unlock()
@@ -297,7 +297,7 @@ func (db *fakeDB) begin(ctx context.Context) (string, []string, error) {
 		// As Hermes and ZeusDB do: a snapshot that an earlier round could
 		// not end is ended first.
 		if err := db.end(ctx, RemoveLog); err != nil {
-			return "", nil, err
+			return "", nil, nil, err
 		}
 	}
 	db.mu.Lock()
@@ -307,12 +307,12 @@ func (db *fakeDB) begin(ctx context.Context) (string, []string, error) {
 	db.mu.Unlock()
 	files, err := filepath.Glob(filepath.Join(db.dir, "*.db"))
 	if err != nil {
-		return "", nil, err
+		return "", nil, nil, err
 	}
 	if hook != nil {
 		hook(k)
 	}
-	return db.dir, files, nil
+	return db.dir, files, db.end, nil
 }
 
 func (db *fakeDB) end(ctx context.Context, keep func(log []string) error) error {
@@ -419,7 +419,7 @@ func (n *node) serve(t *testing.T, db *fakeDB) *fakeDB {
 	if db == nil {
 		db = n.database(t)
 	}
-	err := ServePrecopy(Source{Srv: n.srv, Base: "srv_" + n.id, Names: names, ID: n.id, Begin: db.begin, End: db.end})
+	err := ServePrecopy(Source{Srv: n.srv, Base: "srv_" + n.id, Names: names, ID: n.id, Begin: db.begin})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1148,8 +1148,8 @@ func TestPrecopyRequestsAreChecked(t *testing.T) {
 		t.Fatal("a pre-copy from nobody succeeded")
 	}
 	for name, bad := range map[string]Source{
-		"no way into snapshot mode": {Srv: g.srv, Names: names, ID: "x", End: db.end},
-		"no way out of it":          {Srv: g.srv, Names: names, ID: "x", Begin: db.begin},
+		"no way into snapshot mode": {Srv: g.srv, Names: names, ID: "x"},
+		"no server":                 {Names: names, ID: "x", Begin: db.begin},
 	} {
 		if err := ServePrecopy(bad); err == nil {
 			t.Fatalf("a source with %s was accepted", name)

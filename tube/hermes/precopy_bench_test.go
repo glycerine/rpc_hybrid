@@ -41,11 +41,13 @@ func BenchmarkSnapshotMode(b *testing.B) {
 	}
 	for _, mib := range sizes {
 		b.Run(fmt.Sprintf("store=%dMiB", mib), func(b *testing.B) {
+			sess := sessions{} // this sub-benchmark's goroutine's
+			defer sess.close()
 			now := time.Unix(100, 0)
 			dir := filepath.Join(b.TempDir(), "db")
 			r, err := NewReplica("giver", 0, func() time.Time { return now })
 			if err == nil {
-				err = r.openStore(dir, "cluster", "table", false)
+				err = r.openStore(sess.of(r), dir, "cluster", "table", false)
 			}
 			if err != nil {
 				b.Fatal(err)
@@ -54,7 +56,7 @@ func BenchmarkSnapshotMode(b *testing.B) {
 			v := Roster{View: tube.RMVersionTuple{CzarLeaseEpoch: 1, WithinCzarVersion: 1, CzarLeaseUntilTm: now.Add(time.Hour)},
 				Members: map[string]string{"giver": "giver"}, Routes: map[string]string{}, Tenure: map[string]Tenure{"giver": {Epoch: 1, Founder: true}}}
 			r.Observe(v)
-			if err := r.install(Checkpoint{Roster: v}); err != nil {
+			if err := r.install(sess.of(r), Checkpoint{Roster: v}); err != nil {
 				b.Fatal(err)
 			}
 			r.Renew(tube.OperatingLeaseRenewal{Vers: v.View, Until: v.View.CzarLeaseUntilTm})
@@ -68,10 +70,10 @@ func BenchmarkSnapshotMode(b *testing.B) {
 				}
 				id++
 				q := Request{Key: key, ID: id, Kind: Put, Write: &Value{Value: value}}
-				_, done, err := r.Try(q)
+				_, done, err := r.Try(sess.of(r), q)
 				if !done && err == nil {
-					r.admit(q.Key)
-					_, done, err = r.Try(q)
+					r.admit(sess.of(r), q.Key)
+					_, done, err = r.Try(sess.of(r), q)
 				}
 				if !done || err != nil {
 					b.Fatalf("put %s: done=%t err=%v", key, done, err)
@@ -87,16 +89,16 @@ func BenchmarkSnapshotMode(b *testing.B) {
 			b.ResetTimer()
 			for b.Loop() {
 				// Once with nothing written in the mode.
-				if _, _, err := r.beginSnapshot(); err != nil {
+				if _, _, err := r.beginSnapshot(sess.of(r)); err != nil {
 					b.Fatal(err)
 				}
 				t := time.Now()
-				if err := r.endSnapshot(storesync.RemoveLog); err != nil {
+				if err := r.endSnapshot(sess.of(r), storesync.RemoveLog); err != nil {
 					b.Fatal(err)
 				}
 				idle += time.Since(t)
 				t0 := time.Now()
-				_, files, err := r.beginSnapshot()
+				_, files, err := r.beginSnapshot(sess.of(r))
 				t1 := time.Now()
 				if err != nil {
 					b.Fatal(err)
@@ -113,7 +115,7 @@ func BenchmarkSnapshotMode(b *testing.B) {
 				}
 				b.StartTimer()
 				t2 := time.Now()
-				err = r.endSnapshot(storesync.RemoveLog)
+				err = r.endSnapshot(sess.of(r), storesync.RemoveLog)
 				t3 := time.Now()
 				if err != nil {
 					b.Fatal(err)

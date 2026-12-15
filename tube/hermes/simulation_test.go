@@ -88,10 +88,10 @@ func (s *simulation) try(i int, id string, lose bool) {
 		}
 		u.base = &rev
 	}
-	got, done, err := r.try(u.q, u.base)
+	got, done, err := r.try(s.sess.of(r), u.q, u.base)
 	s.event("try %d at %s done=%t lost=%t", u.q.ID, id, done, lose)
 	if err == nil && !done {
-		s.wire = append(s.wire, r.admit(u.q.Key)...)
+		s.wire = append(s.wire, r.admit(s.sess.of(r), u.q.Key)...)
 	}
 	if lose {
 		return
@@ -113,7 +113,7 @@ func (s *simulation) try(i int, id string, lose bool) {
 func (s *simulation) tick(id string) {
 	if !s.down[id] {
 		s.event("tick %s", id)
-		s.wire = append(s.wire, s.nodes[id].Tick()...)
+		s.wire = append(s.wire, s.nodes[id].Tick(s.sess.of(s.nodes[id]))...)
 	}
 }
 
@@ -131,7 +131,7 @@ func (s *simulation) deliver(fault bool) {
 	lost := s.down[m.To] || s.blocked == [2]string{m.From, m.To} || fault && s.rng.Intn(8) == 0
 	s.event("packet %s->%s kind=%d tag=%v view=%d lost=%t", m.From, m.To, m.Kind, m.Tag, m.View.WithinCzarVersion, lost)
 	if !lost {
-		s.wire = append(s.wire, s.nodes[m.To].Deliver(m)...)
+		s.wire = append(s.wire, s.nodes[m.To].Deliver(s.sess.of(s.nodes[m.To]), m)...)
 	}
 }
 
@@ -157,7 +157,7 @@ func (s *simulation) reconcile(id string) {
 			cut = append(cut, other)
 		}
 	}
-	_ = r.reconcile(context.Background(), s.net(id, cut...))
+	_ = r.reconcile(context.Background(), s.sess.of(r), s.net(id, cut...))
 	// The greetings that lift the view's barrier: nothing is served in a
 	// view until every member is known to have installed it.
 	v, unheard := r.unheard()

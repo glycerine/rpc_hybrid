@@ -250,7 +250,8 @@ type recovery struct {
 
 // reconcile installs the observed view if this replica has not yet. Network
 // requests run outside the data-plane lock.
-func (r *Replica) reconcile(ctx context.Context, net recovery) error {
+func (r *Replica) reconcile(ctx context.Context, sess *Session, net recovery) error {
+	sess.mustBeFor(r)
 	r.mu.Lock()
 	if r.stopped || r.storeErr != nil || r.observed == nil || r.observed.Members[r.id] == "" || r.giving || r.taking != nil ||
 		r.data != nil && r.observed.View.VersionEqual(&r.data.View) {
@@ -289,7 +290,7 @@ func (r *Replica) reconcile(ctx context.Context, net recovery) error {
 		return nil
 	}
 	if changes, ok := plan.patchFor(r.id, mine, reports[plan.Donor]); ok {
-		return r.advance(target, plan, changes)
+		return r.advance(sess, target, plan, changes)
 	}
 	// This store cannot be brought to the image by changing a few keys. It
 	// has to be given the image by a member that has installed the view.
@@ -306,7 +307,7 @@ func (r *Replica) reconcile(ctx context.Context, net recovery) error {
 	// With a directory on both sides, take the giver's directory: only what
 	// differs from this one crosses the network (dirsync.go).
 	if net.sync != nil {
-		if replaced, err := r.takeDir(ctx, target, plan, mine, installed, net); replaced || err != nil {
+		if replaced, err := r.takeDir(ctx, sess, target, plan, mine, installed, net); replaced || err != nil {
 			return err
 		}
 	}
@@ -317,7 +318,7 @@ func (r *Replica) reconcile(ctx context.Context, net recovery) error {
 		if image, err = net.pull(ctx, id, target.Routes[id], target.View); err == nil {
 			r.mu.Lock()
 			defer r.mu.Unlock()
-			return r.installPlan(Checkpoint{Roster: target, Keys: image}, plan)
+			return r.installPlan(sess, Checkpoint{Roster: target, Keys: image}, plan)
 		}
 	}
 	return fmt.Errorf("copy of the Hermes image for view %v: %w", target.View.Short(), err)
@@ -325,7 +326,7 @@ func (r *Replica) reconcile(ctx context.Context, net recovery) error {
 
 // advance installs target on top of what this replica holds: its own accepted
 // states with changes applied.
-func (r *Replica) advance(target Roster, plan Plan, changes map[string]*KeyState) error {
+func (r *Replica) advance(sess *Session, target Roster, plan Plan, changes map[string]*KeyState) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if r.stopped || r.observed == nil || !r.observed.View.VersionEqual(&target.View) ||
@@ -346,7 +347,7 @@ func (r *Replica) advance(target Roster, plan Plan, changes map[string]*KeyState
 			image[key] = state
 		}
 	}
-	return r.installPlan(Checkpoint{Roster: target, Keys: image}, plan)
+	return r.installPlan(sess, Checkpoint{Roster: target, Keys: image}, plan)
 }
 
 // imagePageBytes bounds the value bytes in one page of an image copy, well

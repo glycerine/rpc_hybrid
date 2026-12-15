@@ -53,7 +53,10 @@ func replayLog(dir string, log []string) error {
 		return err
 	}
 	db.AllowReads()
-	err = db.InjestSnapshotWAL(log)
+	// A database of its own, opened and closed on this goroutine.
+	sess := db.NewSessionPerGoro()
+	err = sess.InjestSnapshotWAL(log)
+	sess.Close()
 	db.Close()
 	return err
 }
@@ -77,13 +80,14 @@ func (r *Replica) canFreeze() bool {
 // The call itself is short. It waits for r.mu, which orders every
 // acceptance, and under it YogaDB writes out what the database still had in
 // memory.
-func (r *Replica) beginSnapshot() (dir string, files []string, err error) {
+func (r *Replica) beginSnapshot(sess *Session) (dir string, files []string, err error) {
+	sess.mustBeFor(r)
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if !r.canFreeze() || r.disk.frozen {
 		return "", nil, ErrUnavailable
 	}
-	info, err := r.disk.db.BeginSnapshot()
+	info, err := sess.on(r.disk.db).BeginSnapshot()
 	if err != nil {
 		return "", nil, err
 	}
@@ -103,7 +107,8 @@ func (r *Replica) beginSnapshot() (dir string, files []string, err error) {
 // stop, so the handle is good for as long as the replica runs. If the mode
 // cannot be left, for want of room on the disk, the database stays in it
 // and the next pre-copy that is asked of this replica tries again.
-func (r *Replica) endSnapshot(keep func(log []string) error) error {
+func (r *Replica) endSnapshot(sess *Session, keep func(log []string) error) error {
+	sess.mustBeFor(r)
 	r.mu.Lock()
 	d := r.disk
 	if r.stopped || d == nil || !d.frozen || d.db == nil {
@@ -112,7 +117,7 @@ func (r *Replica) endSnapshot(keep func(log []string) error) error {
 	}
 	db := d.db
 	r.mu.Unlock()
-	if err := leaveSnapshot(db, keep); err != nil {
+	if err := leaveSnapshot(sess, db, keep); err != nil {
 		return err
 	}
 	r.mu.Lock()
@@ -128,22 +133,29 @@ func (r *Replica) inSnapshot() bool {
 	return r.disk != nil && r.disk.frozen
 }
 
-// beginPrecopy and endPrecopy are the member's side of a pre-copy round
-// (storesync.Source). A member gives one at a time, so a database found in
-// snapshot mode at the start of a round was left there by a round that could
-// not end it. It is ended first; nothing else would.
-func (s *Service) beginPrecopy(context.Context) (dir string, files []string, err error) {
+// beginPrecopy, and the end it returns, are the member's side of a pre-copy
+// round (storesync.Source). Both run on the goroutine that gives the round,
+// whose Session beginPrecopy makes and end closes. A member gives one round
+// at a time, so a database found in snapshot mode at the start of a round
+// was left there by a round that could not end it. It is ended first;
+// nothing else would.
+func (s *Service) beginPrecopy(context.Context) (dir string, files []string, end storesync.End, err error) {
 	r := s.replica
+	sess := r.NewSession()
 	if r.inSnapshot() {
-		if err := r.endSnapshot(storesync.RemoveLog); err != nil {
-			return "", nil, err
+		if err := r.endSnapshot(sess, storesync.RemoveLog); err != nil {
+			sess.Close()
+			return "", nil, nil, err
 		}
 	}
-	return r.beginSnapshot()
-}
-
-func (s *Service) endPrecopy(_ context.Context, keep func(log []string) error) error {
-	return s.replica.endSnapshot(keep)
+	if dir, files, err = r.beginSnapshot(sess); err != nil {
+		sess.Close()
+		return "", nil, nil, err
+	}
+	return dir, files, func(_ context.Context, keep func(log []string) error) error {
+		defer sess.Close()
+		return r.endSnapshot(sess, keep)
+	}, nil
 }
 
 // servePrecopy registers this member to give pre-copies of its store. base
@@ -152,7 +164,7 @@ func (s *Service) servePrecopy(base string) error {
 	node := s.member.TubeClient()
 	return storesync.ServePrecopy(storesync.Source{
 		Srv: node.Srv, Base: base, Names: serviceNames, ID: s.replica.id,
-		Begin: s.beginPrecopy, End: s.endPrecopy,
+		Begin: s.beginPrecopy,
 	})
 }
 

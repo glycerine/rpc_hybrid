@@ -28,6 +28,8 @@ func TestCAShlc(t *testing.T) {
 		{"expected present", nil, &Value{}, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
+			sess := sessions{} // this subtest's goroutine's
+			defer sess.close()
 			r := newFixture(t, "a").nodes["a"]
 			if tc.stored != nil {
 				r.cell("k").state = KeyState{Value: tc.stored, Clock: tc.stored.Hlc, Revision: 1, ID: 1}
@@ -37,11 +39,11 @@ func TestCAShlc(t *testing.T) {
 			ctx, cancel := context.WithTimeout(t.Context(), time.Second)
 			defer cancel()
 			write := &Value{Vtyp: 9} // the entire replacement fits in the type
-			got, err := s.CAShlc(ctx, "k", 2, tc.expect, write)
+			got, err := s.CAShlc(ctx, sess.svc(s), "k", 2, tc.expect, write)
 			if err != nil || got.Swapped != tc.swap || !got.Before.Equal(tc.stored) {
 				t.Fatalf("CAShlc returned swapped=%t before=%+v err=%v", got.Swapped, got.Before, err)
 			}
-			read, err := s.Do(ctx, Request{Key: "k", ID: 3})
+			read, err := s.Do(ctx, sess.svc(s), Request{Key: "k", ID: 3})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -60,23 +62,23 @@ func TestEarlyValidationReplay(t *testing.T) {
 	f := newFixture(t, "a", "b", "c")
 	a, b, c := f.nodes["a"], f.nodes["b"], f.nodes["c"]
 	q := Request{ID: 1, Kind: Put, Write: Bytes("x")}
-	a.Try(q)
-	invs := a.Tick()
+	a.Try(f.sess.of(a), q)
+	invs := a.Tick(f.sess.of(a))
 	inv := packetTo(t, invs, "c", Invalidate)
 	early := inv
 	early.Kind = Validate
 	early.State = nil
-	c.Deliver(early)
-	c.Deliver(inv)
-	if _, done, _ := c.Try(Request{ID: 2}); done {
+	c.Deliver(f.sess.of(c), early)
+	c.Deliver(f.sess.of(c), inv)
+	if _, done, _ := c.Try(f.sess.of(c), Request{ID: 2}); done {
 		t.Fatal("VAL accepted before INV")
 	}
 	// Lose all subsequent VALs and first ACKs. A and B remain alive.
-	b.Deliver(packetTo(t, invs, "b", Invalidate))
-	replay := c.Tick()
+	b.Deliver(f.sess.of(b), packetTo(t, invs, "b", Invalidate))
+	replay := c.Tick(f.sess.of(c))
 	for _, m := range replay {
-		replies := f.nodes[m.To].Deliver(m)
-		c.Deliver(packetTo(t, replies, "c", Acknowledge))
+		replies := f.nodes[m.To].Deliver(f.sess.of(f.nodes[m.To]), m)
+		c.Deliver(f.sess.of(c), packetTo(t, replies, "c", Acknowledge))
 	}
-	requireResult(t, c, Request{ID: 2}, Result{Before: q.Write})
+	requireResult(t, f.sess, c, Request{ID: 2}, Result{Before: q.Write})
 }

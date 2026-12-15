@@ -116,6 +116,13 @@ func (q Request) mutates() bool {
 
 type Execute func(context.Context, Request) (Reply, error)
 
+// Executor gives a client circuit its Execute. Serve calls it once, on the
+// goroutine that serves the circuit. That goroutine then runs the circuit's
+// requests through the Execute, one at a time, and calls done when the
+// circuit ends. So what a database must not share between goroutines, a
+// yogadb session, is made here, used by execute and ended by done.
+type Executor func() (execute Execute, done func())
+
 // Order a leased snapshot outside the data loop. Record descriptors belong to
 // this response and their payloads are immutable once accepted by the service.
 func (s Scan) finish(r *Reply) {

@@ -20,7 +20,8 @@ import (
 // storedFixture is newFixture with an in-memory store under each replica.
 func storedFixture(t *testing.T, ids ...string) *fixture {
 	t.Helper()
-	f := &fixture{now: time.Unix(100, 0), nodes: map[string]*Replica{}}
+	f := &fixture{now: time.Unix(100, 0), nodes: map[string]*Replica{}, sess: sessions{}}
+	t.Cleanup(f.sess.close)
 	f.v = Roster{View: tube.RMVersionTuple{CzarLeaseEpoch: 1, WithinCzarVersion: 1, CzarLeaseUntilTm: f.now.Add(time.Minute)},
 		Members: map[string]string{}, Routes: map[string]string{}, Tenure: map[string]Tenure{}}
 	for _, id := range ids {
@@ -31,7 +32,7 @@ func storedFixture(t *testing.T, ids ...string) *fixture {
 		r := f.stored(t, id)
 		r.Observe(f.v)
 		r.Renew(tube.OperatingLeaseRenewal{Vers: f.v.View, Until: f.v.View.CzarLeaseUntilTm})
-		if err := r.install(Checkpoint{Roster: f.v}); err != nil {
+		if err := r.install(f.sess.of(r), Checkpoint{Roster: f.v}); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -43,7 +44,7 @@ func (f *fixture) stored(t *testing.T, id string) *Replica {
 	t.Helper()
 	r, err := NewReplica(id, 0, func() time.Time { return f.now })
 	if err == nil {
-		err = r.openStore("hermes-recovery-"+id, "cluster", "table", true)
+		err = r.openStore(f.sess.of(r), "hermes-recovery-"+id, "cluster", "table", true)
 	}
 	if err != nil {
 		t.Fatal(err)
@@ -66,7 +67,7 @@ func (f *fixture) settle(t *testing.T, start []Message, ids ...string) {
 		queue = queue[1:]
 		for _, id := range ids {
 			if m.To == id {
-				queue = append(queue, f.nodes[id].Deliver(m)...)
+				queue = append(queue, f.nodes[id].Deliver(f.sess.of(f.nodes[id]), m)...)
 			}
 		}
 	}
@@ -77,11 +78,11 @@ func (f *fixture) put(t *testing.T, at string, id uint64, key, value string, amo
 	t.Helper()
 	q := Request{Key: key, ID: id, Kind: Put, Write: Bytes(value)}
 	r := f.nodes[at]
-	if _, _, err := r.Try(q); err != nil {
+	if _, _, err := r.Try(f.sess.of(r), q); err != nil {
 		t.Fatal(err)
 	}
-	f.settle(t, r.Tick(), among...)
-	if got, done, err := r.Try(q); err != nil || !done {
+	f.settle(t, r.Tick(f.sess.of(r)), among...)
+	if got, done, err := r.Try(f.sess.of(r), q); err != nil || !done {
 		t.Fatalf("write %q=%q at %s did not commit: %+v, %v", key, value, at, got, err)
 	}
 }
@@ -105,7 +106,7 @@ func (f *fixture) holds(t *testing.T, id string, want map[string]string) {
 	// The store agrees with memory.
 	if r := f.nodes[id]; r.disk != nil {
 		for key, value := range want {
-			onDisk, err := r.disk.read(key, got[key].Value)
+			onDisk, err := r.disk.read(f.sess.of(r), key, got[key].Value)
 			if err != nil || string(onDisk.Value) != value {
 				t.Fatalf("%s has %q=%v on disk, want %q: %v", id, key, onDisk, value, err)
 			}
@@ -139,11 +140,11 @@ func TestRecovery_SurvivorsTakeTheDonorsStateForTheKeysTheyDifferOn(t *testing.T
 	}
 	// a proposes x; b accepts it and c does not. c proposes y; only c has it.
 	x := Request{Key: "x", ID: 100, Kind: Put, Write: Bytes("from a")}
-	a.Try(x)
-	b.Deliver(packetTo(t, a.Tick(), "b", Invalidate))
+	a.Try(f.sess.of(a), x)
+	b.Deliver(f.sess.of(b), packetTo(t, a.Tick(f.sess.of(a)), "b", Invalidate))
 	y := Request{Key: "y", ID: 101, Kind: Put, Write: Bytes("from c")}
-	c.Try(y)
-	c.Tick()
+	c.Try(f.sess.of(c), y)
+	c.Tick(f.sess.of(c))
 
 	next := f.later("b", "c")
 	b.Observe(next)
@@ -151,7 +152,7 @@ func TestRecovery_SurvivorsTakeTheDonorsStateForTheKeysTheyDifferOn(t *testing.T
 	f.now = next.View.CzarLeaseUntilTm
 	copies := 0
 	for _, r := range []*Replica{c, b} { // either order
-		if err := r.reconcile(context.Background(), counting(f.net(r.id, "a"), &copies)); err != nil {
+		if err := r.reconcile(context.Background(), f.sess.of(r), counting(f.net(r.id, "a"), &copies)); err != nil {
 			t.Fatal(r.id, err)
 		}
 		f.lease(r, next)
@@ -173,8 +174,8 @@ func TestRecovery_SurvivorsTakeTheDonorsStateForTheKeysTheyDifferOn(t *testing.T
 		t.Fatalf("c differed from the donor on two keys and wrote %d, removed %d", got.written, got.removed)
 	}
 	// What was recovered is ordinary data, with its receipt.
-	requireResult(t, b, Request{Key: "x", ID: 200}, Result{Before: Bytes("from a")})
-	if got, done, err := c.Try(x); err != nil || !done || got.Before != nil {
+	requireResult(t, f.sess, b, Request{Key: "x", ID: 200}, Result{Before: Bytes("from a")})
+	if got, done, err := c.Try(f.sess.of(c), x); err != nil || !done || got.Before != nil {
 		t.Fatalf("the recovered write's receipt at c: %+v, %t, %v", got, done, err)
 	}
 }
@@ -187,7 +188,7 @@ func TestRecovery_RestartedStoreIsGivenTheImage(t *testing.T) {
 	dir := t.TempDir()
 	f := storedFixture(t, "b")
 	b := f.nodes["b"]
-	first := diskReplica(t, dir, "a-1", &f.now)
+	first := diskReplica(t, f.sess, dir, "a-1", &f.now)
 	f.nodes["a-1"] = first
 	v2 := f.later("a-1", "b")
 	v2.Members["a-1"] = "a"
@@ -197,7 +198,7 @@ func TestRecovery_RestartedStoreIsGivenTheImage(t *testing.T) {
 	}
 	f.now = v2.View.CzarLeaseUntilTm
 	for _, r := range []*Replica{b, first} {
-		if err := r.reconcile(context.Background(), f.net(r.id)); err != nil {
+		if err := r.reconcile(context.Background(), f.sess.of(r), f.net(r.id)); err != nil {
 			t.Fatal(r.id, err)
 		}
 		f.lease(r, v2)
@@ -207,7 +208,7 @@ func TestRecovery_RestartedStoreIsGivenTheImage(t *testing.T) {
 	first.stop()
 
 	// The node restarts while its name is still in the roster.
-	second := diskReplica(t, dir, "a-2", &f.now)
+	second := diskReplica(t, f.sess, dir, "a-2", &f.now)
 	f.nodes["a-2"] = second
 	v3 := f.later("a-2", "b")
 	v3.Members["a-2"] = "a"
@@ -216,13 +217,13 @@ func TestRecovery_RestartedStoreIsGivenTheImage(t *testing.T) {
 	second.Observe(v3)
 	f.now = v3.View.CzarLeaseUntilTm
 	copies := 0
-	if err := second.reconcile(context.Background(), f.net("a-2")); err == nil {
+	if err := second.reconcile(context.Background(), f.sess.of(second), f.net("a-2")); err == nil {
 		t.Fatal("a restarted store installed a view before a member that knows its unvalidated keys had")
 	}
-	if err := b.reconcile(context.Background(), f.net("b")); err != nil || b.plan.Donor != "b" || !b.plan.Exact {
+	if err := b.reconcile(context.Background(), f.sess.of(b), f.net("b")); err != nil || b.plan.Donor != "b" || !b.plan.Exact {
 		t.Fatalf("the member that ran the previous view is not the donor: %+v, %v", b.plan, err)
 	}
-	if err := second.reconcile(context.Background(), counting(f.net("a-2"), &copies)); err != nil || copies != 1 {
+	if err := second.reconcile(context.Background(), f.sess.of(second), counting(f.net("a-2"), &copies)); err != nil || copies != 1 {
 		t.Fatalf("the restarted store was not given the image (copies=%d): %v", copies, err)
 	}
 	f.holds(t, "a-2", map[string]string{"k": "committed"})
@@ -249,7 +250,7 @@ func TestRecovery_StaleReturnerCannotSeedAView(t *testing.T) {
 	b.Observe(v2)
 	f.now = v2.View.CzarLeaseUntilTm
 	for _, r := range []*Replica{a, b} {
-		if err := r.reconcile(context.Background(), f.net(r.id, "c")); err != nil {
+		if err := r.reconcile(context.Background(), f.sess.of(r), f.net(r.id, "c")); err != nil {
 			t.Fatal(err)
 		}
 		f.lease(r, v2)
@@ -266,7 +267,7 @@ func TestRecovery_StaleReturnerCannotSeedAView(t *testing.T) {
 	d.Observe(v3)
 	f.now = v3.View.CzarLeaseUntilTm
 	for _, r := range []*Replica{c, d} {
-		if err := r.reconcile(context.Background(), f.net(r.id, "a", "b")); !errors.Is(err, errNoCurrentReplica) {
+		if err := r.reconcile(context.Background(), f.sess.of(r), f.net(r.id, "a", "b")); !errors.Is(err, errNoCurrentReplica) {
 			t.Fatalf("%s: a view with only a stale store and an empty one: %v", r.id, err)
 		}
 		if r.data != nil && r.data.View.VersionEqual(&v3.View) {
@@ -283,7 +284,7 @@ func TestRecovery_StaleReturnerCannotSeedAView(t *testing.T) {
 	}
 	f.now = v4.View.CzarLeaseUntilTm
 	for _, r := range []*Replica{b, c, d} {
-		if err := r.reconcile(context.Background(), f.net(r.id, "a")); err != nil {
+		if err := r.reconcile(context.Background(), f.sess.of(r), f.net(r.id, "a")); err != nil {
 			t.Fatal(r.id, err)
 		}
 		f.lease(r, v4)
@@ -309,15 +310,15 @@ func TestRecovery_NothingIsServedBehindTheBarrier(t *testing.T) {
 	a.Observe(next)
 	b.Observe(next)
 	f.now = next.View.CzarLeaseUntilTm
-	if err := a.reconcile(context.Background(), f.net("a")); err != nil {
+	if err := a.reconcile(context.Background(), f.sess.of(a), f.net("a")); err != nil {
 		t.Fatal(err)
 	}
 	f.lease(a, next)
 	read := Request{Key: "x", ID: 2}
-	if _, done, err := a.Try(read); done || !errors.Is(err, ErrUnavailable) {
+	if _, done, err := a.Try(f.sess.of(a), read); done || !errors.Is(err, ErrUnavailable) {
 		t.Fatalf("a served a read before b had installed the view: done=%t err=%v", done, err)
 	}
-	if _, done, err := a.Try(Request{Key: "x", ID: 3, Kind: Put, Write: Bytes("2")}); done || !errors.Is(err, ErrUnavailable) {
+	if _, done, err := a.Try(f.sess.of(a), Request{Key: "x", ID: 3, Kind: Put, Write: Bytes("2")}); done || !errors.Is(err, ErrUnavailable) {
 		t.Fatalf("a took a write before b had installed the view: done=%t err=%v", done, err)
 	}
 	if b.greet("a", next.View) {
@@ -325,7 +326,7 @@ func TestRecovery_NothingIsServedBehindTheBarrier(t *testing.T) {
 	}
 
 	// b is given the image by a, which still holds exactly that.
-	if err := b.reconcile(context.Background(), f.net("b")); err != nil {
+	if err := b.reconcile(context.Background(), f.sess.of(b), f.net("b")); err != nil {
 		t.Fatal(err)
 	}
 	f.lease(b, next)
@@ -333,7 +334,7 @@ func TestRecovery_NothingIsServedBehindTheBarrier(t *testing.T) {
 	if !a.greet("b", next.View) || !b.greet("a", next.View) {
 		t.Fatal("two members that have installed the view did not say so")
 	}
-	requireResult(t, a, read, Result{Before: Bytes("1")})
+	requireResult(t, f.sess, a, read, Result{Before: Bytes("1")})
 	f.v = next
 	f.put(t, "a", 3, "x", "2", "a", "b")
 	f.holds(t, "b", map[string]string{"x": "2"})
@@ -366,7 +367,7 @@ func TestRecovery_ImageIsCopiedInPages(t *testing.T) {
 	a.Observe(next)
 	j.Observe(next)
 	f.now = next.View.CzarLeaseUntilTm
-	if err := a.reconcile(context.Background(), f.net("a")); err != nil {
+	if err := a.reconcile(context.Background(), f.sess.of(a), f.net("a")); err != nil {
 		t.Fatal(err)
 	}
 	pages := 0
@@ -385,7 +386,7 @@ func TestRecovery_ImageIsCopiedInPages(t *testing.T) {
 			return page, nil
 		})
 	}
-	if err := j.reconcile(context.Background(), net); err != nil {
+	if err := j.reconcile(context.Background(), f.sess.of(j), net); err != nil {
 		t.Fatal(err)
 	}
 	f.holds(t, "j", want)
@@ -484,15 +485,15 @@ func TestRecovery_InstallWritesOnlyTheKeysThatDiffer(t *testing.T) {
 
 	next := f.later("a")
 	a.Observe(next)
-	if err := a.install(Checkpoint{Roster: next, Keys: image}); err != nil {
+	if err := a.install(f.sess.of(a), Checkpoint{Roster: next, Keys: image}); err != nil {
 		t.Fatal(err)
 	}
 	if got := a.disk.lastInstall; got.written != 2 || got.removed != 1 {
 		t.Fatalf("an install that changed 2 of 200 keys and dropped 1 wrote %d and removed %d", got.written, got.removed)
 	}
 	f.lease(a, next)
-	requireResult(t, a, Request{Key: "key-007", ID: 900}, Result{Before: &Value{Value: []byte("new")}})
-	if got, _, _ := a.Try(Request{Key: "key-008", ID: 901}); got.Before != nil {
+	requireResult(t, f.sess, a, Request{Key: "key-007", ID: 900}, Result{Before: &Value{Value: []byte("new")}})
+	if got, _, _ := a.Try(f.sess.of(a), Request{Key: "key-008", ID: 901}); got.Before != nil {
 		t.Fatal("a dropped key is still read")
 	}
 	if c := a.cells["key-009"]; c == nil || !bytes.Equal(c.state.Value.Value, []byte("same")) {

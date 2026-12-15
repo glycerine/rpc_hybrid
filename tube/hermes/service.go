@@ -102,7 +102,11 @@ func Attach(ctx context.Context, m *tube.RMember, cfg ConfigHermes) (*Service, e
 			err = storesync.Clean(path)
 		}
 		if err == nil {
-			err = r.openStore(path, m.Cfg.ClusterID, m.TableSpace, m.Cfg.NoDisk)
+			// On the goroutine that calls Attach, which is done with the
+			// store when Attach returns.
+			sess := r.NewSession()
+			err = r.openStore(sess, path, m.Cfg.ClusterID, m.TableSpace, m.Cfg.NoDisk)
+			sess.Close()
 		}
 		if err != nil {
 			attachedMembers.Delete(m)
@@ -166,13 +170,16 @@ func (s *Service) Run(ctx context.Context) error {
 		s.outMu.Unlock()
 		s.writers.Wait()
 	}()
-	if err := dbclient.Serve(ctx, s.member.TubeClient().Srv, dbclient.Hermes, s.clientRequest); err != nil {
+	if err := dbclient.Serve(ctx, s.member.TubeClient().Srv, dbclient.Hermes, s.clientCircuit); err != nil {
 		return err
 	}
-	loop := func(work func(context.Context)) {
+	// Each loop is a goroutine of its own, with a Session of its own.
+	loop := func(work func(context.Context, *Session)) {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
+			sess := s.NewSession()
+			defer sess.Close()
 			tick := time.NewTicker(s.period)
 			defer tick.Stop()
 			for {
@@ -180,12 +187,12 @@ func (s *Service) Run(ctx context.Context) error {
 				case <-ctx.Done():
 					return
 				case <-tick.C:
-					work(ctx)
+					work(ctx, sess)
 				}
 			}
 		}()
 	}
-	loop(func(ctx context.Context) { s.emit(s.replica.Tick()) })
+	loop(func(ctx context.Context, sess *Session) { s.emit(s.replica.Tick(sess)) })
 	net := recovery{ask: s.transport.report, pull: s.transport.image}
 	var precopyBeside string // the store directory, until a view is installed
 	if d := s.replica.disk; d != nil && d.onDisk() {
@@ -198,11 +205,11 @@ func (s *Service) Run(ctx context.Context) error {
 			s.gate.Expect(id)
 		}
 	}
-	loop(func(ctx context.Context) {
+	loop(func(ctx context.Context, sess *Session) {
 		// A view change, if one is due, and then the greetings that lift
 		// the view's barrier. Per call deadlines let a member that does not
 		// answer yield to the next.
-		s.activation.Store(errorBox{s.replica.reconcile(ctx, net)})
+		s.activation.Store(errorBox{s.replica.reconcile(ctx, sess, net)})
 		if precopyBeside != "" && s.replica.installed() {
 			// A pre-copy made to join with has served, or was not needed.
 			// It is as large as the store.
@@ -310,18 +317,18 @@ func (s *Service) writePeer(ctx context.Context, id string, q *peerQueue) {
 		}
 	}
 }
-func (s *Service) localTry(q Request, base *uint64) (Result, bool, error) {
-	res, done, err := s.replica.try(q, base)
+func (s *Service) localTry(sess *Session, q Request, base *uint64) (Result, bool, error) {
+	res, done, err := s.replica.try(sess, q, base)
 	if err == nil && !done {
-		s.emit(s.replica.admit(q.Key))
+		s.emit(s.replica.admit(sess, q.Key))
 	}
 	return res, done, err
 }
 
 // CAShlc swaps the value at key if its bytes, Vtyp, and Hlc all match expect.
 // A nil expect matches absence.
-func (s *Service) CAShlc(ctx context.Context, key string, id uint64, expect, write *Value) (Result, error) {
-	return s.Do(ctx, Request{Key: key, ID: id, Kind: CAShlc, Expect: expect, Write: write})
+func (s *Service) CAShlc(ctx context.Context, sess *Session, key string, id uint64, expect, write *Value) (Result, error) {
+	return s.Do(ctx, sess, Request{Key: key, ID: id, Kind: CAShlc, Expect: expect, Write: write})
 }
 
 // Do pins automatic update retries to the revision selected on admission.
@@ -331,10 +338,13 @@ func (s *Service) CAShlc(ctx context.Context, key string, id uint64, expect, wri
 // A read's ID is not used: each call to Do is one read invocation and gets
 // its own handle, so it can never collect a reply that a replica parked for
 // an earlier read of the same key.
-func (s *Service) Do(ctx context.Context, q Request) (Result, error) {
-	return s.do(ctx, q, nil)
+//
+// sess is the calling goroutine's Session, which it keeps for its calls and
+// shares with no other goroutine.
+func (s *Service) Do(ctx context.Context, sess *Session, q Request) (Result, error) {
+	return s.do(ctx, sess, q, nil)
 }
-func (s *Service) do(ctx context.Context, q Request, base *uint64) (Result, error) {
+func (s *Service) do(ctx context.Context, sess *Session, q Request, base *uint64) (Result, error) {
 	if err := q.prepare(); err != nil {
 		return Result{}, err
 	}
@@ -379,7 +389,7 @@ func (s *Service) do(ctx context.Context, q Request, base *uint64) (Result, erro
 			}
 		}
 		if q.Kind == Read || base != nil {
-			got, done, err := s.localTry(q, base)
+			got, done, err := s.localTry(sess, q, base)
 			switch {
 			case lost(err):
 				continue

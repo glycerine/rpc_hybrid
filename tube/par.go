@@ -503,7 +503,7 @@ func (s *KVStore) parUpdate(fn func(*yogadb.WriteTx) error) error {
 	if s.parTx != nil {
 		err = fn(s.parTx)
 	} else {
-		err = s.db.Update(fn)
+		err = s.sess.Update(fn)
 	}
 	if validation, ok := err.(*parValidationError); ok {
 		return validation.err
@@ -522,7 +522,7 @@ func (s *KVStore) parView(fn func(yogadb.ReadOnlyDB) error) error {
 		}
 		return err
 	}
-	return s.db.View(func(tx *yogadb.ReadOnlyTx) error { return fn(tx) })
+	return s.sess.View(func(tx *yogadb.ReadOnlyTx) error { return fn(tx) })
 }
 
 func parApplicationBytes(state *RaftState) ([]byte, error) {
@@ -540,13 +540,13 @@ func (s *raftStatePersistor) parSaveApplication(state *RaftState) error {
 		return ErrPARRecovering
 	}
 	if kv.parAppReady && kv.parAppIndex == state.LastApplied {
-		return kv.db.Sync()
+		return kv.sess.Sync()
 	}
 	data, err := parApplicationBytes(state)
 	if err != nil {
 		return err
 	}
-	if err := kv.db.Update(func(tx *yogadb.WriteTx) error {
+	if err := kv.sess.Update(func(tx *yogadb.WriteTx) error {
 		_, err := tx.Put(parApplicationKey, data, 0)
 		return err
 	}); err != nil {
@@ -612,7 +612,7 @@ func (s *TubeNode) parBeginApplication() (*parApplication, error) {
 			return nil, err
 		}
 	}
-	tx, err := kv.db.BeginUpdate()
+	tx, err := kv.sess.BeginUpdate()
 	if err != nil {
 		return nil, err
 	}
@@ -665,7 +665,7 @@ func (s *raftStatePersistor) parRestoreApplication(state *RaftState, portable bo
 	}
 	var data []byte
 	var found bool
-	err := kv.db.View(func(tx *yogadb.ReadOnlyTx) error {
+	err := kv.sess.View(func(tx *yogadb.ReadOnlyTx) error {
 		var err error
 		data, found, _, _, err = tx.Get(parApplicationKey)
 		return err

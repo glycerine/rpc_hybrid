@@ -16,11 +16,15 @@ type fixture struct {
 	now   time.Time
 	v     Roster
 	nodes map[string]*Replica
+	// sess are the Sessions of the test's goroutine, which builds and drives
+	// the fixture.
+	sess sessions
 }
 
 func newFixture(t testing.TB, ids ...string) *fixture {
 	t.Helper()
-	f := &fixture{now: time.Unix(100, 0), nodes: map[string]*Replica{}}
+	f := &fixture{now: time.Unix(100, 0), nodes: map[string]*Replica{}, sess: sessions{}}
+	t.Cleanup(f.sess.close)
 	f.v = Roster{View: tube.RMVersionTuple{CzarLeaseEpoch: 1, WithinCzarVersion: 1, CzarLeaseUntilTm: f.now.Add(time.Minute)},
 		Members: map[string]string{}, Routes: map[string]string{}, Tenure: map[string]Tenure{}}
 	for _, id := range ids {
@@ -35,7 +39,7 @@ func newFixture(t testing.TB, ids ...string) *fixture {
 		}
 		r.Observe(f.v)
 		r.Renew(tube.OperatingLeaseRenewal{Vers: f.v.View, Until: f.v.View.CzarLeaseUntilTm})
-		if err := r.install(Checkpoint{Roster: f.v}); err != nil {
+		if err := r.install(f.sess.of(r), Checkpoint{Roster: f.v}); err != nil {
 			t.Fatal("genesis")
 		}
 		f.nodes[id] = r
@@ -132,9 +136,9 @@ func resultMatches(key string, got, want Result) bool {
 		v.Vtyp == w.Vtyp && bytes.Equal(v.Value, w.Value)
 }
 
-func requireResult(t testing.TB, r *Replica, q Request, want Result) {
+func requireResult(t testing.TB, sess sessions, r *Replica, q Request, want Result) {
 	t.Helper()
-	got, done, err := r.Try(q)
+	got, done, err := r.Try(sess.of(r), q)
 	if err != nil || !done || !resultMatches(q.Key, got, want) {
 		t.Fatalf("%s request %+v = %+v, %t, %v; want %+v", r.id, q, got, done, err, want)
 	}
@@ -144,27 +148,27 @@ func TestO3ContendingReadBeforeCoordinatorCommit(t *testing.T) {
 	f := newFixture(t, "a", "b", "c")
 	a, b, c := f.nodes["a"], f.nodes["b"], f.nodes["c"]
 	win := Request{Key: "k", ID: 4, Kind: CAS, Write: Bytes("won")}
-	b.Try(win)
-	invs := b.Tick()
+	b.Try(f.sess.of(b), win)
+	invs := b.Tick(f.sess.of(b))
 	loser := Request{Key: "k", ID: 3, Kind: CAS, Write: Bytes("lost")}
-	a.Try(loser)
-	old := a.Tick()
+	a.Try(f.sess.of(a), loser)
+	old := a.Tick(f.sess.of(a))
 	// The lower sibling can collect C's vote but never B's.
-	c.Deliver(packetTo(t, old, "c", Invalidate))
+	c.Deliver(f.sess.of(c), packetTo(t, old, "c", Invalidate))
 	read := Request{Key: "k", ID: 9}
-	if _, done, _ := c.Try(read); done {
+	if _, done, _ := c.Try(f.sess.of(c), read); done {
 		t.Fatal("Invalid follower returned old data")
 	}
-	c.Deliver(packetTo(t, invs, "c", Invalidate))
-	acks := a.Deliver(packetTo(t, invs, "a", Invalidate))
-	c.Deliver(packetTo(t, acks, "c", Acknowledge))
-	requireResult(t, c, read, Result{Before: Bytes("won")})
-	if _, done, _ := b.Try(win); done {
+	c.Deliver(f.sess.of(c), packetTo(t, invs, "c", Invalidate))
+	acks := a.Deliver(f.sess.of(a), packetTo(t, invs, "a", Invalidate))
+	c.Deliver(f.sess.of(c), packetTo(t, acks, "c", Acknowledge))
+	requireResult(t, f.sess, c, read, Result{Before: Bytes("won")})
+	if _, done, _ := b.Try(f.sess.of(b), win); done {
 		t.Fatal("O3 test accidentally delivered the coordinator certificate")
 	}
 	// C can also start another local RMW before any VAL arrives.
-	c.Try(Request{Key: "k", ID: 10, Kind: CAS, Expect: Bytes("won"), Write: Bytes("next")})
-	next := packetTo(t, c.Tick(), "a", Invalidate)
+	c.Try(f.sess.of(c), Request{Key: "k", ID: 10, Kind: CAS, Expect: Bytes("won"), Write: Bytes("next")})
+	next := packetTo(t, c.Tick(f.sess.of(c)), "a", Invalidate)
 	if next.Tag.Round != 2 {
 		t.Fatal(next)
 	}
@@ -174,32 +178,32 @@ func TestEarlyVotesDoNotValidateMissingPayload(t *testing.T) {
 	f := newFixture(t, "a", "b", "c", "d")
 	a, c := f.nodes["a"], f.nodes["c"]
 	q := Request{Key: "k", ID: 1, Kind: Put, Write: Bytes("new")}
-	a.Try(q)
-	msgs := a.Tick()
-	bVote := packetTo(t, f.nodes["b"].Deliver(packetTo(t, msgs, "b", Invalidate)), "c", Acknowledge)
-	c.Deliver(bVote)
-	c.Deliver(bVote)
-	requireResult(t, c, Request{Key: "k", ID: 2}, Result{})
+	a.Try(f.sess.of(a), q)
+	msgs := a.Tick(f.sess.of(a))
+	bVote := packetTo(t, f.nodes["b"].Deliver(f.sess.of(f.nodes["b"]), packetTo(t, msgs, "b", Invalidate)), "c", Acknowledge)
+	c.Deliver(f.sess.of(c), bVote)
+	c.Deliver(f.sess.of(c), bVote)
+	requireResult(t, f.sess, c, Request{Key: "k", ID: 2}, Result{})
 	m := packetTo(t, msgs, "c", Invalidate)
-	c.Deliver(m)
-	if _, done, _ := c.Try(Request{Key: "k", ID: 3}); done {
+	c.Deliver(f.sess.of(c), m)
+	if _, done, _ := c.Try(f.sess.of(c), Request{Key: "k", ID: 3}); done {
 		t.Fatal("duplicate voter counted")
 	}
 	stale := bVote
 	stale.From = "d"
 	stale.View.CzarLeaseEpoch--
-	c.Deliver(stale)
+	c.Deliver(f.sess.of(c), stale)
 	stale.View = m.View
 	stale.From = "stranger"
-	c.Deliver(stale)
-	if _, done, _ := c.Try(Request{Key: "k", ID: 4}); done {
+	c.Deliver(f.sess.of(c), stale)
+	if _, done, _ := c.Try(f.sess.of(c), Request{Key: "k", ID: 4}); done {
 		t.Fatal("stale or foreign vote counted")
 	}
-	c.Deliver(packetTo(t, f.nodes["d"].Deliver(packetTo(t, msgs, "d", Invalidate)), "c", Acknowledge))
-	requireResult(t, c, q, Result{})
+	c.Deliver(f.sess.of(c), packetTo(t, f.nodes["d"].Deliver(f.sess.of(f.nodes["d"]), packetTo(t, msgs, "d", Invalidate)), "c", Acknowledge))
+	requireResult(t, f.sess, c, q, Result{})
 	m.State.Value.Value[0] = 'X'
-	c.Deliver(m)
-	requireResult(t, c, Request{Key: "k", ID: 5}, Result{Before: Bytes("new")})
+	c.Deliver(f.sess.of(c), m)
+	requireResult(t, f.sess, c, Request{Key: "k", ID: 5}, Result{Before: Bytes("new")})
 	if !bytes.Equal(a.cell("k").state.Value.Value, []byte("new")) {
 		t.Fatal("outbound INV aliased the origin's record")
 	}
@@ -209,39 +213,39 @@ func TestSingleMemberReceiptsAndLeaseBinding(t *testing.T) {
 	f := newFixture(t, "a")
 	r := f.nodes["a"]
 	q := Request{ID: 1, Kind: CAS, Write: Bytes("")}
-	r.Try(q)
-	r.Tick()
-	requireResult(t, r, q, Result{Swapped: true})
+	r.Try(f.sess.of(r), q)
+	r.Tick(f.sess.of(r))
+	requireResult(t, f.sess, r, q, Result{Swapped: true})
 	fail := Request{ID: 2, Kind: CAS, Write: Bytes("bad")}
-	r.Try(fail)
-	r.Tick()
-	requireResult(t, r, fail, Result{Before: Bytes("")})
+	r.Try(f.sess.of(r), fail)
+	r.Tick(f.sess.of(r))
+	requireResult(t, f.sess, r, fail, Result{Before: Bytes("")})
 	f.now = f.v.View.CzarLeaseUntilTm
-	if _, _, err := r.Try(q); !errors.Is(err, ErrUnavailable) {
+	if _, _, err := r.Try(f.sess.of(r), q); !errors.Is(err, ErrUnavailable) {
 		t.Fatal("served at expiry")
 	}
 	next := f.v
 	next.View.WithinCzarVersion++
 	next.View.CzarLeaseUntilTm = f.now.Add(time.Minute)
 	r.Renew(tube.OperatingLeaseRenewal{Vers: next.View, Until: next.View.CzarLeaseUntilTm})
-	if _, _, err := r.Try(q); !errors.Is(err, ErrUnavailable) {
+	if _, _, err := r.Try(f.sess.of(r), q); !errors.Is(err, ErrUnavailable) {
 		t.Fatal("future grant revived old view")
 	}
 	r.Observe(next)
-	if _, _, err := r.Try(q); !errors.Is(err, ErrUnavailable) {
+	if _, _, err := r.Try(f.sess.of(r), q); !errors.Is(err, ErrUnavailable) {
 		t.Fatal("new member served before transfer")
 	}
 	held := accepted(r)
 	if held[""] == nil || held[""].Revision != 2 {
 		t.Fatal(held)
 	}
-	if err := r.install(Checkpoint{next, held}); err != nil {
+	if err := r.install(f.sess.of(r), Checkpoint{next, held}); err != nil {
 		t.Fatal("install")
 	}
 	r.Observe(f.v)
 	r.Renew(tube.OperatingLeaseRenewal{Vers: f.v.View, Until: f.now.Add(time.Hour)})
-	requireResult(t, r, fail, Result{Before: Bytes("")})
-	if err := r.install(Checkpoint{Roster: next}); err == nil {
+	requireResult(t, f.sess, r, fail, Result{Before: Bytes("")})
+	if err := r.install(f.sess.of(r), Checkpoint{Roster: next}); err == nil {
 		t.Fatal("duplicate installation erased data")
 	}
 }
@@ -249,20 +253,20 @@ func TestSingleMemberReceiptsAndLeaseBinding(t *testing.T) {
 func TestDelayedVALAndStaleInv(t *testing.T) {
 	f := newFixture(t, "a", "b", "c")
 	a, b, c := f.nodes["a"], f.nodes["b"], f.nodes["c"]
-	a.Try(Request{ID: 1, Kind: Put, Write: Bytes("a")})
-	inv := a.Tick()
-	bv := b.Deliver(packetTo(t, inv, "b", Invalidate))
-	cv := c.Deliver(packetTo(t, inv, "c", Invalidate))
-	a.Deliver(packetTo(t, bv, "a", Acknowledge))
-	val := packetTo(t, a.Deliver(packetTo(t, cv, "a", Acknowledge)), "c", Validate)
-	a.Try(Request{ID: 2, Kind: Put, Write: Bytes("b")})
-	newer := a.Tick()
-	c.Deliver(packetTo(t, newer, "c", Invalidate))
-	c.Deliver(val)
-	if _, done, _ := c.Try(Request{ID: 3}); done {
+	a.Try(f.sess.of(a), Request{ID: 1, Kind: Put, Write: Bytes("a")})
+	inv := a.Tick(f.sess.of(a))
+	bv := b.Deliver(f.sess.of(b), packetTo(t, inv, "b", Invalidate))
+	cv := c.Deliver(f.sess.of(c), packetTo(t, inv, "c", Invalidate))
+	a.Deliver(f.sess.of(a), packetTo(t, bv, "a", Acknowledge))
+	val := packetTo(t, a.Deliver(f.sess.of(a), packetTo(t, cv, "a", Acknowledge)), "c", Validate)
+	a.Try(f.sess.of(a), Request{ID: 2, Kind: Put, Write: Bytes("b")})
+	newer := a.Tick(f.sess.of(a))
+	c.Deliver(f.sess.of(c), packetTo(t, newer, "c", Invalidate))
+	c.Deliver(f.sess.of(c), val)
+	if _, done, _ := c.Try(f.sess.of(c), Request{ID: 3}); done {
 		t.Fatal("old VAL reopened a newer invalidation")
 	}
-	feedback := c.Deliver(packetTo(t, inv, "c", Invalidate))
+	feedback := c.Deliver(f.sess.of(c), packetTo(t, inv, "c", Invalidate))
 	if got := packetTo(t, feedback, "a", Invalidate); got.Tag != newer[0].Tag {
 		t.Fatal(got)
 	}
@@ -271,31 +275,33 @@ func TestDelayedVALAndStaleInv(t *testing.T) {
 func TestInputBoundaries(t *testing.T) {
 	f := newFixture(t, "a")
 	r := f.nodes["a"]
-	if _, _, err := r.Try(Request{Kind: 99}); err == nil {
+	if _, _, err := r.Try(f.sess.of(r), Request{Kind: 99}); err == nil {
 		t.Fatal("unknown operation")
 	}
-	if _, _, err := r.Try(Request{Key: "target", Write: &Value{Key: "other"}}); err == nil {
+	if _, _, err := r.Try(f.sess.of(r), Request{Key: "target", Write: &Value{Key: "other"}}); err == nil {
 		t.Fatal("mismatched record key")
 	}
 	q := Request{ID: 10, Kind: Put, Write: Bytes("x")}
-	r.Try(q)
+	r.Try(f.sess.of(r), q)
 	q.Write = Bytes("y")
-	if _, _, err := r.Try(q); err == nil {
+	if _, _, err := r.Try(f.sess.of(r), q); err == nil {
 		t.Fatal("changed pending command")
 	}
 	r.cells[""].tag = Tag{math.MaxUint64, "a"}
-	if ms := r.Tick(); len(ms) != 0 || r.cells[""].tag.Round != math.MaxUint64 {
+	if ms := r.Tick(f.sess.of(r)); len(ms) != 0 || r.cells[""].tag.Round != math.MaxUint64 {
 		t.Fatal("tag wrapped")
 	}
-	if err := r.install(Checkpoint{Roster: Roster{View: f.v.View, Members: map[string]string{"other": "a"}}}); err == nil {
+	if err := r.install(f.sess.of(r), Checkpoint{Roster: Roster{View: f.v.View, Members: map[string]string{"other": "a"}}}); err == nil {
 		t.Fatal("roster mismatch")
 	}
 }
 
 func TestCompletedReadsReleaseReplies(t *testing.T) {
+	sess := sessions{} // this test goroutine's
+	defer sess.close()
 	r := newFixture(t, "a").nodes["a"]
 	for id := range uint64(512) {
-		requireResult(t, r, Request{Key: "k", ID: id}, Result{})
+		requireResult(t, sess, r, Request{Key: "k", ID: id}, Result{})
 	}
 	if n := len(r.cell("k").reads); n != 0 {
 		t.Fatalf("retained %d completed read replies", n)
@@ -303,13 +309,15 @@ func TestCompletedReadsReleaseReplies(t *testing.T) {
 }
 
 func TestRecordVersionAndOwnership(t *testing.T) {
+	sess := sessions{} // this test goroutine's
+	defer sess.close()
 	r := newFixture(t, "a").nodes["a"]
 	perform := func(q Request) Result {
 		t.Helper()
-		got, done, err := r.Try(q)
+		got, done, err := r.Try(sess.of(r), q)
 		if err == nil && !done {
-			r.Tick()
-			got, done, err = r.Try(q)
+			r.Tick(sess.of(r))
+			got, done, err = r.Try(sess.of(r), q)
 		}
 		if err != nil || !done {
 			t.Fatalf("request %d incomplete: %v", q.ID, err)
@@ -320,11 +328,11 @@ func TestRecordVersionAndOwnership(t *testing.T) {
 	future := tube.HLC(time.Now().Add(time.Hour).UnixNano())
 	put := Request{Key: "k", ID: 1, Kind: Put, Write: &Value{Key: "k", Value: []byte{0, 0xff}, Hlc: future, Vtyp: 42}}
 	original := put.clone()
-	if _, done, err := r.Try(put); err != nil || done {
+	if _, done, err := r.Try(sess.of(r), put); err != nil || done {
 		t.Fatalf("initial admission: %t %v", done, err)
 	}
 	put.Write.Value[0], put.Write.Vtyp = 7, 8
-	r.Tick()
+	r.Tick(sess.of(r))
 	first := read(2)
 	if first == nil || first.Hlc <= future || first.Key != "k" || first.Vtyp != 42 || !bytes.Equal(first.Value, []byte{0, 0xff}) {
 		t.Fatalf("stored record %+v", first)
@@ -390,20 +398,20 @@ func TestViewChangeWaitsForTheFenceAndKeepsWhatSurvivorsAccepted(t *testing.T) {
 		f := newFixture(t, "a", "b")
 		a, b := f.nodes["a"], f.nodes["b"]
 		q := Request{Key: "k", ID: 1, Kind: Put, Write: Bytes("pending")}
-		a.Try(q)
-		inv := a.Tick()
+		a.Try(f.sess.of(a), q)
+		inv := a.Tick(f.sess.of(a))
 		if reached {
-			b.Deliver(packetTo(t, inv, "b", Invalidate))
+			b.Deliver(f.sess.of(b), packetTo(t, inv, "b", Invalidate))
 		}
 		next := f.later("b")
 		b.Observe(next)
 		a.Observe(next)
 		ctx := context.Background()
-		if err := b.reconcile(ctx, f.net("b")); err != nil || b.data.View.VersionEqual(&next.View) {
+		if err := b.reconcile(ctx, f.sess.of(b), f.net("b")); err != nil || b.data.View.VersionEqual(&next.View) {
 			t.Fatal("installed before the previous view's lease ran out", err)
 		}
 		f.now = next.View.CzarLeaseUntilTm
-		if err := b.reconcile(ctx, f.net("b")); err != nil || !b.data.View.VersionEqual(&next.View) {
+		if err := b.reconcile(ctx, f.sess.of(b), f.net("b")); err != nil || !b.data.View.VersionEqual(&next.View) {
 			t.Fatal(err)
 		}
 		c := b.cells["k"]
@@ -421,15 +429,15 @@ func TestViewChangeWaitsForTheFenceAndKeepsWhatSurvivorsAccepted(t *testing.T) {
 func TestO3QueuedWriterStartsOnLastPeerACK(t *testing.T) {
 	f := newFixture(t, "a", "b", "c")
 	a, b, c := f.nodes["a"], f.nodes["b"], f.nodes["c"]
-	a.Try(Request{ID: 1, Kind: Put, Write: Bytes("first")})
-	inv := a.Tick()
-	c.Deliver(packetTo(t, inv, "c", Invalidate))
+	a.Try(f.sess.of(a), Request{ID: 1, Kind: Put, Write: Bytes("first")})
+	inv := a.Tick(f.sess.of(a))
+	c.Deliver(f.sess.of(c), packetTo(t, inv, "c", Invalidate))
 	second := Request{ID: 2, Kind: CAS, Expect: Bytes("first"), Write: Bytes("second")}
-	if _, done, _ := c.Try(second); done {
+	if _, done, _ := c.Try(f.sess.of(c), second); done {
 		t.Fatal("premature RMW")
 	}
-	votes := b.Deliver(packetTo(t, inv, "b", Invalidate))
-	next := packetTo(t, c.Deliver(packetTo(t, votes, "c", Acknowledge)), "a", Invalidate)
+	votes := b.Deliver(f.sess.of(b), packetTo(t, inv, "b", Invalidate))
+	next := packetTo(t, c.Deliver(f.sess.of(c), packetTo(t, votes, "c", Acknowledge)), "a", Invalidate)
 	if next.Tag != (Tag{2, "c"}) || next.State.Revision != 2 || next.State.ID != second.ID {
 		t.Fatal(next)
 	}
@@ -440,21 +448,21 @@ func TestLostFetchAddReplyIsIdempotentAfterHandoff(t *testing.T) {
 	a := f.nodes["a"]
 	first := Request{ID: 1, Kind: FetchAdd, Write: Bytes("\xff")}
 	second := Request{ID: 2, Kind: FetchAdd, Write: Bytes("\x01")}
-	a.Try(first)
-	a.Tick()
-	a.Try(second)
-	a.Tick()
-	requireResult(t, a, second, Result{Before: Bytes("\xff")})
+	a.Try(f.sess.of(a), first)
+	a.Tick(f.sess.of(a))
+	a.Try(f.sess.of(a), second)
+	a.Tick(f.sess.of(a))
+	requireResult(t, f.sess, a, second, Result{Before: Bytes("\xff")})
 	next := copyRoster(f.v)
 	next.View.CzarLeaseEpoch++
 	a.Observe(next)
 	f.now = next.View.CzarLeaseUntilTm
-	if err := a.reconcile(context.Background(), f.net("a")); err != nil {
+	if err := a.reconcile(context.Background(), f.sess.of(a), f.net("a")); err != nil {
 		t.Fatal(err)
 	}
 	f.lease(a, next)
-	requireResult(t, a, second, Result{Before: Bytes("\xff")})
-	requireResult(t, a, Request{ID: 3}, Result{Before: Bytes("\x01\x00")})
+	requireResult(t, f.sess, a, second, Result{Before: Bytes("\xff")})
+	requireResult(t, f.sess, a, Request{ID: 3}, Result{Before: Bytes("\x01\x00")})
 }
 
 // A replica that holds nothing cannot start a tablespace that exists, even
@@ -469,7 +477,7 @@ func TestEmptyReplicaCannotStartAnExistingTablespace(t *testing.T) {
 	next.Tenure["fresh"] = Tenure{Epoch: 1}
 	r.Observe(next)
 	f.now = next.View.CzarLeaseUntilTm.Add(time.Second)
-	if err := r.reconcile(context.Background(), f.net("fresh")); !errors.Is(err, errNoCurrentReplica) {
+	if err := r.reconcile(context.Background(), f.sess.of(r), f.net("fresh")); !errors.Is(err, errNoCurrentReplica) {
 		t.Fatal("an empty incarnation opened the tablespace", err)
 	}
 	if r.data != nil {
@@ -480,7 +488,7 @@ func TestEmptyReplicaCannotStartAnExistingTablespace(t *testing.T) {
 	founder, _ := NewReplica("fresh", 0, func() time.Time { return f.now })
 	f.nodes["fresh"] = founder
 	founder.Observe(next)
-	if err := founder.reconcile(context.Background(), f.net("fresh")); err != nil || founder.data == nil {
+	if err := founder.reconcile(context.Background(), f.sess.of(founder), f.net("fresh")); err != nil || founder.data == nil {
 		t.Fatal("the founder did not start its tablespace", err)
 	}
 }
@@ -491,8 +499,8 @@ func TestEmptyReplicaCannotStartAnExistingTablespace(t *testing.T) {
 func TestMemberThatHoldsNothingIsGivenTheImage(t *testing.T) {
 	f := newFixture(t, "a")
 	a := f.nodes["a"]
-	a.Try(Request{Key: "x", ID: 1, Kind: Put, Write: Bytes("survived")})
-	a.Tick()
+	a.Try(f.sess.of(a), Request{Key: "x", ID: 1, Kind: Put, Write: Bytes("survived")})
+	a.Tick(f.sess.of(a))
 	shadow, _ := NewReplica("b", 0, func() time.Time { return f.now })
 	f.nodes["b"] = shadow
 
@@ -500,7 +508,7 @@ func TestMemberThatHoldsNothingIsGivenTheImage(t *testing.T) {
 	alone.Tenure["b"] = Tenure{Epoch: 1, Version: alone.View.WithinCzarVersion}
 	shadow.Observe(alone)
 	f.now = alone.View.CzarLeaseUntilTm.Add(time.Second)
-	if err := shadow.reconcile(context.Background(), f.net("b")); !errors.Is(err, errNoCurrentReplica) || shadow.data != nil {
+	if err := shadow.reconcile(context.Background(), f.sess.of(shadow), f.net("b")); !errors.Is(err, errNoCurrentReplica) || shadow.data != nil {
 		t.Fatal("a member that holds nothing opened the tablespace on its own", err)
 	}
 
@@ -512,13 +520,13 @@ func TestMemberThatHoldsNothingIsGivenTheImage(t *testing.T) {
 	f.now = both.View.CzarLeaseUntilTm.Add(time.Second)
 	ctx := context.Background()
 	// b has to wait for a member that has installed the view.
-	if err := shadow.reconcile(ctx, f.net("b")); err == nil || shadow.data != nil {
+	if err := shadow.reconcile(ctx, f.sess.of(shadow), f.net("b")); err == nil || shadow.data != nil {
 		t.Fatal("a member that holds nothing installed a view before anyone could give it the image", err)
 	}
-	if err := a.reconcile(ctx, f.net("a")); err != nil || !a.data.View.VersionEqual(&both.View) {
+	if err := a.reconcile(ctx, f.sess.of(a), f.net("a")); err != nil || !a.data.View.VersionEqual(&both.View) {
 		t.Fatal(err)
 	}
-	if err := shadow.reconcile(ctx, f.net("b")); err != nil || shadow.data == nil {
+	if err := shadow.reconcile(ctx, f.sess.of(shadow), f.net("b")); err != nil || shadow.data == nil {
 		t.Fatal(err)
 	}
 	c := shadow.cells["x"]
@@ -541,7 +549,7 @@ func TestMembershipTupleAndIdentityValidation(t *testing.T) {
 	newGrant.CzarLeaseUntilTm = f.now.Add(2 * time.Minute)
 	b.Renew(tube.OperatingLeaseRenewal{Vers: newGrant, Until: f.now.Add(time.Minute)})
 	f.now = f.now.Add(2 * time.Second)
-	requireResult(t, b, Request{ID: 3}, Result{})
+	requireResult(t, f.sess, b, Request{ID: 3}, Result{})
 }
 
 func TestCoordinatorCrashCuts(t *testing.T) {
@@ -550,24 +558,24 @@ func TestCoordinatorCrashCuts(t *testing.T) {
 			f := newFixture(t, "a", "b", "c")
 			a, b, c := f.nodes["a"], f.nodes["b"], f.nodes["c"]
 			q := Request{Key: "x", ID: 8, Kind: FetchAdd, Write: Bytes("\x01")}
-			a.Try(q)
-			inv := a.Tick()
+			a.Try(f.sess.of(a), q)
+			inv := a.Tick(f.sess.of(a))
 			var bv, cv []Message
 			if cut >= 1 {
-				bv = b.Deliver(packetTo(t, inv, "b", Invalidate))
+				bv = b.Deliver(f.sess.of(b), packetTo(t, inv, "b", Invalidate))
 			}
 			if cut >= 2 {
-				cv = c.Deliver(packetTo(t, inv, "c", Invalidate))
+				cv = c.Deliver(f.sess.of(c), packetTo(t, inv, "c", Invalidate))
 			}
 			if cut >= 3 {
-				b.Deliver(packetTo(t, cv, "b", Acknowledge))
-				requireResult(t, b, q, Result{})
+				b.Deliver(f.sess.of(b), packetTo(t, cv, "b", Acknowledge))
+				requireResult(t, f.sess, b, q, Result{})
 			}
 			if cut >= 4 {
-				a.Deliver(packetTo(t, bv, "a", Acknowledge))
-				val := a.Deliver(packetTo(t, cv, "a", Acknowledge))
+				a.Deliver(f.sess.of(a), packetTo(t, bv, "a", Acknowledge))
+				val := a.Deliver(f.sess.of(a), packetTo(t, cv, "a", Acknowledge))
 				if cut >= 5 {
-					c.Deliver(packetTo(t, val, "c", Validate))
+					c.Deliver(f.sess.of(c), packetTo(t, val, "c", Validate))
 				}
 			}
 			next := f.later("b", "c")
@@ -575,7 +583,7 @@ func TestCoordinatorCrashCuts(t *testing.T) {
 			c.Observe(next)
 			f.now = next.View.CzarLeaseUntilTm
 			for _, r := range []*Replica{b, c} {
-				if err := r.reconcile(context.Background(), f.net(r.id, "a")); err != nil {
+				if err := r.reconcile(context.Background(), f.sess.of(r), f.net(r.id, "a")); err != nil {
 					t.Fatal(err)
 				}
 				f.lease(r, next)
@@ -586,16 +594,16 @@ func TestCoordinatorCrashCuts(t *testing.T) {
 			}
 			// Simulate a lost client response, then try the same ID at C.
 			// Packets emitted by A before the crash remain deliverable.
-			b.Deliver(packetTo(t, inv, "b", Invalidate))
-			c.Try(q)
-			queue := c.Tick()
+			b.Deliver(f.sess.of(b), packetTo(t, inv, "b", Invalidate))
+			c.Try(f.sess.of(c), q)
+			queue := c.Tick(f.sess.of(c))
 			for len(queue) > 0 {
 				m := queue[0]
 				queue = queue[1:]
-				queue = append(queue, f.nodes[m.To].Deliver(m)...)
+				queue = append(queue, f.nodes[m.To].Deliver(f.sess.of(f.nodes[m.To]), m)...)
 			}
-			requireResult(t, c, q, Result{})
-			requireResult(t, b, Request{Key: "x", ID: 9}, Result{Before: Bytes("\x01")})
+			requireResult(t, f.sess, c, q, Result{})
+			requireResult(t, f.sess, b, Request{Key: "x", ID: 9}, Result{Before: Bytes("\x01")})
 		})
 	}
 }

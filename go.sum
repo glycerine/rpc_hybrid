@@ -80,6 +80,7 @@ github.com/glycerine/one_tree_rwmut v1.0.0 h1:S9/US5QeXZVrXc/0tSUD58NAxKQY9CaezD
 github.com/glycerine/one_tree_rwmut v1.0.0/go.mod h1:eKKXEG3WkBtQOka9ANdHuIlhqNCc45NcDjBFaG/FMmU=
 github.com/glycerine/parallelwalk v0.3.1 h1:wZNqvQfii3oxe8GNkRAbi55LxRIn5rN4ybtnS9mHg5M=
 github.com/glycerine/parallelwalk v0.3.1/go.mod h1:FLWmYJpTF7DeatAfHWT0wu1idKfNd1sfPX9V+S7j0L4=
+github.com/glycerine/parallelwalk v0.3.2/go.mod h1:FLWmYJpTF7DeatAfHWT0wu1idKfNd1sfPX9V+S7j0L4=
 github.com/glycerine/porcupine v1.2.8-jea h1:bXoFOdKvVHHofayKR0/AhvKnlS4KNLOIbN5oHt7PbPk=
 github.com/glycerine/porcupine v1.2.8-jea/go.mod h1:1vppLL4iLDWEqe3ETxmvjYLkS6fQo/ljqmGN7oBnm3k=
 github.com/glycerine/rate v0.0.1 h1:xnBz2OWWMyEMX6BTEGyo9yRtyq81cmqe2lPSmBWQSvY=
@@ -114,6 +115,8 @@ github.com/glycerine/yogadb v0.25.11 h1:cJgYgz5wBJSstvu3fFt6G0L3RxyH4KrSJo5Qq/0o
 github.com/glycerine/yogadb v0.25.11/go.mod h1:XOUYWvAo7i7TOyTlrBTsKYdNombj+ghAOhcEXQKt/7s=
 github.com/glycerine/yogadb v0.25.12 h1:WuvGgZfjRSEanU1YllaNnnfbIyLFviePc/CmvANYFD4=
 github.com/glycerine/yogadb v0.25.12/go.mod h1:XOUYWvAo7i7TOyTlrBTsKYdNombj+ghAOhcEXQKt/7s=
+github.com/glycerine/yogadb v0.26.0 h1:NIEIr/HXHhq3EtfekpeqmWXKX3JBXKMgaac9xTcMfs8=
+github.com/glycerine/yogadb v0.26.0/go.mod h1:XOUYWvAo7i7TOyTlrBTsKYdNombj+ghAOhcEXQKt/7s=
 github.com/glycerine/zapx/v17 v17.2.6-jea-10 h1:HrAjUPXu7WjgPucTcHnyIIaXqJLgU2weSyv6IaYprjU=
 github.com/glycerine/zapx/v17 v17.2.6-jea-10/go.mod h1:2stRWKuVblufN0wyBVz8nqecxKEHXicRpg4oAkWvR5w=
 github.com/glycerine/zygomys/v9 v9.6.4 h1:lhSoxXAuiW6vXvrFQh/PbwWEO81hv3cVrMUUZ7o5G1w=

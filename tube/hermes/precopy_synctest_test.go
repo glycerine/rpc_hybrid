@@ -10,7 +10,9 @@ package hermes
 
 import (
 	"context"
+	"crypto/sha256"
 	"fmt"
+	"math/rand/v2"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -86,10 +88,15 @@ func (h *precopyHarness) precopy(name string, pc storesync.PrecopyConfig) (store
 func TestPrecopyThenJoin(t *testing.T) {
 	defer runtime.GOMAXPROCS(runtime.GOMAXPROCS(1))
 	synctest.Test(t, func(t *testing.T) {
+		sess := sessions{} // this bubble's goroutine's
+		defer sess.close()
 		h := newPrecopyHarness(t, 95, 827)
 		defer h.done()
 		const records, size = 20, 100 << 10
-		value := func(fill string) string { return strings.Repeat(fill, size) }
+		// Random bytes, distinct for every key and every rewrite of it: no
+		// codec shrinks them and no chunker finds two alike, so the bytes a
+		// push sends measure what it pushed, whatever the codecs.
+		value := func(key, gen string) string { return incompressible(key+"/"+gen, size) }
 		var mu sync.Mutex
 		id := uint64(0)
 		next := func() uint64 {
@@ -99,10 +106,10 @@ func TestPrecopyThenJoin(t *testing.T) {
 			return id
 		}
 		put := func(s *Service, key, v string) {
-			h11Do(t, s, Request{Key: key, ID: next(), Kind: Put, Write: Bytes(v)})
+			h11Do(t, sess, s, Request{Key: key, ID: next(), Kind: Put, Write: Bytes(v)})
 		}
 		get := func(s *Service, key string) string {
-			got := h11Do(t, s, Request{Key: key, ID: next()})
+			got := h11Do(t, sess, s, Request{Key: key, ID: next()})
 			if got.Before == nil {
 				return ""
 			}
@@ -113,7 +120,7 @@ func TestPrecopyThenJoin(t *testing.T) {
 		defer stopA()
 		waitInstalled(t, a, 1)
 		for i := range records {
-			put(a, fmt.Sprintf("key-%03d", i), value("v"))
+			put(a, fmt.Sprintf("key-%03d", i), value(fmt.Sprintf("key-%03d", i), "v"))
 		}
 		before := a.replica.target()
 
@@ -121,6 +128,9 @@ func TestPrecopyThenJoin(t *testing.T) {
 		stop := make(chan struct{})
 		written := make(chan int, 1)
 		go func() {
+			// Not put: that uses the bubble goroutine's sessions.
+			wsess := sessions{} // this writer goroutine's
+			defer wsess.close()
 			n := 0
 			for {
 				select {
@@ -129,7 +139,7 @@ func TestPrecopyThenJoin(t *testing.T) {
 					return
 				default:
 				}
-				put(a, fmt.Sprintf("during-%04d", n), fmt.Sprintf("written while b pre-copied, %d", n))
+				h11Do(t, wsess, a, Request{Key: fmt.Sprintf("during-%04d", n), ID: next(), Kind: Put, Write: Bytes(fmt.Sprintf("written while b pre-copied, %d", n))})
 				n++
 				time.Sleep(20 * time.Millisecond)
 			}
@@ -187,8 +197,8 @@ func TestPrecopyThenJoin(t *testing.T) {
 		}
 
 		// Two more keys of 100 KiB change before the node joins.
-		put(a, "key-003", value("w"))
-		put(a, "late", value("n"))
+		put(a, "key-003", value("key-003", "w"))
+		put(a, "late", value("late", "n"))
 
 		b, stopB := h.start("b")
 		defer stopB()
@@ -206,7 +216,7 @@ func TestPrecopyThenJoin(t *testing.T) {
 		}
 		// It holds what a holds: the store, what was written while it
 		// pre-copied, and what was written after.
-		if get(b, "key-003") != value("w") || get(b, "late") != value("n") || get(b, "key-019") != value("v") {
+		if get(b, "key-003") != value("key-003", "w") || get(b, "late") != value("late", "n") || get(b, "key-019") != value("key-019", "v") {
 			t.Fatal("the node that joined from a pre-copy does not hold the current store")
 		}
 		for n := range during {
@@ -237,6 +247,8 @@ func TestPrecopyThenJoin(t *testing.T) {
 func TestPrecopyFromAMemberThatLeaves(t *testing.T) {
 	defer runtime.GOMAXPROCS(runtime.GOMAXPROCS(1))
 	synctest.Test(t, func(t *testing.T) {
+		sess := sessions{} // this bubble's goroutine's
+		defer sess.close()
 		h := newPrecopyHarness(t, 96, 828)
 		defer h.done()
 		const records, size = 12, 100 << 10
@@ -244,11 +256,11 @@ func TestPrecopyFromAMemberThatLeaves(t *testing.T) {
 		id := uint64(0)
 		put := func(s *Service, key, v string) {
 			id++
-			h11Do(t, s, Request{Key: key, ID: id, Kind: Put, Write: Bytes(v)})
+			h11Do(t, sess, s, Request{Key: key, ID: id, Kind: Put, Write: Bytes(v)})
 		}
 		get := func(s *Service, key string) string {
 			id++
-			got := h11Do(t, s, Request{Key: key, ID: id})
+			got := h11Do(t, sess, s, Request{Key: key, ID: id})
 			if got.Before == nil {
 				return ""
 			}
@@ -319,6 +331,8 @@ func TestPrecopyFromAMemberThatLeaves(t *testing.T) {
 func TestPrecopySkipped(t *testing.T) {
 	defer runtime.GOMAXPROCS(runtime.GOMAXPROCS(1))
 	synctest.Test(t, func(t *testing.T) {
+		sess := sessions{} // this bubble's goroutine's
+		defer sess.close()
 		h := newPrecopyHarness(t, 97, 829)
 		defer h.done()
 		stats, err := h.precopy("a", storesync.PrecopyConfig{})
@@ -329,7 +343,7 @@ func TestPrecopySkipped(t *testing.T) {
 		defer stopA()
 		waitInstalled(t, a, 1)
 		id := uint64(1)
-		h11Do(t, a, Request{Key: "k", ID: id, Kind: Put, Write: Bytes(strings.Repeat("v", 64<<10))})
+		h11Do(t, sess, a, Request{Key: "k", ID: id, Kind: Put, Write: Bytes(strings.Repeat("v", 64<<10))})
 		b, stopB := h.start("b")
 		waitInstalled(t, a, 2)
 		waitInstalled(t, b, 2)
@@ -360,16 +374,18 @@ func TestPrecopySkipped(t *testing.T) {
 func TestJoinWhileAMemberGivesAPrecopy(t *testing.T) {
 	defer runtime.GOMAXPROCS(runtime.GOMAXPROCS(1))
 	synctest.Test(t, func(t *testing.T) {
+		sess := sessions{} // this bubble's goroutine's
+		defer sess.close()
 		h := newPrecopyHarness(t, 98, 830)
 		defer h.done()
 		id := uint64(0)
 		put := func(s *Service, key, v string) {
 			id++
-			h11Do(t, s, Request{Key: key, ID: id, Kind: Put, Write: Bytes(v)})
+			h11Do(t, sess, s, Request{Key: key, ID: id, Kind: Put, Write: Bytes(v)})
 		}
 		get := func(s *Service, key string) string {
 			id++
-			got := h11Do(t, s, Request{Key: key, ID: id})
+			got := h11Do(t, sess, s, Request{Key: key, ID: id})
 			if got.Before == nil {
 				return ""
 			}
@@ -382,7 +398,8 @@ func TestJoinWhileAMemberGivesAPrecopy(t *testing.T) {
 			put(a, fmt.Sprintf("key-%d", i), strings.Repeat("v", 50<<10))
 		}
 		// As at the start of a round for some node that is pre-copying.
-		if _, _, err := a.beginPrecopy(t.Context()); err != nil {
+		_, _, end, err := a.beginPrecopy(t.Context())
+		if err != nil {
 			t.Fatal(err)
 		}
 		a.replica.mu.Lock()
@@ -415,7 +432,7 @@ func TestJoinWhileAMemberGivesAPrecopy(t *testing.T) {
 		}
 
 		// The pre-copy ends. The member is in ordinary mode, holding all of it.
-		if err := a.endPrecopy(t.Context(), storesync.RemoveLog); err != nil {
+		if err := end(t.Context(), storesync.RemoveLog); err != nil {
 			t.Fatal(err)
 		}
 		put(a, "after", "the snapshot")
@@ -441,4 +458,12 @@ func TestJoinWhileAMemberGivesAPrecopy(t *testing.T) {
 			t.Fatal("the third node does not hold what the members hold")
 		}
 	})
+}
+
+// incompressible is size random bytes, the same for the same seed and
+// different for different ones.
+func incompressible(seed string, size int) string {
+	b := make([]byte, size)
+	rand.NewChaCha8(sha256.Sum256([]byte(seed))).Read(b)
+	return string(b)
 }

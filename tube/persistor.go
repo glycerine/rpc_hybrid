@@ -209,10 +209,13 @@ func (cfg *TubeConfig) newRaftStatePersistor(path string, node *TubeNode, readOn
 				state = restored
 			}
 		}
-		if err == nil && recoverApplication && !readOnly && len(state.KVstore.db.CheckIntegrity()) != 0 {
+		if err == nil && recoverApplication && !readOnly {
 			// The checkpoint alone does not validate unrelated application
 			// pages. Audit once at node startup, outside the serving loop.
-			err = ErrPARChecksum
+			bad, ierr := state.KVstore.sess.CheckIntegrity()
+			if err = ierr; err == nil && len(bad) != 0 {
+				err = ErrPARChecksum
+			}
 		}
 		if err != nil {
 			// Keep the original state on a failed checkpoint restoration too.

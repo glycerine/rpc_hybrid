@@ -115,16 +115,20 @@ func (s *KVTable) String() (r string) {
 }
 
 type KVStore struct {
-	db           *yogadb.FlexDB  `msg:"-"`
-	path         string          `msg:"-"`
-	noDisk       bool            `msg:"-"`
-	parTx        *yogadb.WriteTx `msg:"-"`
-	parAppReady  bool            `msg:"-"`
-	parAppIndex  int64           `msg:"-"`
-	parTxFailure error           `msg:"-"`
-	parFault     error           `msg:"-"`
-	parFaultPath string          `msg:"-"`
-	parFS        vfs.FS          `msg:"-"` // Per-store backend fault injection; nil uses disk.
+	db *yogadb.FlexDB `msg:"-"`
+	// sess is the session through which every call on db is made. A tube
+	// server runs its store on one goroutine, so one session serves it
+	// (yogadb.SessionPerGoro: never share it between goroutines).
+	sess         *yogadb.SessionPerGoro `msg:"-"`
+	path         string                 `msg:"-"`
+	noDisk       bool                   `msg:"-"`
+	parTx        *yogadb.WriteTx        `msg:"-"`
+	parAppReady  bool                   `msg:"-"`
+	parAppIndex  int64                  `msg:"-"`
+	parTxFailure error                  `msg:"-"`
+	parFault     error                  `msg:"-"`
+	parFaultPath string                 `msg:"-"`
+	parFS        vfs.FS                 `msg:"-"` // Per-store backend fault injection; nil uses disk.
 
 	// Leafz/Tables are populated only for portable state snapshots. The live
 	// store is yogadb; ordinary persistor saves leave these empty.
@@ -168,7 +172,7 @@ func (s *KVStore) Open(path string, noDisk bool) error {
 
 	if s.db != nil {
 		s.db.Close()
-		s.db = nil
+		s.db, s.sess = nil, nil
 	}
 	if path == "" {
 		path = newKVStoreMemoryPath()
@@ -184,6 +188,7 @@ func (s *KVStore) Open(path string, noDisk bool) error {
 	}
 	db.AllowReads()
 	s.db = db
+	s.sess = db.NewSessionPerGoro()
 	s.path = path
 	s.noDisk = noDisk
 	if loadSnapshot {
@@ -225,7 +230,7 @@ func (s *KVStore) Close() {
 		s.parTx = nil
 	}
 	s.db.Close()
-	s.db = nil
+	s.db, s.sess = nil, nil
 }
 
 func (s *KVStore) isPersistent() bool {

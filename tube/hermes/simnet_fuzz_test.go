@@ -76,7 +76,11 @@ type simnetResponse struct {
 
 // Keep the external invocation open across timeouts and intentionally lost
 // update responses. Retry an immutable command at a different replica.
+// It is the whole of the goroutine that runs it, and keeps that goroutine's
+// sessions.
 func simnetClient(ctx context.Context, peers []*Service, dest, client int, q Request, lose bool, clock *atomic.Int64) simnetResponse {
+	sess := sessions{}
+	defer sess.close()
 	out := simnetResponse{op: porc.Operation{ClientId: client, Input: q, Call: clock.Add(1)}}
 	var base *uint64
 	var lost Result
@@ -92,7 +96,7 @@ func simnetClient(ctx context.Context, peers []*Service, dest, client int, q Req
 			base = &rev
 		}
 		attempt, cancel := context.WithTimeout(ctx, 900*time.Millisecond)
-		got, err := peers[dest].do(attempt, q, base)
+		got, err := peers[dest].do(attempt, sess.svc(peers[dest]), q, base)
 		cancel()
 		out.attempts++
 		dest = (dest + 1) % len(peers)
@@ -132,6 +136,8 @@ func runSimnetSeed(t *testing.T, seed int64, steps int) {
 	t.Helper()
 	defer runtime.GOMAXPROCS(runtime.GOMAXPROCS(1))
 	synctest.Test(t, func(t *testing.T) {
+		sess := sessions{} // this bubble's goroutine's
+		defer sess.close()
 		const n = 5
 		rpcSeed := seed
 		if rpcSeed == 0 { // PrepareForSimnet reserves zero.
@@ -281,7 +287,7 @@ func runSimnetSeed(t *testing.T, seed int64, steps int) {
 				q := Request{Key: key, ID: uint64(steps + 1 + n*keyNum + i)}
 				op := porc.Operation{ClientId: i, Input: q, Call: clock.Add(1)}
 				ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-				r, err := s.Do(ctx, q)
+				r, err := s.Do(ctx, sess.svc(s), q)
 				cancel()
 				if err != nil {
 					t.Fatalf("seed %d final read on %d key %s: %v", seed, i, key, err)

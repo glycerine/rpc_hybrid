@@ -42,35 +42,35 @@ func TestReviewH1_ReadIDReuseReturnsStaleValue(t *testing.T) {
 	doRead := func() (Result, error) {
 		ctx, cancel := context.WithTimeout(t.Context(), 50*time.Millisecond)
 		defer cancel()
-		return s.Do(ctx, read)
+		return s.Do(ctx, f.sess.svc(s), read)
 	}
 
 	put1 := Request{Key: key, ID: 1, Kind: Put, Write: Bytes("v1")}
-	b.Try(put1)
-	inv1 := b.Tick()
-	aAck1 := a.Deliver(packetTo(t, inv1, "a", Invalidate))
+	b.Try(f.sess.of(b), put1)
+	inv1 := b.Tick(f.sess.of(b))
+	aAck1 := a.Deliver(f.sess.of(a), packetTo(t, inv1, "a", Invalidate))
 
 	// First invocation: queues behind the invalidation at A and times out.
 	if _, err := doRead(); !errors.Is(err, context.DeadlineExceeded) {
 		t.Fatalf("setup: the first read should time out behind the invalidation, got %v", err)
 	}
-	cAck1 := c.Deliver(packetTo(t, inv1, "c", Invalidate))
-	a.Deliver(packetTo(t, cAck1, "a", Acknowledge)) // A validates v1 and parks a reply for the reader that left
-	b.Deliver(packetTo(t, aAck1, "b", Acknowledge))
-	b.Deliver(packetTo(t, cAck1, "b", Acknowledge))
-	c.Deliver(packetTo(t, aAck1, "c", Acknowledge))
-	requireResult(t, b, put1, Result{})
+	cAck1 := c.Deliver(f.sess.of(c), packetTo(t, inv1, "c", Invalidate))
+	a.Deliver(f.sess.of(a), packetTo(t, cAck1, "a", Acknowledge)) // A validates v1 and parks a reply for the reader that left
+	b.Deliver(f.sess.of(b), packetTo(t, aAck1, "b", Acknowledge))
+	b.Deliver(f.sess.of(b), packetTo(t, cAck1, "b", Acknowledge))
+	c.Deliver(f.sess.of(c), packetTo(t, aAck1, "c", Acknowledge))
+	requireResult(t, f.sess, b, put1, Result{})
 
 	// put2 completes at its coordinator. A has accepted it but has neither the
 	// last peer ACK nor the VAL, so A is still Invalid.
 	put2 := Request{Key: key, ID: 2, Kind: Put, Write: Bytes("v2")}
-	b.Try(put2)
-	inv2 := b.Tick()
-	aAck2 := a.Deliver(packetTo(t, inv2, "a", Invalidate))
-	cAck2 := c.Deliver(packetTo(t, inv2, "c", Invalidate))
-	b.Deliver(packetTo(t, aAck2, "b", Acknowledge))
-	b.Deliver(packetTo(t, cAck2, "b", Acknowledge))
-	requireResult(t, b, put2, Result{Before: Bytes("v1")}) // the client of put2 has its response
+	b.Try(f.sess.of(b), put2)
+	inv2 := b.Tick(f.sess.of(b))
+	aAck2 := a.Deliver(f.sess.of(a), packetTo(t, inv2, "a", Invalidate))
+	cAck2 := c.Deliver(f.sess.of(c), packetTo(t, inv2, "c", Invalidate))
+	b.Deliver(f.sess.of(b), packetTo(t, aAck2, "b", Acknowledge))
+	b.Deliver(f.sess.of(b), packetTo(t, cAck2, "b", Acknowledge))
+	requireResult(t, f.sess, b, put2, Result{Before: Bytes("v1")}) // the client of put2 has its response
 
 	// A brand-new read invocation, strictly after put2 returned. It may wait
 	// (A is Invalid) or return v2. It must not return v1.
@@ -92,20 +92,20 @@ func TestReviewH2_CallerHLCFreezesAllWrites(t *testing.T) {
 	a, b := f.nodes["a"], f.nodes["b"]
 	poison := Request{Key: "p", ID: 1, Kind: Put,
 		Write: &Value{Value: []byte("x"), Hlc: tube.HLC(math.MaxInt64 - 1)}}
-	if _, _, err := a.Try(poison); err == nil {
-		queue := a.Tick()
+	if _, _, err := a.Try(f.sess.of(a), poison); err == nil {
+		queue := a.Tick(f.sess.of(a))
 		for len(queue) > 0 {
 			m := queue[0]
-			queue = append(queue[1:], f.nodes[m.To].Deliver(m)...)
+			queue = append(queue[1:], f.nodes[m.To].Deliver(f.sess.of(f.nodes[m.To]), m)...)
 		}
 	}
 
 	// A different replica, a different key, an ordinary write.
 	next := Request{Key: "other", ID: 2, Kind: Put, Write: Bytes("y")}
-	if _, _, err := b.Try(next); err != nil {
+	if _, _, err := b.Try(f.sess.of(b), next); err != nil {
 		t.Fatal(err)
 	}
-	if out := b.Tick(); len(out) == 0 {
+	if out := b.Tick(f.sess.of(b)); len(out) == 0 {
 		t.Fatalf("replica b can no longer propose any write: clock=%d (MaxInt64=%t)",
 			b.clock, b.clock == math.MaxInt64)
 	}
@@ -116,18 +116,20 @@ func TestReviewH2_CallerHLCFreezesAllWrites(t *testing.T) {
 // at the next revision and no further wake-up is coming. Every lost race
 // costs one full retry period.
 func TestReviewH3_ConflictRebaseWaitsForRetryTick(t *testing.T) {
+	sess := sessions{} // this test goroutine's
+	defer sess.close()
 	r := newFixture(t, "a").nodes["a"]
 	s := &Service{replica: r, period: time.Hour}
 	zero := uint64(0)
 	// A competing update with a smaller ID is already queued at revision 0;
 	// drive() will pick it ahead of ours, so ours loses revision 1.
 	winner := Request{Key: "k", ID: 1, Kind: Put, Write: Bytes("winner")}
-	if _, done, err := r.try(winner, &zero); done || err != nil {
+	if _, done, err := r.try(sess.of(r), winner, &zero); done || err != nil {
 		t.Fatal(done, err)
 	}
 	ctx, cancel := context.WithTimeout(t.Context(), 500*time.Millisecond)
 	defer cancel()
-	got, err := s.Do(ctx, Request{Key: "k", ID: 2, Kind: Put, Write: Bytes("loser")})
+	got, err := s.Do(ctx, sess.svc(s), Request{Key: "k", ID: 2, Kind: Put, Write: Bytes("loser")})
 	if err != nil {
 		t.Fatalf("Do stalled after losing one race on an idle single-member replica: %v", err)
 	}
@@ -145,18 +147,18 @@ func TestReviewH4_DoHidesPermanentErrors(t *testing.T) {
 	a := f.nodes["a"]
 	s := &Service{replica: a, period: time.Hour}
 	zero := uint64(0)
-	if _, done, err := a.try(Request{Key: "k", ID: 5, Kind: Put, Write: Bytes("x")}, &zero); done || err != nil {
+	if _, done, err := a.try(f.sess.of(a), Request{Key: "k", ID: 5, Kind: Put, Write: Bytes("x")}, &zero); done || err != nil {
 		t.Fatal(done, err)
 	}
-	a.admit("k") // stalls Invalid: b never answers
+	a.admit(f.sess.of(a), "k") // stalls Invalid: b never answers
 	ctx, cancel := context.WithTimeout(t.Context(), 300*time.Millisecond)
 	defer cancel()
 	// CAS with the same ID is a different command; a nonce-per-read fix for
 	// H1 must not make this test pass by accident.
-	_, err := s.Do(ctx, Request{Key: "k", ID: 5, Kind: FetchAdd, Write: Bytes("\x01")})
+	_, err := s.Do(ctx, f.sess.svc(s), Request{Key: "k", ID: 5, Kind: FetchAdd, Write: Bytes("\x01")})
 	if errors.Is(err, context.DeadlineExceeded) {
 		// Reach the reuse check directly to show what Do should have returned.
-		_, _, direct := a.try(Request{Key: "k", ID: 5, Kind: FetchAdd, Write: Bytes("\x01")}, &zero)
+		_, _, direct := a.try(f.sess.of(a), Request{Key: "k", ID: 5, Kind: FetchAdd, Write: Bytes("\x01")}, &zero)
 		t.Fatalf("Do reported a timeout; the replica's answer to the same request is: %v", direct)
 	}
 	if err == nil || !strings.Contains(err.Error(), "reused") {
@@ -172,11 +174,11 @@ func TestReviewH5_AbsentKeysLeakCells(t *testing.T) {
 	f := newFixture(t, "a", "b")
 	a := f.nodes["a"]
 	for i := range uint64(1000) {
-		requireResult(t, a, Request{Key: fmt.Sprintf("absent-%04d", i), ID: i}, Result{})
+		requireResult(t, f.sess, a, Request{Key: fmt.Sprintf("absent-%04d", i), ID: i}, Result{})
 	}
 	// A packet that is rejected outright also leaves a cell behind.
-	a.Deliver(Message{View: f.v.View, From: "b", To: "a", Key: "never-written", Kind: Validate, Tag: Tag{Round: 9, Origin: "b"}})
-	a.Tick() // give a reclaiming implementation its chance
+	a.Deliver(f.sess.of(a), Message{View: f.v.View, From: "b", To: "a", Key: "never-written", Kind: Validate, Tag: Tag{Round: 9, Origin: "b"}})
+	a.Tick(f.sess.of(a)) // give a reclaiming implementation its chance
 	if n := len(a.cells); n > 8 {
 		t.Fatalf("replica retains %d cells for keys that hold no data and have no work pending", n)
 	}
@@ -195,20 +197,20 @@ func TestReviewH5_AbsentKeysLeakCells(t *testing.T) {
 func TestReviewH6_ExpiredGrantStaysExpiredWhenClockStepsBack(t *testing.T) {
 	f := newFixture(t, "a")
 	r := f.nodes["a"]
-	requireResult(t, r, Request{Key: "k", ID: 1}, Result{})
+	requireResult(t, f.sess, r, Request{Key: "k", ID: 1}, Result{})
 	f.now = f.v.View.CzarLeaseUntilTm.Add(time.Second)
-	if _, _, err := r.Try(Request{Key: "k", ID: 2}); !errors.Is(err, ErrUnavailable) {
+	if _, _, err := r.Try(f.sess.of(r), Request{Key: "k", ID: 2}); !errors.Is(err, ErrUnavailable) {
 		t.Fatalf("setup: replica should be closed after its grant expired, got %v", err)
 	}
 	f.now = f.v.View.CzarLeaseUntilTm.Add(-time.Second) // wall clock steps back two seconds
-	if _, done, err := r.Try(Request{Key: "k", ID: 3}); done || !errors.Is(err, ErrUnavailable) {
+	if _, done, err := r.Try(f.sess.of(r), Request{Key: "k", ID: 3}); done || !errors.Is(err, ErrUnavailable) {
 		t.Fatalf("a grant already observed as expired served again after the clock stepped back: done=%t err=%v", done, err)
 	}
 	// A genuinely newer grant still reopens the replica.
 	g := f.v.View
 	g.CzarLeaseUntilTm = f.now.Add(time.Hour)
 	r.Renew(tube.OperatingLeaseRenewal{Vers: g, Until: g.CzarLeaseUntilTm})
-	requireResult(t, r, Request{Key: "k", ID: 4}, Result{})
+	requireResult(t, f.sess, r, Request{Key: "k", ID: 4}, Result{})
 }
 
 // H1, replica level. Read replies and update receipts were parked in one map
@@ -218,19 +220,21 @@ func TestReviewH6_ExpiredGrantStaysExpiredWhenClockStepsBack(t *testing.T) {
 // longer lets a caller choose a read's handle, but Replica.Try is exported
 // and takes the ID as given, so the two kinds must not share a namespace.
 func TestReviewH1_ReadNeverCollectsAnUpdateReceipt(t *testing.T) {
+	sess := sessions{} // this test goroutine's
+	defer sess.close()
 	r := newFixture(t, "a").nodes["a"]
 	first := Request{Key: "k", ID: 1, Kind: Put, Write: Bytes("old")}
-	r.Try(first)
-	r.Tick()
-	requireResult(t, r, first, Result{})
+	r.Try(sess.of(r), first)
+	r.Tick(sess.of(r))
+	requireResult(t, sess, r, first, Result{})
 
 	// The update commits; its caller never comes back for the receipt.
-	if _, done, err := r.Try(Request{Key: "k", ID: 7, Kind: Put, Write: Bytes("new")}); done || err != nil {
+	if _, done, err := r.Try(sess.of(r), Request{Key: "k", ID: 7, Kind: Put, Write: Bytes("new")}); done || err != nil {
 		t.Fatal(done, err)
 	}
-	r.Tick()
+	r.Tick(sess.of(r))
 
-	got, done, err := r.Try(Request{Key: "k", ID: 7, Kind: Read})
+	got, done, err := r.Try(sess.of(r), Request{Key: "k", ID: 7, Kind: Read})
 	if err != nil || !done {
 		t.Fatalf("read on a Valid replica: done=%t err=%v", done, err)
 	}
@@ -240,18 +244,18 @@ func TestReviewH1_ReadNeverCollectsAnUpdateReceipt(t *testing.T) {
 	// And the other direction: a parked read reply is not an update's receipt.
 	f := newFixture(t, "a", "b", "c")
 	a, b, c := f.nodes["a"], f.nodes["b"], f.nodes["c"]
-	b.Try(Request{Key: "k", ID: 1, Kind: Put, Write: Bytes("v1")})
-	inv := b.Tick()
-	a.Deliver(packetTo(t, inv, "a", Invalidate))
-	if _, done, _ := a.Try(Request{Key: "k", ID: 9, Kind: Read}); done {
+	b.Try(f.sess.of(b), Request{Key: "k", ID: 1, Kind: Put, Write: Bytes("v1")})
+	inv := b.Tick(f.sess.of(b))
+	a.Deliver(f.sess.of(a), packetTo(t, inv, "a", Invalidate))
+	if _, done, _ := a.Try(f.sess.of(a), Request{Key: "k", ID: 9, Kind: Read}); done {
 		t.Fatal("setup: the read should queue while a is Invalid")
 	}
-	a.Deliver(packetTo(t, c.Deliver(packetTo(t, inv, "c", Invalidate)), "a", Acknowledge)) // a validates and parks the read reply
+	a.Deliver(f.sess.of(a), packetTo(t, c.Deliver(f.sess.of(c), packetTo(t, inv, "c", Invalidate)), "a", Acknowledge)) // a validates and parks the read reply
 	if !a.cells["k"].valid {
 		t.Fatal("setup: a should be Valid")
 	}
 	base := uint64(1)
-	if _, done, err := a.try(Request{Key: "k", ID: 9, Kind: Put, Write: Bytes("v2")}, &base); done {
+	if _, done, err := a.try(f.sess.of(a), Request{Key: "k", ID: 9, Kind: Put, Write: Bytes("v2")}, &base); done {
 		t.Fatalf("an update with the ID of a parked read reply was answered with that reply (err=%v)", err)
 	}
 }

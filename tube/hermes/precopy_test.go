@@ -28,13 +28,13 @@ import (
 
 // servingAlone is a replica on a store at dir that has installed a view of
 // itself and holds a grant for it: a member that serves.
-func servingAlone(t *testing.T, dir, id string, now *time.Time) *Replica {
+func servingAlone(t *testing.T, sess sessions, dir, id string, now *time.Time) *Replica {
 	t.Helper()
-	r := diskReplica(t, dir, id, now)
+	r := diskReplica(t, sess, dir, id, now)
 	v := Roster{View: tube.RMVersionTuple{CzarLeaseEpoch: 1, WithinCzarVersion: 1, CzarLeaseUntilTm: now.Add(time.Hour)},
 		Members: map[string]string{id: id}, Routes: map[string]string{}, Tenure: map[string]Tenure{id: {Epoch: 1, Founder: true}}}
 	r.Observe(v)
-	if err := r.install(Checkpoint{Roster: v}); err != nil {
+	if err := r.install(sess.of(r), Checkpoint{Roster: v}); err != nil {
 		t.Fatal(err)
 	}
 	r.Renew(tube.OperatingLeaseRenewal{Vers: v.View, Until: v.View.CzarLeaseUntilTm})
@@ -56,15 +56,18 @@ func readStore(t *testing.T, dir string) map[string]*KeyState {
 		f.Close()
 	}
 	reader, err := NewReplica("reader-"+filepath.Base(dir), 0, func() time.Time { return now })
+	// The reader is this call's own, opened, read and stopped here.
+	sess := reader.NewSession()
+	defer sess.Close()
 	if err == nil {
-		err = reader.openStore(dir, "cluster", "table", false)
+		err = reader.openStore(sess, dir, "cluster", "table", false)
 	}
 	if err != nil {
 		t.Fatalf("the directory does not open as a Hermes store: %v", err)
 	}
 	defer reader.stop()
-	if bad := reader.disk.db.CheckIntegrity(); len(bad) != 0 {
-		t.Fatalf("the database fails YogaDB's integrity check: %v", bad)
+	if bad, err := sess.on(reader.disk.db).CheckIntegrity(); err != nil || len(bad) != 0 {
+		t.Fatalf("the database fails YogaDB's integrity check: %v %v", bad, err)
 	}
 	return accepted(reader)
 }
@@ -140,9 +143,10 @@ func everInSnapshot(dir string) bool {
 	return err == nil
 }
 
-// inNoSnapshot reports an error unless the database is in ordinary mode.
-func inNoSnapshot(db *yogadb.FlexDB) error {
-	_, err := db.EndSnapshot()
+// inNoSnapshot reports an error unless db, r's database, is in ordinary
+// mode. sess is the calling goroutine's.
+func inNoSnapshot(sess sessions, r *Replica, db *yogadb.FlexDB) error {
+	_, err := sess.of(r).on(db).EndSnapshot()
 	if errors.Is(err, yogadb.ErrNoSnapshot) || errors.Is(err, fs.ErrNotExist) {
 		return nil
 	}
@@ -155,13 +159,15 @@ func inNoSnapshot(db *yogadb.FlexDB) error {
 // log replayed on them are the database as it was when it left. The member
 // never stops serving, and its own store ends up holding everything.
 func TestSnapshotModeGivesOneMomentAndALogOfTheRest(t *testing.T) {
+	sess := sessions{} // this test goroutine's
+	defer sess.close()
 	now := time.Unix(100, 0)
 	dir := filepath.Join(t.TempDir(), "db")
-	r := servingAlone(t, dir, "giver", &now)
+	r := servingAlone(t, sess, dir, "giver", &now)
 	id := uint64(0)
 	put := func(key, value string) {
 		id++
-		diskOp(t, r, Request{Key: key, ID: id, Kind: Put, Write: Bytes(value)})
+		diskOp(t, sess, r, Request{Key: key, ID: id, Kind: Put, Write: Bytes(value)})
 	}
 	for i := range 40 {
 		put(fmt.Sprintf("small-%02d", i), fmt.Sprintf("value %d", i))
@@ -170,12 +176,12 @@ func TestSnapshotModeGivesOneMomentAndALogOfTheRest(t *testing.T) {
 		put(fmt.Sprintf("large-%d", i), strings.Repeat(strconv.Itoa(i), 64<<10))
 	}
 	id++
-	diskOp(t, r, Request{Key: "small-07", ID: id, Kind: Put}) // deleted
+	diskOp(t, sess, r, Request{Key: "small-07", ID: id, Kind: Put}) // deleted
 	id++
-	diskOp(t, r, Request{Key: "counter", ID: id, Kind: FetchAdd, Write: &Value{Value: []byte{9}}})
+	diskOp(t, sess, r, Request{Key: "counter", ID: id, Kind: FetchAdd, Write: &Value{Value: []byte{9}}})
 	atBegin := accepted(r)
 
-	store, files, err := r.beginSnapshot()
+	store, files, err := r.beginSnapshot(sess.of(r))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -194,17 +200,17 @@ func TestSnapshotModeGivesOneMomentAndALogOfTheRest(t *testing.T) {
 	put("large-3", strings.Repeat("z", 64<<10))
 	put("during", "the snapshot")
 	id++
-	diskOp(t, r, Request{Key: "small-11", ID: id, Kind: Put}) // deleted in it
+	diskOp(t, sess, r, Request{Key: "small-11", ID: id, Kind: Put}) // deleted in it
 	id++
-	if got := diskOp(t, r, Request{Key: "large-5", ID: id}); got.Before == nil || len(got.Before.Value) != 64<<10 {
+	if got := diskOp(t, sess, r, Request{Key: "large-5", ID: id}); got.Before == nil || len(got.Before.Value) != 64<<10 {
 		t.Fatal("a value written before the snapshot cannot be read in it")
 	}
 	id++
-	if got := diskOp(t, r, Request{Key: "during", ID: id}); got.Before == nil || string(got.Before.Value) != "the snapshot" {
+	if got := diskOp(t, sess, r, Request{Key: "during", ID: id}); got.Before == nil || string(got.Before.Value) != "the snapshot" {
 		t.Fatal("a value written in snapshot mode cannot be read")
 	}
 	id++
-	if got := diskOp(t, r, Request{Key: "small-11", ID: id}); got.Before != nil {
+	if got := diskOp(t, sess, r, Request{Key: "small-11", ID: id}); got.Before != nil {
 		t.Fatal("a key deleted in snapshot mode can still be read")
 	}
 	atEnd := accepted(r)
@@ -222,7 +228,7 @@ func TestSnapshotModeGivesOneMomentAndALogOfTheRest(t *testing.T) {
 
 	logs := t.TempDir()
 	var log []string
-	if err := r.endSnapshot(keepIn(logs, &log)); err != nil {
+	if err := r.endSnapshot(sess.of(r), keepIn(logs, &log)); err != nil {
 		t.Fatal(err)
 	}
 	if len(log) == 0 {
@@ -242,7 +248,7 @@ func TestSnapshotModeGivesOneMomentAndALogOfTheRest(t *testing.T) {
 	put("after", "the snapshot")
 	put("small-01", "rewritten after the snapshot")
 	id++
-	if got := diskOp(t, r, Request{Key: "during", ID: id}); got.Before == nil || string(got.Before.Value) != "the snapshot" {
+	if got := diskOp(t, sess, r, Request{Key: "during", ID: id}); got.Before == nil || string(got.Before.Value) != "the snapshot" {
 		t.Fatal("a value written in snapshot mode cannot be read after it")
 	}
 
@@ -292,9 +298,11 @@ func beside(dir string) []string {
 // hold nothing older than what had been acknowledged when it entered. And no
 // write fails or finds the database closed.
 func TestPrecopiesWhileTheMemberTakesWrites(t *testing.T) {
+	sess := sessions{} // this test goroutine's
+	defer sess.close()
 	now := time.Unix(100, 0)
 	dir := filepath.Join(t.TempDir(), "db")
-	r := servingAlone(t, dir, "giver", &now)
+	r := servingAlone(t, sess, dir, "giver", &now)
 	const writers = 4
 	var acked [writers]atomic.Int64
 	var ids atomic.Uint64
@@ -305,6 +313,8 @@ func TestPrecopiesWhileTheMemberTakesWrites(t *testing.T) {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
+			ws := r.NewSession() // this writer goroutine's
+			defer ws.Close()
 			key := fmt.Sprintf("writer-%d", w)
 			pad := strings.Repeat("p", 2<<10)
 			for n := int64(1); ; n++ {
@@ -315,7 +325,7 @@ func TestPrecopiesWhileTheMemberTakesWrites(t *testing.T) {
 				}
 				q := Request{Key: key, ID: ids.Add(1), Kind: Put, Write: Bytes(strconv.FormatInt(n, 10) + ":" + pad)}
 				for {
-					_, done, err := r.Try(q)
+					_, done, err := r.Try(ws, q)
 					if err != nil {
 						fail <- fmt.Errorf("%s write %d: %w", key, n, err)
 						return
@@ -323,7 +333,7 @@ func TestPrecopiesWhileTheMemberTakesWrites(t *testing.T) {
 					if done {
 						break
 					}
-					r.admit(key)
+					r.admit(ws, key)
 				}
 				acked[w].Store(n)
 			}
@@ -351,7 +361,7 @@ func TestPrecopiesWhileTheMemberTakesWrites(t *testing.T) {
 	inMode := int64(0)
 	for round := range 6 {
 		beforeBegin := load()
-		_, files, err := r.beginSnapshot()
+		_, files, err := r.beginSnapshot(sess.of(r))
 		if err != nil {
 			t.Fatalf("round %d: %v", round, err)
 		}
@@ -379,7 +389,7 @@ func TestPrecopiesWhileTheMemberTakesWrites(t *testing.T) {
 		pushed := copyFiles(t, files)
 		beforeEnd := load()
 		var log []string
-		if err := r.endSnapshot(keepIn(t.TempDir(), &log)); err != nil {
+		if err := r.endSnapshot(sess.of(r), keepIn(t.TempDir(), &log)); err != nil {
 			t.Fatalf("round %d: %v", round, err)
 		}
 		afterEnd := load()
@@ -434,10 +444,13 @@ func TestPrecopiesWhileTheMemberTakesWrites(t *testing.T) {
 // a directory for a view change, and is not in the mode already. A refusal
 // leaves the store open, in ordinary mode, and nothing beside it.
 func TestSnapshotModeRefused(t *testing.T) {
+	sess := sessions{} // this test goroutine's
+	defer sess.close()
 	now := time.Unix(100, 0)
-	refused := func(t *testing.T, r *Replica, dir string) {
+	// Each subtest runs on its own goroutine, with its own sessions.
+	refused := func(t *testing.T, sess sessions, r *Replica, dir string) {
 		t.Helper()
-		store, files, err := r.beginSnapshot()
+		store, files, err := r.beginSnapshot(sess.of(r))
 		if !errors.Is(err, ErrUnavailable) || store != "" || files != nil {
 			t.Fatalf("beginSnapshot gave %q, %d files, %v; want a refusal", store, len(files), err)
 		}
@@ -448,16 +461,18 @@ func TestSnapshotModeRefused(t *testing.T) {
 		}
 	}
 	t.Run("no view installed", func(t *testing.T) {
+		sess := sessions{} // this subtest's goroutine's
+		defer sess.close()
 		dir := filepath.Join(t.TempDir(), "db")
-		refused(t, diskReplica(t, dir, "fresh", &now), dir)
+		refused(t, sess, diskReplica(t, sess, dir, "fresh", &now), dir)
 	})
 	t.Run("RAM only", func(t *testing.T) {
 		f := newFixture(t, "ram")
-		refused(t, f.nodes["ram"], "")
+		refused(t, f.sess, f.nodes["ram"], "")
 	})
 	t.Run("store in memory", func(t *testing.T) {
 		f := storedFixture(t, "nodisk")
-		refused(t, f.nodes["nodisk"], "")
+		refused(t, f.sess, f.nodes["nodisk"], "")
 	})
 	for name, set := range map[string]func(r *Replica){
 		"giving its directory to a member": func(r *Replica) { r.giving = true },
@@ -465,12 +480,14 @@ func TestSnapshotModeRefused(t *testing.T) {
 		"store failed":                     func(r *Replica) { r.failStore(errors.New("disk")) },
 	} {
 		t.Run(name, func(t *testing.T) {
+			sess := sessions{} // this subtest's goroutine's
+			defer sess.close()
 			dir := filepath.Join(t.TempDir(), "db")
-			r := servingAlone(t, dir, "member", &now)
+			r := servingAlone(t, sess, dir, "member", &now)
 			r.mu.Lock()
 			set(r)
 			r.mu.Unlock()
-			refused(t, r, dir)
+			refused(t, sess, r, dir)
 			r.mu.Lock()
 			db, frozen := r.disk.db, r.disk.frozen
 			r.giving, r.taking = false, nil
@@ -478,37 +495,41 @@ func TestSnapshotModeRefused(t *testing.T) {
 			if db == nil || frozen {
 				t.Fatalf("after a refusal: database open %t, in snapshot mode %t", db != nil, frozen)
 			}
-			if err := inNoSnapshot(db); err != nil {
+			if err := inNoSnapshot(sess, r, db); err != nil {
 				t.Fatal(err)
 			}
 		})
 	}
 	t.Run("stopped", func(t *testing.T) {
+		sess := sessions{} // this subtest's goroutine's
+		defer sess.close()
 		dir := filepath.Join(t.TempDir(), "db")
-		r := servingAlone(t, dir, "member", &now)
+		r := servingAlone(t, sess, dir, "member", &now)
 		r.stop()
-		refused(t, r, "")
-		if err := r.endSnapshot(storesync.RemoveLog); !errors.Is(err, ErrUnavailable) {
+		refused(t, sess, r, "")
+		if err := r.endSnapshot(sess.of(r), storesync.RemoveLog); !errors.Is(err, ErrUnavailable) {
 			t.Fatalf("endSnapshot on a stopped replica: %v", err)
 		}
 	})
 	t.Run("in snapshot mode already", func(t *testing.T) {
+		sess := sessions{} // this subtest's goroutine's
+		defer sess.close()
 		dir := filepath.Join(t.TempDir(), "db")
-		r := servingAlone(t, dir, "member", &now)
-		if _, _, err := r.beginSnapshot(); err != nil {
+		r := servingAlone(t, sess, dir, "member", &now)
+		if _, _, err := r.beginSnapshot(sess.of(r)); err != nil {
 			t.Fatal(err)
 		}
-		if _, _, err := r.beginSnapshot(); !errors.Is(err, ErrUnavailable) {
+		if _, _, err := r.beginSnapshot(sess.of(r)); !errors.Is(err, ErrUnavailable) {
 			t.Fatalf("a second beginSnapshot: %v", err)
 		}
 		if !r.inSnapshot() {
 			t.Fatal("the refusal took the database out of snapshot mode")
 		}
-		if err := r.endSnapshot(storesync.RemoveLog); err != nil {
+		if err := r.endSnapshot(sess.of(r), storesync.RemoveLog); err != nil {
 			t.Fatal(err)
 		}
 		// Out of the mode there is nothing to end.
-		if err := r.endSnapshot(storesync.RemoveLog); !errors.Is(err, ErrUnavailable) {
+		if err := r.endSnapshot(sess.of(r), storesync.RemoveLog); !errors.Is(err, ErrUnavailable) {
 			t.Fatalf("endSnapshot outside snapshot mode: %v", err)
 		}
 		if left := append(snapshotLeft(dir), beside(dir)...); len(left) != 0 {
@@ -522,9 +543,11 @@ func TestSnapshotModeRefused(t *testing.T) {
 // database. So it does not give its directory to a member at a view change,
 // and does not have its own replaced. It does both before and after.
 func TestMemberInSnapshotModeKeepsItsDatabaseOpen(t *testing.T) {
+	sess := sessions{} // this test goroutine's
+	defer sess.close()
 	now := time.Unix(100, 0)
 	dir := filepath.Join(t.TempDir(), "db")
-	r := servingAlone(t, dir, "member", &now)
+	r := servingAlone(t, sess, dir, "member", &now)
 	r.mu.Lock()
 	view := r.data.View
 	r.mu.Unlock()
@@ -546,7 +569,7 @@ func TestMemberInSnapshotModeKeepsItsDatabaseOpen(t *testing.T) {
 	}}
 	takes := func() (askedNow bool) {
 		before := asked
-		replaced, err := r.takeDir(t.Context(), next, Plan{}, Report{}, []string{"other"}, net)
+		replaced, err := r.takeDir(t.Context(), sess.of(r), next, Plan{}, Report{}, []string{"other"}, net)
 		if replaced || err != nil {
 			t.Fatalf("takeDir: replaced %t, %v", replaced, err)
 		}
@@ -556,7 +579,7 @@ func TestMemberInSnapshotModeKeepsItsDatabaseOpen(t *testing.T) {
 	if !gives() {
 		t.Fatal("a member in ordinary mode that holds the view's image did not give its directory")
 	}
-	if _, _, err := r.beginSnapshot(); err != nil {
+	if _, _, err := r.beginSnapshot(sess.of(r)); err != nil {
 		t.Fatal(err)
 	}
 	r.mu.Lock()
@@ -575,7 +598,7 @@ func TestMemberInSnapshotModeKeepsItsDatabaseOpen(t *testing.T) {
 	if !same || giving || taking != nil {
 		t.Fatalf("the database handle changed in snapshot mode: same %t, giving %t, taking %v", same, giving, taking != nil)
 	}
-	if err := r.endSnapshot(storesync.RemoveLog); err != nil {
+	if err := r.endSnapshot(sess.of(r), storesync.RemoveLog); err != nil {
 		t.Fatal(err)
 	}
 	if !takes() {
@@ -595,33 +618,35 @@ func TestMemberInSnapshotModeKeepsItsDatabaseOpen(t *testing.T) {
 // everything that was written in it. Nobody will replay that log, and it is
 // removed.
 func TestStoreLeftInSnapshotModeIsTakenOutOfItWhenOpened(t *testing.T) {
+	sess := sessions{} // this test goroutine's
+	defer sess.close()
 	now := time.Unix(100, 0)
 	dir := filepath.Join(t.TempDir(), "db")
-	r := servingAlone(t, dir, "giver", &now)
+	r := servingAlone(t, sess, dir, "giver", &now)
 	for i := range 20 {
-		diskOp(t, r, Request{Key: fmt.Sprintf("before-%02d", i), ID: uint64(i + 1), Kind: Put, Write: Bytes(strings.Repeat("b", 1000+i))})
+		diskOp(t, sess, r, Request{Key: fmt.Sprintf("before-%02d", i), ID: uint64(i + 1), Kind: Put, Write: Bytes(strings.Repeat("b", 1000+i))})
 	}
-	if _, _, err := r.beginSnapshot(); err != nil {
+	if _, _, err := r.beginSnapshot(sess.of(r)); err != nil {
 		t.Fatal(err)
 	}
 	for i := range 20 {
-		diskOp(t, r, Request{Key: fmt.Sprintf("during-%02d", i), ID: uint64(100 + i), Kind: Put, Write: Bytes(strings.Repeat("d", 1000+i))})
+		diskOp(t, sess, r, Request{Key: fmt.Sprintf("during-%02d", i), ID: uint64(100 + i), Kind: Put, Write: Bytes(strings.Repeat("d", 1000+i))})
 	}
-	diskOp(t, r, Request{Key: "before-03", ID: 200, Kind: Put}) // deleted in snapshot mode
+	diskOp(t, sess, r, Request{Key: "before-03", ID: 200, Kind: Put}) // deleted in snapshot mode
 	want := accepted(r)
 	r.stop()
 	if left := snapshotLeft(dir); len(left) == 0 {
 		t.Fatal("a database closed in snapshot mode kept no log: the mode did not survive, and the test tests nothing")
 	}
 
-	next := diskReplica(t, dir, "next-incarnation", &now)
+	next := diskReplica(t, sess, dir, "next-incarnation", &now)
 	next.mu.Lock()
 	db, frozen := next.disk.db, next.disk.frozen
 	next.mu.Unlock()
 	if frozen {
 		t.Fatal("a store that was just opened says it is giving a pre-copy")
 	}
-	if err := inNoSnapshot(db); err != nil {
+	if err := inNoSnapshot(sess, next, db); err != nil {
 		t.Fatalf("the reopened store: %v", err)
 	}
 	if left := append(snapshotLeft(dir), beside(dir)...); len(left) != 0 {
@@ -641,17 +666,24 @@ func TestStoreLeftInSnapshotModeIsTakenOutOfItWhenOpened(t *testing.T) {
 // out of snapshot mode at the end of one, the next one that is asked of it
 // does that first, and then begins its own.
 func TestSnapshotLeftByARoundIsEndedByTheNext(t *testing.T) {
+	sess := sessions{} // this test goroutine's
+	defer sess.close()
 	now := time.Unix(100, 0)
 	dir := filepath.Join(t.TempDir(), "db")
-	r := servingAlone(t, dir, "giver", &now)
+	r := servingAlone(t, sess, dir, "giver", &now)
 	s := &Service{replica: r}
-	diskOp(t, r, Request{Key: "a", ID: 1, Kind: Put, Write: Bytes("before")})
-	if _, _, err := s.beginPrecopy(t.Context()); err != nil {
+	diskOp(t, sess, r, Request{Key: "a", ID: 1, Kind: Put, Write: Bytes("before")})
+	// This goroutine plays the give goroutine of both rounds.
+	_, _, end1, err := s.beginPrecopy(t.Context())
+	if err != nil {
 		t.Fatal(err)
 	}
-	diskOp(t, r, Request{Key: "a", ID: 2, Kind: Put, Write: Bytes("in the first snapshot")})
-	// The round ends without having ended its snapshot.
-	_, files, err := s.beginPrecopy(t.Context())
+	diskOp(t, sess, r, Request{Key: "a", ID: 2, Kind: Put, Write: Bytes("in the first snapshot")})
+	// The round ends without having ended its snapshot, as one whose end
+	// failed does. end1 is not called, so its Session, which only end
+	// closes, is left open; the second round makes its own.
+	_ = end1
+	_, files, end2, err := s.beginPrecopy(t.Context())
 	if err != nil {
 		t.Fatalf("the round after one that left its snapshot: %v", err)
 	}
@@ -660,7 +692,7 @@ func TestSnapshotLeftByARoundIsEndedByTheNext(t *testing.T) {
 		t.Fatalf("the files of the second snapshot hold %+v for a key written in the first", got)
 	}
 	var log []string
-	if err := s.endPrecopy(t.Context(), keepIn(t.TempDir(), &log)); err != nil || len(log) == 0 {
+	if err := end2(t.Context(), keepIn(t.TempDir(), &log)); err != nil || len(log) == 0 {
 		t.Fatalf("ending the second snapshot: %d files of log, %v", len(log), err)
 	}
 	if r.inSnapshot() {
@@ -674,6 +706,8 @@ func TestSnapshotLeftByARoundIsEndedByTheNext(t *testing.T) {
 // The member whose directory was pre-copied is asked first for the store:
 // the pre-copy differs least from its files.
 func TestPrecopyGiverIsAskedFirst(t *testing.T) {
+	sess := sessions{} // this test goroutine's
+	defer sess.close()
 	dir := filepath.Join(t.TempDir(), "db")
 	ids := []string{"a", "b", "c", "d"}
 	if got := precopiedFirst(dir, ids); !slices.Equal(got, ids) {
@@ -681,13 +715,13 @@ func TestPrecopyGiverIsAskedFirst(t *testing.T) {
 	}
 	// Make pre-copies the way a round leaves them: a member's frozen files.
 	now := time.Unix(100, 0)
-	r := servingAlone(t, dir, "c", &now)
-	_, files, err := r.beginSnapshot()
+	r := servingAlone(t, sess, dir, "c", &now)
+	_, files, err := r.beginSnapshot(sess.of(r))
 	if err != nil {
 		t.Fatal(err)
 	}
 	from := copyFiles(t, files)
-	if err := r.endSnapshot(storesync.RemoveLog); err != nil {
+	if err := r.endSnapshot(sess.of(r), storesync.RemoveLog); err != nil {
 		t.Fatal(err)
 	}
 	for giver, want := range map[string][]string{

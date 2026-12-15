@@ -20,13 +20,13 @@ require (
 	github.com/glycerine/insdict v0.14.6
 	github.com/glycerine/ipaddr v0.2.7
 	github.com/glycerine/loquet v0.0.19
-	github.com/glycerine/parallelwalk v0.3.1
+	github.com/glycerine/parallelwalk v0.3.2
 	github.com/glycerine/porcupine v1.2.8-jea
 	github.com/glycerine/rate v0.0.1
 	github.com/glycerine/rbtree v0.2.1
 	github.com/glycerine/restic-chunker-mod v0.5.0
 	github.com/glycerine/vfs v0.4.2
-	github.com/glycerine/yogadb v0.25.12
+	github.com/glycerine/yogadb v0.26.0
 	github.com/glycerine/zapx/v17 v17.2.6-jea-10
 	github.com/glycerine/zygomys/v9 v9.6.4
 	github.com/go-rod/rod v0.116.2

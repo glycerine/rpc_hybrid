@@ -403,15 +403,16 @@ func (r *Replica) unheard() (v Roster, ids []string) {
 
 // install makes the checkpoint this replica's state and starts its view.
 // It never rolls a live replica back.
-func (r *Replica) install(cp Checkpoint) error {
+func (r *Replica) install(sess *Session, cp Checkpoint) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	return r.installPlan(cp, Plan{})
+	return r.installPlan(sess, cp, Plan{})
 }
 
 // installPlan is install for a view change that was decided by plan. Caller
 // holds r.mu.
-func (r *Replica) installPlan(cp Checkpoint, plan Plan) error {
+func (r *Replica) installPlan(sess *Session, cp Checkpoint, plan Plan) error {
+	sess.mustBeFor(r)
 	v := cp.Roster
 	if r.storeErr != nil {
 		return r.storeErr
@@ -432,7 +433,7 @@ func (r *Replica) installPlan(cp Checkpoint, plan Plan) error {
 	}
 	v = copyRoster(v)
 	if r.disk != nil {
-		if err := r.disk.install(r.id, v, r.cells, cells); err != nil {
+		if err := r.disk.install(sess, r.id, v, r.cells, cells); err != nil {
 			r.failStore(err)
 			return r.storeErr
 		}
@@ -473,8 +474,8 @@ func (r *Replica) cell(k string) *cell {
 // replica parks the reply while the caller polls. Reusing it for a later read
 // of the same key can collect a reply parked for the earlier one. Service.Do
 // assigns its own handle to every read for that reason.
-func (r *Replica) Try(q Request) (Result, bool, error) {
-	return r.try(q, nil)
+func (r *Replica) Try(sess *Session, q Request) (Result, bool, error) {
+	return r.try(sess, q, nil)
 }
 
 // reused reports an update ID that this replica already holds for a
@@ -491,7 +492,8 @@ func (r *Replica) reused(q Request) error {
 	return nil
 }
 
-func (r *Replica) try(q Request, base *uint64) (Result, bool, error) {
+func (r *Replica) try(sess *Session, q Request, base *uint64) (Result, bool, error) {
+	sess.mustBeFor(r)
 	if err := q.prepare(); err != nil {
 		return Result{}, false, err
 	}
@@ -531,7 +533,7 @@ func (r *Replica) try(q Request, base *uint64) (Result, bool, error) {
 		if c.valid {
 			got := Result{Before: c.state.Value}
 			if r.disk != nil {
-				value, err := r.disk.read(q.Key, c.state.Value)
+				value, err := r.disk.read(sess, q.Key, c.state.Value)
 				if err != nil {
 					r.failStore(err)
 					return Result{}, false, r.storeErr
@@ -596,7 +598,7 @@ func (c *cell) installVotes(t Tag, self string) {
 	}
 }
 
-func (r *Replica) drive(c *cell, key string) []Message {
+func (r *Replica) drive(sess *Session, c *cell, key string) []Message {
 	if c.valid {
 		c.drain()
 		var chosen Request
@@ -635,7 +637,7 @@ func (r *Replica) drive(c *cell, key string) []Message {
 		value, reply := chosen.apply(c.state.Value, version, swapped)
 		c.state = KeyState{Value: value, Clock: max(c.state.Clock, version), ID: chosen.ID, Revision: c.state.Revision + 1, Reply: reply}
 		r.touched = true
-		if !r.persist(key, &c.state) {
+		if !r.persist(sess, key, &c.state) {
 			return nil
 		}
 		c.tag = Tag{c.tag.Round + 1, r.id}
@@ -653,7 +655,8 @@ func (r *Replica) drive(c *cell, key string) []Message {
 }
 
 // Tick always retries stalled invalidations, including at followers.
-func (r *Replica) Tick() []Message {
+func (r *Replica) Tick(sess *Session) []Message {
+	sess.mustBeFor(r)
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	var keys []string
@@ -671,12 +674,13 @@ func (r *Replica) Tick() []Message {
 			delete(r.cells, k)
 			continue
 		}
-		out = append(out, r.drive(c, k)...)
+		out = append(out, r.drive(sess, c, k)...)
 	}
 	return out
 }
 
-func (r *Replica) Deliver(m Message) []Message {
+func (r *Replica) Deliver(sess *Session, m Message) []Message {
+	sess.mustBeFor(r)
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if !r.open() || m.To != r.id || m.From == r.id || r.data.Members[m.From] == "" ||
@@ -690,14 +694,14 @@ func (r *Replica) Deliver(m Message) []Message {
 		}
 		c = r.cell(m.Key)
 	}
-	out := r.receive(c, m)
+	out := r.receive(sess, c, m)
 	if c.valid && len(c.pending) > 0 && r.open() {
-		out = append(out, r.drive(c, m.Key)...)
+		out = append(out, r.drive(sess, c, m.Key)...)
 	}
 	return out
 }
 
-func (r *Replica) receive(c *cell, m Message) []Message {
+func (r *Replica) receive(sess *Session, c *cell, m Message) []Message {
 	switch m.Kind {
 	case Invalidate:
 		if m.Tag.after(c.tag) {
@@ -707,7 +711,7 @@ func (r *Replica) receive(c *cell, m Message) []Message {
 			c.state = *m.State.clone()
 			r.touched = true
 			r.clock = max(r.clock, c.state.Clock)
-			if !r.persist(m.Key, &c.state) {
+			if !r.persist(sess, m.Key, &c.state) {
 				return nil
 			}
 			c.tag = m.Tag
@@ -724,7 +728,7 @@ func (r *Replica) receive(c *cell, m Message) []Message {
 			if !c.valid {
 				c.acks[m.From] = true
 				if len(c.acks) == len(r.data.Members) {
-					out = append(out, r.drive(c, m.Key)...)
+					out = append(out, r.drive(sess, c, m.Key)...)
 				}
 			}
 			return out
@@ -744,7 +748,7 @@ func (r *Replica) receive(c *cell, m Message) []Message {
 		if !c.valid && c.tag == m.Tag {
 			c.acks[m.From] = true
 			if len(c.acks) == len(r.data.Members) {
-				return r.drive(c, m.Key)
+				return r.drive(sess, c, m.Key)
 			}
 		}
 	case Validate:
@@ -766,7 +770,8 @@ func (r *Replica) notify() {
 	r.wake = make(chan struct{})
 }
 
-func (r *Replica) admit(key string) []Message {
+func (r *Replica) admit(sess *Session, key string) []Message {
+	sess.mustBeFor(r)
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if !r.open() {
@@ -776,5 +781,5 @@ func (r *Replica) admit(key string) []Message {
 	if c == nil || !c.valid {
 		return nil
 	}
-	return r.drive(c, key)
+	return r.drive(sess, c, key)
 }

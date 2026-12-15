@@ -82,7 +82,7 @@ func (r *Replica) endGive() {
 // store is as it was, and the caller copies the image key by key. That is
 // also so while this replica's database is in snapshot mode, for a pre-copy
 // it is giving: it is not closed in that mode.
-func (r *Replica) takeDir(ctx context.Context, target Roster, plan Plan, mine Report, from []string, net recovery) (bool, error) {
+func (r *Replica) takeDir(ctx context.Context, sess *Session, target Roster, plan Plan, mine Report, from []string, net recovery) (bool, error) {
 	r.mu.Lock()
 	if r.stopped || r.storeErr != nil || r.giving || r.taking != nil || r.disk == nil || !r.disk.onDisk() || r.disk.frozen ||
 		r.observed == nil || !r.observed.View.VersionEqual(&target.View) ||
@@ -138,7 +138,7 @@ func (r *Replica) takeDir(ctx context.Context, target Roster, plan Plan, mine Re
 		return false, ErrUnavailable
 	}
 	replaced := giver != ""
-	if err := r.reopenStore(path, cluster, tablespace, replaced); err != nil {
+	if err := r.reopenStore(sess, path, cluster, tablespace, replaced); err != nil {
 		r.failStore(fmt.Errorf("reopening the store at %q: %w", path, err))
 		return false, r.storeErr
 	}
@@ -160,7 +160,7 @@ func (r *Replica) takeDir(ctx context.Context, target Roster, plan Plan, mine Re
 			image[key] = &state
 		}
 	}
-	return true, r.installPlan(Checkpoint{Roster: target, Keys: image}, plan)
+	return true, r.installPlan(sess, Checkpoint{Roster: target, Keys: image}, plan)
 }
 
 // give serves a taker's request for this replica's store directory.

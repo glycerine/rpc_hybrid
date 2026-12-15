@@ -100,8 +100,8 @@ func (d *replicaStore) resume() error {
 // gives keep the log of what was written in that mode: files, in the order
 // to replay them, that are keep's from then on. A database that is in no
 // snapshot is left as it is.
-func leaveSnapshot(db *yogadb.FlexDB, keep func(log []string) error) error {
-	log, err := db.EndSnapshot()
+func leaveSnapshot(sess *Session, db *yogadb.FlexDB, keep func(log []string) error) error {
+	log, err := sess.on(db).EndSnapshot()
 	switch {
 	case errors.Is(err, yogadb.ErrNoSnapshot), errors.Is(err, fs.ErrNotExist):
 		// In no snapshot. The second is what YogaDB says of the last one once
@@ -206,8 +206,8 @@ func diskKey(key string) string {
 }
 
 // openStore runs before the replica becomes visible to any caller.
-func (r *Replica) openStore(path, cluster, tablespace string, noDisk bool) (err error) {
-	return r.openStoreAs(path, cluster, tablespace, noDisk, false, true)
+func (r *Replica) openStore(sess *Session, path, cluster, tablespace string, noDisk bool) (err error) {
+	return r.openStoreAs(sess, path, cluster, tablespace, noDisk, false, true)
 }
 
 // reopenStore opens, for the incarnation that already had it open, a store
@@ -217,16 +217,17 @@ func (r *Replica) openStore(path, cluster, tablespace string, noDisk bool) (err 
 // member of. With replaced the cells are read from the new directory;
 // otherwise the directory is as it was and the replica keeps its own.
 // Caller holds r.mu.
-func (r *Replica) reopenStore(path, cluster, tablespace string, replaced bool) error {
+func (r *Replica) reopenStore(sess *Session, path, cluster, tablespace string, replaced bool) error {
 	cells := r.cells
-	err := r.openStoreAs(path, cluster, tablespace, false, true, replaced)
+	err := r.openStoreAs(sess, path, cluster, tablespace, false, true, replaced)
 	if err == nil && !replaced {
 		r.cells = cells
 	}
 	return err
 }
 
-func (r *Replica) openStoreAs(path, cluster, tablespace string, noDisk, reopen, restore bool) (err error) {
+func (r *Replica) openStoreAs(sess *Session, path, cluster, tablespace string, noDisk, reopen, restore bool) (err error) {
+	sess.mustBeFor(r)
 	d := &replicaStore{view: diskView{Cluster: cluster, Tablespace: tablespace}, path: path, noDisk: noDisk}
 	if !noDisk {
 		if err := os.MkdirAll(path, 0700); err != nil {
@@ -263,11 +264,11 @@ func (r *Replica) openStoreAs(path, cluster, tablespace string, noDisk, reopen, 
 	if !noDisk {
 		// A process that stopped while it was giving a pre-copy left its
 		// database in snapshot mode. Nobody is going to replay that log.
-		if err = leaveSnapshot(d.db, storesync.RemoveLog); err != nil {
+		if err = leaveSnapshot(sess, d.db, storesync.RemoveLog); err != nil {
 			return fmt.Errorf("leaving the snapshot mode that an earlier pre-copy left the database in: %w", err)
 		}
 	}
-	raw, found, _, _, err := d.db.Get("view")
+	raw, found, _, _, err := sess.on(d.db).Get("view")
 	if err != nil {
 		return err
 	}
@@ -293,18 +294,18 @@ func (r *Replica) openStoreAs(path, cluster, tablespace string, noDisk, reopen, 
 			return errors.New("reopening a Hermes database requires a fresh Tube incarnation")
 		}
 		if restore {
-			if err := r.restore(d); err != nil {
+			if err := r.restore(sess, d); err != nil {
 				return err
 			}
 		}
-	} else if d.db.LenApprox() != 0 {
+	} else if sess.on(d.db).LenApprox() != 0 {
 		return errors.New("Hermes database contains keys without an installed view")
 	} else if restore {
 		r.cells = make(map[string]*cell)
 	}
 	if !slices.Contains(d.view.Joined, r.id) {
 		d.view.Joined = append(d.view.Joined, r.id)
-		if err := d.db.Update(d.view.save); err != nil {
+		if err := sess.on(d.db).Update(d.view.save); err != nil {
 			return err
 		}
 	}
@@ -312,9 +313,9 @@ func (r *Replica) openStoreAs(path, cluster, tablespace string, noDisk, reopen, 
 	return nil
 }
 
-func (r *Replica) restore(d *replicaStore) error {
+func (r *Replica) restore(sess *Session, d *replicaStore) error {
 	r.cells = make(map[string]*cell)
-	return d.db.View(func(tx *yogadb.ReadOnlyTx) error {
+	return sess.on(d.db).View(func(tx *yogadb.ReadOnlyTx) error {
 		var scanErr error
 		tx.AscendRange("s", "t", func(row string, buf []byte, _ uint64, _ yogadb.HLC) bool {
 			var reader msgp.NilBitsStack
@@ -356,8 +357,8 @@ func (d *replicaStore) close() {
 	d.detach()
 }
 
-func (d *replicaStore) read(key string, current *Value) (*Value, error) {
-	b, found, typ, _, err := d.db.Get("v" + diskKey(key))
+func (d *replicaStore) read(sess *Session, key string, current *Value) (*Value, error) {
+	b, found, typ, _, err := sess.on(d.db).Get("v" + diskKey(key))
 	if err != nil {
 		return nil, err
 	}
@@ -372,7 +373,7 @@ func (d *replicaStore) read(key string, current *Value) (*Value, error) {
 
 // The replica mutex orders each durable acceptance before any INV, ACK,
 // validation or client receipt for the accepted candidate.
-func (r *Replica) persist(key string, state *KeyState) bool {
+func (r *Replica) persist(sess *Session, key string, state *KeyState) bool {
 	if r.disk == nil {
 		return true
 	}
@@ -380,7 +381,7 @@ func (r *Replica) persist(key string, state *KeyState) bool {
 		r.failStore(errors.New("the store is closed for a directory copy"))
 		return false
 	}
-	err := r.disk.db.Update(func(tx *yogadb.WriteTx) error {
+	err := sess.on(r.disk.db).Update(func(tx *yogadb.WriteTx) error {
 		return writeCell(tx, key, state)
 	})
 	if err != nil {
@@ -470,11 +471,11 @@ func sameValue(a, b *Value) bool {
 // state differs are written: a view change among replicas that hold the
 // previous view touches the few keys they disagreed on, not every key.
 // Ordinary deletes here are rollbackable in YogaDB.
-func (d *replicaStore) install(owner string, roster Roster, old, next map[string]*cell) error {
+func (d *replicaStore) install(sess *Session, owner string, roster Roster, old, next map[string]*cell) error {
 	view := d.view
 	view.Owner, view.Roster, view.Joined = owner, roster, nil
 	var stats installStats
-	err := d.db.Update(func(tx *yogadb.WriteTx) error {
+	err := sess.on(d.db).Update(func(tx *yogadb.WriteTx) error {
 		stats = installStats{}
 		for key, c := range old {
 			if next[key] == nil && c.state.Revision != 0 {

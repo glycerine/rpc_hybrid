@@ -110,10 +110,12 @@ func (p *circuitPeer) serve(local *rpc.LocalPeer, ctx context.Context, incoming 
 			go func() {
 				defer wg.Done()
 				defer c.Close(nil)
+				sess := p.svc.NewSession() // this circuit's goroutine's
+				defer sess.Close()
 				for {
 					select {
 					case f := <-c.Reads:
-						if f == nil || !p.receive(c, f) {
+						if f == nil || !p.receive(sess, c, f) {
 							return
 						}
 					case <-c.Errors:
@@ -135,7 +137,7 @@ func (p *circuitPeer) serve(local *rpc.LocalPeer, ctx context.Context, incoming 
 
 // INV, ACK and VAL are one-way fragments. Reply only to a client attempt
 // or snapshot request, and return it along the circuit that issued it.
-func (p *circuitPeer) receive(c *rpc.Circuit, f *rpc.Fragment) bool {
+func (p *circuitPeer) receive(sess *Session, c *rpc.Circuit, f *rpc.Fragment) bool {
 	if f.FragOp == 0 { // circuit establishment
 		return true
 	}
@@ -154,7 +156,7 @@ func (p *circuitPeer) receive(c *rpc.Circuit, f *rpc.Fragment) bool {
 			c.RemoteServiceName != servicePrefix+m.From || m.To != s.replica.id {
 			return false
 		}
-		s.emit(s.replica.Deliver(m))
+		s.emit(s.replica.Deliver(sess, m))
 		return true
 	case tryOp:
 		var attempt PeerRequest
@@ -165,7 +167,7 @@ func (p *circuitPeer) receive(c *rpc.Circuit, f *rpc.Fragment) bool {
 		if q.Kind != Read && attempt.Revision == nil {
 			return false
 		}
-		res, done, e := s.localTry(q, attempt.Revision)
+		res, done, e := s.localTry(sess, q, attempt.Revision)
 		var bad *requestError
 		switch {
 		case errors.Is(e, errConflict):

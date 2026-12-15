@@ -19,11 +19,12 @@ import (
 	"github.com/glycerine/yogadb"
 )
 
-func diskReplica(t *testing.T, dir, id string, now *time.Time) *Replica {
+// diskReplica opens a replica on dir with sess, the calling goroutine's.
+func diskReplica(t *testing.T, sess sessions, dir, id string, now *time.Time) *Replica {
 	t.Helper()
 	r, err := NewReplica(id, 0, func() time.Time { return *now })
 	if err == nil {
-		err = r.openStore(dir, "cluster", "table", false)
+		err = r.openStore(sess.of(r), dir, "cluster", "table", false)
 	}
 	if err != nil {
 		t.Fatal(err)
@@ -32,12 +33,12 @@ func diskReplica(t *testing.T, dir, id string, now *time.Time) *Replica {
 	return r
 }
 
-func diskOp(t *testing.T, r *Replica, q Request) Result {
+func diskOp(t *testing.T, sess sessions, r *Replica, q Request) Result {
 	t.Helper()
-	got, done, err := r.Try(q)
+	got, done, err := r.Try(sess.of(r), q)
 	if !done && err == nil {
-		r.Tick()
-		got, done, err = r.Try(q)
+		r.Tick(sess.of(r))
+		got, done, err = r.Try(sess.of(r), q)
 	}
 	if !done || err != nil {
 		t.Fatalf("%s operation %d: done=%t err=%v", q.Key, q.ID, done, err)
@@ -59,16 +60,16 @@ func TestYogaDBCrashRestart(t *testing.T) {
 	typeOnly := Request{Key: "type", ID: 6, Kind: Put, Write: &Value{Vtyp: 16}}
 	const child = "HERMES_TEST_CRASH_DIR"
 	if dir := os.Getenv(child); dir != "" {
-		r := diskReplica(t, filepath.Join(dir, "db"), "old", &f.now)
+		r := diskReplica(t, f.sess, filepath.Join(dir, "db"), "old", &f.now)
 		r.Observe(f.v)
-		if err := r.install(Checkpoint{Roster: f.v}); err != nil {
+		if err := r.install(f.sess.of(r), Checkpoint{Roster: f.v}); err != nil {
 			t.Fatal("genesis", r.storeErr)
 		}
 		r.Renew(tube.OperatingLeaseRenewal{Vers: f.v.View, Until: f.v.View.CzarLeaseUntilTm})
 		for _, q := range []Request{put, failed, add, {Key: "gone", ID: 4, Kind: Put, Write: Bytes("deleted")}, del, typeOnly} {
-			diskOp(t, r, q)
+			diskOp(t, f.sess, r, q)
 		}
-		original := diskOp(t, r, Request{Key: largeKey, ID: 7}).Before
+		original := diskOp(t, f.sess, r, Request{Key: largeKey, ID: 7}).Before
 		if original == nil || original.Hlc == 0 || original.Vtyp != value.Vtyp || !bytes.Equal(original.Value, value.Value) {
 			t.Fatal("original disk read lost bytes, type or HLC")
 		}
@@ -80,14 +81,14 @@ func TestYogaDBCrashRestart(t *testing.T) {
 			t.Fatal(err)
 		}
 		r.Observe(source)
-		if err := r.install(Checkpoint{source, accepted(r)}); err != nil {
+		if err := r.install(f.sess.of(r), Checkpoint{source, accepted(r)}); err != nil {
 			t.Fatal("second view", r.storeErr)
 		}
 		r.Renew(tube.OperatingLeaseRenewal{Vers: source.View, Until: source.View.CzarLeaseUntilTm})
 		// Die after sending the direct O3 ACK but before receiving VAL.
 		m := Message{From: "writer", To: "old", Key: "pending", Kind: Invalidate, View: source.View,
 			Tag: Tag{Round: 1, Origin: "writer"}, State: &KeyState{ID: 8, Clock: 123, Revision: 1, Value: &Value{Key: "pending", Value: []byte("accepted"), Hlc: 123}}}
-		packetTo(t, r.Deliver(m), "other", Acknowledge)
+		packetTo(t, r.Deliver(f.sess.of(r), m), "other", Acknowledge)
 		os.Exit(23) // bypass cleanup and YogaDB.Close
 	}
 	dir := t.TempDir()
@@ -107,9 +108,9 @@ func TestYogaDBCrashRestart(t *testing.T) {
 		t.Fatal(err)
 	}
 	path := filepath.Join(dir, "db")
-	r := diskReplica(t, path, "fresh", &f.now)
+	r := diskReplica(t, f.sess, path, "fresh", &f.now)
 	duplicate, _ := NewReplica("other-fresh", 0, time.Now)
-	if err := duplicate.openStore(path, "cluster", "table", false); err == nil {
+	if err := duplicate.openStore(f.sess.of(duplicate), path, "cluster", "table", false); err == nil {
 		t.Fatal("two replicas acquired the same database")
 	}
 	// The node restarts as a new incarnation on the store it left. Its
@@ -128,14 +129,14 @@ func TestYogaDBCrashRestart(t *testing.T) {
 			return nil, ErrUnavailable
 		},
 	}
-	if err := r.reconcile(t.Context(), alone); err != nil || r.data != nil {
+	if err := r.reconcile(t.Context(), f.sess.of(r), alone); err != nil || r.data != nil {
 		t.Fatal("installed before the fencing deadline", err)
 	}
-	if _, done, err := r.Try(add); done || !errors.Is(err, ErrUnavailable) {
+	if _, done, err := r.Try(f.sess.of(r), add); done || !errors.Is(err, ErrUnavailable) {
 		t.Fatal("served from disk before activation", err)
 	}
 	f.now = next.View.CzarLeaseUntilTm
-	if err := r.reconcile(t.Context(), alone); err != nil || r.data == nil {
+	if err := r.reconcile(t.Context(), f.sess.of(r), alone); err != nil || r.data == nil {
 		t.Fatal("recovery failed", err)
 	}
 	if got := r.disk.lastInstall; got.written != 0 || got.removed != 0 {
@@ -144,28 +145,30 @@ func TestYogaDBCrashRestart(t *testing.T) {
 	g := next.View
 	g.CzarLeaseUntilTm = f.now.Add(time.Minute)
 	r.Renew(tube.OperatingLeaseRenewal{Vers: g, Until: g.CzarLeaseUntilTm})
-	if got := diskOp(t, r, Request{Key: largeKey, ID: 9}).Before; !got.Equal(&original) {
+	if got := diskOp(t, f.sess, r, Request{Key: largeKey, ID: 9}).Before; !got.Equal(&original) {
 		t.Fatal("restart changed the version, type or bytes")
 	}
-	if got := diskOp(t, r, failed); got.Swapped || !got.Before.Equal(&original) {
+	if got := diskOp(t, f.sess, r, failed); got.Swapped || !got.Before.Equal(&original) {
 		t.Fatal("lost the failed CAShlc receipt", got)
 	}
-	requireResult(t, r, add, Result{})
-	requireResult(t, r, Request{ID: 10}, Result{Before: &Value{Value: []byte{5}, Vtyp: 91}})
-	requireResult(t, r, del, Result{Before: Bytes("deleted")})
-	requireResult(t, r, Request{Key: "gone", ID: 11}, Result{})
-	requireResult(t, r, Request{Key: "type", ID: 12}, Result{Before: &Value{Vtyp: 16}})
-	requireResult(t, r, Request{Key: "pending", ID: 13}, Result{Before: &Value{Value: []byte("accepted"), Hlc: 123}})
+	requireResult(t, f.sess, r, add, Result{})
+	requireResult(t, f.sess, r, Request{ID: 10}, Result{Before: &Value{Value: []byte{5}, Vtyp: 91}})
+	requireResult(t, f.sess, r, del, Result{Before: Bytes("deleted")})
+	requireResult(t, f.sess, r, Request{Key: "gone", ID: 11}, Result{})
+	requireResult(t, f.sess, r, Request{Key: "type", ID: 12}, Result{Before: &Value{Vtyp: 16}})
+	requireResult(t, f.sess, r, Request{Key: "pending", ID: 13}, Result{Before: &Value{Value: []byte("accepted"), Hlc: 123}})
 	rewrite := Request{Key: largeKey, Kind: CAShlc, ID: 14, Expect: &original, Write: value}
-	if got := diskOp(t, r, rewrite); !got.Swapped || !got.Before.Equal(&original) {
+	if got := diskOp(t, f.sess, r, rewrite); !got.Swapped || !got.Before.Equal(&original) {
 		t.Fatal("CAShlc with pre-crash HLC failed")
 	}
-	if got := diskOp(t, r, Request{Key: largeKey, ID: 15}).Before; got.Hlc <= original.Hlc {
+	if got := diskOp(t, f.sess, r, Request{Key: largeKey, ID: 15}).Before; got.Hlc <= original.Hlc {
 		t.Fatal("recovered clock failed to advance")
 	}
 }
 
 func TestYogaDBDirectories(t *testing.T) {
+	sess := sessions{} // this test goroutine's
+	defer sess.close()
 	base := t.TempDir()
 	raft := filepath.Join(base, "tube.yogadb")
 	if err := os.Mkdir(raft, 0700); err != nil {
@@ -189,7 +192,7 @@ func TestYogaDBDirectories(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(raft, "FLEXDB.MEMWAL"), []byte("tube"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	if err := r.openStore(raft, "cluster", "table", false); err == nil {
+	if err := r.openStore(sess.of(r), raft, "cluster", "table", false); err == nil {
 		t.Fatal("opened another database as Hermes")
 	}
 	files, err := os.ReadDir(raft)
@@ -222,20 +225,20 @@ func TestYogaDBFailedAcceptance(t *testing.T) {
 		var votes []Message
 		if follower {
 			b := f.nodes["b"]
-			b.Try(q)
-			votes = r.Deliver(packetTo(t, b.Tick(), "a", Invalidate))
+			b.Try(f.sess.of(b), q)
+			votes = r.Deliver(f.sess.of(r), packetTo(t, b.Tick(f.sess.of(b)), "a", Invalidate))
 		} else {
-			r.Try(q)
-			votes = r.Tick()
+			r.Try(f.sess.of(r), q)
+			votes = r.Tick(f.sess.of(r))
 		}
 		inject = false
 		if len(votes) > 0 || !errors.Is(r.storeErr, fault) {
 			t.Fatalf("follower=%t sent %v after storage failure %v", follower, votes, r.storeErr)
 		}
-		if _, done, err := r.Try(q); done || !errors.Is(err, fault) {
+		if _, done, err := r.Try(f.sess.of(r), q); done || !errors.Is(err, fault) {
 			t.Fatal("served a failed write", err)
 		}
-		if db.Len() != 0 {
+		if f.sess.rows(t, r) != 0 {
 			t.Fatal("failed transaction left a value or history")
 		}
 	}
@@ -247,9 +250,9 @@ func TestYogaDBFailedAcceptance(t *testing.T) {
 func TestYogaDBStoreThatNeverInstalledHoldsNothing(t *testing.T) {
 	dir := t.TempDir()
 	f := newFixture(t, "old")
-	old := diskReplica(t, dir, "old", &f.now)
+	old := diskReplica(t, f.sess, dir, "old", &f.now)
 	old.stop() // this incarnation opened the store and never installed a view
-	fresh := diskReplica(t, dir, "fresh", &f.now)
+	fresh := diskReplica(t, f.sess, dir, "fresh", &f.now)
 	next := Roster{View: f.v.View, Members: map[string]string{"fresh": "member"}, Tenure: map[string]Tenure{"fresh": {Epoch: 1}}}
 	next.View.WithinCzarVersion++
 	fresh.Observe(next)
@@ -257,7 +260,7 @@ func TestYogaDBStoreThatNeverInstalledHoldsNothing(t *testing.T) {
 		t.Fatalf("a store that never installed a view reports %+v", rep)
 	}
 	f.now = next.View.CzarLeaseUntilTm
-	if err := fresh.reconcile(t.Context(), recovery{}); !errors.Is(err, errNoCurrentReplica) || fresh.data != nil {
+	if err := fresh.reconcile(t.Context(), f.sess.of(fresh), recovery{}); !errors.Is(err, errNoCurrentReplica) || fresh.data != nil {
 		t.Fatal("an empty store opened a tablespace without its founder", err)
 	}
 	// It answers only for the view it has observed, and only to a member.
@@ -272,9 +275,9 @@ func TestYogaDBStoreThatNeverInstalledHoldsNothing(t *testing.T) {
 func TestYogaDBReplaceHistory(t *testing.T) {
 	dir := t.TempDir()
 	f := newFixture(t, "local", "remote")
-	r := diskReplica(t, dir, "local", &f.now)
+	r := diskReplica(t, f.sess, dir, "local", &f.now)
 	r.Observe(f.v)
-	if err := r.install(Checkpoint{Roster: f.v}); err != nil {
+	if err := r.install(f.sess.of(r), Checkpoint{Roster: f.v}); err != nil {
 		t.Fatal(err)
 	}
 	r.Renew(tube.OperatingLeaseRenewal{Vers: f.v.View, Until: f.v.View.CzarLeaseUntilTm})
@@ -284,13 +287,13 @@ func TestYogaDBReplaceHistory(t *testing.T) {
 		t.Helper()
 		state := &KeyState{Value: &Value{Key: "k", Value: []byte(data), Hlc: tube.HLC(id)}, Clock: tube.HLC(id), Revision: revision, ID: id}
 		inv := Message{From: "remote", To: "local", View: f.v.View, Tag: Tag{Round: round, Origin: "remote"}, Key: "k", Kind: Invalidate, State: state}
-		packetTo(t, r.Deliver(inv), "remote", Acknowledge)
+		packetTo(t, r.Deliver(f.sess.of(r), inv), "remote", Acknowledge)
 	}
 	deliver(1, 3, 3, "discarded tail")
 	deliver(2, 2, 4, "winner")
 	r.stop()
 
-	fresh := diskReplica(t, dir, "fresh", &f.now)
+	fresh := diskReplica(t, f.sess, dir, "fresh", &f.now)
 	c := fresh.cells["k"]
 	if c == nil || c.state.Revision != 2 || c.state.ID != 4 || !c.state.Value.Equal(&Value{Key: "k", Value: []byte("winner"), Hlc: 4}) {
 		t.Fatal("reopen restored a superseded history", c)
@@ -303,7 +306,7 @@ func TestYogaDBReplaceHistory(t *testing.T) {
 	next.Tenure["fresh"] = Tenure{Epoch: 1, Version: next.View.WithinCzarVersion}
 	fresh.Observe(next)
 	f.now = next.View.CzarLeaseUntilTm
-	if err := fresh.reconcile(t.Context(), recovery{}); !errors.Is(err, errNoCurrentReplica) || fresh.data != nil || fresh.storeErr != nil {
+	if err := fresh.reconcile(t.Context(), f.sess.of(fresh), recovery{}); !errors.Is(err, errNoCurrentReplica) || fresh.data != nil || fresh.storeErr != nil {
 		t.Fatal("a store whose node is not vouched for opened a view", err, fresh.storeErr)
 	}
 	if c := fresh.cells["k"]; c == nil || c.state.Revision != 2 {
@@ -314,17 +317,17 @@ func TestYogaDBReplaceHistory(t *testing.T) {
 func TestBoundedStateAndExpiredAttempt(t *testing.T) {
 	f := newFixture(t, "a")
 	r := f.nodes["a"]
-	if err := r.openStore("test", "cluster", "table", true); err != nil {
+	if err := r.openStore(f.sess.of(r), "test", "cluster", "table", true); err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(r.stop)
-	if err := r.disk.install(r.id, f.v, nil, r.cells); err != nil {
+	if err := r.disk.install(f.sess.of(r), r.id, f.v, nil, r.cells); err != nil {
 		t.Fatal(err)
 	}
 	const key = "hot"
 	base := uint64(0)
 	first := Request{ID: 1, Key: key, Kind: FetchAdd, Write: Bytes("\x01")}
-	diskOp(t, r, first)
+	diskOp(t, f.sess, r, first)
 	encoded := func() (int, int) {
 		c := r.cell(key)
 		inv := r.packet(c, key, "b", Invalidate)
@@ -341,27 +344,27 @@ func TestBoundedStateAndExpiredAttempt(t *testing.T) {
 		return len(b), len(s)
 	}
 	for i := uint64(2); i <= 4; i++ {
-		diskOp(t, r, Request{Key: key, ID: i, Kind: Put, Write: Bytes("x")})
+		diskOp(t, f.sess, r, Request{Key: key, ID: i, Kind: Put, Write: Bytes("x")})
 	}
 	beforeINV, beforeCP := encoded()
 	for i := uint64(5); i <= 1024; i++ {
-		diskOp(t, r, Request{Key: key, ID: i, Kind: Put, Write: Bytes("x")})
+		diskOp(t, f.sess, r, Request{Key: key, ID: i, Kind: Put, Write: Bytes("x")})
 	}
 	afterINV, afterCP := encoded()
-	if afterINV > beforeINV+16 || afterCP > beforeCP+16 || r.disk.db.Len() != 3 {
-		t.Fatalf("after 1024 writes: INV %d -> %d, snapshot %d -> %d, rows %d", beforeINV, afterINV, beforeCP, afterCP, r.disk.db.Len())
+	if afterINV > beforeINV+16 || afterCP > beforeCP+16 || f.sess.rows(t, r) != 3 {
+		t.Fatalf("after 1024 writes: INV %d -> %d, snapshot %d -> %d, rows %d", beforeINV, afterINV, beforeCP, afterCP, f.sess.rows(t, r))
 	}
 	if c := r.cell(key); len(c.reads) != 0 || len(c.receipts) != 0 || len(c.pending) != 0 {
 		t.Fatal("retained completed client calls")
 	}
-	if _, done, err := r.try(first, &base); done || !errors.Is(err, ErrOutcomeUnknown) {
+	if _, done, err := r.try(f.sess.of(r), first, &base); done || !errors.Is(err, ErrOutcomeUnknown) {
 		t.Fatalf("expired attempt done=%t err=%v", done, err)
 	}
-	requireResult(t, r, Request{Key: key, ID: 2000}, Result{Before: Bytes("x")})
+	requireResult(t, f.sess, r, Request{Key: key, ID: 2000}, Result{Before: Bytes("x")})
 	stale := Request{Key: key, ID: 1025, Kind: FetchAdd, Write: Bytes("\x01")}
 	revision := uint64(1023)
 
-	if _, done, err := r.try(stale, &revision); done || !errors.Is(err, errConflict) {
+	if _, done, err := r.try(f.sess.of(r), stale, &revision); done || !errors.Is(err, errConflict) {
 		t.Fatalf("losing attempt done=%t err=%v", done, err)
 	}
 }

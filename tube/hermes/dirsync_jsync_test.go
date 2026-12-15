@@ -17,12 +17,14 @@ import (
 )
 
 // Directory sync by jsync over real rpc_hybrid connections and real
-// directories: a second member joins a tablespace that holds a megabyte and
-// is given the founder's store directory through the jsync API, on whatever
+// directories: a second member joins a tablespace that holds a megabyte of
+// values and is given the founder's store directory through the jsync API, on whatever
 // transport rpc_hybrid is configured for. The simulated-network tests cover
 // the protocol; this one covers a real network. It waits out real leases, so
 // it is skipped with -short.
 func TestDirectorySyncByJsyncOverRealConnections(t *testing.T) {
+	sess := sessions{} // this test goroutine's
+	defer sess.close()
 	if testing.Short() {
 		t.Skip("waits out real membership leases")
 	}
@@ -50,7 +52,7 @@ func TestDirectorySyncByJsyncOverRealConnections(t *testing.T) {
 		q.ID = id
 		ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
 		defer cancel()
-		got, err := s.Do(ctx, q)
+		got, err := s.Do(ctx, sess.svc(s), q)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -69,12 +71,15 @@ func TestDirectorySyncByJsyncOverRealConnections(t *testing.T) {
 	b.replica.mu.Lock()
 	taken := b.replica.lastSync
 	b.replica.mu.Unlock()
-	if taken.from != a.replica.id || taken.bytes < records*size {
-		t.Fatalf("the joining member was given %d bytes by %q; want the %d-byte store from %s by directory sync", taken.bytes, taken.from, records*size, a.replica.id)
+	// What the store weighs on disk or on the wire depends on the codecs
+	// that YogaDB and jsync use. What it holds does not: the joining member
+	// was given the founder's directory, and reads back every record.
+	if taken.from != a.replica.id || taken.bytes == 0 {
+		t.Fatalf("the joining member was given %d bytes by %q; want the store from %s by directory sync", taken.bytes, taken.from, a.replica.id)
 	}
 	for i := range records {
-		if got := do(b, Request{Key: fmt.Sprintf("key-%02d", i)}); got.Before == nil || len(got.Before.Value) != size {
-			t.Fatalf("the joining member lacks key-%02d", i)
+		if got := do(b, Request{Key: fmt.Sprintf("key-%02d", i)}); got.Before == nil || string(got.Before.Value) != strings.Repeat("v", size) {
+			t.Fatalf("the joining member does not hold key-%02d as it was written", i)
 		}
 	}
 	do(b, Request{Key: "after", Kind: Put, Write: Bytes("join")})

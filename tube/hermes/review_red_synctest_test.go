@@ -153,6 +153,8 @@ func TestReviewH9_CallerDeadlineMustNotCloseSharedCircuit(t *testing.T) {
 func TestReviewH10_SurvivorsRecoverWhileOneVoterStaysIsolated(t *testing.T) {
 	defer runtime.GOMAXPROCS(runtime.GOMAXPROCS(1))
 	synctest.Test(t, func(t *testing.T) {
+		sess := sessions{} // this bubble's goroutine's
+		defer sess.close()
 		rpc.PrepareForSimnet(73, true)
 		cfg := tube.NewTubeConfigTest(3, t.Name(), true)
 		cfg.InitialSimnetScenario = 73
@@ -173,7 +175,7 @@ func TestReviewH10_SurvivorsRecoverWhileOneVoterStaysIsolated(t *testing.T) {
 		do := func(s *Service, q Request) (Result, error) {
 			ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 			defer cancel()
-			return s.Do(ctx, q)
+			return s.Do(ctx, sess.svc(s), q)
 		}
 		if _, err := do(a, Request{Key: "x", ID: 1, Kind: Put, Write: Bytes("old")}); err != nil {
 			t.Fatal(err)
@@ -322,11 +324,12 @@ func h11Cluster(t *testing.T, seed int64, cluster int) (start func(name string) 
 	return start, func() { clus.Close(); <-sim.Halt.Done.Chan }
 }
 
-func h11Do(t *testing.T, s *Service, q Request) Result {
+// h11Do runs q at s with sess, the calling goroutine's.
+func h11Do(t *testing.T, sess sessions, s *Service, q Request) Result {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
 	defer cancel()
-	got, err := s.Do(ctx, q)
+	got, err := s.Do(ctx, sess.svc(s), q)
 	if err != nil {
 		t.Fatalf("%s: %+v: %v", s.replica.id, q.Key, err)
 	}
@@ -346,6 +349,8 @@ func h11Do(t *testing.T, s *Service, q Request) Result {
 func TestReviewH11_LargeDatastoreSurvivesViewChangesWithoutRaft(t *testing.T) {
 	defer runtime.GOMAXPROCS(runtime.GOMAXPROCS(1))
 	synctest.Test(t, func(t *testing.T) {
+		sess := sessions{} // this bubble's goroutine's
+		defer sess.close()
 		start, done := h11Cluster(t, 93, 825)
 		defer done()
 		const records, size = 30, 100 << 10
@@ -353,20 +358,20 @@ func TestReviewH11_LargeDatastoreSurvivesViewChangesWithoutRaft(t *testing.T) {
 		id := uint64(0)
 		put := func(s *Service, key, v string) {
 			id++
-			h11Do(t, s, Request{Key: key, ID: id, Kind: Put, Write: Bytes(v)})
+			h11Do(t, sess, s, Request{Key: key, ID: id, Kind: Put, Write: Bytes(v)})
 		}
 		whole := func(s *Service, extra map[string]string) {
 			t.Helper()
 			for i := range records {
 				id++
-				got := h11Do(t, s, Request{Key: fmt.Sprintf("key-%03d", i), ID: id})
+				got := h11Do(t, sess, s, Request{Key: fmt.Sprintf("key-%03d", i), ID: id})
 				if got.Before == nil || string(got.Before.Value) != value(i) {
 					t.Fatalf("%s lost key-%03d", s.replica.id, i)
 				}
 			}
 			for k, v := range extra {
 				id++
-				if got := h11Do(t, s, Request{Key: k, ID: id}); got.Before == nil || string(got.Before.Value) != v {
+				if got := h11Do(t, sess, s, Request{Key: k, ID: id}); got.Before == nil || string(got.Before.Value) != v {
 					t.Fatalf("%s holds %q=%v, want %q", s.replica.id, k, got.Before, v)
 				}
 			}
@@ -435,6 +440,8 @@ func TestReviewH11_LargeDatastoreSurvivesViewChangesWithoutRaft(t *testing.T) {
 func TestDirectorySyncSendsOnlyWhatDiffers(t *testing.T) {
 	defer runtime.GOMAXPROCS(runtime.GOMAXPROCS(1))
 	synctest.Test(t, func(t *testing.T) {
+		sess := sessions{} // this bubble's goroutine's
+		defer sess.close()
 		start, done := h11Cluster(t, 94, 826)
 		defer done()
 		taken := func(s *Service) syncStats {
@@ -443,15 +450,18 @@ func TestDirectorySyncSendsOnlyWhatDiffers(t *testing.T) {
 			return s.replica.lastSync
 		}
 		const records, size = 20, 100 << 10
-		value := func(fill string) string { return strings.Repeat(fill, size) }
+		// Random bytes, distinct for every key and every rewrite of it: no
+		// codec shrinks them and no chunker finds two alike, so the bytes a
+		// push sends measure what it pushed, whatever the codecs.
+		value := func(key, gen string) string { return incompressible(key+"/"+gen, size) }
 		id := uint64(0)
 		put := func(s *Service, key, v string) {
 			id++
-			h11Do(t, s, Request{Key: key, ID: id, Kind: Put, Write: Bytes(v)})
+			h11Do(t, sess, s, Request{Key: key, ID: id, Kind: Put, Write: Bytes(v)})
 		}
 		get := func(s *Service, key string) string {
 			id++
-			got := h11Do(t, s, Request{Key: key, ID: id})
+			got := h11Do(t, sess, s, Request{Key: key, ID: id})
 			if got.Before == nil {
 				return ""
 			}
@@ -462,7 +472,7 @@ func TestDirectorySyncSendsOnlyWhatDiffers(t *testing.T) {
 		defer stopA()
 		waitInstalled(t, a, 1)
 		for i := range records {
-			put(a, fmt.Sprintf("key-%03d", i), value("v"))
+			put(a, fmt.Sprintf("key-%03d", i), value(fmt.Sprintf("key-%03d", i), "v"))
 		}
 
 		// A new member has nothing: the whole store is sent.
@@ -473,15 +483,15 @@ func TestDirectorySyncSendsOnlyWhatDiffers(t *testing.T) {
 		if first.from != a.replica.id || first.bytes < records*size {
 			t.Fatalf("a new member was given %d bytes by %q; want the %d-byte store from %s by directory sync", first.bytes, first.from, records*size, a.replica.id)
 		}
-		if get(b, "key-007") != value("v") {
+		if get(b, "key-007") != value("key-007", "v") {
 			t.Fatal("the new member does not hold the store")
 		}
 
 		// The member goes away and its node is dropped. Two keys change.
 		stopB()
 		waitInstalled(t, a, 1)
-		put(a, "key-003", value("w"))
-		put(a, "new", value("n"))
+		put(a, "key-003", value("key-003", "w"))
+		put(a, "new", value("new", "n"))
 		time.Sleep(time.Second) // the simulated host frees its name
 
 		// It comes back on its old directory.
@@ -497,7 +507,7 @@ func TestDirectorySyncSendsOnlyWhatDiffers(t *testing.T) {
 			t.Fatalf("the returning member lacked 2 of %d keys and was sent %d bytes; the whole store was %d", records, second.bytes, first.bytes)
 		}
 		t.Logf("whole store: %d bytes sent; catching up after two keys changed: %d bytes sent", first.bytes, second.bytes)
-		if get(back, "key-003") != value("w") || get(back, "new") != value("n") || get(back, "key-019") != value("v") {
+		if get(back, "key-003") != value("key-003", "w") || get(back, "new") != value("new", "n") || get(back, "key-019") != value("key-019", "v") {
 			t.Fatal("the returning member does not hold the current store")
 		}
 		put(back, "after", "rejoin")

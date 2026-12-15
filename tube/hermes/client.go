@@ -29,7 +29,16 @@ func randomID() (uint64, error) {
 	return binary.BigEndian.Uint64(id[:]), nil
 }
 
-func (s *Service) clientRequest(ctx context.Context, q dbclient.Request) (dbclient.Reply, error) {
+// clientCircuit gives a client circuit's goroutine its Session, and the
+// Execute that runs the circuit's requests with it.
+func (s *Service) clientCircuit() (dbclient.Execute, func()) {
+	sess := s.NewSession()
+	return func(ctx context.Context, q dbclient.Request) (dbclient.Reply, error) {
+		return s.clientRequest(ctx, sess, q)
+	}, sess.Close
+}
+
+func (s *Service) clientRequest(ctx context.Context, sess *Session, q dbclient.Request) (dbclient.Reply, error) {
 	if q.Scan != nil {
 		return s.replica.scan(*q.Scan)
 	}
@@ -51,7 +60,7 @@ func (s *Service) clientRequest(ctx context.Context, q dbclient.Request) (dbclie
 	case "add":
 		req.Kind = FetchAdd
 	}
-	result, err := s.Do(ctx, req)
+	result, err := s.Do(ctx, sess, req)
 	return dbclient.Reply{Applied: !req.Kind.isCAS() || result.Swapped, Values: []dbclient.Item{clientItem(result.Before)}}, err
 }
 

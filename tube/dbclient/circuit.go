@@ -73,7 +73,9 @@ func receive(ctx context.Context, c *rpc.Circuit, v any) error {
 }
 
 // Serve registers a client-facing service on the existing database listener.
-func Serve(life context.Context, srv *rpc.Server, database string, execute Execute) error {
+// Each circuit is served on its own goroutine, with the Execute that
+// executor gives it there.
+func Serve(life context.Context, srv *rpc.Server, database string, executor Executor) error {
 	return srv.PeerAPI.RegisterPeerServiceFunc(database+"-client", func(local *rpc.LocalPeer, ctx context.Context, incoming <-chan *rpc.Circuit) error {
 		ctx, cancel := context.WithCancel(ctx)
 		stop := context.AfterFunc(life, cancel)
@@ -92,6 +94,8 @@ func Serve(life context.Context, srv *rpc.Server, database string, execute Execu
 				workers.Add(1)
 				go func() {
 					defer workers.Done()
+					execute, done := executor()
+					defer done()
 					serveCircuit(ctx, c, database, execute)
 				}()
 			}
