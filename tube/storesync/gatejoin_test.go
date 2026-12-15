@@ -59,7 +59,8 @@ func TestShuttingTheGateJoinsTheTaker(t *testing.T) {
 	cancelled := 0
 	for round := 0; round < 12; round++ {
 		ctx, cancel := context.WithCancel(t.Context())
-		time.AfterFunc(time.Duration(50+40*round)*time.Millisecond, cancel)
+		// From very early (the push is surely cut short) to late.
+		time.AfterFunc(time.Duration(1+15*round)*time.Millisecond, cancel)
 		gate.Expect(names.Sync + giver.id)
 		_, err := Push(ctx, giver.srv, "srv_"+giver.id, names.Sync+giver.id, service, taker.addr, giver.dir, staging)
 		gate.Expect("")
