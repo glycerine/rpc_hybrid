@@ -130,6 +130,8 @@ github.com/glycerine/yogadb v0.26.6 h1:KPw5yKR/eeXRHsf96uzpoWHjTLJLbo3idKlf1ODnY
 github.com/glycerine/yogadb v0.26.6/go.mod h1:XOUYWvAo7i7TOyTlrBTsKYdNombj+ghAOhcEXQKt/7s=
 github.com/glycerine/yogadb v0.26.7 h1:4VaIk90Xyus2LJA4Nth2smepH5uGTkEU1Sfm+I0s3Ag=
 github.com/glycerine/yogadb v0.26.7/go.mod h1:XOUYWvAo7i7TOyTlrBTsKYdNombj+ghAOhcEXQKt/7s=
+github.com/glycerine/yogadb v0.26.8 h1:ECt+dEURFy+It6i9P4FkzVscevGlfvLfJLt9ewOOMxg=
+github.com/glycerine/yogadb v0.26.8/go.mod h1:XOUYWvAo7i7TOyTlrBTsKYdNombj+ghAOhcEXQKt/7s=
 github.com/glycerine/zapx/v17 v17.2.6-jea-10 h1:HrAjUPXu7WjgPucTcHnyIIaXqJLgU2weSyv6IaYprjU=
 github.com/glycerine/zapx/v17 v17.2.6-jea-10/go.mod h1:2stRWKuVblufN0wyBVz8nqecxKEHXicRpg4oAkWvR5w=
 github.com/glycerine/zygomys/v9 v9.6.4 h1:lhSoxXAuiW6vXvrFQh/PbwWEO81hv3cVrMUUZ7o5G1w=
