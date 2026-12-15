@@ -12,9 +12,9 @@ import (
 )
 
 // keysWith is the store's keys that begin with prefix.
-func keysWith(s *Shard, prefix string) []string {
+func keysWith(sess *Session, s *Shard, prefix string) []string {
 	var out []string
-	s.db.View(func(tx *yogadb.ReadOnlyTx) error {
+	sess.on(s.db).View(func(tx *yogadb.ReadOnlyTx) error {
 		tx.AscendRange(prefix, prefix+"\xff", func(k string, _ []byte, _ uint64, _ yogadb.HLC) bool {
 			out = append(out, k)
 			return true
@@ -64,6 +64,8 @@ func waitIndexed(t *testing.T, s *Shard, seq uint64) {
 // hash under f/<seq>, not its body under v/<seq>; it reads back as the
 // same source brief copyin would have stored, and is searchable.
 func TestFileRef_StoresThePathNotTheBody(t *testing.T) {
+	sess := NewSession() // this goroutine's
+	defer sess.Close()
 	dir := t.TempDir()
 	p := writeText(t, dir, "a.txt", "zebra", 1<<20)
 	s := byRefShard(t, "u1")
@@ -74,11 +76,11 @@ func TestFileRef_StoresThePathNotTheBody(t *testing.T) {
 	if r.Ref == nil || r.Ref.Path != p || r.Ref.Size != 1<<20/17*17+6 {
 		t.Fatalf("ref %+v", r.Ref)
 	}
-	mustApply(t, s, 1, r)
-	if v, f := keysWith(s, "v/"), keysWith(s, "f/"); len(v) != 0 || len(f) != 1 {
+	mustApply(sess, t, s, 1, r)
+	if v, f := keysWith(sess, s, "v/"), keysWith(sess, s, "f/"); len(v) != 0 || len(f) != 1 {
 		t.Fatalf("v/ keys %v, f/ keys %v; want none and one", v, f)
 	}
-	if got := storedBytes(s); got > 16<<10 {
+	if got := storedBytes(sess, s); got > 16<<10 {
 		t.Fatalf("a 1 MB file stored by path takes %d bytes", got)
 	}
 	cp, ok := fileDoc(p, "a.txt")
@@ -88,7 +90,7 @@ func TestFileRef_StoresThePathNotTheBody(t *testing.T) {
 	if cp.ID != r.ID {
 		t.Fatalf("id %s, copyin's %s", r.ID, cp.ID)
 	}
-	d, err := s.Get(r.ID)
+	d, err := s.Get(sess, r.ID)
 	if err != nil || d == nil {
 		t.Fatalf("get: %v", err)
 	}
@@ -105,21 +107,23 @@ func TestFileRef_StoresThePathNotTheBody(t *testing.T) {
 // version's file (it no longer holds that version); the op log still
 // ships, and the old version reads back without its body.
 func TestFileRef_ReindexChangedFile(t *testing.T) {
+	sess := NewSession() // this goroutine's
+	defer sess.Close()
 	dir := t.TempDir()
 	p := writeText(t, dir, "a.txt", "zebra", 4096)
 	s := byRefShard(t, "u1")
 	r1, _ := FileRefDoc(p, "a.txt")
-	mustApply(t, s, 1, r1)
+	mustApply(sess, t, s, 1, r1)
 	writeText(t, dir, "a.txt", "yak", 8192)
 	r2, err := FileRefDoc(p, "a.txt")
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, res := mustApply(t, s, 1, r2)
+	_, res := mustApply(sess, t, s, 1, r2)
 	if res[0].Status != 200 || res[0].Version != 2 {
 		t.Fatalf("re-index: %+v", res[0])
 	}
-	d, _ := s.Get(r2.ID)
+	d, _ := s.Get(sess, r2.ID)
 	if d == nil || !strings.Contains(string(d.Source), "yak") || d.FileErr() != nil {
 		t.Fatalf("current version: %v", d.FileErr())
 	}
@@ -129,7 +133,7 @@ func TestFileRef_ReindexChangedFile(t *testing.T) {
 	}
 	// indexed, the versions' bodies are no longer held (pendingBodies):
 	// the old one is read from its file, which has moved on
-	ops, err := s.OpsFrom(1, 10, 1<<30)
+	ops, err := s.OpsFrom(sess, 1, 10, 1<<30)
 	if err != nil || len(ops) != 2 {
 		t.Fatalf("ops %d: %v", len(ops), err)
 	}
@@ -145,14 +149,16 @@ func TestFileRef_ReindexChangedFile(t *testing.T) {
 // with its title, url and path but no body, and an error that names the
 // file, rather than with the file's new content.
 func TestFileRef_ChangedOrMissingFile(t *testing.T) {
+	sess := NewSession() // this goroutine's
+	defer sess.Close()
 	dir := t.TempDir()
 	p := writeText(t, dir, "a.txt", "zebra", 4096)
 	s := byRefShard(t, "u1")
 	r, _ := FileRefDoc(p, "a.txt")
-	mustApply(t, s, 1, r)
+	mustApply(sess, t, s, 1, r)
 	later := time.Now().Add(time.Hour)
 	os.Chtimes(p, later, later) // same size, new mtime
-	d, err := s.Get(r.ID)
+	d, err := s.Get(sess, r.ID)
 	if err != nil || d == nil {
 		t.Fatalf("get: %v", err)
 	}
@@ -163,7 +169,7 @@ func TestFileRef_ChangedOrMissingFile(t *testing.T) {
 		t.Fatalf("changed file: source %s", d.Source)
 	}
 	os.Remove(p)
-	d, _ = s.Get(r.ID)
+	d, _ = s.Get(sess, r.ID)
 	if d.FileErr() == nil || !strings.Contains(d.FileErr().Error(), "missing") {
 		t.Fatalf("removed file: error %v", d.FileErr())
 	}
@@ -171,6 +177,8 @@ func TestFileRef_ChangedOrMissingFile(t *testing.T) {
 
 // The version records of truncated ops go, by path as by copy.
 func TestFileRef_TruncateDropsRefs(t *testing.T) {
+	sess := NewSession() // this goroutine's
+	defer sess.Close()
 	dir := t.TempDir()
 	s := byRefShard(t, "u1")
 	var id string
@@ -178,23 +186,23 @@ func TestFileRef_TruncateDropsRefs(t *testing.T) {
 		p := writeText(t, dir, "a.txt", w, 1000+100*i)
 		r, _ := FileRefDoc(p, "a.txt")
 		id = r.ID
-		mustApply(t, s, 1, r)
+		mustApply(sess, t, s, 1, r)
 	}
-	if f := keysWith(s, "f/"); len(f) != 3 {
+	if f := keysWith(sess, s, "f/"); len(f) != 3 {
 		t.Fatalf("f/ keys %v", f)
 	}
 	s.SetGCP(3)
 	waitIndexed(t, s, 3)
-	if err := s.Truncate(3); err != nil {
+	if err := s.Truncate(sess, 3); err != nil {
 		t.Fatal(err)
 	}
-	if f := keysWith(s, "f/"); len(f) != 2 {
+	if f := keysWith(sess, s, "f/"); len(f) != 2 {
 		t.Fatalf("after truncation, f/ keys %v; want 2", f)
 	}
-	if v := keysWith(s, "v/"); len(v) != 0 {
+	if v := keysWith(sess, s, "v/"); len(v) != 0 {
 		t.Fatalf("v/ keys %v", v)
 	}
-	if d, _ := s.Get(id); d == nil || !strings.Contains(string(d.Source), "cat") {
+	if d, _ := s.Get(sess, id); d == nil || !strings.Contains(string(d.Source), "cat") {
 		t.Fatal("current doc")
 	}
 }
@@ -203,21 +211,23 @@ func TestFileRef_TruncateDropsRefs(t *testing.T) {
 // indexes the body it was sent, so it need not have the file yet (jsync
 // may not have copied it).
 func TestFileRef_ReplicaStoresPathIndexesShippedBody(t *testing.T) {
+	sess := NewSession() // this goroutine's
+	defer sess.Close()
 	dir := t.TempDir()
 	p := writeText(t, dir, "a.txt", "zebra", 4096)
 	prim := byRefShard(t, "u1")
 	r, _ := FileRefDoc(p, "a.txt")
-	mustApply(t, prim, 1, r)
-	ops, err := prim.OpsFrom(1, 10, 1<<30)
+	mustApply(sess, t, prim, 1, r)
+	ops, err := prim.OpsFrom(sess, 1, 10, 1<<30)
 	if err != nil || len(ops) != 1 || ops[0].Ref == nil {
 		t.Fatalf("shipped ops %d (%v): want one, with its file ref", len(ops), err)
 	}
 	os.Remove(p) // not on the replica's disk yet
 	rep := byRefShard(t, "u1")
-	if err := rep.ApplyReplica(1, ops, 1); err != nil {
+	if err := rep.ApplyReplica(sess, 1, ops, 1); err != nil {
 		t.Fatal(err)
 	}
-	if v, f := keysWith(rep, "v/"), keysWith(rep, "f/"); len(v) != 0 || len(f) != 1 {
+	if v, f := keysWith(sess, rep, "v/"), keysWith(sess, rep, "f/"); len(v) != 0 || len(f) != 1 {
 		t.Fatalf("replica v/ keys %v, f/ keys %v", v, f)
 	}
 	waitIndexed(t, rep, 1)

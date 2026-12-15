@@ -131,12 +131,12 @@ func esPitShard(ctx context.Context, n *Node, lr *localReplica, q *ESPitRPC) (*E
 var fullScans atomic.Int64
 
 // shardDocs reads every document of the replica, in id order.
-func shardDocs(sh *Shard) ([]DocRec, error) {
+func shardDocs(sess *Session, sh *Shard) ([]DocRec, error) {
 	fullScans.Add(1)
 	var out []DocRec
 	after := ""
 	for {
-		docs, more, err := sh.DocPage(after, 4<<20)
+		docs, more, err := sh.DocPage(sess, after, 4<<20)
 		if err != nil {
 			return nil, err
 		}
@@ -151,12 +151,12 @@ func shardDocs(sh *Shard) ([]DocRec, error) {
 // pitDocs is the replica's documents as of the PIT: the current docs with
 // every op above the PIT's seq undone by the before-image of the earliest
 // such op of each doc.
-func pitDocs(n *Node, lr *localReplica, id string) ([]DocRec, error) {
+func pitDocs(sess *Session, n *Node, lr *localReplica, id string) ([]DocRec, error) {
 	p, err := n.livePit(lr, id)
 	if err != nil {
 		return nil, err
 	}
-	return p.docs(lr.sh)
+	return p.docs(sess, lr.sh)
 }
 
 // livePit is the live PIT id on lr, its keep-alive extended.
@@ -175,11 +175,11 @@ func (n *Node) livePit(lr *localReplica, id string) (*esLocalPit, error) {
 
 // changedSince is the documents the ops above the PIT changed, each with
 // its state at the PIT (nil: absent then).
-func (p *esLocalPit) changedSince(sh *Shard) (map[string]*DocRec, error) {
+func (p *esLocalPit) changedSince(sess *Session, sh *Shard) (map[string]*DocRec, error) {
 	before := map[string]*DocRec{}
 	from := p.seq + 1
 	for {
-		ops, err := sh.OpsFrom(from, 4096, 8<<20)
+		ops, err := sh.OpsFrom(sess, from, 4096, 8<<20)
 		if errors.Is(err, ErrOpsTruncated) {
 			if sh.Meta().LCP < from {
 				break // nothing above the PIT
@@ -204,12 +204,12 @@ func (p *esLocalPit) changedSince(sh *Shard) (map[string]*DocRec, error) {
 }
 
 // docs is every document of the shard as of the PIT.
-func (p *esLocalPit) docs(sh *Shard) ([]DocRec, error) {
-	cur, err := shardDocs(sh)
+func (p *esLocalPit) docs(sess *Session, sh *Shard) ([]DocRec, error) {
+	cur, err := shardDocs(sess, sh)
 	if err != nil {
 		return nil, err
 	}
-	before, err := p.changedSince(sh)
+	before, err := p.changedSince(sess, sh)
 	if err != nil {
 		return nil, err
 	}
@@ -383,15 +383,15 @@ func sortScored(keys []esSortKey, hs []scoredDoc) {
 	})
 }
 
-func esScanShard(ctx context.Context, n *Node, lr *localReplica, q *ESScanRPC) (*ESScanResp, error) {
+func esScanShard(sess *Session, ctx context.Context, n *Node, lr *localReplica, q *ESScanRPC) (*ESScanResp, error) {
 	n.sweepPits()
 	if q.Scroll && q.Next {
-		return scrollNextShard(n, lr, q)
+		return scrollNextShard(sess, n, lr, q)
 	}
 	if countsEverything(q) {
 		// every document, and none wanted: the store's count, without
 		// the corpus (a decoded copy of every source, kept)
-		total, err := lr.sh.CountDocs()
+		total, err := lr.sh.CountDocs(sess)
 		if err != nil {
 			return nil, err
 		}
@@ -426,7 +426,7 @@ func esScanShard(ctx context.Context, n *Node, lr *localReplica, q *ESScanRPC) (
 			return nil, err
 		}
 		if view != nil {
-			if recs, err = view.allRecs(); err != nil {
+			if recs, err = view.allRecs(sess); err != nil {
 				return nil, err
 			}
 			view = nil
@@ -437,7 +437,7 @@ func esScanShard(ctx context.Context, n *Node, lr *localReplica, q *ESScanRPC) (
 	mapping := q.Mapping
 	if noMappings(mapping) {
 		if view != nil {
-			if recs, err = view.allRecs(); err != nil {
+			if recs, err = view.allRecs(sess); err != nil {
 				return nil, err
 			}
 			view = nil
@@ -451,7 +451,7 @@ func esScanShard(ctx context.Context, n *Node, lr *localReplica, q *ESScanRPC) (
 	c.env.os = q.OS
 	eval := func() []scoredDoc {
 		if view != nil {
-			return c.evalView(q.Shard.Index, view, q.ShardIx)
+			return c.evalView(sess, q.Shard.Index, view, q.ShardIx)
 		}
 		return c.evalDocs(q.Shard.Index, recs, q.ShardIx)
 	}
@@ -478,7 +478,7 @@ func esScanShard(ctx context.Context, n *Node, lr *localReplica, q *ESScanRPC) (
 		b, _ := json.Marshal(g)
 		return &ESScanResp{Stats: b}, nil
 	}
-	if resp, ok := exactScan(c, q, view); ok {
+	if resp, ok := exactScan(sess, c, q, view); ok {
 		return resp, nil
 	}
 	hits := eval()

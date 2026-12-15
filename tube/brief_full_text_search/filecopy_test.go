@@ -53,12 +53,12 @@ func copyTree(t *testing.T, from, to string) {
 	}
 }
 
-func docRecs(t *testing.T, sh *Shard) map[string]DocRec {
+func docRecs(sess *Session, t *testing.T, sh *Shard) map[string]DocRec {
 	t.Helper()
 	out := map[string]DocRec{}
 	after := ""
 	for {
-		docs, more, err := sh.DocPage(after, 1<<20)
+		docs, more, err := sh.DocPage(sess, after, 1<<20)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -78,42 +78,44 @@ func docRecs(t *testing.T, sh *Shard) map[string]DocRec {
 // of the image LCP, even while the giver keeps writing; the taker's index
 // is rebuilt and its meta says it is synced to the copy's term.
 func TestFileCopy_ShardImageInstallsExactly(t *testing.T) {
+	sess := NewSession() // this goroutine's
+	defer sess.Close()
 	t.Parallel()
 	root := t.TempDir()
 	g := diskShard(t, filepath.Join(root, "giver"), "u1")
 	defer g.Close()
 	for i := 0; i < 200; i++ {
-		mustApply(t, g, 3, WriteReq{Op: OpIndex, ID: fmt.Sprintf("d%03d", i), Source: []byte(fmt.Sprintf(`{"w":"word%d"}`, i))})
+		mustApply(sess, t, g, 3, WriteReq{Op: OpIndex, ID: fmt.Sprintf("d%03d", i), Source: []byte(fmt.Sprintf(`{"w":"word%d"}`, i))})
 	}
-	mustApply(t, g, 3, del("d007"))
+	mustApply(sess, t, g, 3, del("d007"))
 	view := filepath.Join(root, "view")
-	img, err := g.SnapshotDocs(view)
+	img, err := g.SnapshotDocs(sess, view)
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := docRecs(t, g)
+	want := docRecs(sess, t, g)
 	// writes during the snapshot are not in the image
-	mustApply(t, g, 3, WriteReq{Op: OpIndex, ID: "late", Source: []byte(`{"w":"late"}`)})
+	mustApply(sess, t, g, 3, WriteReq{Op: OpIndex, ID: "late", Source: []byte(`{"w":"late"}`)})
 
 	tk := diskShard(t, filepath.Join(root, "taker"), "u1")
 	defer tk.Close()
-	mustApply(t, tk, 1, WriteReq{Op: OpIndex, ID: "stale", Source: []byte(`{"w":"stale"}`)})
+	mustApply(sess, t, tk, 1, WriteReq{Op: OpIndex, ID: "stale", Source: []byte(`{"w":"stale"}`)})
 	staging, err := tk.StageDocStore()
 	if err != nil {
 		t.Fatal(err)
 	}
 	copyTree(t, view, staging)
-	if err := img.End(); err != nil {
+	if err := img.End(sess); err != nil {
 		t.Fatal(err)
 	}
-	lcp, err := tk.InstallDocStore(staging, 3, img.LCP, img.LCP)
+	lcp, err := tk.InstallDocStore(sess, staging, 3, img.LCP, img.LCP)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if lcp != img.LCP || img.LCP != 201 {
 		t.Fatalf("lcp %d image %d", lcp, img.LCP)
 	}
-	got := docRecs(t, tk)
+	got := docRecs(sess, t, tk)
 	if len(got) != len(want) {
 		t.Fatalf("taker has %d docs, giver image %d", len(got), len(want))
 	}
@@ -139,14 +141,14 @@ func TestFileCopy_ShardImageInstallsExactly(t *testing.T) {
 		t.Fatalf("search after install: %v", res)
 	}
 	// the taker continues from the image with ordinary replication
-	ops, err := g.OpsFrom(lcp+1, 10, 1<<20)
+	ops, err := g.OpsFrom(sess, lcp+1, 10, 1<<20)
 	if err != nil || len(ops) != 1 {
 		t.Fatalf("ops after image: %v %v", ops, err)
 	}
-	if err := tk.ApplyReplica(3, ops, 0); err != nil {
+	if err := tk.ApplyReplica(sess, 3, ops, 0); err != nil {
 		t.Fatal(err)
 	}
-	if d, _ := tk.Get("late"); d == nil {
+	if d, _ := tk.Get(sess, "late"); d == nil {
 		t.Fatal("catch-up after install failed")
 	}
 	// nothing is left beside the store
@@ -159,42 +161,46 @@ func TestFileCopy_ShardImageInstallsExactly(t *testing.T) {
 // An image of a different shard incarnation is refused and the taker's
 // store is left as it was.
 func TestFileCopy_MismatchedImageRejected(t *testing.T) {
+	sess := NewSession() // this goroutine's
+	defer sess.Close()
 	root := t.TempDir()
 	g := diskShard(t, filepath.Join(root, "giver"), "other-uuid")
 	defer g.Close()
-	mustApply(t, g, 1, idx("g1", "t", "x"))
+	mustApply(sess, t, g, 1, idx("g1", "t", "x"))
 	view := filepath.Join(root, "view")
-	img, err := g.SnapshotDocs(view)
+	img, err := g.SnapshotDocs(sess, view)
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer img.End()
+	defer img.End(sess)
 	tk := diskShard(t, filepath.Join(root, "taker"), "u1")
 	defer tk.Close()
-	mustApply(t, tk, 1, idx("mine", "t", "keep me"))
+	mustApply(sess, t, tk, 1, idx("mine", "t", "keep me"))
 	staging, err := tk.StageDocStore()
 	if err != nil {
 		t.Fatal(err)
 	}
 	copyTree(t, view, staging)
-	if _, err := tk.InstallDocStore(staging, 2, img.LCP, img.LCP); err == nil || !strings.Contains(err.Error(), "uuid") {
+	if _, err := tk.InstallDocStore(sess, staging, 2, img.LCP, img.LCP); err == nil || !strings.Contains(err.Error(), "uuid") {
 		t.Fatalf("want uuid mismatch, got %v", err)
 	}
-	if d, _ := tk.Get("mine"); d == nil {
+	if d, _ := tk.Get(sess, "mine"); d == nil {
 		t.Fatal("taker store damaged by a refused install")
 	}
-	if d, _ := tk.Get("g1"); d != nil {
+	if d, _ := tk.Get(sess, "g1"); d != nil {
 		t.Fatal("refused image visible")
 	}
 	if tk.Meta().UUID != "u1" {
 		t.Fatal("meta changed")
 	}
-	mustApply(t, tk, 1, idx("after", "t", "still writable"))
+	mustApply(sess, t, tk, 1, idx("after", "t", "still writable"))
 }
 
 func TestFileCopy_InMemoryShardsCannotFileCopy(t *testing.T) {
+	sess := NewSession() // this goroutine's
+	defer sess.Close()
 	sh := memShard(t)
-	if _, err := sh.SnapshotDocs(t.TempDir()); !errors.Is(err, ErrNoFileCopy) {
+	if _, err := sh.SnapshotDocs(sess, t.TempDir()); !errors.Is(err, ErrNoFileCopy) {
 		t.Fatalf("snapshot: %v", err)
 	}
 	if _, err := sh.StageDocStore(); !errors.Is(err, ErrNoFileCopy) {
@@ -359,6 +365,8 @@ func filecopyTiming() Timing {
 // A spare that replaces a dead member is filled by a file copy, and ends
 // up with exactly the primary's documents and a working index.
 func TestFileCopy_ReplacementFilledByFileCopy(t *testing.T) {
+	sess := NewSession() // this goroutine's
+	defer sess.Close()
 	t.Parallel()
 	c := newTCPCluster(t, filecopyTiming(), PlannerConfig{R: 3, DelayedReplacement: 200 * time.Millisecond}, "a", "b", "c")
 	ctx, cancel := context.WithTimeout(bg, 60*time.Second)
@@ -412,7 +420,7 @@ func TestFileCopy_ReplacementFilledByFileCopy(t *testing.T) {
 		t.Fatalf("replacement was not filled by a file copy (no node gave one): %+v", pst)
 	}
 	pl, dl := prim.local(ShardKey{"fc", 0}), c.node("d").local(ShardKey{"fc", 0})
-	want, got := docRecs(t, pl.sh), docRecs(t, dl.sh)
+	want, got := docRecs(sess, t, pl.sh), docRecs(sess, t, dl.sh)
 	if len(got) != 400 || len(want) != 400 {
 		t.Fatalf("docs: d %d primary %d", len(got), len(want))
 	}
@@ -435,6 +443,8 @@ func TestFileCopy_ReplacementFilledByFileCopy(t *testing.T) {
 // primary's store that the member's store (a descendant of the first
 // image) does not already have.
 func TestFileCopy_RestartedMemberGetsDeltaAndKeepsConcurrentWrites(t *testing.T) {
+	sess := NewSession() // this goroutine's
+	defer sess.Close()
 	if testing.Short() {
 		t.Skip("about 20s; skipped with -short")
 	}
@@ -524,11 +534,11 @@ func TestFileCopy_RestartedMemberGetsDeltaAndKeepsConcurrentWrites(t *testing.T)
 				return false
 			}
 			for i := 0; i < last; i += 37 {
-				if d, _ := lr.sh.Get(fmt.Sprintf("d%05d", i)); d == nil {
+				if d, _ := lr.sh.Get(sess, fmt.Sprintf("d%05d", i)); d == nil {
 					return false
 				}
 			}
-			d, _ := lr.sh.Get(fmt.Sprintf("d%05d", last-1))
+			d, _ := lr.sh.Get(sess, fmt.Sprintf("d%05d", last-1))
 			return d != nil
 		})
 		return c.syncs["a"].BytesSent() + c.syncs["b"].BytesSent() - before, last
@@ -563,6 +573,8 @@ func TestFileCopy_RestartedMemberGetsDeltaAndKeepsConcurrentWrites(t *testing.T)
 // A push that fails midway is discarded by the taker and retried; the
 // taker's store is never a mixture.
 func TestFileCopy_FailedPushIsRetried(t *testing.T) {
+	sess := NewSession() // this goroutine's
+	defer sess.Close()
 	t.Parallel()
 	c := newTCPCluster(t, filecopyTiming(), PlannerConfig{R: 3, DelayedReplacement: time.Hour}, "a", "b", "c")
 	ctx, cancel := context.WithTimeout(bg, 60*time.Second)
@@ -591,7 +603,7 @@ func TestFileCopy_FailedPushIsRetried(t *testing.T) {
 		t.Fatal("the injected failure did not happen (see each node's FileCopies, PageCopies, CopyFallback above)")
 	}
 	lr := c.node("c").local(ShardKey{"fc", 0})
-	if n := len(docRecs(t, lr.sh)); n != 1500 {
+	if n := len(docRecs(sess, t, lr.sh)); n != 1500 {
 		t.Fatalf("c has %d docs", n)
 	}
 	left, _ := filepath.Glob(filepath.Join(c.root, "c", "*", "*", "docs.yoga.*"))
@@ -605,6 +617,8 @@ func TestFileCopy_FailedPushIsRetried(t *testing.T) {
 // push's 6-hour timeout: the giver sees the taker's staging directory
 // stop changing, cancels the push and copies again.
 func TestFileCopy_HungPushIsAbandonedAndRetried(t *testing.T) {
+	sess := NewSession() // this goroutine's
+	defer sess.Close()
 	t.Parallel()
 	c := newTCPCluster(t, filecopyTiming(), PlannerConfig{R: 3, DelayedReplacement: time.Hour}, "a", "b", "c")
 	ctx, cancel := context.WithTimeout(bg, 60*time.Second)
@@ -629,7 +643,7 @@ func TestFileCopy_HungPushIsAbandonedAndRetried(t *testing.T) {
 		t.Fatal("the injected hang did not happen (see each node's FileCopies, PageCopies, CopyFallback above)")
 	}
 	lr := c.node("c").local(ShardKey{"fc", 0})
-	if n := len(docRecs(t, lr.sh)); n != 1500 {
+	if n := len(docRecs(sess, t, lr.sh)); n != 1500 {
 		t.Fatalf("c has %d docs", n)
 	}
 }
@@ -681,34 +695,36 @@ func eventuallyFor(t *testing.T, d time.Duration, what string, f func() bool) {
 // image that would take it back within its synced term, and an image that
 // is not the one the copy session announced, before touching its store.
 func TestFileCopy_RefusesOlderImageOfSameTerm(t *testing.T) {
+	sess := NewSession() // this goroutine's
+	defer sess.Close()
 	t.Parallel()
 	root := t.TempDir()
 	g := diskShard(t, filepath.Join(root, "giver"), "u1")
 	defer g.Close()
 	for i := 0; i < 50; i++ {
-		mustApply(t, g, 3, WriteReq{Op: OpIndex, ID: fmt.Sprintf("d%03d", i), Source: []byte(`{"w":"x"}`)})
+		mustApply(sess, t, g, 3, WriteReq{Op: OpIndex, ID: fmt.Sprintf("d%03d", i), Source: []byte(`{"w":"x"}`)})
 	}
 	oldSnap := filepath.Join(root, "old-snap")
-	oldImg, err := g.SnapshotDocs(oldSnap)
+	oldImg, err := g.SnapshotDocs(sess, oldSnap)
 	if err != nil {
 		t.Fatal(err)
 	}
 	oldView := filepath.Join(root, "old") // kept: End removes the snapshot
 	copyTree(t, oldSnap, oldView)
-	if err := oldImg.End(); err != nil {
+	if err := oldImg.End(sess); err != nil {
 		t.Fatal(err)
 	}
 	for i := 50; i < 80; i++ {
-		mustApply(t, g, 3, WriteReq{Op: OpIndex, ID: fmt.Sprintf("d%03d", i), Source: []byte(`{"w":"x"}`)})
+		mustApply(sess, t, g, 3, WriteReq{Op: OpIndex, ID: fmt.Sprintf("d%03d", i), Source: []byte(`{"w":"x"}`)})
 	}
 	newSnap := filepath.Join(root, "new-snap")
-	newImg, err := g.SnapshotDocs(newSnap)
+	newImg, err := g.SnapshotDocs(sess, newSnap)
 	if err != nil {
 		t.Fatal(err)
 	}
 	newView := filepath.Join(root, "new") // kept: End removes the snapshot
 	copyTree(t, newSnap, newView)
-	if err := newImg.End(); err != nil {
+	if err := newImg.End(sess); err != nil {
 		t.Fatal(err)
 	}
 	tk := diskShard(t, filepath.Join(root, "taker"), "u1")
@@ -719,7 +735,7 @@ func TestFileCopy_RefusesOlderImageOfSameTerm(t *testing.T) {
 			t.Fatal(err)
 		}
 		copyTree(t, view, staging)
-		_, err = tk.InstallDocStore(staging, term, lcp, want)
+		_, err = tk.InstallDocStore(sess, staging, term, lcp, want)
 		return err
 	}
 	if err := install(newView, 3, newImg.LCP, newImg.LCP); err != nil {
@@ -729,21 +745,21 @@ func TestFileCopy_RefusesOlderImageOfSameTerm(t *testing.T) {
 	if err := install(oldView, 3, oldImg.LCP, oldImg.LCP); err == nil {
 		t.Fatal("an older image of the same term was installed")
 	}
-	if n := len(docRecs(t, tk)); n != 80 || tk.Meta().LCP != newImg.LCP {
+	if n := len(docRecs(sess, t, tk)); n != 80 || tk.Meta().LCP != newImg.LCP {
 		t.Fatalf("taker regressed: %d docs, LCP %d", n, tk.Meta().LCP)
 	}
 	// an image other than the one the session announced: refused untouched
 	if err := install(newView, 4, newImg.LCP, newImg.LCP+7); err == nil {
 		t.Fatal("an image at the wrong LCP was installed")
 	}
-	if n := len(docRecs(t, tk)); n != 80 || tk.Meta().SyncedTerm != 3 {
+	if n := len(docRecs(sess, t, tk)); n != 80 || tk.Meta().SyncedTerm != 3 {
 		t.Fatalf("refused image changed the taker: %d docs, synced term %d", n, tk.Meta().SyncedTerm)
 	}
 	// an older image from a newer term is a legitimate resync
 	if err := install(oldView, 5, oldImg.LCP, oldImg.LCP); err != nil {
 		t.Fatalf("newer term: %v", err)
 	}
-	if n := len(docRecs(t, tk)); n != 50 {
+	if n := len(docRecs(sess, t, tk)); n != 50 {
 		t.Fatalf("after the newer-term image: %d docs", n)
 	}
 }
@@ -762,7 +778,9 @@ func (gateCopier) Self() NodeID { return "gate" }
 // files are still on their way, must not end that later copy: it would
 // install whatever of the image has arrived.
 func TestFileCopy_LateEndOfEarlierTryIsRefused(t *testing.T) {
-	h := newReplHarness(t, fastTiming())
+	sess := NewSession() // this goroutine's
+	defer sess.Close()
+	h := newReplHarness(sess, t, fastTiming())
 	sh := diskShard(t, filepath.Join(t.TempDir(), "taker"), "u1")
 	defer sh.Close()
 	r := NewReplica(ReplicaConfig{Key: sh.Key(), Self: "c", Shard: sh, Transport: h.net.Endpoint("taker"),
@@ -770,7 +788,7 @@ func TestFileCopy_LateEndOfEarlierTryIsRefused(t *testing.T) {
 	defer r.Close()
 	frame := func(req *ReplicateReq) (*ReplicateResp, error) {
 		req.Shard, req.Primary, req.Term = sh.Key(), "a", 3
-		return r.HandleReplicate(bg, req)
+		return r.HandleReplicate(sess, bg, req)
 	}
 	if _, err := frame(&ReplicateReq{Kind: KindFileBegin, File: "give-1"}); err != nil {
 		t.Fatal(err)
@@ -799,23 +817,25 @@ func TestFileCopy_LateEndOfEarlierTryIsRefused(t *testing.T) {
 // that it may have lost some of them. After a clean close it has not,
 // and neither has a store that syncs every commit.
 func TestShard_KnowsItMayHaveLostOps(t *testing.T) {
+	sess := NewSession() // this goroutine's
+	defer sess.Close()
 	root := t.TempDir()
 	for _, async := range []bool{true, false} {
 		dir := filepath.Join(root, fmt.Sprintf("live-%v", async))
 		sh := diskShard(t, dir, "u1")
-		sh.SetDurability(async, time.Hour)
+		sh.SetDurability(sess, async, time.Hour)
 		for i := 0; i < 5; i++ {
-			mustApply(t, sh, 3, WriteReq{Op: OpIndex, ID: fmt.Sprintf("d%d", i), Source: []byte(`{"w":"x"}`)})
+			mustApply(sess, t, sh, 3, WriteReq{Op: OpIndex, ID: fmt.Sprintf("d%d", i), Source: []byte(`{"w":"x"}`)})
 		}
 		// the store as a crash now leaves it: its files, never closed
 		snap := filepath.Join(root, fmt.Sprintf("snap-%v", async))
-		img, err := sh.SnapshotDocs(snap)
+		img, err := sh.SnapshotDocs(sess, snap)
 		if err != nil {
 			t.Fatal(err)
 		}
 		crashed := filepath.Join(root, fmt.Sprintf("crashed-%v", async))
 		copyTree(t, snap, filepath.Join(crashed, filepath.Base(sh.docsDir())))
-		if err := img.End(); err != nil {
+		if err := img.End(sess); err != nil {
 			t.Fatal(err)
 		}
 		if err := sh.Close(); err != nil {

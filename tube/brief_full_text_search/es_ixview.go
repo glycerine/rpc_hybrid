@@ -190,9 +190,9 @@ func pitViewOf(n *Node, lr *localReplica, id string) (*esIxView, func(), error) 
 
 // asOfPit is the document id as of the view's PIT, decoded (nil if it
 // was absent then).
-func (v *esIxView) asOfPit(id string) (*DocRec, map[string]any) {
+func (v *esIxView) asOfPit(sess *Session, id string) (*DocRec, map[string]any) {
 	if v.before == nil && v.err == nil {
-		v.before, v.err = v.pit.changedSince(v.sh)
+		v.before, v.err = v.pit.changedSince(sess, v.sh)
 	}
 	if v.err != nil {
 		return nil, nil
@@ -203,7 +203,7 @@ func (v *esIxView) asOfPit(id string) (*DocRec, map[string]any) {
 		}
 		return d, v.sh.decodedOf(d)
 	}
-	rec, src, err := v.sh.cachedDoc(id)
+	rec, src, err := v.sh.cachedDoc(sess, id)
 	if err != nil {
 		v.err = err
 		return nil, nil
@@ -213,11 +213,11 @@ func (v *esIxView) asOfPit(id string) (*DocRec, map[string]any) {
 
 // allRecs is every document of the view, in id order: as of its PIT, if
 // it has one.
-func (v *esIxView) allRecs() ([]DocRec, error) {
+func (v *esIxView) allRecs(sess *Session) ([]DocRec, error) {
 	if v.pit != nil {
-		return v.pit.docs(v.sh)
+		return v.pit.docs(sess, v.sh)
 	}
-	return shardDocs(v.sh)
+	return shardDocs(sess, v.sh)
 }
 
 // rank sets each doc's ord (docs in id order) to its position among the
@@ -554,7 +554,7 @@ func has32(l []int32, x int32) bool {
 // candDocs reads the candidates' documents (bleve document numbers,
 // ascending), decoded (sourceCache), in id order: a document deleted
 // since the view is left out.
-func (v *esIxView) candDocs(index string, cand []int32) []*esDoc {
+func (v *esIxView) candDocs(sess *Session, index string, cand []int32) []*esDoc {
 	type idNum struct {
 		id  string
 		num int32
@@ -573,10 +573,10 @@ func (v *esIxView) candDocs(index string, cand []int32) []*esDoc {
 		var rec *DocRec
 		var src map[string]any
 		if v.pit != nil {
-			rec, src = v.asOfPit(x.id)
+			rec, src = v.asOfPit(sess, x.id)
 		} else {
 			var err error
-			if rec, src, err = v.sh.cachedDoc(x.id); err != nil {
+			if rec, src, err = v.sh.cachedDoc(sess, x.id); err != nil {
 				rec = nil
 			}
 		}
@@ -598,8 +598,8 @@ func index_id(n uint64) index.IndexInternalID { return index.NewIndexInternalID(
 // allDocs reads every document of the shard, in id order, decoded: have
 // (candidates already read) are used in place of their own, their ord
 // becoming their position among all.
-func (v *esIxView) allDocs(index string, have []*esDoc) []*esDoc {
-	recs, err := v.allRecs()
+func (v *esIxView) allDocs(sess *Session, index string, have []*esDoc) []*esDoc {
+	recs, err := v.allRecs(sess)
 	if err != nil {
 		v.err = err
 		return nil
@@ -656,23 +656,23 @@ func (c *esCompiled) needsPos() (pos, all bool) {
 // evalView runs a compiled request over a view: only the candidates its
 // postings allow are read and evaluated (not in a DFS gather pass, which
 // must see every term the query names).
-func (c *esCompiled) evalView(index string, v *esIxView, shardIx int) []scoredDoc {
+func (c *esCompiled) evalView(sess *Session, index string, v *esIxView, shardIx int) []scoredDoc {
 	c.env.ix = v
 	pos, all := c.needsPos()
 	if !c.env.gather && !all && v.r != nil {
 		if cand, ok := candsOf(c.query, c.env); ok {
-			sub := v.candDocs(index, cand)
+			sub := v.candDocs(sess, index, cand)
 			if pos && !v.rank(sub) {
-				docs := v.allDocs(index, nil)
+				docs := v.allDocs(sess, index, nil)
 				docsExamined.Add(int64(len(docs)))
 				return c.evalOn(docs, shardIx)
 			}
 			docsExamined.Add(int64(len(sub)))
-			c.env.useDocsLazy(v.n, func() []*esDoc { return v.allDocs(index, sub) })
+			c.env.useDocsLazy(v.n, func() []*esDoc { return v.allDocs(sess, index, sub) })
 			return c.evalOn1(sub, shardIx)
 		}
 	}
-	docs := v.allDocs(index, nil)
+	docs := v.allDocs(sess, index, nil)
 	docsExamined.Add(int64(len(docs)))
 	return c.evalOn(docs, shardIx)
 }

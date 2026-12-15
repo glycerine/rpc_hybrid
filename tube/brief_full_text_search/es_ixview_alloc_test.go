@@ -12,7 +12,9 @@ import (
 // bleve view allocates per candidate, not per document of the shard:
 // only the candidates' sources are read and decoded.
 func TestES_ShardSearchAllocs(t *testing.T) {
-	s := allocTestShard(t)
+	sess := NewSession() // this goroutine's
+	defer sess.Close()
+	s := allocTestShard(sess, t)
 	defer s.Close()
 	q := []byte(`{"bool":{"must":[{"match":{"body":"fox river"}}],"filter":[{"term":{"tag":"b"}}]}}`)
 	var hits int
@@ -23,7 +25,7 @@ func TestES_ShardSearchAllocs(t *testing.T) {
 		a := testing.AllocsPerRun(5, func() {
 			v, release, _ := ixViewOf(context.Background(), s, []byte(corpusMapping))
 			c, _ := compileFor([]byte(corpusMapping), q, nil, nil, 0)
-			hits = len(c.evalView("c", v, 0))
+			hits = len(c.evalView(sess, "c", v, 0))
 			release()
 		})
 		if allocs < 0 || a < allocs {
@@ -49,7 +51,9 @@ func TestES_ShardSearchAllocs(t *testing.T) {
 // reading and decoding the candidates' sources, which the corpus once
 // kept decoded at several times the shard's size).
 func TestES_ShardSearchBytes(t *testing.T) {
-	s := allocTestShard(t)
+	sess := NewSession() // this goroutine's
+	defer sess.Close()
+	s := allocTestShard(sess, t)
 	defer s.Close()
 	q := []byte(`{"bool":{"must":[{"match":{"body":"fox river"}}],"filter":[{"term":{"tag":"b"}}]}}`)
 	var made, lazy bool
@@ -57,7 +61,7 @@ func TestES_ShardSearchBytes(t *testing.T) {
 		v, release, _ := ixViewOf(context.Background(), s, []byte(corpusMapping))
 		defer release()
 		c, _ := compileFor([]byte(corpusMapping), q, nil, nil, 0)
-		n := len(c.evalView("c", v, 0))
+		n := len(c.evalView(sess, "c", v, 0))
 		made, lazy = c.env.stats.docs != nil, c.env.stats.lazy != nil
 		return n
 	}
@@ -82,7 +86,7 @@ func TestES_ShardSearchBytes(t *testing.T) {
 	t.Logf("%d bytes allocated a search", best)
 }
 
-func allocTestShard(t *testing.T) *Shard {
+func allocTestShard(sess *Session, t *testing.T) *Shard {
 	s := esTestShard(t, corpusMapping)
 	r := rand.New(rand.NewSource(1))
 	for k := 0; k < 50; k++ {
@@ -92,7 +96,7 @@ func allocTestShard(t *testing.T) *Shard {
 			w.ID = fmt.Sprintf("d%05d", k*100+i)
 			reqs = append(reqs, w)
 		}
-		if _, _, err := s.ApplyPrimary(1, reqs); err != nil {
+		if _, _, err := s.ApplyPrimary(sess, 1, reqs); err != nil {
 			t.Fatal(err)
 		}
 	}

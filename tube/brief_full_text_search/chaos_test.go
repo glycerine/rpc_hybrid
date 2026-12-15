@@ -125,6 +125,8 @@ func chaosSecs() time.Duration {
 }
 
 func TestChaos_NoAckedWriteLost(t *testing.T) {
+	sess := NewSession() // this goroutine's
+	defer sess.Close()
 	if testing.Short() {
 		t.Skip("chaos test drive; skipped with -short")
 	}
@@ -365,12 +367,12 @@ func TestChaos_NoAckedWriteLost(t *testing.T) {
 				}
 				time.Sleep(20 * time.Millisecond)
 			}
-			want := docRecs(t, c.node(cfg.Primary).local(sk).sh)
+			want := docRecs(sess, t, c.node(cfg.Primary).local(sk).sh)
 			for _, m := range cfg.InSync {
 				if m == cfg.Primary {
 					continue
 				}
-				got := docRecs(t, c.node(m).local(sk).sh)
+				got := docRecs(sess, t, c.node(m).local(sk).sh)
 				if len(got) != len(want) {
 					t.Fatalf("%s: replica %s has %d docs, primary %s %d", key, m, len(got), cfg.Primary, len(want))
 				}

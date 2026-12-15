@@ -69,6 +69,8 @@ var corpusQueries = []string{
 // BenchmarkES_ShardSearch: a scored match query over a 5000-doc replica,
 // as the shard phase runs it per request: over bleve, and the full scan.
 func BenchmarkES_ShardSearch(b *testing.B) {
+	sess := NewSession() // this goroutine's
+	defer sess.Close()
 	s := esTestShard(b, corpusMapping)
 	defer s.Close()
 	r := rand.New(rand.NewSource(1))
@@ -79,22 +81,26 @@ func BenchmarkES_ShardSearch(b *testing.B) {
 			w.ID = fmt.Sprintf("d%05d", k*100+i)
 			reqs = append(reqs, w)
 		}
-		if _, _, err := s.ApplyPrimary(1, reqs); err != nil {
+		if _, _, err := s.ApplyPrimary(sess, 1, reqs); err != nil {
 			b.Fatal(err)
 		}
 	}
 	q := []byte(`{"bool":{"must":[{"match":{"body":"fox river"}}],"filter":[{"term":{"tag":"b"}}]}}`)
 	b.Run("bleve", func(b *testing.B) {
+		sess := NewSession() // this goroutine's
+		defer sess.Close()
 		for i := 0; i < b.N; i++ {
 			v, release, _ := ixViewOf(context.Background(), s, []byte(corpusMapping))
 			c, _ := compileFor([]byte(corpusMapping), q, nil, nil, 0)
-			c.evalView("c", v, 0)
+			c.evalView(sess, "c", v, 0)
 			release()
 		}
 	})
 	b.Run("fullscan", func(b *testing.B) {
+		sess := NewSession() // this goroutine's
+		defer sess.Close()
 		for i := 0; i < b.N; i++ {
-			recs, _ := shardDocs(s)
+			recs, _ := shardDocs(sess, s)
 			c, _ := compileFor([]byte(corpusMapping), q, nil, nil, 0)
 			c.evalDocs("c", recs, 0)
 		}

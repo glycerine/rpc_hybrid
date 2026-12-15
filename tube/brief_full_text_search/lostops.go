@@ -54,6 +54,8 @@ func (r *Replica) lostLocked() {
 // leave takes this replica, which may have lost ops, out of the in-sync
 // set of the record.
 func (r *Replica) leave() {
+	sess := NewSession() // this goroutine's
+	defer sess.Close()
 	defer r.wg.Done()
 	for {
 		r.mu.Lock()
@@ -89,7 +91,7 @@ func (r *Replica) leave() {
 		cancel()
 		switch {
 		case err == nil:
-			r.SetConfig(nw, members)
+			r.SetConfig(sess, nw, members)
 		case errors.Is(err, ErrNoChange) && alone:
 			// no other replica is in sync: none holds what this one lacks
 			log.Printf("brief: shard %v on %s: restarted without its last unsynced commits, and no other replica is in sync: "+
@@ -99,7 +101,7 @@ func (r *Replica) leave() {
 			r.rc.Shard.FoundOps()
 			cfg := r.cfg
 			r.mu.Unlock()
-			r.SetConfig(cfg, members)
+			r.SetConfig(sess, cfg, members)
 			return
 		default:
 			r.rc.Env.RequestRefresh()

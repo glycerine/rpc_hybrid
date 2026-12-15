@@ -41,13 +41,23 @@ type testEnv struct {
 
 func (e *testEnv) Node(id NodeID) (NodeInfo, bool) { return NodeInfo{ID: id}, true }
 func (e *testEnv) LeaseValid() bool                { return e.leaseOK.Load() }
-func (e *testEnv) RequestRefresh()                 { go e.h.push(e.self) }
+func (e *testEnv) RequestRefresh() {
+	go func() {
+		sess := NewSession() // this goroutine's
+		defer sess.Close()
+		e.h.push(sess, e.self)
+	}()
+}
 func (e *testEnv) UpdateShardCfg(ctx context.Context, key ShardKey, mutate func(*ShardCfg) (*ShardCfg, error)) (*ShardCfg, error) {
 	rec, err := e.h.updateCfg(ctx, mutate)
 	if err != nil {
 		return nil, err
 	}
-	go e.h.propagate()
+	go func() {
+		sess := NewSession() // this goroutine's
+		defer sess.Close()
+		e.h.propagate(sess)
+	}()
 	if e.loseReply.Load() {
 		return nil, context.DeadlineExceeded
 	}
@@ -59,7 +69,7 @@ func fastTiming() Timing {
 		MaxBatchOps: 500, MaxFrameOps: 100, MaxFrameBytes: 1 << 20, MaxRetainOps: 1 << 30, CopyPageBytes: 1 << 16}
 }
 
-func newReplHarness(t *testing.T, timing Timing) *replHarness {
+func newReplHarness(sess *Session, t *testing.T, timing Timing) *replHarness {
 	h := &replHarness{t: t, net: NewMemNetwork(), cp: NewMemControlPlane(), key: ShardKey{"idx", 0},
 		nodes: []NodeID{"a", "b", "c"}, reps: map[NodeID]*Replica{}, shards: map[NodeID]*Shard{},
 		envs: map[NodeID]*testEnv{}, stale: map[NodeID]bool{}, timing: timing}
@@ -69,31 +79,31 @@ func newReplHarness(t *testing.T, timing Timing) *replHarness {
 		t.Fatal(err)
 	}
 	for _, n := range h.nodes {
-		h.start(n)
+		h.start(sess, n)
 	}
-	h.propagate()
+	h.propagate(sess)
 	t.Cleanup(h.close)
 	return h
 }
 
-func (h *replHarness) start(n NodeID) {
+func (h *replHarness) start(sess *Session, n NodeID) {
 	sh, err := OpenShard(ShardConfig{Key: h.key, UUID: "u", KeepOps: 2})
 	if err != nil {
 		h.t.Fatal(err)
 	}
-	h.startWith(n, sh)
+	h.startWith(sess, n, sh)
 }
 
 // crashLosing restarts n as after a crash, under async durability, that
 // lost its store's commits above keep: with a store that holds the ops
 // through keep, and that was not closed cleanly.
-func (h *replHarness) crashLosing(n NodeID, keep uint64) {
+func (h *replHarness) crashLosing(sess *Session, n NodeID, keep uint64) {
 	h.t.Helper()
 	h.mu.Lock()
 	r, old := h.reps[n], h.shards[n]
 	h.mu.Unlock()
 	m := old.Meta()
-	ops, err := old.OpsFrom(1, int(keep), 1<<62)
+	ops, err := old.OpsFrom(sess, 1, int(keep), 1<<62)
 	if err != nil || uint64(len(ops)) != keep {
 		h.t.Fatalf("crashLosing: %d ops, %v", len(ops), err)
 	}
@@ -103,25 +113,27 @@ func (h *replHarness) crashLosing(n NodeID, keep uint64) {
 	if err != nil {
 		h.t.Fatal(err)
 	}
-	if err := sh.Resync(m.KnownTerm, 1, ops, keep); err != nil {
+	if err := sh.Resync(sess, m.KnownTerm, 1, ops, keep); err != nil {
 		h.t.Fatal(err)
 	}
 	sh.lostOps.Store(true)
-	h.startWith(n, sh)
-	h.push(n)
+	h.startWith(sess, n, sh)
+	h.push(sess, n)
 }
 
-func (h *replHarness) startWith(n NodeID, sh *Shard) {
+func (h *replHarness) startWith(sess *Session, n NodeID, sh *Shard) {
 	env := &testEnv{h: h, self: n}
 	env.leaseOK.Store(true)
 	tr := h.net.Endpoint(n)
 	r := NewReplica(ReplicaConfig{Key: h.key, Self: n, Shard: sh, Transport: tr, Env: env, Timing: h.timing})
 	tr.Serve(func(ctx context.Context, from NodeID, method string, req []byte) ([]byte, error) {
+		sess := NewSession() // the serving goroutine's
+		defer sess.Close()
 		var q ReplicateReq
 		if err := decode(req, &q); err != nil {
 			return nil, err
 		}
-		resp, err := r.HandleReplicate(ctx, &q)
+		resp, err := r.HandleReplicate(sess, ctx, &q)
 		if err != nil {
 			return nil, err
 		}
@@ -171,14 +183,14 @@ func (h *replHarness) updateCfg(ctx context.Context, mutate func(*ShardCfg) (*Sh
 }
 
 // controller-style config change, applied directly to the record.
-func (h *replHarness) setCfg(f func(c *ShardCfg) *ShardCfg) {
+func (h *replHarness) setCfg(sess *Session, f func(c *ShardCfg) *ShardCfg) {
 	if _, err := h.updateCfg(bg, func(c *ShardCfg) (*ShardCfg, error) { return f(c), nil }); err != nil {
 		h.t.Fatal(err)
 	}
-	h.propagate()
+	h.propagate(sess)
 }
 
-func (h *replHarness) push(n NodeID) {
+func (h *replHarness) push(sess *Session, n NodeID) {
 	cs, err := func() (*CopysetRec, error) {
 		var cs CopysetRec
 		_, err := GetRecord(bg, h.cp, TableCopysets, "cs1", &cs)
@@ -191,13 +203,13 @@ func (h *replHarness) push(n NodeID) {
 	r, stale := h.reps[n], h.stale[n]
 	h.mu.Unlock()
 	if r != nil && !stale {
-		r.SetConfig(cs.Shards[h.key.String()], cs.Members)
+		r.SetConfig(sess, cs.Shards[h.key.String()], cs.Members)
 	}
 }
 
-func (h *replHarness) propagate() {
+func (h *replHarness) propagate(sess *Session) {
 	for _, n := range h.nodes {
-		h.push(n)
+		h.push(sess, n)
 	}
 }
 
@@ -231,8 +243,8 @@ func (h *replHarness) mustWrite(n NodeID, reqs ...WriteReq) []WriteResult {
 	return res
 }
 
-func (h *replHarness) has(n NodeID, id string) bool {
-	d, err := h.shards[n].Get(id)
+func (h *replHarness) has(sess *Session, n NodeID, id string) bool {
+	d, err := h.shards[n].Get(sess, id)
 	return err == nil && d != nil
 }
 
@@ -250,14 +262,16 @@ func eventually(t *testing.T, what string, f func() bool) {
 
 // An acknowledged write is on every in-sync replica when the ack arrives.
 func TestReplication_AckedWriteIsOnAllInSync(t *testing.T) {
-	h := newReplHarness(t, fastTiming())
+	sess := NewSession() // this goroutine's
+	defer sess.Close()
+	h := newReplHarness(sess, t, fastTiming())
 	for i := 0; i < 10; i++ {
 		res := h.mustWrite("a", idx(fmt.Sprintf("d%d", i), "w", "x"))
 		if res[0].Status != 201 {
 			t.Fatalf("%+v", res)
 		}
 		for _, n := range h.nodes {
-			if !h.has(n, fmt.Sprintf("d%d", i)) {
+			if !h.has(sess, n, fmt.Sprintf("d%d", i)) {
 				t.Fatalf("acked d%d missing on %s", i, n)
 			}
 		}
@@ -269,7 +283,9 @@ func TestReplication_AckedWriteIsOnAllInSync(t *testing.T) {
 }
 
 func TestReplication_BackupsAreNotPrimaries(t *testing.T) {
-	h := newReplHarness(t, fastTiming())
+	sess := NewSession() // this goroutine's
+	defer sess.Close()
+	h := newReplHarness(sess, t, fastTiming())
 	_, err := h.write("b", time.Second, idx("x"))
 	var np ErrNotPrimary
 	if !errors.As(err, &np) || np.Primary != "a" {
@@ -280,7 +296,9 @@ func TestReplication_BackupsAreNotPrimaries(t *testing.T) {
 // A silent backup is dropped from the in-sync set (by CAS, term+1) and
 // writes continue on the rest.
 func TestReplication_SlowBackupIsShrunkThenWritesContinue(t *testing.T) {
-	h := newReplHarness(t, fastTiming())
+	sess := NewSession() // this goroutine's
+	defer sess.Close()
+	h := newReplHarness(sess, t, fastTiming())
 	h.mustWrite("a", idx("before"))
 	h.net.Partition("a", "c")
 	t0 := time.Now()
@@ -292,7 +310,7 @@ func TestReplication_SlowBackupIsShrunkThenWritesContinue(t *testing.T) {
 	if cfg.Term != 2 || strings.Join(cfg.InSync, ",") != "a,b" {
 		t.Fatalf("cfg %+v", cfg)
 	}
-	if !h.has("b", "during") || h.has("c", "during") {
+	if !h.has(sess, "b", "during") || h.has(sess, "c", "during") {
 		t.Fatal("placement of the write")
 	}
 	// later writes are fast
@@ -306,7 +324,9 @@ func TestReplication_SlowBackupIsShrunkThenWritesContinue(t *testing.T) {
 // The PacificA rule: without a successful CAS removing the silent backup,
 // nothing is acknowledged.
 func TestReplication_ShrinkCASMustSucceedBeforeAck(t *testing.T) {
-	h := newReplHarness(t, fastTiming())
+	sess := NewSession() // this goroutine's
+	defer sess.Close()
+	h := newReplHarness(sess, t, fastTiming())
 	h.mustWrite("a", idx("before"))
 	h.net.Partition("a", "c")
 	h.cp.SetDown(true)
@@ -323,69 +343,75 @@ func TestReplication_ShrinkCASMustSucceedBeforeAck(t *testing.T) {
 // A deposed primary (stale view) cannot get a write acknowledged: the
 // backups know the newer term and reject its frames.
 func TestReplication_StalePrimaryIsFenced(t *testing.T) {
-	h := newReplHarness(t, fastTiming())
+	sess := NewSession() // this goroutine's
+	defer sess.Close()
+	h := newReplHarness(sess, t, fastTiming())
 	h.mustWrite("a", idx("x"))
 	h.setStale("a", true) // a never hears about the failover
-	h.setCfg(func(c *ShardCfg) *ShardCfg { n, _ := c.WithPrimary("b"); return n })
+	h.setCfg(sess, func(c *ShardCfg) *ShardCfg { n, _ := c.WithPrimary("b"); return n })
 	eventually(t, "b,c know term 2", func() bool {
 		return h.shards["b"].Meta().KnownTerm == 2 && h.shards["c"].Meta().KnownTerm == 2
 	})
 	if _, err := h.write("a", 500*time.Millisecond, idx("from-stale")); err == nil {
 		t.Fatal("stale primary got an ack")
 	}
-	if h.has("b", "from-stale") || h.has("c", "from-stale") {
+	if h.has(sess, "b", "from-stale") || h.has(sess, "c", "from-stale") {
 		t.Fatal("stale write reached a backup")
 	}
 	h.mustWrite("b", idx("from-new"))
 	// a learns the new config and steps down
 	h.setStale("a", false)
-	h.push("a")
+	h.push(sess, "a")
 	_, err := h.write("a", time.Second, idx("again"))
 	var np ErrNotPrimary
 	if !errors.As(err, &np) {
 		t.Fatalf("want not primary, got %v", err)
 	}
-	eventually(t, "a gets the new primary's write", func() bool { return h.has("a", "from-new") })
+	eventually(t, "a gets the new primary's write", func() bool { return h.has(sess, "a", "from-new") })
 }
 
 // Replays the TLA+ counterexample of the naive resync: write acked by all,
 // primary shrinks (new term), the remaining backup resyncs, the primary
 // dies, the backup is promoted: the acked write survives.
 func TestReplication_FailoverKeepsAckedWrites(t *testing.T) {
-	h := newReplHarness(t, fastTiming())
+	sess := NewSession() // this goroutine's
+	defer sess.Close()
+	h := newReplHarness(sess, t, fastTiming())
 	h.mustWrite("a", idx("acked1"), idx("acked2"))
 	h.net.Partition("a", "c")
 	h.mustWrite("a", idx("acked3")) // shrinks c out: term 2, b resyncs
 	h.crash("a")
-	h.setCfg(func(c *ShardCfg) *ShardCfg { n, _ := c.WithPrimary("b"); return n })
+	h.setCfg(sess, func(c *ShardCfg) *ShardCfg { n, _ := c.WithPrimary("b"); return n })
 	h.mustWrite("b", idx("acked4"))
 	for _, id := range []string{"acked1", "acked2", "acked3", "acked4"} {
-		if !h.has("b", id) {
+		if !h.has(sess, "b", id) {
 			t.Fatalf("lost %s on new primary", id)
 		}
 	}
 	// c rejoins (it was partitioned only from a) and catches up
-	eventually(t, "c catches up and joins", func() bool { return h.cfg().IsInSync("c") && h.has("c", "acked4") })
+	eventually(t, "c catches up and joins", func() bool { return h.cfg().IsInSync("c") && h.has(sess, "c", "acked4") })
 }
 
 // An unacknowledged suffix on a backup is rolled back when a new primary
 // that lacks it takes over.
 func TestReplication_BackupWithUnackedSuffixIsRolledBack(t *testing.T) {
+	sess := NewSession() // this goroutine's
+	defer sess.Close()
 	timing := fastTiming()
 	timing.ReplicaTimeout = 2 * time.Second // never shrink in this test
-	h := newReplHarness(t, timing)
+	h := newReplHarness(sess, t, timing)
 	h.mustWrite("a", idx("base"))
 	h.net.Partition("a", "b")
 	if _, err := h.write("a", 100*time.Millisecond, idx("unacked", "w", "ghost")); err == nil {
 		t.Fatal("should not be acked without b")
 	}
-	eventually(t, "c got the unacked op", func() bool { return h.has("c", "unacked") })
+	eventually(t, "c got the unacked op", func() bool { return h.has(sess, "c", "unacked") })
 	h.crash("a")
 	h.net.Heal()
 	h.net.Down("a")
-	h.setCfg(func(c *ShardCfg) *ShardCfg { n, _ := c.WithPrimary("b"); return n })
+	h.setCfg(sess, func(c *ShardCfg) *ShardCfg { n, _ := c.WithPrimary("b"); return n })
 	h.mustWrite("b", idx("new"))
-	eventually(t, "c rolled back and caught up", func() bool { return !h.has("c", "unacked") && h.has("c", "new") })
+	eventually(t, "c rolled back and caught up", func() bool { return !h.has(sess, "c", "unacked") && h.has(sess, "c", "new") })
 	if h.shards["c"].Meta().LCP != h.shards["b"].Meta().LCP {
 		t.Fatal("c and b differ")
 	}
@@ -394,7 +420,9 @@ func TestReplication_BackupWithUnackedSuffixIsRolledBack(t *testing.T) {
 // A backup that was cut off catches up from the op log and is re-admitted
 // to the in-sync set.
 func TestReplication_LaggingBackupCatchesUpFromOplogAndJoins(t *testing.T) {
-	h := newReplHarness(t, fastTiming())
+	sess := NewSession() // this goroutine's
+	defer sess.Close()
+	h := newReplHarness(sess, t, fastTiming())
 	h.net.Partition("a", "c")
 	for i := 0; i < 20; i++ {
 		h.mustWrite("a", idx(fmt.Sprintf("d%d", i)))
@@ -404,7 +432,7 @@ func TestReplication_LaggingBackupCatchesUpFromOplogAndJoins(t *testing.T) {
 	}
 	h.net.Heal()
 	eventually(t, "c rejoins", func() bool { return h.cfg().IsInSync("c") })
-	if !h.has("c", "d19") {
+	if !h.has(sess, "c", "d19") {
 		t.Fatal("c joined without the data")
 	}
 	if h.shards["c"].Meta().OplogLow != 1 {
@@ -414,9 +442,11 @@ func TestReplication_LaggingBackupCatchesUpFromOplogAndJoins(t *testing.T) {
 
 // A backup too far behind the retained op log gets a full copy, then joins.
 func TestReplication_FarBehindBackupDoesFullCopyThenJoins(t *testing.T) {
+	sess := NewSession() // this goroutine's
+	defer sess.Close()
 	timing := fastTiming()
 	timing.MaxRetainOps = 5
-	h := newReplHarness(t, timing)
+	h := newReplHarness(sess, t, timing)
 	h.mustWrite("a", idx("old"))
 	h.net.Partition("a", "c")
 	for i := 0; i < 40; i++ {
@@ -428,19 +458,21 @@ func TestReplication_FarBehindBackupDoesFullCopyThenJoins(t *testing.T) {
 	h.net.Heal()
 	eventually(t, "c rejoins after full copy", func() bool { return h.cfg().IsInSync("c") })
 	m := h.shards["c"].Meta()
-	if m.OplogLow <= 1 || !h.has("c", "d39") || h.has("c", "old") {
+	if m.OplogLow <= 1 || !h.has(sess, "c", "d39") || h.has(sess, "c", "old") {
 		t.Fatalf("full copy result wrong: %+v", m)
 	}
 	// and it keeps up afterwards
 	h.mustWrite("a", idx("post"))
-	if !h.has("c", "post") {
+	if !h.has(sess, "c", "post") {
 		t.Fatal("c not receiving after join")
 	}
 }
 
 // A primary whose membership lease lapsed stops acknowledging.
 func TestReplication_LeaseExpiredPrimaryStopsAcking(t *testing.T) {
-	h := newReplHarness(t, fastTiming())
+	sess := NewSession() // this goroutine's
+	defer sess.Close()
+	h := newReplHarness(sess, t, fastTiming())
 	h.mustWrite("a", idx("x"))
 	h.envs["a"].leaseOK.Store(false)
 	_, err := h.write("a", time.Second, idx("y"))
@@ -448,7 +480,7 @@ func TestReplication_LeaseExpiredPrimaryStopsAcking(t *testing.T) {
 	if !errors.As(err, &np) {
 		t.Fatalf("want not primary, got %v", err)
 	}
-	if h.has("a", "y") {
+	if h.has(sess, "a", "y") {
 		t.Fatal("fenced primary applied a write")
 	}
 	h.envs["a"].leaseOK.Store(true)
@@ -457,7 +489,9 @@ func TestReplication_LeaseExpiredPrimaryStopsAcking(t *testing.T) {
 
 // Group commit: concurrent writers share batches.
 func TestReplication_ConcurrentWritersAllAcked(t *testing.T) {
-	h := newReplHarness(t, fastTiming())
+	sess := NewSession() // this goroutine's
+	defer sess.Close()
+	h := newReplHarness(sess, t, fastTiming())
 	var wg sync.WaitGroup
 	errs := make(chan error, 50)
 	for i := 0; i < 50; i++ {
@@ -482,7 +516,9 @@ func TestReplication_ConcurrentWritersAllAcked(t *testing.T) {
 }
 
 func TestReplication_StatusReportsRoleAndMatches(t *testing.T) {
-	h := newReplHarness(t, fastTiming())
+	sess := NewSession() // this goroutine's
+	defer sess.Close()
+	h := newReplHarness(sess, t, fastTiming())
 	h.mustWrite("a", idx("x"))
 	st := h.reps["a"].Status()
 	if st.Role != "primary" || st.Term != 1 || st.LCP != 1 || !slices.Contains(st.InSync, "c") {

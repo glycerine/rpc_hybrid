@@ -792,7 +792,9 @@ func dstReadYourWrites(cl *dstClient, n *Node, val string) {
 // an old value re-applied over newer acknowledged writes. Such a failure
 // must report an unknown outcome that the coordinator does not retry.
 func TestDST_AppliedUncommittedWriteIsNotRetried(t *testing.T) {
-	h := newReplHarness(t, fastTiming())
+	sess := NewSession() // this goroutine's
+	defer sess.Close()
+	h := newReplHarness(sess, t, fastTiming())
 	h.mustWrite("a", WriteReq{Op: OpIndex, ID: "x", Source: []byte(`{"v":1}`)})
 	h.net.Partition("a", "b")
 	h.net.Partition("a", "c")
@@ -802,7 +804,7 @@ func TestDST_AppliedUncommittedWriteIsNotRetried(t *testing.T) {
 		errc <- err
 	}()
 	eventually(t, "the write applied on the primary", func() bool {
-		d, _ := h.shards["a"].Get("x")
+		d, _ := h.shards["a"].Get(sess, "x")
 		return d != nil && d.Version == 2
 	})
 	h.envs["a"].leaseOK.Store(false) // deposed while waiting for b and c
@@ -862,13 +864,15 @@ func TestDST_DeposedPrimaryRefusesRealtimeGet(t *testing.T) {
 // replicating it: a later get through the new primary saw the old value
 // (dirty read). A realtime get must see only committed writes.
 func TestDST_RealtimeGetSeesOnlyCommittedWrites(t *testing.T) {
-	h := newReplHarness(t, fastTiming())
+	sess := NewSession() // this goroutine's
+	defer sess.Close()
+	h := newReplHarness(sess, t, fastTiming())
 	h.mustWrite("a", WriteReq{Op: OpIndex, ID: "x", Source: []byte(`{"v":1}`)})
 	h.net.Partition("a", "b")
 	h.net.Partition("a", "c")
 	go h.write("a", 5*time.Second, WriteReq{Op: OpIndex, ID: "x", Source: []byte(`{"v":2}`)})
 	eventually(t, "the write applied on the primary", func() bool {
-		d, _ := h.shards["a"].Get("x")
+		d, _ := h.shards["a"].Get(sess, "x")
 		return d != nil && d.Version == 2
 	})
 	// the get waits for the write to commit; the primary is deposed first
@@ -878,10 +882,12 @@ func TestDST_RealtimeGetSeesOnlyCommittedWrites(t *testing.T) {
 	}
 	gc := make(chan got, 1)
 	go func() {
+		sess := NewSession() // this goroutine's
+		defer sess.Close()
 		ctx, cancel := context.WithTimeout(bg, 5*time.Second)
 		defer cancel()
 		var g got
-		g.err = h.reps["a"].ReadCommitted(ctx, func() { g.d, g.err = h.shards["a"].Get("x") })
+		g.err = h.reps["a"].ReadCommitted(ctx, func(sess *Session) { g.d, g.err = h.shards["a"].Get(sess, "x") })
 		gc <- g
 	}()
 	time.Sleep(50 * time.Millisecond)

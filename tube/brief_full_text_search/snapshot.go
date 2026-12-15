@@ -78,7 +78,7 @@ func sweepSnapSessions() {
 	}
 }
 
-func handleSnapShard(ctx context.Context, n *Node, from NodeID, req []byte) ([]byte, error) {
+func handleSnapShard(ctx context.Context, sess *Session, n *Node, from NodeID, req []byte) ([]byte, error) {
 	var q SnapShardRPC
 	if err := decode(req, &q); err != nil {
 		return nil, err
@@ -119,7 +119,7 @@ func handleSnapShard(ctx context.Context, n *Node, from NodeID, req []byte) ([]b
 		if s == nil || s.n != n || s.key != q.Shard {
 			return nil, errSnapSessionLost
 		}
-		resp, err := snapPage(lr, s, q.After, q.MaxBytes)
+		resp, err := snapPage(sess, lr, s, q.After, q.MaxBytes)
 		if err != nil {
 			return nil, err
 		}
@@ -141,11 +141,11 @@ func handleSnapShard(ctx context.Context, n *Node, from NodeID, req []byte) ([]b
 // the current docs, THEN the ops above S (TLA+ BriefSnapshot: reading the
 // ops first is the OpsBeforePage bug). In the page's id range, a doc an op
 // above S touched is replaced by the before-image of its earliest such op.
-func snapPage(lr *localReplica, s *snapSession, after string, maxBytes int) (*SnapShardResp, error) {
+func snapPage(sess *Session, lr *localReplica, s *snapSession, after string, maxBytes int) (*SnapShardResp, error) {
 	if maxBytes <= 0 {
 		maxBytes = 4 << 20
 	}
-	docs, more, err := lr.sh.DocPage(after, maxBytes)
+	docs, more, err := lr.sh.DocPage(sess, after, maxBytes)
 	if err != nil {
 		return nil, err
 	}
@@ -156,7 +156,7 @@ func snapPage(lr *localReplica, s *snapSession, after string, maxBytes int) (*Sn
 	touched := map[string]bool{}
 	from := s.seq + 1
 	for {
-		ops, err := lr.sh.OpsFrom(from, 4096, 8<<20)
+		ops, err := lr.sh.OpsFrom(sess, from, 4096, 8<<20)
 		if errors.Is(err, ErrOpsTruncated) {
 			if lr.sh.Meta().LCP < from {
 				break

@@ -11,6 +11,8 @@ import (
 // documents: from bleve alone (an exact set, doc values), and from the
 // documents (evaluated, decoded, aggregated), as before.
 func BenchmarkES_DashboardAggs(b *testing.B) {
+	sess := NewSession() // this goroutine's
+	defer sess.Close()
 	s := esTestShard(b, exactMapping)
 	defer s.Close()
 	r := rand.New(rand.NewSource(3))
@@ -20,7 +22,7 @@ func BenchmarkES_DashboardAggs(b *testing.B) {
 		w.ID = "d" + itoa(i)
 		reqs = append(reqs, w)
 		if len(reqs) == 1000 {
-			if _, _, err := s.ApplyPrimary(1, reqs); err != nil {
+			if _, _, err := s.ApplyPrimary(sess, 1, reqs); err != nil {
 				b.Fatal(err)
 			}
 			reqs = nil
@@ -42,6 +44,8 @@ func BenchmarkES_DashboardAggs(b *testing.B) {
 			name = "bleve"
 		}
 		b.Run(name, func(b *testing.B) {
+			sess := NewSession() // this goroutine's
+			defer sess.Close()
 			b.ReportAllocs()
 			for i := 0; i < b.N; i++ {
 				v, release, err := ixViewOf(ctx, s, []byte(exactMapping))
@@ -53,11 +57,11 @@ func BenchmarkES_DashboardAggs(b *testing.B) {
 					b.Fatal(err)
 				}
 				if bleveAlone {
-					if _, ok := exactScan(c, &ESScanRPC{Shard: ShardKey{"c", 0}, Query: qb, Now: now, Aggs: ab}, v); !ok {
+					if _, ok := exactScan(sess, c, &ESScanRPC{Shard: ShardKey{"c", 0}, Query: qb, Now: now, Aggs: ab}, v); !ok {
 						b.Fatal("bleve did not answer")
 					}
 				} else {
-					hits := c.evalView("c", v, 0)
+					hits := c.evalView(sess, "c", v, 0)
 					rows := make(docRows, len(hits))
 					for k, h := range hits {
 						rows[k] = aggDoc{d: h.d, env: c.env}

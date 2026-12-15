@@ -143,12 +143,12 @@ func (c *sourceCache) pushFront(e *srcEntry) {
 
 // docHead reads id's document record, its source left in the store
 // when it is kept out of line (nil Source then): its version.
-func (s *Shard) docHead(id string) (*DocRec, error) {
+func (s *Shard) docHead(sess *Session, id string) (*DocRec, error) {
 	if !s.rlockDB() {
 		return nil, ErrClosed
 	}
 	defer s.dbmu.RUnlock()
-	b, found, _, _, err := s.db.Get(docKey(id))
+	b, found, _, _, err := sess.on(s.db).Get(docKey(id))
 	if err != nil || !found {
 		return nil, err
 	}
@@ -161,8 +161,8 @@ func (s *Shard) docHead(id string) (*DocRec, error) {
 
 // cachedDoc is sh's document id, decoded: from the cache when its
 // version is there, else read, decoded and kept. nil if it is gone.
-func (s *Shard) cachedDoc(id string) (*DocRec, map[string]any, error) {
-	head, err := s.docHead(id)
+func (s *Shard) cachedDoc(sess *Session, id string) (*DocRec, map[string]any, error) {
+	head, err := s.docHead(sess, id)
 	if err != nil || head == nil {
 		return nil, nil, err
 	}
@@ -173,7 +173,7 @@ func (s *Shard) cachedDoc(id string) (*DocRec, map[string]any, error) {
 		if !s.rlockDB() {
 			return nil, nil, ErrClosed
 		}
-		err := loadSource(s.db, head)
+		err := loadSource(sess.on(s.db), head)
 		s.dbmu.RUnlock()
 		if err != nil {
 			return nil, nil, err

@@ -165,8 +165,9 @@ type writeJob struct {
 	barrier int64 // > 0: a block barrier for this term (BlockWait), no writes
 	unblock bool  // the barrier waits for the block to be cleared instead
 	// read, if set: a realtime read, run on the writer goroutine once
-	// every op applied here is on every in-sync backup (ReadCommitted)
-	read func()
+	// every op applied here is on every in-sync backup (ReadCommitted).
+	// It gets the writer goroutine's Session, the one it runs on.
+	read func(sess *Session)
 	reqs []WriteReq
 	// name: the request reqs came in, if its coordinator named them
 	// (requests.go)
@@ -358,11 +359,11 @@ func (r *Replica) broadcastLocked() {
 
 // SetConfig installs the shard's current configuration (from the copyset
 // record). Older terms are ignored.
-func (r *Replica) SetConfig(cfg *ShardCfg, members []NodeID) {
+func (r *Replica) SetConfig(sess *Session, cfg *ShardCfg, members []NodeID) {
 	if cfg == nil {
 		return
 	}
-	r.rc.Shard.ObserveTerm(cfg.Term)
+	r.rc.Shard.ObserveTerm(sess, cfg.Term)
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if r.isClosed() {
@@ -554,6 +555,8 @@ func (r *Replica) WaitBlocked(ctx context.Context, term int64, unblock bool) (in
 }
 
 func (r *Replica) writerLoop(stop chan struct{}, q chan *writeJob, joins chan joinReq) {
+	sess := NewSession() // this goroutine's
+	defer sess.Close()
 	defer r.wg.Done()
 	defer func() {
 		for {
@@ -575,10 +578,10 @@ func (r *Replica) writerLoop(stop chan struct{}, q chan *writeJob, joins chan jo
 		case <-r.closed:
 			return
 		case j := <-joins:
-			r.tryJoin(stop, j.peer)
+			r.tryJoin(sess, stop, j.peer)
 		case <-tick.C:
-			r.truncate()
-			r.dropSilent()
+			r.truncate(sess)
+			r.dropSilent(sess)
 		case j := <-q:
 			jobs := []*writeJob{j}
 			n := len(j.reqs)
@@ -592,7 +595,7 @@ func (r *Replica) writerLoop(stop chan struct{}, q chan *writeJob, joins chan jo
 					break collect
 				}
 			}
-			r.processBatch(stop, jobs)
+			r.processBatch(sess, stop, jobs)
 		}
 	}
 }
@@ -610,7 +613,7 @@ func (r *Replica) currentTerm() (int64, bool) {
 	return r.term, r.primary
 }
 
-func (r *Replica) processBatch(stop chan struct{}, jobs []*writeJob) {
+func (r *Replica) processBatch(sess *Session, stop chan struct{}, jobs []*writeJob) {
 	if !r.rc.Env.LeaseValid() {
 		finish(jobs, ErrNotPrimary{})
 		return
@@ -630,7 +633,7 @@ func (r *Replica) processBatch(stop chan struct{}, jobs []*writeJob) {
 	}
 	r.mu.Unlock()
 	var writes, reads []*writeJob
-	defer func() { r.serveReads(stop, reads) }() // after this batch's writes commit or fail
+	defer func() { r.serveReads(sess, stop, reads) }() // after this batch's writes commit or fail
 	for _, j := range jobs {
 		switch {
 		case j.read != nil:
@@ -662,7 +665,7 @@ func (r *Replica) processBatch(stop chan struct{}, jobs []*writeJob) {
 		}
 		bs[i] = b
 	}
-	ops, err := r.rc.Shard.ApplyBatches(term, bs)
+	ops, err := r.rc.Shard.ApplyBatches(sess, term, bs)
 	if err != nil {
 		var st ErrStaleTerm
 		if errors.As(err, &st) {
@@ -713,7 +716,7 @@ func (r *Replica) processBatch(stop chan struct{}, jobs []*writeJob) {
 		for i := range ops {
 			bytes += ops[i].size()
 		}
-		if err := r.waitInSync(stop, end, transferAllowance(bytes), noop); err != nil {
+		if err := r.waitInSync(sess, stop, end, transferAllowance(bytes), noop); err != nil {
 			// the ops are applied here and may be on a backup that
 			// becomes primary: a second try with no name could apply
 			// them twice
@@ -721,7 +724,7 @@ func (r *Replica) processBatch(stop chan struct{}, jobs []*writeJob) {
 			return
 		}
 	case noop:
-		if err := r.waitInSync(stop, r.rc.Shard.Meta().LCP, 0, true); err != nil {
+		if err := r.waitInSync(sess, stop, r.rc.Shard.Meta().LCP, 0, true); err != nil {
 			finish(jobs, ErrNotPrimary{}) // nothing was applied: retry on the next primary
 			return
 		}
@@ -740,21 +743,21 @@ func (r *Replica) processBatch(stop chan struct{}, jobs []*writeJob) {
 // writes, so a read sees no write that a failover could still lose.
 // And only with read authority (leases.go), so it misses no write a
 // newer primary has acknowledged.
-func (r *Replica) serveReads(stop chan struct{}, reads []*writeJob) {
+func (r *Replica) serveReads(sess *Session, stop chan struct{}, reads []*writeJob) {
 	if len(reads) == 0 {
 		return
 	}
 	var err error
 	if !r.rc.Env.LeaseValid() {
 		err = ErrNotPrimary{}
-	} else if werr := r.waitInSync(stop, r.rc.Shard.Meta().LCP, 0, true); werr != nil {
+	} else if werr := r.waitInSync(sess, stop, r.rc.Shard.Meta().LCP, 0, true); werr != nil {
 		err = ErrNotPrimary{} // nothing was applied: retry on the next primary
 	}
 	for _, j := range reads {
 		if err != nil {
 			j.err = err
 		} else {
-			j.read()
+			j.read(sess)
 		}
 		close(j.done)
 	}
@@ -763,9 +766,10 @@ func (r *Replica) serveReads(stop chan struct{}, reads []*writeJob) {
 // ReadCommitted runs read on the primary's writer goroutine once every
 // op applied here is committed (on every in-sync backup), with no write
 // applied in between: a realtime get that sees only committed writes.
-// read must not block. ErrNotPrimary if this replica is not, or stops
-// being, the primary.
-func (r *Replica) ReadCommitted(ctx context.Context, read func()) error {
+// read must not block, and must use the Session it is given (the writer
+// goroutine's), not its caller's. ErrNotPrimary if this replica is not,
+// or stops being, the primary.
+func (r *Replica) ReadCommitted(ctx context.Context, read func(sess *Session)) error {
 	r.mu.Lock()
 	if !r.primary {
 		hint := ""
@@ -809,7 +813,7 @@ func (r *Replica) wakePumps() {
 //
 // With read, the caller will answer from the documents here: the wait
 // also needs read authority (leases.go) when it returns.
-func (r *Replica) waitInSync(stop chan struct{}, end uint64, extra time.Duration, read bool) error {
+func (r *Replica) waitInSync(sess *Session, stop chan struct{}, end uint64, extra time.Duration, read bool) error {
 	start := time.Now()
 	timeout := r.t.ReplicaTimeout + extra
 	for {
@@ -846,13 +850,13 @@ func (r *Replica) waitInSync(stop chan struct{}, end uint64, extra time.Duration
 			// a backup that has answered nothing for ReplicaTimeout is
 			// shrunk; a deposed primary learns here that it is one
 			var np ErrNotPrimary
-			if err := r.dropSilent(); errors.As(err, &np) {
+			if err := r.dropSilent(sess); errors.As(err, &np) {
 				return err
 			}
 		}
 		if len(lagging) > 0 && time.Since(start) >= timeout {
 			for _, b := range lagging {
-				if err := r.shrink(b); err != nil {
+				if err := r.shrink(sess, b); err != nil {
 					var np ErrNotPrimary
 					if errors.As(err, &np) {
 						return err
@@ -892,7 +896,7 @@ func (r *Replica) waitInSync(stop chan struct{}, end uint64, extra time.Duration
 // backup this primary is still joining, whose join CAS may or may not
 // have landed, a config without it in sync gets a new term all the same:
 // that voids a join still on its way.
-func (r *Replica) shrink(b NodeID) error {
+func (r *Replica) shrink(sess *Session, b NodeID) error {
 	r.mu.Lock()
 	term, members := r.term, r.members
 	r.revoked[b] = term // grant b no more read leases (leases.go)
@@ -922,7 +926,7 @@ func (r *Replica) shrink(b NodeID) error {
 	})
 	switch {
 	case err == nil:
-		r.SetConfig(nw, members)
+		r.SetConfig(sess, nw, members)
 		return nil
 	case errors.Is(err, errStaleView), errors.Is(err, ErrNoChange):
 		r.rc.Env.RequestRefresh()
@@ -948,7 +952,7 @@ var errStaleView = errors.New("brief: cached shard config is stale")
 // count it only if it answered a frame of this term less than ReadLease
 // ago, so that its fence, were it the next primary, covers the leases
 // this one granted without it (leases.go; proof/ want, join).
-func (r *Replica) tryJoin(stop chan struct{}, b NodeID) {
+func (r *Replica) tryJoin(sess *Session, stop chan struct{}, b NodeID) {
 	now := time.Now()
 	r.mu.Lock()
 	p := r.pumps[b]
@@ -983,7 +987,7 @@ func (r *Replica) tryJoin(stop chan struct{}, b NodeID) {
 		r.rc.Env.RequestRefresh()
 		return
 	}
-	r.SetConfig(nw, members)
+	r.SetConfig(sess, nw, members)
 }
 
 // advanceGCP sets the global checkpoint to the minimum acked seq over the
@@ -1006,7 +1010,7 @@ func (r *Replica) advanceGCP() {
 
 // truncate drops op-log entries every peer has (or that a far-behind peer
 // will get by full copy instead).
-func (r *Replica) truncate() {
+func (r *Replica) truncate(sess *Session) {
 	m := r.rc.Shard.Meta()
 	r.mu.Lock()
 	floor, pinned := m.LCP, m.LCP
@@ -1024,12 +1028,14 @@ func (r *Replica) truncate() {
 	if m.LCP > r.t.MaxRetainOps {
 		floor = max(floor, m.LCP-r.t.MaxRetainOps)
 	}
-	r.rc.Shard.Truncate(min(floor, pinned))
+	r.rc.Shard.Truncate(sess, min(floor, pinned))
 }
 
 // pumpLoop streams the op log to one peer for as long as this node is
 // primary and the peer is a member.
 func (r *Replica) pumpLoop(p *pump, stop chan struct{}) {
+	sess := NewSession() // this goroutine's
+	defer sess.Close()
 	defer r.wg.Done()
 	for {
 		select {
@@ -1051,9 +1057,9 @@ func (r *Replica) pumpLoop(p *pump, stop chan struct{}) {
 		idle := false
 		switch {
 		case synced != term:
-			err = r.syncPeer(p, term)
+			err = r.syncPeer(sess, p, term)
 		case match < lcp:
-			err = r.appendTo(p, term, match+1)
+			err = r.appendTo(sess, p, term, match+1)
 		default:
 			idle = true
 		}
@@ -1087,7 +1093,7 @@ func (r *Replica) pumpLoop(p *pump, stop chan struct{}) {
 			case <-p.wake:
 			case <-t.C:
 				// heartbeat: carries the GCP and detects a lost peer
-				r.appendTo(p, term, lcp+1)
+				r.appendTo(sess, p, term, lcp+1)
 			}
 			t.Stop()
 		}
@@ -1192,7 +1198,7 @@ func (r *Replica) copied(p *pump, term int64, lcp uint64) {
 // syncPeer brings a peer into the current term: Hello yields its rollback
 // point k; then one Resync frame atomically replaces its suffix above k
 // with ours (TLA+ AtomicResync), or a full copy if k+1 is below our op log.
-func (r *Replica) syncPeer(p *pump, term int64) error {
+func (r *Replica) syncPeer(sess *Session, p *pump, term int64) error {
 	m := r.rc.Shard.Meta()
 	resp, err := r.call(p.peer, &ReplicateReq{Term: term, GCP: m.GCP, Kind: KindHello})
 	if err != nil {
@@ -1203,16 +1209,16 @@ func (r *Replica) syncPeer(p *pump, term int64) error {
 		from = 1
 	}
 	if from < m.OplogLow {
-		return r.fullCopy(p, term, resp.Copy)
+		return r.fullCopy(sess, p, term, resp.Copy)
 	}
 	// The frame must reach min(peer LCP, our LCP) so that the peer never
 	// loses an op without its replacement.
 	need := min(resp.LCP, m.LCP)
 	var ops []OpRec
 	if from <= m.LCP {
-		ops, err = r.rc.Shard.opsFrom(from, int(m.LCP-from+1), 1<<62, false)
+		ops, err = r.rc.Shard.opsFrom(sess, from, int(m.LCP-from+1), 1<<62, false)
 		if errors.Is(err, ErrOpsTruncated) {
-			return r.fullCopy(p, term, resp.Copy)
+			return r.fullCopy(sess, p, term, resp.Copy)
 		}
 		if err != nil {
 			return err
@@ -1227,12 +1233,12 @@ func (r *Replica) syncPeer(p *pump, term int64) error {
 	return nil
 }
 
-func (r *Replica) appendTo(p *pump, term int64, from uint64) error {
+func (r *Replica) appendTo(sess *Session, p *pump, term int64, from uint64) error {
 	m := r.rc.Shard.Meta()
 	var ops []OpRec
 	if from <= m.LCP {
 		var err error
-		ops, err = r.rc.Shard.opsFrom(from, r.t.MaxFrameOps, r.t.MaxFrameBytes, false)
+		ops, err = r.rc.Shard.opsFrom(sess, from, r.t.MaxFrameOps, r.t.MaxFrameBytes, false)
 		if errors.Is(err, ErrOpsTruncated) {
 			r.mu.Lock()
 			p.syncedTerm = 0 // forces Hello, then full copy
@@ -1276,12 +1282,12 @@ var pageCopyHook testHook[func(giver, taker NodeID, page int)]
 // fullCopy ships every document to a peer that is too far behind. The peer
 // is first removed from the in-sync set: a copy is not atomic. copyID is
 // the peer's offer of a copy by pages, from its Hello answer.
-func (r *Replica) fullCopy(p *pump, term int64, copyID uint64) error {
+func (r *Replica) fullCopy(sess *Session, p *pump, term int64, copyID uint64) error {
 	r.mu.Lock()
 	inSync := r.cfg.IsInSync(p.peer)
 	r.mu.Unlock()
 	if inSync {
-		if err := r.shrink(p.peer); err != nil {
+		if err := r.shrink(sess, p.peer); err != nil {
 			return err
 		}
 		return errStaleView // term changed; start over
@@ -1308,7 +1314,7 @@ func (r *Replica) fullCopy(p *pump, term int64, copyID uint64) error {
 		if r.rc.Files == nil {
 			return errors.New("brief: an on-disk shard needs a file copier (NodeConfig.Files)")
 		}
-		err := r.fileCopy(p, term)
+		err := r.fileCopy(sess, p, term)
 		if !errors.Is(err, ErrNoFileCopy) {
 			return err
 		}
@@ -1333,7 +1339,7 @@ func (r *Replica) fullCopy(p *pump, term int64, copyID uint64) error {
 		if h, ok := pageCopyHook.Get(); ok {
 			h(r.rc.Self, p.peer, page)
 		}
-		docs, more, err := r.rc.Shard.DocPage(after, r.t.CopyPageBytes)
+		docs, more, err := r.rc.Shard.DocPage(sess, after, r.t.CopyPageBytes)
 		if err != nil {
 			return err
 		}
@@ -1349,11 +1355,11 @@ func (r *Replica) fullCopy(p *pump, term int64, copyID uint64) error {
 	}
 	// With the documents go the names of the writes that made them, as of
 	// S: the taker then answers for a write as we would (requests.go).
-	S, reqLow, names, err := r.rc.Shard.Names()
+	S, reqLow, names, err := r.rc.Shard.Names(sess)
 	if err != nil {
 		return err
 	}
-	above, err := r.rc.Shard.OpsFrom(gcp+1, int(S-gcp), 1<<62)
+	above, err := r.rc.Shard.OpsFrom(sess, gcp+1, int(S-gcp), 1<<62)
 	if err != nil && !(S == gcp && errors.Is(err, ErrOpsTruncated)) {
 		return err
 	}
@@ -1377,7 +1383,7 @@ func (r *Replica) fullCopy(p *pump, term int64, copyID uint64) error {
 // fileCopy gives the peer a frozen image of the document store as files
 // (filecopy.go). The op-log retention floor (p.retain, set by fullCopy)
 // is at most the image's LCP, so the peer can catch up from the image.
-func (r *Replica) fileCopy(p *pump, term int64) error {
+func (r *Replica) fileCopy(sess *Session, p *pump, term int64) error {
 	sh := r.rc.Shard
 	giver := "brief-give-" + r.rc.Self + "-" + randomHex(6)
 	resp, err := r.callT(p.peer, &ReplicateReq{Term: term, Kind: KindFileBegin, File: giver}, copyFrameTimeout)
@@ -1394,14 +1400,14 @@ func (r *Replica) fileCopy(p *pump, term int64) error {
 		return fmt.Errorf("%w: the taker reads store formats up to %d, this store is format %d",
 			ErrNoFileCopy, max(resp.MaxFormat, storeFormatInline), sh.Meta().Format)
 	}
-	img, err := sh.SnapshotDocs(filepath.Join(sh.cfg.Dir, "copy-view-"+randomHex(6)))
+	img, err := sh.SnapshotDocs(sess, filepath.Join(sh.cfg.Dir, "copy-view-"+randomHex(6)))
 	if err != nil {
 		abort()
 		return err
 	}
 	info, ok := r.rc.Env.Node(p.peer)
 	if !ok {
-		img.End()
+		img.End(sess)
 		abort()
 		return ErrUnreachable
 	}
@@ -1428,7 +1434,7 @@ func (r *Replica) fileCopy(p *pump, term int64) error {
 	if debugRepl {
 		fmt.Fprintf(os.Stderr, "brief repl %s %v -> %s: file push sent %d bytes: %v\n", r.rc.Self, r.rc.Key, p.peer, n, err)
 	}
-	img.End()
+	img.End(sess)
 	if err != nil {
 		abort()
 		return fmt.Errorf("brief: file copy push to %s: %w", p.peer, err)
@@ -1513,9 +1519,9 @@ func (r *Replica) dropFileCopyLocked() {
 }
 
 // HandleReplicate is the backup side of the protocol (DETAILED_DESIGN §7.2).
-func (r *Replica) HandleReplicate(ctx context.Context, req *ReplicateReq) (*ReplicateResp, error) {
+func (r *Replica) HandleReplicate(sess *Session, ctx context.Context, req *ReplicateReq) (*ReplicateResp, error) {
 	stamp := r.stampNow()
-	resp, err := r.handleReplicate(ctx, req)
+	resp, err := r.handleReplicate(sess, ctx, req)
 	if err != nil {
 		return nil, err
 	}
@@ -1523,10 +1529,10 @@ func (r *Replica) HandleReplicate(ctx context.Context, req *ReplicateReq) (*Repl
 	return resp, nil
 }
 
-func (r *Replica) handleReplicate(ctx context.Context, req *ReplicateReq) (*ReplicateResp, error) {
+func (r *Replica) handleReplicate(sess *Session, ctx context.Context, req *ReplicateReq) (*ReplicateResp, error) {
 	r.hmu.Lock()
 	defer r.hmu.Unlock()
-	resp, err := r.handleFrame(ctx, req)
+	resp, err := r.handleFrame(sess, ctx, req)
 	if err != nil {
 		return nil, err
 	}
@@ -1547,7 +1553,7 @@ func (r *Replica) handleReplicate(ctx context.Context, req *ReplicateReq) (*Repl
 }
 
 // handleFrame applies one frame. Caller holds hmu.
-func (r *Replica) handleFrame(ctx context.Context, req *ReplicateReq) (*ReplicateResp, error) {
+func (r *Replica) handleFrame(sess *Session, ctx context.Context, req *ReplicateReq) (*ReplicateResp, error) {
 	sh := r.rc.Shard
 	m := sh.Meta()
 	if req.UUID != "" && req.UUID != m.UUID {
@@ -1557,7 +1563,7 @@ func (r *Replica) handleFrame(ctx context.Context, req *ReplicateReq) (*Replicat
 		return nil, ErrStaleTerm{Known: m.KnownTerm}
 	}
 	if req.Term > m.KnownTerm {
-		if err := sh.ObserveTerm(req.Term); err != nil {
+		if err := sh.ObserveTerm(sess, req.Term); err != nil {
 			return nil, err
 		}
 		// a primary that sees a newer term is deposed: it stops at once,
@@ -1607,20 +1613,20 @@ func (r *Replica) handleFrame(ctx context.Context, req *ReplicateReq) (*Replicat
 		r.copyTo, r.copyOffer = 0, 0 // no copy goes on, or begins, past a resync
 		r.recNote(func(rec *RecoveryRec) { rec.Ops += int64(len(req.Ops)); rec.OpsDone += int64(len(req.Ops)) })
 		if req.Term == sh.Meta().SyncedTerm {
-			err = sh.ApplyReplica(req.Term, req.Ops, req.GCP)
+			err = sh.ApplyReplica(sess, req.Term, req.Ops, req.GCP)
 		} else {
-			err = sh.Resync(req.Term, req.From, req.Ops, req.GCP)
+			err = sh.Resync(sess, req.Term, req.From, req.Ops, req.GCP)
 		}
 	case KindAppend:
 		if req.Term > sh.Meta().SyncedTerm {
 			return nil, ErrNeedSync
 		}
 		r.recNote(func(rec *RecoveryRec) { rec.Ops += int64(len(req.Ops)); rec.OpsDone += int64(len(req.Ops)) })
-		err = sh.ApplyReplica(req.Term, req.Ops, req.GCP)
+		err = sh.ApplyReplica(sess, req.Term, req.Ops, req.GCP)
 		if err == nil {
 			m := sh.Meta()
 			if m.GCP > m.OplogLow+uint64(2*sh.cfg.KeepOps) {
-				sh.Truncate(m.GCP)
+				sh.Truncate(sess, m.GCP)
 			}
 		}
 	case KindFileBegin:
@@ -1666,7 +1672,7 @@ func (r *Replica) handleFrame(ctx context.Context, req *ReplicateReq) (*Replicat
 		r.dropFileCopyLocked() // closes the gate; staging is now ours
 		r.dropLease()
 		files, size := dirStats(staging)
-		lcp, err := sh.InstallDocStore(staging, req.Term, req.GCP, req.CopyLCP)
+		lcp, err := sh.InstallDocStore(sess, staging, req.Term, req.GCP, req.CopyLCP)
 		if err == nil {
 			r.recNote(func(rec *RecoveryRec) {
 				rec.Stage, rec.Files, rec.FilesDone, rec.Bytes, rec.BytesDone = "translog", files, files, size, size
@@ -1696,7 +1702,7 @@ func (r *Replica) handleFrame(ctx context.Context, req *ReplicateReq) (*Replicat
 		// the store is emptied, then filled page by page: no reads from
 		// it, whatever lease this replica still holds (leases.go)
 		r.dropLease()
-		if err = sh.ResetForCopy(); err == nil {
+		if err = sh.ResetForCopy(sess); err == nil {
 			r.copyTo, r.copyLCP, r.copyID = req.Term, req.CopyLCP, req.CopyID
 			r.recPeer(req.Primary, "index")
 		}
@@ -1704,7 +1710,7 @@ func (r *Replica) handleFrame(ctx context.Context, req *ReplicateReq) (*Replicat
 		if r.copyTo != req.Term || r.copyID != req.CopyID {
 			return nil, errors.New("brief: copy pages without a copy in progress")
 		}
-		err = sh.InstallDocs(req.Docs)
+		err = sh.InstallDocs(sess, req.Docs)
 		if err == nil {
 			var n int64
 			for _, d := range req.Docs {
@@ -1718,7 +1724,7 @@ func (r *Replica) handleFrame(ctx context.Context, req *ReplicateReq) (*Replicat
 		if r.copyTo != req.Term || r.copyID != req.CopyID || req.CopyLCP < r.copyLCP {
 			return nil, errors.New("brief: copy end without a matching copy")
 		}
-		err = sh.FinishCopy(req.CopyLCP, req.GCP, req.Term, req.Ops, req.Names, req.ReqLow)
+		err = sh.FinishCopy(sess, req.CopyLCP, req.GCP, req.Term, req.Ops, req.Names, req.ReqLow)
 		r.copyTo = 0
 		if err == nil {
 			r.recNote(func(rec *RecoveryRec) {

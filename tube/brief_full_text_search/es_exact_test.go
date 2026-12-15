@@ -42,6 +42,8 @@ func exactDoc(r *rand.Rand, i int) WriteReq {
 // answers exactly, as random writes, updates and deletes go on. A query
 // it cannot answer exactly is left to the documents.
 func TestES_ExactScanEqualsDocuments(t *testing.T) {
+	sess := NewSession() // this goroutine's
+	defer sess.Close()
 	s := esTestShard(t, exactMapping)
 	defer s.Close()
 	ctx := context.Background()
@@ -90,7 +92,7 @@ func TestES_ExactScanEqualsDocuments(t *testing.T) {
 			}
 			reqs = append(reqs, w)
 		}
-		if _, _, err := s.ApplyPrimary(1, reqs); err != nil {
+		if _, _, err := s.ApplyPrimary(sess, 1, reqs); err != nil {
 			t.Fatal(err)
 		}
 		run := func(qs string) (total int64, docAggs, dvAggs map[string]any, answered bool) {
@@ -109,7 +111,7 @@ func TestES_ExactScanEqualsDocuments(t *testing.T) {
 			if err != nil {
 				t.Fatalf("%s: %v", qs, err)
 			}
-			hits := c.evalView("c", v, 0)
+			hits := c.evalView(sess, "c", v, 0)
 			rows := make(docRows, len(hits))
 			for i, h := range hits {
 				rows[i] = aggDoc{d: h.d, env: c.env}
@@ -140,7 +142,7 @@ func TestES_ExactScanEqualsDocuments(t *testing.T) {
 				t.Fatal(err)
 			}
 			ab, _ := json.Marshal(spec)
-			resp, ok := exactScan(c2, &ESScanRPC{Shard: ShardKey{"c", 0}, Query: qb, Size: 0, Now: now, Aggs: ab}, v)
+			resp, ok := exactScan(sess, c2, &ESScanRPC{Shard: ShardKey{"c", 0}, Query: qb, Size: 0, Now: now, Aggs: ab}, v)
 			if !ok {
 				return int64(len(hits)), docAggs, nil, false
 			}

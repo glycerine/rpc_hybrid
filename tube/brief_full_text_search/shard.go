@@ -297,7 +297,11 @@ func OpenShard(cfg ShardConfig) (*Shard, error) {
 		return nil, err
 	}
 	s.db.AllowReads()
-	raw, found, _, _, err := s.db.Get(keyMeta)
+	// The opening goroutine's session, for the loading done here; whoever
+	// uses the shard afterwards brings its own (Session).
+	load := NewSession()
+	defer load.Close()
+	raw, found, _, _, err := load.on(s.db).Get(keyMeta)
 	if err != nil {
 		s.db.Close()
 		return nil, err
@@ -320,7 +324,7 @@ func OpenShard(cfg ShardConfig) (*Shard, error) {
 		// a store that will now get records of a newer format says so
 		if f := writeFormat(cfg); f > max(s.meta.Format, storeFormatInline) {
 			s.meta.Format = f
-			if err := s.update(func(tx *storeTx) error { return putMeta(tx, &s.meta) }); err != nil {
+			if err := s.update(load, func(tx *storeTx) error { return putMeta(tx, &s.meta) }); err != nil {
 				s.db.Close()
 				return nil, err
 			}
@@ -330,14 +334,14 @@ func OpenShard(cfg ShardConfig) (*Shard, error) {
 		s.lostOps.Store(s.meta.Async && !s.meta.Clean)
 		if s.meta.Clean {
 			s.meta.Clean = false // synced: s.async is not set yet
-			if err := s.update(func(tx *storeTx) error { return putMeta(tx, &s.meta) }); err != nil {
+			if err := s.update(load, func(tx *storeTx) error { return putMeta(tx, &s.meta) }); err != nil {
 				s.db.Close()
 				return nil, err
 			}
 		}
 	} else {
 		s.meta = ShardMeta{Index: cfg.Key.Index, Shard: cfg.Key.Shard, UUID: cfg.UUID, OplogLow: 1, Format: writeFormat(cfg)}
-		if err := s.update(func(tx *storeTx) error { return putMeta(tx, &s.meta) }); err != nil {
+		if err := s.update(load, func(tx *storeTx) error { return putMeta(tx, &s.meta) }); err != nil {
 			s.db.Close()
 			return nil, err
 		}
@@ -605,22 +609,22 @@ func (s *Shard) rlockDB() bool {
 }
 
 // getLive is getDoc under rlockDB.
-func (s *Shard) getLive(id string) (*DocRec, error) {
+func (s *Shard) getLive(sess *Session, id string) (*DocRec, error) {
 	if !s.rlockDB() {
 		return nil, ErrClosed
 	}
 	defer s.dbmu.RUnlock()
-	return getDoc(s.db, id)
+	return getDoc(sess.on(s.db), id)
 }
 
 // getToIndex is getLive for the indexer: a version kept by path may come
 // from pendingBodies, the body it was written with, rather than its file.
-func (s *Shard) getToIndex(id string) (*DocRec, error) {
+func (s *Shard) getToIndex(sess *Session, id string) (*DocRec, error) {
 	if !s.rlockDB() {
 		return nil, ErrClosed
 	}
 	defer s.dbmu.RUnlock()
-	return getDoc(withPending{s.db, &s.pending, true}, id)
+	return getDoc(withPending{sess.on(s.db), &s.pending, true}, id)
 }
 
 func (s *Shard) isClosed() bool {
@@ -640,8 +644,8 @@ func (s *Shard) isClosed() bool {
 // nothing is written. If the commit succeeds and only the sync fails, the
 // batch is in the store (readable, perhaps not durable): the error is an
 // errNotSynced.
-func (s *Shard) update(fn func(tx *storeTx) error) error {
-	tx := newStoreTx(s.db)
+func (s *Shard) update(sess *Session, fn func(tx *storeTx) error) error {
+	tx := newStoreTx(sess.on(s.db))
 	tx.inline = s.cfg.StoreFormat == storeFormatInline
 	tx.codec, tx.cbuf = s.codec, &s.cbuf
 	if err := fn(tx); err != nil {
@@ -655,7 +659,7 @@ func (s *Shard) update(fn func(tx *storeTx) error) error {
 		return nil
 	}
 	s.syncs.Add(1)
-	if err := s.db.Sync(); err != nil {
+	if err := sess.on(s.db).Sync(); err != nil {
 		return errNotSynced{err}
 	}
 	return nil
@@ -679,7 +683,7 @@ func (e errNotSynced) Unwrap() []error { return []error{ErrOutcomeUnknown, e.err
 // The store records the mode (ShardMeta.Async), in a synced commit before
 // the first commit that is not: a store opened after a stop that was not
 // clean then knows whether it may have lost commits (MayHaveLostOps).
-func (s *Shard) SetDurability(async bool, syncEvery time.Duration) {
+func (s *Shard) SetDurability(sess *Session, async bool, syncEvery time.Duration) {
 	if syncEvery <= 0 {
 		syncEvery = DefaultSyncInterval
 	}
@@ -696,7 +700,7 @@ func (s *Shard) SetDurability(async bool, syncEvery time.Duration) {
 	s.async.Store(false) // this commit is synced, and with it all before
 	nm := s.meta
 	nm.Async = async
-	if err := s.commitMeta(&nm, nil); err != nil {
+	if err := s.commitMeta(sess, &nm, nil); err != nil {
 		log.Printf("brief: shard %v: set durability: %v", s.cfg.Key, err)
 		s.async.Store(s.meta.Async)
 		return
@@ -710,6 +714,8 @@ const DefaultSyncInterval = 5 * time.Second
 // syncLoop syncs the store while async commits are unsynced.
 func (s *Shard) syncLoop() {
 	defer s.wg.Done()
+	sess := NewSession() // the syncer's
+	defer sess.Close()
 	for {
 		d := time.Duration(s.syncEvery.Load())
 		if d <= 0 {
@@ -726,7 +732,7 @@ func (s *Shard) syncLoop() {
 		s.mu.Lock()
 		if s.rlockDB() {
 			s.syncs.Add(1)
-			if err := s.db.Sync(); err != nil {
+			if err := sess.on(s.db).Sync(); err != nil {
 				log.Printf("brief: shard %v: sync: %v", s.cfg.Key, err)
 				s.dirty.Store(true)
 			}
@@ -743,11 +749,11 @@ func (s *Shard) Syncs() int64 { return s.syncs.Load() }
 // and adopts the meta if the transaction commits, also when its sync then
 // fails: the store has it, and a meta behind the store would hand out its
 // seqs again.
-func (s *Shard) commitMeta(nm *ShardMeta, fn func(tx *storeTx) error) error {
+func (s *Shard) commitMeta(sess *Session, nm *ShardMeta, fn func(tx *storeTx) error) error {
 	if s.isClosed() {
 		return ErrClosed
 	}
-	err := s.update(func(tx *storeTx) error {
+	err := s.update(sess, func(tx *storeTx) error {
 		if fn != nil {
 			if err := fn(tx); err != nil {
 				return err
@@ -762,7 +768,7 @@ func (s *Shard) commitMeta(nm *ShardMeta, fn func(tx *storeTx) error) error {
 }
 
 // ObserveTerm records that term t exists; older terms are fenced from now on.
-func (s *Shard) ObserveTerm(t int64) error {
+func (s *Shard) ObserveTerm(sess *Session, t int64) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if t <= s.meta.KnownTerm {
@@ -770,15 +776,15 @@ func (s *Shard) ObserveTerm(t int64) error {
 	}
 	nm := s.meta
 	nm.KnownTerm = t
-	return s.commitMeta(&nm, nil)
+	return s.commitMeta(sess, &nm, nil)
 }
 
 // ApplyPrimary assigns seqnos to reqs in term, applies them in one durable
 // transaction, and returns the ops to replicate plus per-item results.
 // Items that fail validation or preconditions produce no op.
-func (s *Shard) ApplyPrimary(term int64, reqs []WriteReq) ([]OpRec, []WriteResult, error) {
+func (s *Shard) ApplyPrimary(sess *Session, term int64, reqs []WriteReq) ([]OpRec, []WriteResult, error) {
 	b := &writeBatch{reqs: reqs}
-	ops, err := s.ApplyBatches(term, []*writeBatch{b})
+	ops, err := s.ApplyBatches(sess, term, []*writeBatch{b})
 	if err != nil {
 		return nil, nil, err
 	}
@@ -1006,7 +1012,7 @@ func mergeMaps(a, p map[string]any) {
 // ApplyReplica appends ops from the primary of the same term. Ops at or
 // below LCP are duplicates and are skipped; the remainder must start at
 // LCP+1 and be contiguous. gcp is the primary's global checkpoint.
-func (s *Shard) ApplyReplica(term int64, ops []OpRec, gcp uint64) error {
+func (s *Shard) ApplyReplica(sess *Session, term int64, ops []OpRec, gcp uint64) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if term < s.meta.KnownTerm {
@@ -1034,7 +1040,7 @@ func (s *Shard) ApplyReplica(term int64, ops []OpRec, gcp uint64) error {
 	if len(ops) == 0 && nm == s.meta {
 		return nil
 	}
-	err := s.commitMeta(&nm, func(tx *storeTx) error {
+	err := s.commitMeta(sess, &nm, func(tx *storeTx) error {
 		return applyOps(tx, ops)
 	})
 	if err == nil && len(ops) > 0 {
@@ -1092,14 +1098,14 @@ func (s *Shard) ResyncPoint(primaryGCP uint64) uint64 {
 // op above from-1 (restoring before-images) and install ops (the
 // primary's suffix starting at from). There is never a moment at which
 // this replica lacks an op it held unless the primary's suffix replaces it.
-func (s *Shard) Resync(term int64, from uint64, ops []OpRec, gcp uint64) error {
+func (s *Shard) Resync(sess *Session, term int64, from uint64, ops []OpRec, gcp uint64) error {
 	if from == 1 {
-		if err := s.dropPartialCopy(); err != nil {
+		if err := s.dropPartialCopy(sess); err != nil {
 			return err
 		}
 	}
 	affected := map[string]bool{}
-	r, err := s.resyncLocked(term, from, ops, gcp, affected)
+	r, err := s.resyncLocked(sess, term, from, ops, gcp, affected)
 	if err != nil {
 		return err
 	}
@@ -1107,11 +1113,11 @@ func (s *Shard) Resync(term int64, from uint64, ops []OpRec, gcp uint64) error {
 	// point in the log must start over (Gen)
 	s.gen.Add(1)
 	// Lock order is imu before mu; mu is released here.
-	s.reindexAfterRewrite(affected, r)
+	s.reindexAfterRewrite(sess, affected, r)
 	return nil
 }
 
-func (s *Shard) resyncLocked(term int64, from uint64, ops []OpRec, gcp uint64, affected map[string]bool) (uint64, error) {
+func (s *Shard) resyncLocked(sess *Session, term int64, from uint64, ops []OpRec, gcp uint64, affected map[string]bool) (uint64, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if term < s.meta.KnownTerm {
@@ -1145,7 +1151,7 @@ func (s *Shard) resyncLocked(term int64, from uint64, ops []OpRec, gcp uint64, a
 		nm.LCP = ops[len(ops)-1].Seq
 	}
 	nm.GCP = max(min(nm.GCP, nm.LCP), min(gcp, nm.LCP))
-	err := s.commitMeta(&nm, func(tx *storeTx) error {
+	err := s.commitMeta(sess, &nm, func(tx *storeTx) error {
 		if err := rollbackAbove(tx, r, s.meta.LCP, affected); err != nil {
 			return err
 		}
@@ -1193,14 +1199,14 @@ func rollbackAbove(tx *storeTx, r, lcp uint64, affected map[string]bool) error {
 
 // OpsFrom returns up to maxOps ops starting at from (at least one if any
 // exist, whatever maxBytes says), with their sources and before-images.
-func (s *Shard) OpsFrom(from uint64, maxOps, maxBytes int) ([]OpRec, error) {
-	return s.opsFrom(from, maxOps, maxBytes, true)
+func (s *Shard) OpsFrom(sess *Session, from uint64, maxOps, maxBytes int) ([]OpRec, error) {
+	return s.opsFrom(sess, from, maxOps, maxBytes, true)
 }
 
 // opsFrom is OpsFrom; withPrev false leaves before-images' sources out
 // (nil), for a receiver that recomputes before-images itself
 // (ApplyReplica, Resync).
-func (s *Shard) opsFrom(from uint64, maxOps, maxBytes int, withPrev bool) ([]OpRec, error) {
+func (s *Shard) opsFrom(sess *Session, from uint64, maxOps, maxBytes int, withPrev bool) ([]OpRec, error) {
 	m := s.Meta()
 	if from < m.OplogLow {
 		return nil, ErrOpsTruncated
@@ -1211,7 +1217,7 @@ func (s *Shard) opsFrom(from uint64, maxOps, maxBytes int, withPrev bool) ([]OpR
 	if !s.rlockDB() {
 		return nil, ErrClosed
 	}
-	s.db.View(func(tx *yogadb.ReadOnlyTx) error {
+	sess.on(s.db).View(func(tx *yogadb.ReadOnlyTx) error {
 		tx.AscendRange(opKey(from), "o0", func(k string, v []byte, _ uint64, _ yogadb.HLC) bool {
 			var op OpRec
 			if err = unmarshalMsg(v, &op); err != nil {
@@ -1256,7 +1262,7 @@ type opHead struct {
 
 // opHeadsFrom is OpsFrom for the indexer: the heads of the same ops,
 // read without copying their sources.
-func (s *Shard) opHeadsFrom(from uint64, maxOps, maxBytes int) ([]opHead, error) {
+func (s *Shard) opHeadsFrom(sess *Session, from uint64, maxOps, maxBytes int) ([]opHead, error) {
 	m := s.Meta()
 	if from < m.OplogLow {
 		return nil, ErrOpsTruncated
@@ -1267,7 +1273,7 @@ func (s *Shard) opHeadsFrom(from uint64, maxOps, maxBytes int) ([]opHead, error)
 	if !s.rlockDB() {
 		return nil, ErrClosed
 	}
-	s.db.View(func(tx *yogadb.ReadOnlyTx) error {
+	sess.on(s.db).View(func(tx *yogadb.ReadOnlyTx) error {
 		tx.AscendRange(opKey(from), "o0", func(k string, v []byte, _ uint64, _ yogadb.HLC) bool {
 			// the sources alias v, which the iterator may reuse: only
 			// the seq and doc id (a string, so copied) are kept
@@ -1306,10 +1312,10 @@ func (s *Shard) SetGCP(g uint64) {
 }
 
 // Truncate drops ops at or below min(target, GCP, indexed) - KeepOps.
-func (s *Shard) Truncate(target uint64) error {
+func (s *Shard) Truncate(sess *Session, target uint64) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if err := s.trimWriters(); err != nil {
+	if err := s.trimWriters(sess); err != nil {
 		return err
 	}
 	floor := min(target, s.meta.GCP, s.indexed.Load())
@@ -1329,7 +1335,7 @@ func (s *Shard) Truncate(target uint64) error {
 	if !s.rlockDB() {
 		return ErrClosed
 	}
-	s.db.View(func(tx *yogadb.ReadOnlyTx) error {
+	sess.on(s.db).View(func(tx *yogadb.ReadOnlyTx) error {
 		tx.AscendRange(opKey(s.meta.OplogLow), opKey(floor+1), func(k string, v []byte, _ uint64, _ yogadb.HLC) bool {
 			var op OpRec
 			if err = unmarshalAliasing(v, &op); err != nil {
@@ -1348,7 +1354,7 @@ func (s *Shard) Truncate(target uint64) error {
 	}
 	nm := s.meta
 	nm.OplogLow = floor + 1
-	return s.commitMeta(&nm, func(tx *storeTx) error {
+	return s.commitMeta(sess, &nm, func(tx *storeTx) error {
 		if _, _, err := tx.DeleteRange(true, opKey(s.meta.OplogLow), opKey(floor), true, true); err != nil {
 			return err
 		}
@@ -1362,19 +1368,19 @@ func (s *Shard) Truncate(target uint64) error {
 }
 
 // Get returns the stored doc, or nil.
-func (s *Shard) Get(id string) (*DocRec, error) {
-	return s.getLive(id)
+func (s *Shard) Get(sess *Session, id string) (*DocRec, error) {
+	return s.getLive(sess, id)
 }
 
 // CountDocs is the number of documents in the store: its doc keys,
 // walked without reading a value.
-func (s *Shard) CountDocs() (int64, error) {
+func (s *Shard) CountDocs(sess *Session) (int64, error) {
 	if !s.rlockDB() {
 		return 0, ErrClosed
 	}
 	defer s.dbmu.RUnlock()
 	var n int64
-	err := s.db.View(func(tx *yogadb.ReadOnlyTx) error {
+	err := sess.on(s.db).View(func(tx *yogadb.ReadOnlyTx) error {
 		it := tx.NewIter()
 		defer it.Close()
 		for it.Seek(docKey("")); it.Valid() && it.Key() < "d0"; it.Next() {
@@ -1386,7 +1392,7 @@ func (s *Shard) CountDocs() (int64, error) {
 }
 
 // DocPage returns docs with id > after, up to about maxBytes (at least one).
-func (s *Shard) DocPage(after string, maxBytes int) (docs []DocRec, more bool, err error) {
+func (s *Shard) DocPage(sess *Session, after string, maxBytes int) (docs []DocRec, more bool, err error) {
 	start := docKey("")
 	if after != "" {
 		start = docKey(after) + "\x00"
@@ -1395,7 +1401,7 @@ func (s *Shard) DocPage(after string, maxBytes int) (docs []DocRec, more bool, e
 	if !s.rlockDB() {
 		return nil, false, ErrClosed
 	}
-	s.db.View(func(tx *yogadb.ReadOnlyTx) error {
+	sess.on(s.db).View(func(tx *yogadb.ReadOnlyTx) error {
 		tx.AscendRange(start, "d0", func(k string, v []byte, _ uint64, _ yogadb.HLC) bool {
 			if len(docs) > 0 && size >= maxBytes {
 				more = true
@@ -1423,19 +1429,19 @@ func (s *Shard) DocPage(after string, maxBytes int) (docs []DocRec, more bool, e
 // pages). Those documents are of no log, and some may be writes their
 // giver never committed: a resync from the first op must not build on
 // them (TestHandoff_PageCopyStoppedHalfWayLeavesNothing).
-func (s *Shard) dropPartialCopy() error {
+func (s *Shard) dropPartialCopy(sess *Session) error {
 	if s.Meta().LCP != 0 {
 		return nil
 	}
-	docs, _, err := s.DocPage("", 1)
+	docs, _, err := s.DocPage(sess, "", 1)
 	if err != nil || len(docs) == 0 {
 		return err
 	}
-	return s.ResetForCopy()
+	return s.ResetForCopy(sess)
 }
 
 // ResetForCopy empties the replica before a full copy.
-func (s *Shard) ResetForCopy() error {
+func (s *Shard) ResetForCopy(sess *Session) error {
 	s.gen.Add(1)
 	s.imu.Lock() // lock order: imu, then mu
 	defer s.imu.Unlock()
@@ -1444,12 +1450,12 @@ func (s *Shard) ResetForCopy() error {
 		s.mu.Unlock()
 		return ErrClosed
 	}
-	if _, err := s.db.Clear(true); err != nil {
+	if _, err := sess.on(s.db).Clear(true); err != nil {
 		s.mu.Unlock()
 		return err
 	}
 	nm := ShardMeta{Index: s.meta.Index, Shard: s.meta.Shard, UUID: s.meta.UUID, KnownTerm: s.meta.KnownTerm, OplogLow: 1, Async: s.meta.Async}
-	err := s.commitMeta(&nm, nil)
+	err := s.commitMeta(sess, &nm, nil)
 	s.mu.Unlock()
 	if err != nil {
 		return err
@@ -1464,13 +1470,13 @@ func (s *Shard) ResetForCopy() error {
 }
 
 // InstallDocs stores copied docs.
-func (s *Shard) InstallDocs(docs []DocRec) error {
+func (s *Shard) InstallDocs(sess *Session, docs []DocRec) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.isClosed() {
 		return ErrClosed
 	}
-	return s.update(func(tx *storeTx) error {
+	return s.update(sess, func(tx *storeTx) error {
 		for i := range docs {
 			if err := setDoc(tx, docs[i].ID, &docs[i]); err != nil {
 				return err
@@ -1503,7 +1509,7 @@ func (s *Shard) InstallDocs(docs []DocRec) error {
 // second try of a write that is in the documents is answered here as
 // the giver would answer it (requests.go). reqLow 0 is a copy that
 // brings no names.
-func (s *Shard) FinishCopy(lcp, gcp uint64, term int64, above []OpRec, names []byte, reqLow uint64) error {
+func (s *Shard) FinishCopy(sess *Session, lcp, gcp uint64, term int64, above []OpRec, names []byte, reqLow uint64) error {
 	gcp = min(gcp, lcp)
 	if uint64(len(above)) != lcp-gcp {
 		return fmt.Errorf("brief: copy end needs the %d ops above GCP %d, got %d", lcp-gcp, gcp, len(above))
@@ -1529,7 +1535,7 @@ func (s *Shard) FinishCopy(lcp, gcp uint64, term int64, above []OpRec, names []b
 		nm.ReqLow = gcp + 1
 	}
 	nm.KnownTerm, nm.SyncedTerm = max(nm.KnownTerm, term), term
-	err := s.commitMeta(&nm, func(tx *storeTx) error {
+	err := s.commitMeta(sess, &nm, func(tx *storeTx) error {
 		if reqLow != 0 {
 			if err := installNames(tx, names); err != nil {
 				return err
@@ -1552,22 +1558,22 @@ func (s *Shard) FinishCopy(lcp, gcp uint64, term int64, above []OpRec, names []b
 	if err != nil {
 		return err
 	}
-	return s.rebuildIndexLocked()
+	return s.rebuildIndexLocked(sess)
 }
 
 // RebuildIndex re-indexes every document and sets the index checkpoint to
 // the current LCP.
-func (s *Shard) RebuildIndex() error {
+func (s *Shard) RebuildIndex(sess *Session) error {
 	s.imu.Lock()
 	defer s.imu.Unlock()
-	return s.rebuildIndexLocked()
+	return s.rebuildIndexLocked(sess)
 }
 
 // reindexAll makes the index anew from the documents, for an indexer
 // whose checkpoint is under the op log's floor: the ops it would read
 // next are gone (the index was lost, or is older than the store), and
 // with them the deletes it has not seen. So the index is emptied first.
-func (s *Shard) reindexAll() error {
+func (s *Shard) reindexAll(sess *Session) error {
 	s.imu.Lock()
 	defer s.imu.Unlock()
 	m := s.Meta()
@@ -1588,15 +1594,15 @@ func (s *Shard) reindexAll() error {
 	if err != nil {
 		return err
 	}
-	return s.rebuildIndexLocked()
+	return s.rebuildIndexLocked(sess)
 }
 
 // rebuildIndexLocked is RebuildIndex; the caller holds imu.
-func (s *Shard) rebuildIndexLocked() error {
+func (s *Shard) rebuildIndexLocked(sess *Session) error {
 	lcp := s.Meta().LCP
 	after := ""
 	for {
-		docs, more, err := s.DocPage(after, 4<<20)
+		docs, more, err := s.DocPage(sess, after, 4<<20)
 		if err != nil {
 			return err
 		}
@@ -1652,7 +1658,7 @@ func (s *Shard) indexDoc(b *bleve.Batch, d *DocRec) error {
 
 // reindexAfterRewrite brings bleve in line after a rollback: the ids whose
 // state changed are re-indexed from d/ now, and the indexer restarts from r.
-func (s *Shard) reindexAfterRewrite(affected map[string]bool, r uint64) {
+func (s *Shard) reindexAfterRewrite(sess *Session, affected map[string]bool, r uint64) {
 	s.imu.Lock()
 	defer s.imu.Unlock()
 	if s.indexed.Load() > r {
@@ -1660,7 +1666,7 @@ func (s *Shard) reindexAfterRewrite(affected map[string]bool, r uint64) {
 	}
 	b := s.idx.NewBatch()
 	for id := range affected {
-		d, err := s.getToIndex(id)
+		d, err := s.getToIndex(sess, id)
 		if err != nil {
 			continue
 		}
@@ -1706,6 +1712,8 @@ func (s *Shard) progressCh() chan struct{} {
 
 func (s *Shard) indexLoop() {
 	defer s.wg.Done()
+	sess := NewSession() // the indexer's
+	defer sess.Close()
 	retry := time.Duration(0)
 	for {
 		select {
@@ -1714,10 +1722,10 @@ func (s *Shard) indexLoop() {
 		case <-s.wake:
 		}
 		for !s.isClosed() {
-			more, err := s.indexOnce()
+			more, err := s.indexOnce(sess)
 			if errors.Is(err, ErrOpsTruncated) {
 				// the ops above the index's checkpoint are gone
-				more, err = true, s.reindexAll()
+				more, err = true, s.reindexAll(sess)
 			}
 			if err != nil {
 				// kept until a pass works; and it is tried again, also
@@ -1739,7 +1747,7 @@ func (s *Shard) indexLoop() {
 }
 
 // indexOnce indexes the next batch of ops; it reports whether it did work.
-func (s *Shard) indexOnce() (bool, error) {
+func (s *Shard) indexOnce(sess *Session) (bool, error) {
 	s.imu.Lock()
 	defer s.imu.Unlock()
 	from := s.indexed.Load() + 1
@@ -1747,7 +1755,7 @@ func (s *Shard) indexOnce() (bool, error) {
 	if from > lcp {
 		return false, nil
 	}
-	ops, err := s.opHeadsFrom(from, s.cfg.IndexBatch, 16<<20)
+	ops, err := s.opHeadsFrom(sess, from, s.cfg.IndexBatch, 16<<20)
 	if err != nil || len(ops) == 0 {
 		return false, err
 	}
@@ -1759,7 +1767,7 @@ func (s *Shard) indexOnce() (bool, error) {
 			continue
 		}
 		seen[id] = true
-		d, err := s.getToIndex(id)
+		d, err := s.getToIndex(sess, id)
 		if err != nil {
 			return false, err
 		}
@@ -1824,7 +1832,11 @@ func (s *Shard) Close() error {
 		// clean, unless it still may lack ops from an earlier stop that
 		// was not: its replica has not dealt with that yet
 		nm.Clean = !s.lostOps.Load()
-		err = s.commitMeta(&nm, nil)
+		// The closing goroutine's session, for the last write, as
+		// OpenShard has one for the first.
+		closing := NewSession()
+		err = s.commitMeta(closing, &nm, nil)
+		closing.Close()
 		close(s.closed)
 		s.mu.Unlock()
 		s.wg.Wait()

@@ -21,27 +21,31 @@ import (
 // indexer pass that runs in between has a checkpoint from before the
 // copy and an op log that begins after it. It must not run in between.
 func TestShard_CopyEndsWhileTheIndexerRuns(t *testing.T) {
+	sess := NewSession() // this goroutine's
+	defer sess.Close()
 	for round := 0; round < 40; round++ {
 		donor, taker := memShard(t), memShard(t)
 		var reqs []WriteReq
 		for i := 0; i < 20; i++ {
 			reqs = append(reqs, idx(fmt.Sprintf("d%02d", i), "body", "common"))
 		}
-		mustApply(t, donor, 1, reqs...)
+		mustApply(sess, t, donor, 1, reqs...)
 		S := donor.Meta().LCP
-		if err := taker.ResetForCopy(); err != nil {
+		if err := taker.ResetForCopy(sess); err != nil {
 			t.Fatal(err)
 		}
-		docs, more, err := donor.DocPage("", 1<<20)
+		docs, more, err := donor.DocPage(sess, "", 1<<20)
 		if err != nil || more {
 			t.Fatal(more, err)
 		}
-		if err := taker.InstallDocs(docs); err != nil {
+		if err := taker.InstallDocs(sess, docs); err != nil {
 			t.Fatal(err)
 		}
 		// indexer passes, one after another, all through the copy's end
 		stop, done := make(chan struct{}), make(chan error, 1)
 		go func() {
+			sess := NewSession() // this goroutine's
+			defer sess.Close()
 			for {
 				select {
 				case <-stop:
@@ -49,13 +53,13 @@ func TestShard_CopyEndsWhileTheIndexerRuns(t *testing.T) {
 					return
 				default:
 				}
-				if _, err := taker.indexOnce(); err != nil {
+				if _, err := taker.indexOnce(sess); err != nil {
 					done <- err
 					return
 				}
 			}
 		}()
-		if err := taker.FinishCopy(S, S, 1, nil, nil, 0); err != nil {
+		if err := taker.FinishCopy(sess, S, S, 1, nil, nil, 0); err != nil {
 			t.Fatal(err)
 		}
 		close(stop)
@@ -75,6 +79,8 @@ func TestShard_CopyEndsWhileTheIndexerRuns(t *testing.T) {
 // them. It indexes the documents instead, and those deleted since are
 // not in the index.
 func TestShard_IndexBehindTheOpLogIsRebuilt(t *testing.T) {
+	sess := NewSession() // this goroutine's
+	defer sess.Close()
 	dir := t.TempDir()
 	cfg := ShardConfig{Key: ShardKey{"idx", 0}, UUID: "u1", Dir: dir, KeepOps: 1}
 	s, err := OpenShard(cfg)
@@ -85,12 +91,12 @@ func TestShard_IndexBehindTheOpLogIsRebuilt(t *testing.T) {
 	for i := 0; i < 30; i++ {
 		reqs = append(reqs, idx(fmt.Sprintf("d%02d", i), "body", "common"))
 	}
-	mustApply(t, s, 1, reqs...)
-	mustApply(t, s, 1, del("d00"), del("d01"))
+	mustApply(sess, t, s, 1, reqs...)
+	mustApply(sess, t, s, 1, del("d00"), del("d01"))
 	waitIdx(t, s)
 	lcp := s.Meta().LCP
 	s.SetGCP(lcp)
-	if err := s.Truncate(lcp); err != nil {
+	if err := s.Truncate(sess, lcp); err != nil {
 		t.Fatal(err)
 	}
 	if low := s.Meta().OplogLow; low <= 1 {
@@ -115,7 +121,7 @@ func TestShard_IndexBehindTheOpLogIsRebuilt(t *testing.T) {
 		t.Fatalf("the rebuilt index has %d documents; want 28", got)
 	}
 	// and it follows the op log again
-	mustApply(t, s2, 1, idx("new", "body", "common"), del("d02"))
+	mustApply(sess, t, s2, 1, idx("new", "body", "common"), del("d02"))
 	waitIdx(t, s2)
 	if got := len(search(t, s2, "common")); got != 28 {
 		t.Fatalf("after two more writes the index has %d documents; want 28", got)
@@ -125,8 +131,10 @@ func TestShard_IndexBehindTheOpLogIsRebuilt(t *testing.T) {
 // An error the indexer met and got past does not fail the waits that
 // come after it.
 func TestShard_IndexerErrorThatPassedIsForgotten(t *testing.T) {
+	sess := NewSession() // this goroutine's
+	defer sess.Close()
 	s := memShard(t)
-	mustApply(t, s, 1, idx("a", "body", "common"))
+	mustApply(sess, t, s, 1, idx("a", "body", "common"))
 	waitIdx(t, s)
 	s.indexFailed(fmt.Errorf("a pass that failed"))
 	// the next pass succeeds; a wait that has to wait is not failed by the old error
@@ -136,7 +144,7 @@ func TestShard_IndexerErrorThatPassedIsForgotten(t *testing.T) {
 		defer cancel()
 		done <- s.WaitIndexed(ctx, next)
 	}()
-	mustApply(t, s, 1, idx("b", "body", "common"))
+	mustApply(sess, t, s, 1, idx("b", "body", "common"))
 	if err := <-done; err != nil {
 		t.Fatalf("a wait after an indexer error that has passed: %v", err)
 	}

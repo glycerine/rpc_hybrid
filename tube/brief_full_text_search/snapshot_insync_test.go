@@ -12,6 +12,8 @@ import (
 // nothing back, so the session's point is intact and the shard snapshot
 // must succeed (a rollback would move the shard generation and fail it).
 func TestSnapshot_BackupLossMidSnapshotStillSucceeds(t *testing.T) {
+	sess := NewSession() // this goroutine's
+	defer sess.Close()
 	c := newTestCluster(t, "a", "b", "c", "d")
 	e0 := newSnapES(t, c, "a", true)
 	e0.must(200, "PUT", "/snap-b", `{"settings":{"number_of_shards":1}}`)
@@ -35,7 +37,7 @@ func TestSnapshot_BackupLossMidSnapshotStillSucceeds(t *testing.T) {
 	term0 := cfg.Term
 	e := newSnapES(t, c, coord, true)
 	snapPutRepo(e, "snap-repo")
-	before := snapAllDocs(t, c, "snap-b")
+	before := snapAllDocs(sess, t, c, "snap-b")
 	setSnapPageBytes(t, 300)
 	var once sync.Once
 	setSnapHook(t, func(sk ShardKey, page int, node NodeID) {
@@ -61,5 +63,5 @@ func TestSnapshot_BackupLossMidSnapshotStillSucceeds(t *testing.T) {
 		t.Fatalf("snapshot after losing a backup mid-session: %v", b)
 	}
 	e.must(200, "POST", "/_snapshot/snap-repo/b1/_restore?wait_for_completion=true", `{"rename_pattern":"(.+)","rename_replacement":"r-$1"}`)
-	sameDocs(t, "r-snap-b", snapAllDocs(t, c, "r-snap-b"), before)
+	sameDocs(t, "r-snap-b", snapAllDocs(sess, t, c, "r-snap-b"), before)
 }

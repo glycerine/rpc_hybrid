@@ -135,7 +135,7 @@ func (r *Replica) noteAnswer(peer NodeID, term int64, sent time.Time, resp *Repl
 // has no read authority and grants no leases, so nothing could read the
 // shard until a write came to shrink it. It runs on the writer
 // goroutine. The error is the first shrink's that failed.
-func (r *Replica) dropSilent() error {
+func (r *Replica) dropSilent(sess *Session) error {
 	now := time.Now()
 	var silent []NodeID
 	r.mu.Lock()
@@ -152,7 +152,7 @@ func (r *Replica) dropSilent() error {
 	}
 	r.mu.Unlock()
 	for _, b := range silent {
-		if err := r.shrink(b); err != nil {
+		if err := r.shrink(sess, b); err != nil {
 			return err
 		}
 	}

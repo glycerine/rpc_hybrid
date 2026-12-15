@@ -77,6 +77,8 @@ func (s failSyncFS) ReuseForWrite(old, name string, c vfs.DiskWriteCategory) (vf
 // The shard adopts what it committed, and the write's outcome is unknown
 // (it is in the store, perhaps not durably), not failed.
 func TestShard_SyncFailsAfterCommit(t *testing.T) {
+	sess := NewSession() // this goroutine's
+	defer sess.Close()
 	var fail atomic.Bool
 	saved := yogaConfigHook
 	defer func() { yogaConfigHook = saved }()
@@ -88,7 +90,7 @@ func TestShard_SyncFailsAfterCommit(t *testing.T) {
 	defer sh.Close()
 
 	fail.Store(true)
-	_, _, err = sh.ApplyPrimary(1, []WriteReq{{Op: OpIndex, ID: "a", Source: []byte(`{"who":"A"}`)}})
+	_, _, err = sh.ApplyPrimary(sess, 1, []WriteReq{{Op: OpIndex, ID: "a", Source: []byte(`{"who":"A"}`)}})
 	fail.Store(false)
 	if err == nil {
 		t.Fatal("write with a failing sync: no error")
@@ -99,11 +101,11 @@ func TestShard_SyncFailsAfterCommit(t *testing.T) {
 	if lcp := sh.Meta().LCP; lcp != 1 {
 		t.Errorf("after the committed write: meta LCP %d; want 1, the store's", lcp)
 	}
-	if _, _, err := sh.ApplyPrimary(1, []WriteReq{{Op: OpIndex, ID: "b", Source: []byte(`{"who":"B"}`)}}); err != nil {
+	if _, _, err := sh.ApplyPrimary(sess, 1, []WriteReq{{Op: OpIndex, ID: "b", Source: []byte(`{"who":"B"}`)}}); err != nil {
 		t.Fatal(err)
 	}
 	for id, want := range map[string]string{"a": `{"who":"A"}`, "b": `{"who":"B"}`} {
-		d, err := sh.Get(id)
+		d, err := sh.Get(sess, id)
 		if err != nil || d == nil {
 			t.Fatalf("Get(%s): %v, %v", id, d, err)
 		}

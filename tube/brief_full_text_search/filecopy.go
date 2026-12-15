@@ -76,10 +76,10 @@ type DocImage struct {
 }
 
 // End takes the store out of snapshot mode and removes the view.
-func (im *DocImage) End() error {
+func (im *DocImage) End(sess *Session) error {
 	im.once.Do(func() {
 		os.RemoveAll(im.View)
-		logs, err := im.s.db.EndSnapshot()
+		logs, err := sess.on(im.s.db).EndSnapshot()
 		for _, l := range logs {
 			os.Remove(l) // brief catches up from the op stream, not yogadb's log
 		}
@@ -101,7 +101,7 @@ func (im *DocImage) End() error {
 // two members needing a copy close together (each has its own pump)
 // otherwise saw yogadb's "snapshot active" or "snapshot is ending", and
 // the copy fell back to pages.
-func (s *Shard) SnapshotDocs(view string) (*DocImage, error) {
+func (s *Shard) SnapshotDocs(sess *Session, view string) (*DocImage, error) {
 	if s.cfg.Dir == "" {
 		return nil, ErrNoFileCopy
 	}
@@ -116,7 +116,7 @@ func (s *Shard) SnapshotDocs(view string) (*DocImage, error) {
 		<-s.images
 		return nil, ErrClosed
 	}
-	snap, err := s.db.BeginSnapshot()
+	snap, err := sess.on(s.db).BeginSnapshot()
 	lcp := s.meta.LCP
 	s.mu.Unlock()
 	if errors.Is(err, yogadb.ErrSnapshotActive) || errors.Is(err, yogadb.ErrSnapshotEnding) {
@@ -141,7 +141,7 @@ func (s *Shard) SnapshotDocs(view string) (*DocImage, error) {
 			}
 		}
 		if err != nil {
-			im.End()
+			im.End(sess)
 			return nil, err
 		}
 	}
@@ -237,7 +237,7 @@ func DiscardStaging(staging string) {
 // shard knows, or from its synced term but behind its LCP, is refused
 // (TLC BriefReplication_ImageRegressBug.cfg: a late, older image replacing
 // a newer one the primary has counted loses acked ops).
-func (s *Shard) InstallDocStore(staging string, term int64, gcp, wantLCP uint64) (uint64, error) {
+func (s *Shard) InstallDocStore(sess *Session, staging string, term int64, gcp, wantLCP uint64) (uint64, error) {
 	defer DiscardStaging(staging)
 	img, err := readImageMeta(staging)
 	if err != nil {
@@ -313,7 +313,7 @@ func (s *Shard) InstallDocStore(staging string, term int64, gcp, wantLCP uint64)
 	os.RemoveAll(prev)
 	nm.KnownTerm = max(s.meta.KnownTerm, term, nm.KnownTerm)
 	nm.SyncedTerm = term
-	err = s.commitMeta(&nm, nil)
+	err = s.commitMeta(sess, &nm, nil)
 	if p := s.bleveDir(); p != "" {
 		os.RemoveAll(p)
 	}
@@ -329,7 +329,7 @@ func (s *Shard) InstallDocStore(staging string, term int64, gcp, wantLCP uint64)
 	// is 0, and the image's op log may begin above that (FinishCopy)
 	s.mu.Unlock()
 	if landed && ierr == nil {
-		ierr = s.rebuildIndexLocked()
+		ierr = s.rebuildIndexLocked(sess)
 	}
 	err = errors.Join(err, ierr)
 	s.imu.Unlock()
@@ -347,7 +347,9 @@ func readImageMeta(dir string) (ShardMeta, error) {
 	}
 	defer db.Close()
 	db.AllowReads()
-	raw, found, _, _, err := db.Get(keyMeta)
+	sess := db.NewSessionPerGoro() // for this private database's life
+	defer sess.Close()
+	raw, found, _, _, err := sess.Get(keyMeta)
 	if err != nil {
 		return m, err
 	}

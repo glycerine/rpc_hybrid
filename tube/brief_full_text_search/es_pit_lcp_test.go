@@ -37,10 +37,12 @@ func TestES_PitSeesEveryAckedWrite(t *testing.T) {
 // (backups learn the GCP from the next frame). A PIT opened on the new
 // primary must still contain that write.
 func TestES_PitAfterFailoverSeesAckedWrite(t *testing.T) {
-	h := newReplHarness(t, fastTiming())
+	sess := NewSession() // this goroutine's
+	defer sess.Close()
+	h := newReplHarness(sess, t, fastTiming())
 	h.mustWrite("a", idx("first"))
 	h.mustWrite("a", idx("last"))
-	h.setCfg(func(c *ShardCfg) *ShardCfg { n, _ := c.WithPrimary("b"); return n })
+	h.setCfg(sess, func(c *ShardCfg) *ShardCfg { n, _ := c.WithPrimary("b"); return n })
 	eventually(t, "b is primary, with read authority", func() bool {
 		_, p := h.reps["b"].currentTerm()
 		return p && h.reps["b"].ServesReads()
@@ -51,7 +53,7 @@ func TestES_PitAfterFailoverSeesAckedWrite(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	docs, err := pitDocs(n, lr, r.ID)
+	docs, err := pitDocs(sess, n, lr, r.ID)
 	if err != nil {
 		t.Fatal(err)
 	}

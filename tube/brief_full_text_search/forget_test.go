@@ -23,9 +23,11 @@ import (
 // must answer for the write, as the replica it was copied from would,
 // and not refuse it as one it cannot vouch for.
 func TestForget_PageCopiedPrimaryAnswersARetry(t *testing.T) {
+	sess := NewSession() // this goroutine's
+	defer sess.Close()
 	timing := fastTiming()
 	timing.MaxRetainOps = 5
-	h := newReplHarness(t, timing)
+	h := newReplHarness(sess, t, timing)
 	ctx, cancel := context.WithTimeout(bg, 10*time.Second)
 	defer cancel()
 	q := &WriteRPC{Shard: h.key, Client: clientA, Floor: 1, UUID: "u", Reqs: []WriteReq{create("d", "v", "1")}}
@@ -34,8 +36,8 @@ func TestForget_PageCopiedPrimaryAnswersARetry(t *testing.T) {
 	if err != nil || first.Results[0].Status != 201 {
 		t.Fatalf("premise: the first try: %+v, %v", first, err)
 	}
-	eventually(t, "every replica holds the write", func() bool { return h.has("b", "d") && h.has("c", "d") })
-	if !hasName(t, h.shards["c"], clientA, 1) {
+	eventually(t, "every replica holds the write", func() bool { return h.has(sess, "b", "d") && h.has(sess, "c", "d") })
+	if !hasName(sess, t, h.shards["c"], clientA, 1) {
 		t.Fatal("premise: c keeps the name of the write it took")
 	}
 	// c falls behind what a keeps of its op log
@@ -52,7 +54,7 @@ func TestForget_PageCopiedPrimaryAnswersARetry(t *testing.T) {
 	// a dies; c takes over
 	h.net.Isolate("a")
 	h.setStale("a", true)
-	h.setCfg(func(c *ShardCfg) *ShardCfg { n, _ := c.WithPrimary("c"); return n })
+	h.setCfg(sess, func(c *ShardCfg) *ShardCfg { n, _ := c.WithPrimary("c"); return n })
 	eventually(t, "c is the primary", func() bool { return h.cfg().Primary == "c" && h.reps["c"].Status().Role == "primary" })
 	lcp := h.shards["c"].Meta().LCP
 	var again *WriteRPCResp

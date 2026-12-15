@@ -11,6 +11,8 @@ import (
 // run while the shard closes. It must get ErrClosed or a result, never
 // touch the store after db.Close (a yogadb panic before).
 func TestShard_ReadersRaceClose(t *testing.T) {
+	sess := NewSession() // this goroutine's
+	defer sess.Close()
 	for round := 0; round < 30; round++ {
 		s, err := OpenShard(ShardConfig{Key: ShardKey{"idx", 0}, UUID: "u1", Dir: t.TempDir()})
 		if err != nil {
@@ -20,17 +22,19 @@ func TestShard_ReadersRaceClose(t *testing.T) {
 		for i := 0; i < 200; i++ {
 			reqs = append(reqs, idx(fmt.Sprintf("d%03d", i), "body", "some words here"))
 		}
-		mustApply(t, s, 1, reqs...)
+		mustApply(sess, t, s, 1, reqs...)
 		var wg sync.WaitGroup
 		for r := 0; r < 4; r++ {
 			wg.Add(1)
 			go func() {
+				sess := NewSession() // this goroutine's
+				defer sess.Close()
 				defer wg.Done()
 				for k := 0; k < 200; k++ {
-					if _, _, err := s.DocPage("", 1<<20); err != nil {
+					if _, _, err := s.DocPage(sess, "", 1<<20); err != nil {
 						return
 					}
-					if _, err := s.Get("d100"); err != nil {
+					if _, err := s.Get(sess, "d100"); err != nil {
 						return
 					}
 				}
@@ -38,7 +42,7 @@ func TestShard_ReadersRaceClose(t *testing.T) {
 		}
 		s.Close()
 		wg.Wait()
-		if _, _, err := s.DocPage("", 1<<20); err != ErrClosed {
+		if _, _, err := s.DocPage(sess, "", 1<<20); err != ErrClosed {
 			t.Fatalf("DocPage after Close: %v, want ErrClosed", err)
 		}
 	}
@@ -50,10 +54,12 @@ func TestShard_ReadersRaceClose(t *testing.T) {
 // not yet learned its new config accepts the new primary's resync while it
 // still thinks it is primary, so a role or term check alone misses this.
 func TestShard_ResyncMovesGeneration(t *testing.T) {
+	sess := NewSession() // this goroutine's
+	defer sess.Close()
 	s := memShard(t)
-	mustApply(t, s, 1, idx("a"), idx("b"))
+	mustApply(sess, t, s, 1, idx("a"), idx("b"))
 	g := s.Gen()
-	if err := s.Resync(2, 1, nil, 0); err != nil {
+	if err := s.Resync(sess, 2, 1, nil, 0); err != nil {
 		t.Fatal(err)
 	}
 	if s.Meta().LCP != 0 {

@@ -10,6 +10,8 @@ import (
 // its own pending writes, range deletes cover committed and pending keys
 // within their bounds, and a write whose callback fails writes nothing.
 func TestStoreTx_ReadsOwnWritesAndDeletesRanges(t *testing.T) {
+	sess := NewSession() // this goroutine's
+	defer sess.Close()
 	s, err := OpenShard(ShardConfig{Key: ShardKey{"idx", 0}, UUID: "u1", Dir: t.TempDir()})
 	if err != nil {
 		t.Fatal(err)
@@ -19,7 +21,7 @@ func TestStoreTx_ReadsOwnWritesAndDeletesRanges(t *testing.T) {
 	defer s.mu.Unlock()
 	get := func(k string) (string, bool) {
 		t.Helper()
-		v, found, _, _, err := s.db.Get(k)
+		v, found, _, _, err := sess.on(s.db).Get(k)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -28,7 +30,7 @@ func TestStoreTx_ReadsOwnWritesAndDeletesRanges(t *testing.T) {
 	key := func(i int) string { return fmt.Sprintf("zt%02d", i) }
 
 	// committed: zt00..zt09
-	if err := s.update(func(tx *storeTx) error {
+	if err := s.update(sess, func(tx *storeTx) error {
 		for i := range 10 {
 			tx.Put(key(i), []byte("v"), 0)
 		}
@@ -36,7 +38,7 @@ func TestStoreTx_ReadsOwnWritesAndDeletesRanges(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	err = s.update(func(tx *storeTx) error {
+	err = s.update(sess, func(tx *storeTx) error {
 		// read-your-writes, and a delete hides a committed key
 		tx.Put("zt50", []byte("new"), 0)
 		if v, found, _, _, _ := tx.Get("zt50"); !found || string(v) != "new" {
@@ -74,7 +76,7 @@ func TestStoreTx_ReadsOwnWritesAndDeletesRanges(t *testing.T) {
 	}
 	// a failed callback writes nothing
 	boom := errors.New("boom")
-	if err := s.update(func(tx *storeTx) error {
+	if err := s.update(sess, func(tx *storeTx) error {
 		tx.Put("zt99", []byte("x"), 0)
 		tx.Delete(key(1))
 		return boom

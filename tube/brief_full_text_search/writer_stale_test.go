@@ -14,14 +14,16 @@ import (
 // ops that may no longer be in the log. A writer acks nothing after its
 // stint ends.
 func TestWaitInSync_StaleWriterRefused(t *testing.T) {
-	h := newReplHarness(t, fastTiming())
-	h.setCfg(func(c *ShardCfg) *ShardCfg {
+	sess := NewSession() // this goroutine's
+	defer sess.Close()
+	h := newReplHarness(sess, t, fastTiming())
+	h.setCfg(sess, func(c *ShardCfg) *ShardCfg {
 		c = c.clone()
 		c.Term++
 		c.InSync = []NodeID{"a"} // nothing to wait for but the stint
 		return c
 	})
-	h.propagate()
+	h.propagate(sess)
 	r := h.reps["a"]
 	deadline := time.Now().Add(5 * time.Second)
 	for {
@@ -47,7 +49,7 @@ func TestWaitInSync_StaleWriterRefused(t *testing.T) {
 			r.mu.Lock()
 			old = r.stop
 			r.mu.Unlock()
-			err := r.waitInSync(old, r.rc.Shard.Meta().LCP, 0, false)
+			err := r.waitInSync(sess, old, r.rc.Shard.Meta().LCP, 0, false)
 			if err == nil {
 				break
 			}
@@ -60,7 +62,7 @@ func TestWaitInSync_StaleWriterRefused(t *testing.T) {
 		r.stopPrimaryLocked()  // deposed ...
 		r.startPrimaryLocked() // ... and primary again: a new stint
 		r.mu.Unlock()
-		err := r.waitInSync(old, r.rc.Shard.Meta().LCP, 0, false)
+		err := r.waitInSync(sess, old, r.rc.Shard.Meta().LCP, 0, false)
 		if !errors.As(err, new(ErrNotPrimary)) {
 			t.Fatalf("try %d: the old stint's writer: %v; want ErrNotPrimary", i, err)
 		}

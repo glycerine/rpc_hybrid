@@ -11,7 +11,9 @@ import (
 // the field's length) rather than tokenizing the candidate's source.
 // TestES_IxViewEqualsFullScan holds the scores to a full scan's.
 func TestES_MatchScoresFromBleve(t *testing.T) {
-	s := allocTestShard(t)
+	sess := NewSession() // this goroutine's
+	defer sess.Close()
+	s := allocTestShard(sess, t)
 	defer s.Close()
 	ctx := context.Background()
 	for _, q := range []string{
@@ -29,7 +31,7 @@ func TestES_MatchScoresFromBleve(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		hits := len(c.evalView("c", v, 0))
+		hits := len(c.evalView(sess, "c", v, 0))
 		release()
 		if hits == 0 {
 			t.Fatalf("%s: no hits", q)

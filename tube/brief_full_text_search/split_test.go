@@ -42,7 +42,7 @@ func splitFixture(e *esClient, index string, shards, n int) map[string]string {
 
 // splitCheck: the target holds exactly docs, each on the child its _id
 // routes to, findable by GET (with and without routing) and by search.
-func splitCheck(t *testing.T, e *esClient, c *testCluster, src, tgt string, docs map[string]string) {
+func splitCheck(sess *Session, t *testing.T, e *esClient, c *testCluster, src, tgt string, docs map[string]string) {
 	t.Helper()
 	for id, want := range docs {
 		b := e.must(200, "GET", "/"+tgt+"/_doc/"+id, "")
@@ -83,7 +83,7 @@ func splitCheck(t *testing.T, e *esClient, c *testCluster, src, tgt string, docs
 		lr := n.local(k)
 		after := ""
 		for {
-			ds, more, err := lr.sh.DocPage(after, 1<<20)
+			ds, more, err := lr.sh.DocPage(sess, after, 1<<20)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -150,6 +150,8 @@ func TestSplit_RefusedWithoutBlockAndBadRequests(t *testing.T) {
 }
 
 func TestSplit_TwoToFour(t *testing.T) {
+	sess := NewSession() // this goroutine's
+	defer sess.Close()
 	old := setSplitPageBytes(200) // several pages per shard
 	t.Cleanup(func() { setSplitPageBytes(old); setSplitSeedHook(nil) })
 	e := newOS(t)
@@ -171,7 +173,7 @@ func TestSplit_TwoToFour(t *testing.T) {
 	if s := during.Load(); s != 403 {
 		t.Fatalf("a write during the split got %d, want 403", s)
 	}
-	splitCheck(t, e, e.c, "split-src", "split-t", docs)
+	splitCheck(sess, t, e, e.c, "split-src", "split-t", docs)
 
 	g := e.must(200, "GET", "/split-t", "")
 	for path, want := range map[string]any{
@@ -211,18 +213,20 @@ func TestSplit_TwoToFour(t *testing.T) {
 	e.must(201, "PUT", "/split-w/_doc/via-alias", `{"tag":"t1","n":1}`)
 	docs["via-alias"] = `{"tag":"t1","n":1}`
 	e.mustErr(409, "version_conflict_engine_exception", "PUT", "/split-t/_create/doc-001", `{"a":1}`)
-	splitCheck(t, e, e.c, "split-t", "split-t", docs)
+	splitCheck(sess, t, e, e.c, "split-t", "split-t", docs)
 	if got := get(e.must(200, "POST", "/split-al/_search", `{"size":0,"query":{"term":{"tag":"t9"}}}`), "hits.total.value"); got != float64(40) {
 		t.Fatalf("t9 via alias: %v", got)
 	}
 }
 
 func TestSplit_OneToEight(t *testing.T) {
+	sess := NewSession() // this goroutine's
+	defer sess.Close()
 	e := newOS(t)
 	docs := splitFixture(e, "split-one", 1, 80)
 	e.must(200, "PUT", "/split-one/_settings", `{"index":{"blocks":{"write":true}}}`)
 	e.must(200, "PUT", "/split-one/_split/split-eight", `{"settings":{"index":{"number_of_shards":8}}}`)
-	splitCheck(t, e, e.c, "split-one", "split-eight", docs)
+	splitCheck(sess, t, e, e.c, "split-one", "split-eight", docs)
 	// ES copies the source's write block to the target
 	if get(e.must(200, "GET", "/split-eight/_settings", ""), "split-eight.settings.index.blocks.write") != "true" {
 		t.Fatal("write block not copied")
@@ -231,13 +235,15 @@ func TestSplit_OneToEight(t *testing.T) {
 	e.must(200, "PUT", "/split-eight/_settings", `{"index.blocks.write":false}`)
 	e.must(201, "PUT", "/split-eight/_doc/x", `{"tag":"t0","n":1}`)
 	docs["x"] = `{"tag":"t0","n":1}`
-	splitCheck(t, e, e.c, "split-eight", "split-eight", docs)
+	splitCheck(sess, t, e, e.c, "split-eight", "split-eight", docs)
 }
 
 // A source primary dies while it seeds its children: the controller
 // fails over, the split retries the shard on the new primary, and the
 // target still ends up with exactly the source's documents.
 func TestSplit_DuringNodeFailure(t *testing.T) {
+	sess := NewSession() // this goroutine's
+	defer sess.Close()
 	old := setSplitPageBytes(150)
 	t.Cleanup(func() { setSplitPageBytes(old); setSplitSeedHook(nil) })
 	c := newTestCluster(t, "a", "b", "c")
@@ -288,12 +294,14 @@ func TestSplit_DuringNodeFailure(t *testing.T) {
 	}
 	jsonEq(t, b, `{"acknowledged":true,"shards_acknowledged":true,"index":"split-t"}`)
 	setSplitSeedHook(nil)
-	splitCheck(t, e, c, "split-src", "split-t", docs)
+	splitCheck(sess, t, e, c, "split-src", "split-t", docs)
 	e.must(201, "PUT", "/split-t/_doc/after", `{"tag":"t0","n":0}`)
 }
 
 // A split whose client goes away mid-copy is resumed by the same request.
 func TestSplit_ResumeAfterAbandonedRequest(t *testing.T) {
+	sess := NewSession() // this goroutine's
+	defer sess.Close()
 	old := setSplitPageBytes(150)
 	t.Cleanup(func() { setSplitPageBytes(old); setSplitSeedHook(nil) })
 	e := newOS(t)
@@ -315,7 +323,7 @@ func TestSplit_ResumeAfterAbandonedRequest(t *testing.T) {
 	e.mustErr(403, "cluster_block_exception", "PUT", "/split-t/_doc/x", `{"a":1}`)
 	b := e.must(200, "POST", "/split-src/_split/split-t", `{"settings":{"index.number_of_shards":4,"index.blocks.write":null}}`)
 	jsonEq(t, b, `{"acknowledged":true,"shards_acknowledged":true,"index":"split-t"}`)
-	splitCheck(t, e, e.c, "split-src", "split-t", docs)
+	splitCheck(sess, t, e, e.c, "split-src", "split-t", docs)
 	e.must(201, "PUT", "/split-t/_doc/x", `{"tag":"t0","n":1}`)
 	// once finished, a second split into it is refused
 	e.mustErr(400, "resource_already_exists_exception", "POST", "/split-src/_split/split-t", `{"settings":{"index.number_of_shards":4}}`)

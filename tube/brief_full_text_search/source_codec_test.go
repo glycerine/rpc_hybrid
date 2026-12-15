@@ -14,6 +14,8 @@ import (
 // format). The record's value type names the codec it was written
 // with, and the source reads back as it was written.
 func TestSourceIsStoredCompressed(t *testing.T) {
+	sess := NewSession() // this goroutine's
+	defer sess.Close()
 	src := []byte(`{"t":"` + strings.Repeat("the quick brown fox ", 500) + `"}`)
 	zd, _ := zstd.NewReader(nil)
 	defer zd.Close()
@@ -31,8 +33,8 @@ func TestSourceIsStoredCompressed(t *testing.T) {
 		if err != nil {
 			t.Fatalf("codec %q: %v", c.codec, err)
 		}
-		mustApplyOps(t, s, WriteReq{Op: OpIndex, ID: "a", Source: src})
-		raw, found, vtyp, _, err := s.db.Get(verKey(1))
+		mustApplyOps(sess, t, s, WriteReq{Op: OpIndex, ID: "a", Source: src})
+		raw, found, vtyp, _, err := sess.on(s.db).Get(verKey(1))
 		if err != nil || !found {
 			t.Fatalf("codec %q: v/1: found %v, err %v", c.codec, found, err)
 		}
@@ -45,7 +47,7 @@ func TestSourceIsStoredCompressed(t *testing.T) {
 		if dec, err := c.dec(raw); err != nil || !bytes.Equal(dec, src) {
 			t.Fatalf("codec %q: stored record is not the source in that codec: %v", c.codec, err)
 		}
-		d, err := s.getLive("a")
+		d, err := s.getLive(sess, "a")
 		if err != nil || d == nil || !bytes.Equal(d.Source, src) {
 			t.Fatalf("codec %q: getLive: %v", c.codec, err)
 		}

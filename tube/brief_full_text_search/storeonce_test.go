@@ -11,9 +11,9 @@ import (
 )
 
 // storedBytes is the size of every value in the shard's store.
-func storedBytes(s *Shard) int {
+func storedBytes(sess *Session, s *Shard) int {
 	n := 0
-	s.db.View(func(tx *yogadb.ReadOnlyTx) error {
+	sess.on(s.db).View(func(tx *yogadb.ReadOnlyTx) error {
 		tx.AscendRange("", "\xff", func(_ string, v []byte, _ uint64, _ yogadb.HLC) bool {
 			n += len(v)
 			return true
@@ -32,6 +32,8 @@ func bigSource(c byte, n int) []byte {
 // replaced it (whose before-image it is). Once the op log no longer
 // reaches a replaced version, it is gone.
 func TestStore_EachSourceStoredOnce(t *testing.T) {
+	sess := NewSession() // this goroutine's
+	defer sess.Close()
 	const n = 1 << 20
 	s, err := OpenShard(ShardConfig{Key: ShardKey{"idx", 0}, UUID: "u1", KeepOps: 1})
 	if err != nil {
@@ -39,17 +41,17 @@ func TestStore_EachSourceStoredOnce(t *testing.T) {
 	}
 	t.Cleanup(func() { s.Close() })
 	for _, c := range []byte("abc") {
-		mustApply(t, s, 1, WriteReq{Op: OpIndex, ID: "d", Source: bigSource(c, n)})
+		mustApply(sess, t, s, 1, WriteReq{Op: OpIndex, ID: "d", Source: bigSource(c, n)})
 	}
 	// three versions; ops 2 and 3 hold 1 and 2 as before-images
-	if got := storedBytes(s); got > 3*n+n/5 {
+	if got := storedBytes(sess, s); got > 3*n+n/5 {
 		t.Fatalf("3 versions of a %d byte doc take %d bytes: sources stored more than once", n, got)
 	}
-	d, err := s.Get("d")
+	d, err := s.Get(sess, "d")
 	if err != nil || d == nil || string(d.Source) != string(bigSource('c', n)) {
 		t.Fatalf("current doc: %v", err)
 	}
-	ops, err := s.OpsFrom(1, 10, 1<<30)
+	ops, err := s.OpsFrom(sess, 1, 10, 1<<30)
 	if err != nil || len(ops) != 3 {
 		t.Fatalf("ops: %d, %v", len(ops), err)
 	}
@@ -67,12 +69,12 @@ func TestStore_EachSourceStoredOnce(t *testing.T) {
 	if err := s.WaitIndexed(ctx, 3); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.Truncate(3); err != nil {
+	if err := s.Truncate(sess, 3); err != nil {
 		t.Fatal(err)
 	}
 	// ops 1 and 2 are gone, so version a is unreachable; b is op 3's
 	// before-image and c is the doc
-	if got := storedBytes(s); got > 2*n+n/5 {
+	if got := storedBytes(sess, s); got > 2*n+n/5 {
 		t.Fatalf("after truncation, %d bytes stored for 2 reachable versions of %d", got, n)
 	}
 }
@@ -81,12 +83,14 @@ func TestStore_EachSourceStoredOnce(t *testing.T) {
 // its doc and op records: they still read, ship and roll back, and a
 // rewrite moves the source out of line.
 func TestStore_ReadsInlineSources(t *testing.T) {
+	sess := NewSession() // this goroutine's
+	defer sess.Close()
 	s := memShard(t)
 	old := src("w", "old")
 	nm := s.Meta()
 	nm.LCP, nm.KnownTerm, nm.SyncedTerm = 1, 1, 1
 	s.mu.Lock()
-	err := s.commitMeta(&nm, func(tx *storeTx) error {
+	err := s.commitMeta(sess, &nm, func(tx *storeTx) error {
 		if err := putMsg(tx, docKey("d"), &DocRec{ID: "d", Term: 1, Seq: 1, Version: 1, Source: old}); err != nil {
 			return err
 		}
@@ -96,23 +100,23 @@ func TestStore_ReadsInlineSources(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if d, err := s.Get("d"); err != nil || d == nil || string(d.Source) != string(old) {
+	if d, err := s.Get(sess, "d"); err != nil || d == nil || string(d.Source) != string(old) {
 		t.Fatalf("inline doc: %+v %v", d, err)
 	}
-	mustApply(t, s, 1, idx("d", "w", "new"))
-	ops, err := s.OpsFrom(1, 10, 1<<30)
+	mustApply(sess, t, s, 1, idx("d", "w", "new"))
+	ops, err := s.OpsFrom(sess, 1, 10, 1<<30)
 	if err != nil || len(ops) != 2 || string(ops[0].Source) != string(old) ||
 		ops[1].Prev == nil || string(ops[1].Prev.Source) != string(old) {
 		t.Fatalf("ops: %+v %v", ops, err)
 	}
 	// roll op 2 back: the old version is the doc again
 	s.mu.Lock()
-	err = s.update(func(tx *storeTx) error { return rollbackAbove(tx, 1, 2, map[string]bool{}) })
+	err = s.update(sess, func(tx *storeTx) error { return rollbackAbove(tx, 1, 2, map[string]bool{}) })
 	s.mu.Unlock()
 	if err != nil {
 		t.Fatal(err)
 	}
-	if d, err := s.Get("d"); err != nil || d == nil || string(d.Source) != string(old) {
+	if d, err := s.Get(sess, "d"); err != nil || d == nil || string(d.Source) != string(old) {
 		t.Fatalf("after rollback: %+v %v", d, err)
 	}
 }
@@ -124,6 +128,8 @@ func TestStore_ReadsInlineSources(t *testing.T) {
 // disk: an in-memory store's file is heap memory and would count the
 // stored bytes themselves.)
 func TestStore_WriteCostsOneCopy(t *testing.T) {
+	sess := NewSession() // this goroutine's
+	defer sess.Close()
 	const n = 8 << 20
 	s, err := OpenShard(ShardConfig{Key: ShardKey{"idx", 0}, UUID: "u1", Dir: t.TempDir()})
 	if err != nil {
@@ -131,14 +137,14 @@ func TestStore_WriteCostsOneCopy(t *testing.T) {
 	}
 	t.Cleanup(func() { s.Close() })
 	src := bigSource('w', n)
-	warm, _ := mustApply(t, s, 1, WriteReq{Op: OpIndex, ID: "warm", Source: src})
+	warm, _ := mustApply(sess, t, s, 1, WriteReq{Op: OpIndex, ID: "warm", Source: src})
 	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 	defer cancel()
 	if err := s.WaitIndexed(ctx, warm[len(warm)-1].Seq); err != nil { // (it reads the source)
 		t.Fatal(err)
 	}
 	s.imu.Lock() // keep the indexer (bleve analysis) out of the count
-	got := allocOf(func() { mustApply(t, s, 1, WriteReq{Op: OpIndex, ID: "big", Source: src}) })
+	got := allocOf(func() { mustApply(sess, t, s, 1, WriteReq{Op: OpIndex, ID: "big", Source: src}) })
 	s.imu.Unlock()
 	t.Logf("writing a %d byte doc allocated %d bytes", len(src), got)
 	if got > uint64(n)/2 {

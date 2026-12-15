@@ -245,6 +245,8 @@ func TestCluster_NodeFailureFailoverNoAckedLoss(t *testing.T) {
 // With a spare available, a dead member is replaced after the delay and
 // the copyset returns to three in-sync replicas.
 func TestCluster_ReplacementRestoresThreeReplicas(t *testing.T) {
+	sess := NewSession() // this goroutine's
+	defer sess.Close()
 	c := newTestCluster(t, "a", "b", "c")
 	c.createIndex("logs", 2)
 	for i := 0; i < 20; i++ {
@@ -270,7 +272,7 @@ func TestCluster_ReplacementRestoresThreeReplicas(t *testing.T) {
 	})
 	ctx, cancel := ctx5()
 	defer cancel()
-	d, err := c.node("d").getLocal("logs", "d7")
+	d, err := c.node("d").getLocal(sess, "logs", "d7")
 	if err != nil || d == nil {
 		t.Fatalf("replacement lacks data: %v", err)
 	}

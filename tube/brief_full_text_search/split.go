@@ -67,12 +67,12 @@ var (
 )
 
 func init() {
-	nodeRPCHooks["splitseed"] = func(ctx context.Context, n *Node, from NodeID, req []byte) ([]byte, error) {
+	nodeRPCHooks["splitseed"] = func(ctx context.Context, sess *Session, n *Node, from NodeID, req []byte) ([]byte, error) {
 		var q SplitSeedRPC
 		if err := decode(req, &q); err != nil {
 			return nil, err
 		}
-		resp, err := n.splitSeedShard(ctx, &q)
+		resp, err := n.splitSeedShard(sess, ctx, &q)
 		if err != nil {
 			return nil, err
 		}
@@ -525,7 +525,7 @@ func (n *Node) splitSeed(ctx context.Context, rec *SplitRec) (int64, error) {
 // Then the store is final: it holds every acknowledged write and nothing
 // that can be lost. The documents go to the children with create, so a
 // retried seed (after a failover) only adds what an earlier one missed.
-func (n *Node) splitSeedShard(ctx context.Context, q *SplitSeedRPC) (*SplitSeedResp, error) {
+func (n *Node) splitSeedShard(sess *Session, ctx context.Context, q *SplitSeedRPC) (*SplitSeedResp, error) {
 	k := ShardKey{q.Index, q.Shard}
 	lr := n.local(k)
 	if lr == nil {
@@ -588,7 +588,7 @@ func (n *Node) splitSeedShard(ctx context.Context, q *SplitSeedRPC) (*SplitSeedR
 	var docs int64
 	after := ""
 	for page := 1; ; page++ {
-		ds, more, err := sh.DocPage(after, splitPageBytes()) // ErrClosed if the replica closes mid-seed
+		ds, more, err := sh.DocPage(sess, after, splitPageBytes()) // ErrClosed if the replica closes mid-seed
 		if err != nil {
 			return nil, err
 		}

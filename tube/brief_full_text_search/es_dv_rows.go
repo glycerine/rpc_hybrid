@@ -26,6 +26,9 @@ var errDVRows = errors.New("aggregation needs the documents")
 
 // dvSrc is the documents' shared state.
 type dvSrc struct {
+	// sess is the session of the goroutine that evaluates the query, which
+	// made this dvSrc (newDVRows) and is the only one to use it.
+	sess  *Session
 	v     *esIxView
 	env   *esEnv
 	index string
@@ -48,8 +51,8 @@ type dvRows struct {
 	idx []int32 // positions in s.nums; nil: all
 }
 
-func newDVRows(v *esIxView, env *esEnv, index string, nums []int32) dvRows {
-	return dvRows{s: &dvSrc{v: v, env: env, index: index, nums: nums, cols: map[string]*dvCol{},
+func newDVRows(sess *Session, v *esIxView, env *esEnv, index string, nums []int32) dvRows {
+	return dvRows{s: &dvSrc{sess: sess, v: v, env: env, index: index, nums: nums, cols: map[string]*dvCol{},
 		sets: map[string][]int32{}, docs: map[int]*esDoc{}}}
 }
 
@@ -228,7 +231,7 @@ func (s *dvSrc) doc(i int) *esDoc {
 		return d
 	}
 	var d *esDoc
-	if ds := s.v.candDocs(s.index, s.nums[i:i+1]); len(ds) == 1 {
+	if ds := s.v.candDocs(s.sess, s.index, s.nums[i:i+1]); len(ds) == 1 {
 		d = ds[0]
 	}
 	if s.v.err != nil {
@@ -241,7 +244,7 @@ func (s *dvSrc) doc(i int) *esDoc {
 // exactScan answers a search that wants no hits (size 0) from the view
 // alone, when bleve gives its query's matches exactly: their number,
 // and their aggregations from doc values. False: evaluate it.
-func exactScan(c *esCompiled, q *ESScanRPC, view *esIxView) (*ESScanResp, bool) {
+func exactScan(sess *Session, c *esCompiled, q *ESScanRPC, view *esIxView) (*ESScanResp, bool) {
 	if view == nil || view.r == nil || q.Size != 0 || len(q.After) > 0 || q.DFS || q.Scroll ||
 		len(q.Restrict) > 0 || len(q.Runtime) > 0 {
 		return nil, false
@@ -261,7 +264,7 @@ func exactScan(c *esCompiled, q *ESScanRPC, view *esIxView) (*ESScanResp, bool) 
 		if decodeJSONNumber(q.Aggs, &spec) != nil {
 			return nil, false
 		}
-		rows := newDVRows(view, c.env, q.Shard.Index, set)
+		rows := newDVRows(sess, view, c.env, q.Shard.Index, set)
 		if err := rows.s.columns(specFields(spec, nil)); err != nil {
 			return nil, false
 		}

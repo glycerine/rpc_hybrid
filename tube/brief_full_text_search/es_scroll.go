@@ -55,7 +55,7 @@ func keepScrollCursor(n *Node, lr *localReplica, q *ESScanRPC, hits []scoredDoc)
 // scrollNextShard answers a scroll's next page on this shard: the
 // cursor's next q.Size matches, read as of the PIT. Fewer than asked:
 // the shard has no more.
-func scrollNextShard(n *Node, lr *localReplica, q *ESScanRPC) (*ESScanResp, error) {
+func scrollNextShard(sess *Session, n *Node, lr *localReplica, q *ESScanRPC) (*ESScanResp, error) {
 	p, err := n.livePit(lr, q.PIT)
 	if err != nil {
 		return nil, err
@@ -87,7 +87,7 @@ func scrollNextShard(n *Node, lr *localReplica, q *ESScanRPC) (*ESScanResp, erro
 	resp := &ESScanResp{}
 	end := min(cur.pos+max(q.Size, 0), len(cur.refs))
 	for _, ref := range cur.refs[cur.pos:end] {
-		rec, err := view.recAsOfPit(ref.Doc.ID)
+		rec, err := view.recAsOfPit(sess, ref.Doc.ID)
 		if err != nil {
 			return nil, err
 		}
@@ -117,9 +117,9 @@ func scrollNextShard(n *Node, lr *localReplica, q *ESScanRPC) (*ESScanResp, erro
 // recAsOfPit is the document id as of the view's PIT, its source read
 // but not decoded (a page sends the stored bytes; decoding, and keeping
 // in the source cache, would only cost); nil if it was absent then.
-func (v *esIxView) recAsOfPit(id string) (*DocRec, error) {
+func (v *esIxView) recAsOfPit(sess *Session, id string) (*DocRec, error) {
 	if v.before == nil && v.err == nil {
-		v.before, v.err = v.pit.changedSince(v.sh)
+		v.before, v.err = v.pit.changedSince(sess, v.sh)
 	}
 	if v.err != nil {
 		return nil, v.err
@@ -127,7 +127,7 @@ func (v *esIxView) recAsOfPit(id string) (*DocRec, error) {
 	if d, changed := v.before[id]; changed {
 		return d, nil
 	}
-	head, err := v.sh.docHead(id)
+	head, err := v.sh.docHead(sess, id)
 	if err != nil || head == nil {
 		return nil, err
 	}
@@ -135,7 +135,7 @@ func (v *esIxView) recAsOfPit(id string) (*DocRec, error) {
 		if !v.sh.rlockDB() {
 			return nil, ErrClosed
 		}
-		err := loadSource(v.sh.db, head)
+		err := loadSource(sess.on(v.sh.db), head)
 		v.sh.dbmu.RUnlock()
 		if err != nil {
 			return nil, err

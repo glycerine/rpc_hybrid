@@ -46,12 +46,12 @@ func benchShard(b *testing.B) *Shard {
 	return s
 }
 
-func commitTen(b *testing.B, s *Shard, i int) {
+func commitTen(sess *Session, b *testing.B, s *Shard, i int) {
 	reqs := make([]WriteReq, 10)
 	for j := range reqs {
 		reqs[j] = idx(fmt.Sprintf("d%07d", i*10+j), "body", "lorem ipsum dolor sit amet")
 	}
-	if _, _, err := s.ApplyPrimary(1, reqs); err != nil {
+	if _, _, err := s.ApplyPrimary(sess, 1, reqs); err != nil {
 		b.Fatal(err)
 	}
 }
@@ -59,10 +59,12 @@ func commitTen(b *testing.B, s *Shard, i int) {
 // BenchmarkShardCommit: one shard, a 10-document commit per op (the
 // file-copy tests' batch size).
 func BenchmarkShardCommit(b *testing.B) {
+	sess := NewSession() // this goroutine's
+	defer sess.Close()
 	s := benchShard(b)
 	b.ResetTimer()
 	for i := 0; i < b.N; i++ {
-		commitTen(b, s, i)
+		commitTen(sess, b, s, i)
 	}
 }
 
@@ -75,9 +77,11 @@ func BenchmarkShardCommit3(b *testing.B) {
 	for _, s := range ss {
 		wg.Add(1)
 		go func(s *Shard) {
+			sess := NewSession() // this goroutine's
+			defer sess.Close()
 			defer wg.Done()
 			for i := 0; i < b.N; i++ {
-				commitTen(b, s, i)
+				commitTen(sess, b, s, i)
 			}
 		}(s)
 	}

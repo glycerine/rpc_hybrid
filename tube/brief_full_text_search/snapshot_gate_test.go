@@ -14,6 +14,8 @@ import (
 // that made the copy fall back to pages whenever two members needed a
 // copy close together (seen on an M5: b's copy was ending as c's began).
 func TestShard_SecondImageWaitsForFirst(t *testing.T) {
+	sess := NewSession() // this goroutine's
+	defer sess.Close()
 	dir := t.TempDir()
 	s, err := OpenShard(ShardConfig{Key: ShardKey{"img", 0}, UUID: "u", Dir: dir})
 	if err != nil {
@@ -24,10 +26,10 @@ func TestShard_SecondImageWaitsForFirst(t *testing.T) {
 	for i := 0; i < 50; i++ {
 		reqs = append(reqs, idx(fmt.Sprintf("d%03d", i), "body", "words"))
 	}
-	if _, _, err := s.ApplyPrimary(1, reqs); err != nil {
+	if _, _, err := s.ApplyPrimary(sess, 1, reqs); err != nil {
 		t.Fatal(err)
 	}
-	im1, err := s.SnapshotDocs(filepath.Join(dir, "view1"))
+	im1, err := s.SnapshotDocs(sess, filepath.Join(dir, "view1"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -37,7 +39,9 @@ func TestShard_SecondImageWaitsForFirst(t *testing.T) {
 	}
 	second := make(chan res, 1)
 	go func() {
-		im, err := s.SnapshotDocs(filepath.Join(dir, "view2"))
+		sess := NewSession() // this goroutine's
+		defer sess.Close()
+		im, err := s.SnapshotDocs(sess, filepath.Join(dir, "view2"))
 		second <- res{im, err}
 	}()
 	select {
@@ -45,7 +49,7 @@ func TestShard_SecondImageWaitsForFirst(t *testing.T) {
 		t.Fatalf("second image did not wait for the first: %v", r.err)
 	case <-time.After(300 * time.Millisecond):
 	}
-	if err := im1.End(); err != nil {
+	if err := im1.End(sess); err != nil {
 		t.Fatal(err)
 	}
 	select {
@@ -56,7 +60,7 @@ func TestShard_SecondImageWaitsForFirst(t *testing.T) {
 		if r.im.LCP != 50 {
 			t.Fatalf("second image LCP %d", r.im.LCP)
 		}
-		r.im.End()
+		r.im.End(sess)
 	case <-time.After(30 * time.Second):
 		t.Fatal("second image never came")
 	}

@@ -12,6 +12,8 @@ import (
 // A new store records its format; a store of a format newer than this
 // binary reads is refused rather than misread.
 func TestStoreFormat_RecordedAndNewerRefused(t *testing.T) {
+	sess := NewSession() // this goroutine's
+	defer sess.Close()
 	dir := t.TempDir()
 	cfg := ShardConfig{Key: ShardKey{"idx", 0}, UUID: "u1", Dir: dir}
 	s, err := OpenShard(cfg)
@@ -23,7 +25,7 @@ func TestStoreFormat_RecordedAndNewerRefused(t *testing.T) {
 	}
 	s.mu.Lock()
 	s.meta.Format = maxStoreFormat + 1
-	err = s.update(func(tx *storeTx) error { return putMeta(tx, &s.meta) })
+	err = s.update(sess, func(tx *storeTx) error { return putMeta(tx, &s.meta) })
 	s.mu.Unlock()
 	if err != nil {
 		t.Fatal(err)
@@ -41,15 +43,17 @@ func TestStoreFormat_RecordedAndNewerRefused(t *testing.T) {
 // before store-once reads: every doc and op carries its source, and no
 // source is stored apart.
 func TestStoreFormat_InlineWritesOldRecords(t *testing.T) {
+	sess := NewSession() // this goroutine's
+	defer sess.Close()
 	s, err := OpenShard(ShardConfig{Key: ShardKey{"idx", 0}, UUID: "u1", Dir: t.TempDir(), StoreFormat: storeFormatInline})
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer s.Close()
-	mustApply(t, s, 1, idx("a", "t", "one"))
-	mustApply(t, s, 1, idx("a", "t", "two"))
-	mustApply(t, s, 1, idx("b", "t", "three"))
-	err = s.db.View(func(ro *yogadb.ReadOnlyTx) error {
+	mustApply(sess, t, s, 1, idx("a", "t", "one"))
+	mustApply(sess, t, s, 1, idx("a", "t", "two"))
+	mustApply(sess, t, s, 1, idx("b", "t", "three"))
+	err = sess.on(s.db).View(func(ro *yogadb.ReadOnlyTx) error {
 		ro.Ascend("", func(k string, v []byte, _ uint64, _ yogadb.HLC) bool {
 			switch {
 			case strings.HasPrefix(k, "v/"):
@@ -75,7 +79,7 @@ func TestStoreFormat_InlineWritesOldRecords(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if d, err := s.Get("a"); err != nil || d == nil || !strings.Contains(string(d.Source), "two") {
+	if d, err := s.Get(sess, "a"); err != nil || d == nil || !strings.Contains(string(d.Source), "two") {
 		t.Fatalf("get a: %v %v", err, d)
 	}
 }
@@ -83,6 +87,8 @@ func TestStoreFormat_InlineWritesOldRecords(t *testing.T) {
 // A file copy to a taker that cannot read the giver's store format (an
 // older binary) is made by pages instead, which carry sources inline.
 func TestStoreFormat_OldTakerGetsPageCopy(t *testing.T) {
+	sess := NewSession() // this goroutine's
+	defer sess.Close()
 	testTakerMaxFormat.Store(storeFormatInline)
 	defer testTakerMaxFormat.Store(0)
 	c := newTCPCluster(t, filecopyTiming(), PlannerConfig{R: 3, DelayedReplacement: 200 * time.Millisecond}, "a", "b", "c")
@@ -122,7 +128,7 @@ func TestStoreFormat_OldTakerGetsPageCopy(t *testing.T) {
 	if files != 0 || pages == 0 {
 		t.Fatalf("an old taker got %d file copies, %d page copies", files, pages)
 	}
-	if got := docRecs(t, c.node("d").local(ShardKey{"fc", 0}).sh); len(got) != 200 {
+	if got := docRecs(sess, t, c.node("d").local(ShardKey{"fc", 0}).sh); len(got) != 200 {
 		t.Fatalf("d has %d docs", len(got))
 	}
 }

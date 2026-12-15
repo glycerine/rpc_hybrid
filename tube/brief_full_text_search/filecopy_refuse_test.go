@@ -19,19 +19,21 @@ import (
 // was left with its old meta over the image's documents and its index
 // closed. A refused image leaves the store as it was.
 func TestFileCopy_FloorAboveGCPRefusedBeforeSwap(t *testing.T) {
+	sess := NewSession() // this goroutine's
+	defer sess.Close()
 	root := t.TempDir()
 	g := diskShard(t, filepath.Join(root, "giver"), "u1")
 	defer g.Close()
-	mustApply(t, g, 1, idx("g1", "t", "x"))
+	mustApply(sess, t, g, 1, idx("g1", "t", "x"))
 	view := filepath.Join(root, "view")
-	img, err := g.SnapshotDocs(view)
+	img, err := g.SnapshotDocs(sess, view)
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer img.End()
+	defer img.End(sess)
 	tk := diskShard(t, filepath.Join(root, "taker"), "u1")
 	defer tk.Close()
-	mustApply(t, tk, 1, idx("mine", "t", "keep me"))
+	mustApply(sess, t, tk, 1, idx("mine", "t", "keep me"))
 	staging, err := tk.StageDocStore()
 	if err != nil {
 		t.Fatal(err)
@@ -48,7 +50,7 @@ func TestFileCopy_FloorAboveGCPRefusedBeforeSwap(t *testing.T) {
 		t.Fatal(err)
 	}
 	db.AllowReads()
-	tx := newStoreTx(db)
+	tx := newStoreTx(sess.on(db))
 	if err := putMeta(tx, &m); err != nil {
 		t.Fatal(err)
 	}
@@ -58,19 +60,19 @@ func TestFileCopy_FloorAboveGCPRefusedBeforeSwap(t *testing.T) {
 	db.Close()
 
 	before := tk.Meta()
-	if _, err := tk.InstallDocStore(staging, 2, m.LCP, m.LCP); err == nil || !strings.Contains(err.Error(), "floor") {
+	if _, err := tk.InstallDocStore(sess, staging, 2, m.LCP, m.LCP); err == nil || !strings.Contains(err.Error(), "floor") {
 		t.Fatalf("install an image with its floor above its GCP: %v; want refused", err)
 	}
-	if d, _ := tk.Get("mine"); d == nil {
+	if d, _ := tk.Get(sess, "mine"); d == nil {
 		t.Fatal("taker store replaced by a refused image")
 	}
-	if d, _ := tk.Get("g1"); d != nil {
+	if d, _ := tk.Get(sess, "g1"); d != nil {
 		t.Fatal("refused image visible")
 	}
 	if tk.Meta().LCP != before.LCP {
 		t.Fatalf("meta LCP %d; want %d", tk.Meta().LCP, before.LCP)
 	}
-	ops, _ := mustApply(t, tk, 1, idx("after", "t", "still writable"))
+	ops, _ := mustApply(sess, t, tk, 1, idx("after", "t", "still writable"))
 	if err := tk.WaitIndexed(context.Background(), ops[len(ops)-1].Seq); err != nil {
 		t.Fatal(err)
 	}
@@ -104,7 +106,9 @@ func (*heldCopier) Self() NodeID { return "held" }
 // nothing (a live giver asks after it every CopyStallTimeout/10) for
 // twice CopyStallTimeout is dropped.
 func TestFileCopy_GiverGoneReleasesGate(t *testing.T) {
-	h := newReplHarness(t, fastTiming())
+	sess := NewSession() // this goroutine's
+	defer sess.Close()
+	h := newReplHarness(sess, t, fastTiming())
 	sh := diskShard(t, filepath.Join(t.TempDir(), "taker"), "u1")
 	defer sh.Close()
 	tm := fastTiming()
@@ -115,7 +119,7 @@ func TestFileCopy_GiverGoneReleasesGate(t *testing.T) {
 	defer r.Close()
 	frame := func(req *ReplicateReq) (*ReplicateResp, error) {
 		req.Shard, req.Primary, req.Term = sh.Key(), "a", 3
-		return r.HandleReplicate(bg, req)
+		return r.HandleReplicate(sess, bg, req)
 	}
 	begin, err := frame(&ReplicateReq{Kind: KindFileBegin, File: "give-1"})
 	if err != nil {

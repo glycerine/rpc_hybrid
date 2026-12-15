@@ -304,6 +304,8 @@ func (n *Node) closing() bool {
 
 func (n *Node) pollLoop() {
 	defer n.wg.Done()
+	sess := NewSession() // the poller's
+	defer sess.Close()
 	t := time.NewTicker(n.cfg.Poll)
 	defer t.Stop()
 	for {
@@ -332,7 +334,7 @@ func (n *Node) pollLoop() {
 				continue
 			}
 		}
-		if err := n.reload(ctx); err != nil && !n.closing() {
+		if err := n.reloadIn(ctx, sess); err != nil && !n.closing() {
 			log.Printf("brief %s: reload: %v", n.ID(), err)
 		}
 		cancel()
@@ -354,6 +356,15 @@ func (n *Node) bumpVersion(ctx context.Context) {
 
 // reload reads placement and reconciles the local replicas with it.
 func (n *Node) reload(ctx context.Context) error {
+	// Its callers (startup, REST handlers) otherwise use no store: the
+	// reconfiguration brings a session for itself. pollLoop keeps one.
+	sess := NewSession()
+	defer sess.Close()
+	return n.reloadIn(ctx, sess)
+}
+
+// reloadIn is reload with the calling goroutine's Session.
+func (n *Node) reloadIn(ctx context.Context, sess *Session) error {
 	n.recMu.Lock()
 	defer n.recMu.Unlock()
 	v, err := loadView(ctx, n.cfg.CP)
@@ -374,7 +385,7 @@ func (n *Node) reload(ctx context.Context) error {
 	}
 	n.view = v
 	n.mu.Unlock()
-	n.reconcile(v)
+	n.reconcile(sess, v)
 	return nil
 }
 
@@ -387,7 +398,7 @@ type wantReplica struct {
 // reconcile opens replicas this node should host, applies the current
 // shard configs, and closes (and destroys) replicas it should no longer
 // host. Callers hold recMu.
-func (n *Node) reconcile(v *view) {
+func (n *Node) reconcile(sess *Session, v *view) {
 	self := n.ID()
 	want := map[ShardKey]wantReplica{}
 	for _, cs := range v.copysets {
@@ -462,13 +473,14 @@ func (n *Node) reconcile(v *view) {
 			n.mu.Unlock()
 		}
 		if !lr.durSet || lr.durNat != w.meta.Durability || !bytes.Equal(lr.durES, w.meta.ES) {
-			lr.sh.SetDurability(w.meta.SyncPolicy())
+			async, every := w.meta.SyncPolicy()
+			lr.sh.SetDurability(sess, async, every)
 			if !bytes.Equal(lr.durES, w.meta.ES) {
 				lr.sh.SetESDef(w.meta.ES)
 			}
 			lr.durSet, lr.durNat, lr.durES = true, w.meta.Durability, w.meta.ES
 		}
-		lr.rep.SetConfig(w.cfg, w.members)
+		lr.rep.SetConfig(sess, w.cfg, w.members)
 	}
 }
 
@@ -525,6 +537,10 @@ func (n *Node) Close() {
 
 // handle serves the data-plane RPCs.
 func (n *Node) handle(ctx context.Context, from NodeID, method string, req []byte) ([]byte, error) {
+	// A request is served on a goroutine of its own (each transport starts
+	// one), which this Session is for.
+	sess := NewSession()
+	defer sess.Close()
 	switch method {
 	case "replicate":
 		var q ReplicateReq
@@ -535,7 +551,7 @@ func (n *Node) handle(ctx context.Context, from NodeID, method string, req []byt
 		if lr == nil {
 			return nil, ErrNoReplica{Shard: q.Shard.String()}
 		}
-		resp, err := lr.rep.HandleReplicate(ctx, &q)
+		resp, err := lr.rep.HandleReplicate(sess, ctx, &q)
 		if err != nil {
 			return nil, err
 		}
@@ -580,7 +596,7 @@ func (n *Node) handle(ctx context.Context, from NodeID, method string, req []byt
 		if !lr.rep.ServesReads() {
 			return nil, ErrNeedSync
 		}
-		resp, err := esScanShard(ctx, n, lr, &q)
+		resp, err := esScanShard(sess, ctx, n, lr, &q)
 		if err != nil {
 			return nil, err
 		}
@@ -617,9 +633,9 @@ func (n *Node) handle(ctx context.Context, from NodeID, method string, req []byt
 		// on the backups could still be lost by a failover
 		var out GetRPCResp
 		var gerr error
-		read := func() {
+		read := func(sess *Session) { // on the writer goroutine
 			for _, id := range q.IDs {
-				d, err := lr.sh.Get(id)
+				d, err := lr.sh.Get(sess, id)
 				if err != nil {
 					gerr = err
 					return
@@ -656,14 +672,14 @@ func (n *Node) handle(ctx context.Context, from NodeID, method string, req []byt
 		return encode(&StatusRPCResp{Node: n.ID(), Replicas: n.localStatus(q.Index)})
 	}
 	if h := nodeRPCHooks[method]; h != nil {
-		return h(ctx, n, from, req)
+		return h(ctx, sess, n, from, req)
 	}
 	return nil, fmt.Errorf("brief: unknown method %q", method)
 }
 
 // nodeRPCHooks serve more data-plane RPC methods; files add to it from
 // init, so that a new sub-system needs no edits to handle.
-var nodeRPCHooks = map[string]func(ctx context.Context, n *Node, from NodeID, req []byte) ([]byte, error){}
+var nodeRPCHooks = map[string]func(ctx context.Context, sess *Session, n *Node, from NodeID, req []byte) ([]byte, error){}
 
 // IsController reports whether this node holds the controller lease now.
 func (n *Node) IsController() bool { return n.ctl.IsLeader() }

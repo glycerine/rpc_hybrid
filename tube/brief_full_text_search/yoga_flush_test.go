@@ -54,6 +54,8 @@ func (s countSyncFS) ReuseForWrite(old, name string, c vfs.DiskWriteCategory) (v
 // sync interval (async), so the flusher only added fsyncs, and it would
 // defeat a load that defers every sync to its end.
 func TestShard_StoreSyncsOnlyWhenBriefSyncs(t *testing.T) {
+	sess := NewSession() // this goroutine's
+	defer sess.Close()
 	var syncs atomic.Int64
 	saved := yogaConfigHook
 	defer func() { yogaConfigHook = saved }()
@@ -69,10 +71,10 @@ func TestShard_StoreSyncsOnlyWhenBriefSyncs(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer s.Close()
-	s.SetDurability(true, time.Hour)               // async, and Brief's syncer will not run in this test
+	s.SetDurability(sess, true, time.Hour)         // async, and Brief's syncer will not run in this test
 	before, briefBefore := syncs.Load(), s.Syncs() // the open's own durable meta write is not counted
 	for i := range 20 {
-		mustApply(t, s, 1, idx(string(rune('a'+i)), "t", "alpha beta"))
+		mustApply(sess, t, s, 1, idx(string(rune('a'+i)), "t", "alpha beta"))
 	}
 	waitIdx(t, s)
 	time.Sleep(500 * time.Millisecond) // many flusher intervals

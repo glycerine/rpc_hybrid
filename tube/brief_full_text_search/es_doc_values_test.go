@@ -12,6 +12,8 @@ import (
 // numbers, dates as epoch millis, booleans, in order with duplicates;
 // a field the document lacks has none. Text fields have none.
 func TestES_DocValuesEqualSource(t *testing.T) {
+	sess := NewSession() // this goroutine's
+	defer sess.Close()
 	const mapping = `{"properties":{"title":{"type":"text","fields":{"raw":{"type":"keyword"}}},
 		"tag":{"type":"keyword"},"n":{"type":"long"},"price":{"type":"double"},"ok":{"type":"boolean"},
 		"ts":{"type":"date"},"low":{"type":"keyword","normalizer":"lowercase"},"ip":{"type":"ip"}}}`
@@ -31,7 +33,7 @@ func TestES_DocValuesEqualSource(t *testing.T) {
 	for i, src := range srcs {
 		reqs = append(reqs, WriteReq{Op: OpIndex, ID: fmt.Sprintf("d%d", i), Source: []byte(src)})
 	}
-	if _, _, err := s.ApplyPrimary(1, reqs); err != nil {
+	if _, _, err := s.ApplyPrimary(sess, 1, reqs); err != nil {
 		t.Fatal(err)
 	}
 	v, release, err := ixViewOf(context.Background(), s, []byte(mapping))
@@ -57,7 +59,7 @@ func TestES_DocValuesEqualSource(t *testing.T) {
 		if !r.load(int32(iid.Value())) {
 			t.Fatalf("%s: no doc values", id)
 		}
-		_, src, err := s.cachedDoc(id)
+		_, src, err := s.cachedDoc(sess, id)
 		if err != nil {
 			t.Fatal(err)
 		}

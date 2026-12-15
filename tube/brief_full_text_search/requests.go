@@ -467,13 +467,13 @@ func dropNamesAbove(tx *storeTx, op *OpRec, lcp uint64) error {
 // They are read in one step with the LCP: a name is kept in the commit
 // that applies its op, so these are the names of the ops through that
 // LCP, no more and no fewer than the giver itself would look in.
-func (s *Shard) Names() (lcp, reqLow uint64, packed []byte, err error) {
+func (s *Shard) Names(sess *Session) (lcp, reqLow uint64, packed []byte, err error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if !s.rlockDB() {
 		return 0, 0, nil, ErrClosed
 	}
-	s.db.View(func(tx *yogadb.ReadOnlyTx) error {
+	sess.on(s.db).View(func(tx *yogadb.ReadOnlyTx) error {
 		add := func(k string, v []byte, _ uint64, _ yogadb.HLC) bool {
 			packed = binary.AppendUvarint(packed, uint64(len(k)))
 			packed = append(packed, k...)
@@ -619,7 +619,7 @@ func (s *Shard) plan(tx *storeTx, b *writeBatch, base uint64) (have []nameItem, 
 // the kept one; a batch with a write this replica cannot vouch for is
 // refused whole (stale). Each batch's res is filled, in request order,
 // unless it is stale.
-func (s *Shard) ApplyBatches(term int64, bs []*writeBatch) ([]OpRec, error) {
+func (s *Shard) ApplyBatches(sess *Session, term int64, bs []*writeBatch) ([]OpRec, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if term < s.meta.KnownTerm {
@@ -627,7 +627,7 @@ func (s *Shard) ApplyBatches(term int64, bs []*writeBatch) ([]OpRec, error) {
 	}
 	var ops []OpRec
 	nm := s.meta
-	err := s.commitMeta(&nm, func(tx *storeTx) error {
+	err := s.commitMeta(sess, &nm, func(tx *storeTx) error {
 		seq := s.meta.LCP
 		ops = ops[:0]
 		for _, b := range bs {
@@ -706,7 +706,7 @@ const defaultKeepWriterOps = 1 << 24
 // trimWriters forgets the clients whose last op is KeepWriterOps
 // behind the GCP: their names and floors go, and ReqLow rises to the
 // seq they were all under. Called with s.mu held.
-func (s *Shard) trimWriters() error {
+func (s *Shard) trimWriters(sess *Session) error {
 	keep := uint64(s.cfg.KeepWriterOps)
 	if s.meta.GCP <= keep {
 		return nil
@@ -720,7 +720,7 @@ func (s *Shard) trimWriters() error {
 	if !s.rlockDB() {
 		return ErrClosed
 	}
-	s.db.View(func(tx *yogadb.ReadOnlyTx) error {
+	sess.on(s.db).View(func(tx *yogadb.ReadOnlyTx) error {
 		tx.AscendRange("c/", "c0", func(k string, v []byte, _ uint64, _ yogadb.HLC) bool {
 			var w WriterRec
 			if err = unmarshalMsg(v, &w); err != nil {
@@ -739,7 +739,7 @@ func (s *Shard) trimWriters() error {
 	}
 	nm := s.meta
 	nm.ReqLow = h
-	return s.commitMeta(&nm, func(tx *storeTx) error {
+	return s.commitMeta(sess, &nm, func(tx *storeTx) error {
 		for _, c := range gone {
 			if err := tx.Delete(writerKey(c)); err != nil {
 				return err

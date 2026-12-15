@@ -13,7 +13,9 @@ import (
 // under an old primary, upgraded backups replicate every write but,
 // never granted a lease, serve no reads, while the primary does;
 func TestLeaseCompat_OldPrimaryNewBackups(t *testing.T) {
-	h := newReplHarness(t, fastTiming())
+	sess := NewSession() // this goroutine's
+	defer sess.Close()
+	h := newReplHarness(sess, t, fastTiming())
 	h.reps["a"].legacyLeases.Store(true)
 	h.mustWrite("a", idx("x"))
 	h.mustWrite("a", idx("y"))
@@ -21,7 +23,7 @@ func TestLeaseCompat_OldPrimaryNewBackups(t *testing.T) {
 	// answers, which a busy machine can hold up for a moment)
 	eventually(t, "the primary serves reads", h.reps["a"].ServesReads)
 	for _, n := range []NodeID{"b", "c"} {
-		if !h.has(n, "y") {
+		if !h.has(sess, n, "y") {
 			t.Fatalf("%s lacks an acknowledged write", n)
 		}
 		if h.reps[n].ServesReads() {
@@ -35,7 +37,9 @@ func TestLeaseCompat_OldPrimaryNewBackups(t *testing.T) {
 // off, as promptly as before leases: it never granted it a lease to
 // wait out.
 func TestLeaseCompat_NewPrimaryOldBackup(t *testing.T) {
-	h := newReplHarness(t, fastTiming())
+	sess := NewSession() // this goroutine's
+	defer sess.Close()
+	h := newReplHarness(sess, t, fastTiming())
 	h.reps["c"].legacyLeases.Store(true)
 	h.mustWrite("a", idx("x"))
 	eventually(t, "the primary and the upgraded backup serve reads", func() bool {

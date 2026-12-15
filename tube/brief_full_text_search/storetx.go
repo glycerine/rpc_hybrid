@@ -22,7 +22,7 @@ import (
 // transaction (yogadb v0.22.14). Only a batch larger than a whole 1 GB
 // memtable is made durable in parts.
 type storeTx struct {
-	db      *yogadb.FlexDB
+	db      *yogadb.SessionPerGoro // the writing goroutine's, for the shard's store
 	pending map[string]pendingKV
 	// inline: write records in storeFormatInline (sources in them)
 	inline bool
@@ -45,7 +45,7 @@ type pendingKV struct {
 	del  bool
 }
 
-func newStoreTx(db *yogadb.FlexDB) *storeTx {
+func newStoreTx(db *yogadb.SessionPerGoro) *storeTx {
 	return &storeTx{db: db, pending: map[string]pendingKV{}}
 }
 

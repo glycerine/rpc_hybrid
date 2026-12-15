@@ -36,7 +36,7 @@ func snapPutRepo(e *esClient, name string) string {
 }
 
 // snapAllDocs reads every doc of an index from its primaries: id -> source.
-func snapAllDocs(t *testing.T, c *testCluster, index string) map[string]string {
+func snapAllDocs(sess *Session, t *testing.T, c *testCluster, index string) map[string]string {
 	t.Helper()
 	ctx, cancel := ctx5()
 	defer cancel()
@@ -62,7 +62,7 @@ func snapAllDocs(t *testing.T, c *testCluster, index string) map[string]string {
 				lr = c.node(p).local(k)
 			}
 			if lr != nil {
-				if docs, err = shardDocs(lr.sh); err == nil {
+				if docs, err = shardDocs(sess, lr.sh); err == nil {
 					break
 				}
 			}
@@ -211,6 +211,8 @@ func TestSnapshot_RepositoryCRUDAndErrors(t *testing.T) {
 // and restored under a new name, Then every doc, the mapping and the alias
 // come back, and GET, _status and _cat/snapshots describe the snapshot.
 func TestSnapshot_RestoreUnderNewName(t *testing.T) {
+	sess := NewSession() // this goroutine's
+	defer sess.Close()
 	c := newTestCluster(t, "a", "b", "c")
 	e := newSnapES(t, c, "", true)
 	snapPutRepo(e, "snap-repo")
@@ -239,7 +241,7 @@ func TestSnapshot_RestoreUnderNewName(t *testing.T) {
 	if get(b, "snapshot.snapshot") != "s1" || get(b, "snapshot.indices.0") != "restored-src" || get(b, "snapshot.shards.successful") != 2.0 {
 		t.Fatalf("restore %v", b)
 	}
-	sameDocs(t, "restored-src", snapAllDocs(t, c, "restored-src"), snapAllDocs(t, c, "snap-src"))
+	sameDocs(t, "restored-src", snapAllDocs(sess, t, c, "restored-src"), snapAllDocs(sess, t, c, "snap-src"))
 	b = e.must(200, "GET", "/restored-src/_mapping", "")
 	if get(b, "restored-src.mappings.properties.n.type") != "long" {
 		t.Fatalf("mapping %v", b)
@@ -281,6 +283,8 @@ type snapWrite struct {
 // exactly the docs the acked writes at or below its point S produced:
 // every write acked before the snapshot started is in, nothing after S.
 func TestSnapshot_ConcurrentWritesConsistentAtPoint(t *testing.T) {
+	sess := NewSession() // this goroutine's
+	defer sess.Close()
 	c := newTestCluster(t, "a", "b", "c")
 	e := newSnapES(t, c, "", true)
 	dir := snapPutRepo(e, "snap-repo")
@@ -395,7 +399,7 @@ func TestSnapshot_ConcurrentWritesConsistentAtPoint(t *testing.T) {
 		t.Fatal("no write landed above the snapshot point: the test proves nothing")
 	}
 	e.must(200, "POST", "/_snapshot/snap-repo/cw/_restore?wait_for_completion=true", `{"rename_pattern":"(.+)","rename_replacement":"r-$1"}`)
-	sameDocs(t, "r-snap-cw", snapAllDocs(t, c, "r-snap-cw"), want)
+	sameDocs(t, "r-snap-cw", snapAllDocs(sess, t, c, "r-snap-cw"), want)
 	t.Logf("%d writes, %d above the points %v, %d docs at the points", len(sorted), above, S, len(want))
 }
 
@@ -404,6 +408,8 @@ func TestSnapshot_ConcurrentWritesConsistentAtPoint(t *testing.T) {
 // index without partial and restores the other shards with it; after
 // failover a new snapshot is SUCCESS and complete.
 func TestSnapshot_NodeKilledMidSnapshot(t *testing.T) {
+	sess := NewSession() // this goroutine's
+	defer sess.Close()
 	c := newTestCluster(t, "a", "b", "c", "d")
 	e0 := newSnapES(t, c, "a", true)
 	e0.must(200, "PUT", "/snap-k", `{"settings":{"number_of_shards":4}}`)
@@ -430,7 +436,7 @@ func TestSnapshot_NodeKilledMidSnapshot(t *testing.T) {
 	}
 	e := newSnapES(t, c, coord, true)
 	snapPutRepo(e, "snap-repo")
-	before := snapAllDocs(t, c, "snap-k")
+	before := snapAllDocs(sess, t, c, "snap-k")
 	setSnapPageBytes(t, 300)
 	var once sync.Once
 	setSnapHook(t, func(k ShardKey, page int, node NodeID) {
@@ -467,7 +473,7 @@ func TestSnapshot_NodeKilledMidSnapshot(t *testing.T) {
 			want[id] = src
 		}
 	}
-	sameDocs(t, "p-snap-k", snapAllDocs(t, c, "p-snap-k"), want)
+	sameDocs(t, "p-snap-k", snapAllDocs(sess, t, c, "p-snap-k"), want)
 	// after failover: complete
 	deadline := time.Now().Add(15 * time.Second)
 	for {
@@ -482,13 +488,15 @@ func TestSnapshot_NodeKilledMidSnapshot(t *testing.T) {
 	}
 	name := get(b, "snapshot.snapshot").(string)
 	e.must(200, "POST", "/_snapshot/snap-repo/"+name+"/_restore?wait_for_completion=true", `{"rename_pattern":"(.+)","rename_replacement":"f-$1"}`)
-	sameDocs(t, "f-snap-k", snapAllDocs(t, c, "f-snap-k"), before)
+	sameDocs(t, "f-snap-k", snapAllDocs(sess, t, c, "f-snap-k"), before)
 }
 
 // Given an open index of the target name, When a restore would write it,
 // Then it is refused (400 in the ES dialect, 500 as OpenSearch answers)
 // with OpenSearch's reason, and nothing changes.
 func TestSnapshot_RestoreOverOpenIndexRefused(t *testing.T) {
+	sess := NewSession() // this goroutine's
+	defer sess.Close()
 	c := newTestCluster(t, "a", "b", "c")
 	eos := newSnapES(t, c, "", true)
 	ees := newSnapES(t, c, "", false)
@@ -509,13 +517,13 @@ func TestSnapshot_RestoreOverOpenIndexRefused(t *testing.T) {
 			t.Fatalf("reason %q\nwant   %q", er["reason"], want)
 		}
 	}
-	if got := snapAllDocs(t, c, "snap-o"); len(got) != 15 {
+	if got := snapAllDocs(sess, t, c, "snap-o"); len(got) != 15 {
 		t.Fatalf("index changed: %d docs", len(got))
 	}
 	// deleted, it restores to the snapshot: the 5 later docs are not there
 	eos.must(200, "DELETE", "/snap-o", "")
 	eos.must(200, "POST", "/_snapshot/snap-repo/o1/_restore?wait_for_completion=true", "")
-	if got := snapAllDocs(t, c, "snap-o"); len(got) != 10 {
+	if got := snapAllDocs(sess, t, c, "snap-o"); len(got) != 10 {
 		t.Fatalf("restored %d docs, want 10", len(got))
 	}
 }
@@ -524,6 +532,8 @@ func TestSnapshot_RestoreOverOpenIndexRefused(t *testing.T) {
 // deleted, Then it is gone, the second wrote no blobs, exactly the blobs
 // the others need remain, and the last still restores.
 func TestSnapshot_DeleteAndGC(t *testing.T) {
+	sess := NewSession() // this goroutine's
+	defer sess.Close()
 	c := newTestCluster(t, "a", "b", "c")
 	e := newSnapES(t, c, "", true)
 	dir := snapPutRepo(e, "snap-repo")
@@ -544,7 +554,7 @@ func TestSnapshot_DeleteAndGC(t *testing.T) {
 	}
 	snapBulk(e, "snap-g", 200, 260)
 	e.must(200, "PUT", "/_snapshot/snap-repo/g3?wait_for_completion=true", "")
-	want := snapAllDocs(t, c, "snap-g")
+	want := snapAllDocs(sess, t, c, "snap-g")
 	e.must(200, "DELETE", "/_snapshot/snap-repo/g1", "")
 	e.mustErr(404, "snapshot_missing_exception", "GET", "/_snapshot/snap-repo/g1", "")
 	e.mustErr(404, "snapshot_missing_exception", "DELETE", "/_snapshot/snap-repo/g1", "")
@@ -569,7 +579,7 @@ func TestSnapshot_DeleteAndGC(t *testing.T) {
 	}
 	e.must(200, "DELETE", "/_snapshot/snap-repo/g2", "")
 	e.must(200, "POST", "/_snapshot/snap-repo/g3/_restore?wait_for_completion=true", `{"rename_pattern":"(.+)","rename_replacement":"r-$1"}`)
-	sameDocs(t, "r-snap-g", snapAllDocs(t, c, "r-snap-g"), want)
+	sameDocs(t, "r-snap-g", snapAllDocs(sess, t, c, "r-snap-g"), want)
 	b = e.must(200, "GET", "/_snapshot/snap-repo/_all", "")
 	if l := b["snapshots"].([]any); len(l) != 1 || get(l[0], "snapshot") != "g3" {
 		t.Fatalf("left %v", b)
@@ -580,6 +590,8 @@ func TestSnapshot_DeleteAndGC(t *testing.T) {
 // pattern and restored with a rename, Then each restored index has its
 // shard count and all its docs, and the unselected index is not there.
 func TestSnapshot_MultiIndexMultiShard(t *testing.T) {
+	sess := NewSession() // this goroutine's
+	defer sess.Close()
 	c := newTestCluster(t, "a", "b", "c")
 	e := newSnapES(t, c, "", true)
 	dir := snapPutRepo(e, "snap-repo")
@@ -601,7 +613,7 @@ func TestSnapshot_MultiIndexMultiShard(t *testing.T) {
 		t.Fatalf("restore %v", b)
 	}
 	for _, p := range [][2]string{{"snap-m1", "x-m1"}, {"snap-m2", "x-m2"}} {
-		sameDocs(t, p[1], snapAllDocs(t, c, p[1]), snapAllDocs(t, c, p[0]))
+		sameDocs(t, p[1], snapAllDocs(sess, t, c, p[1]), snapAllDocs(sess, t, c, p[0]))
 	}
 	b = e.must(200, "GET", "/x-m1/_settings", "")
 	if get(b, "x-m1.settings.index.number_of_shards") != "4" {
@@ -668,6 +680,8 @@ func TestSnapshot_OneAtATime(t *testing.T) {
 // Unit: the shard page RPC, with writes between pages, yields exactly the
 // docs as of the session's point.
 func TestSnapshot_ShardPageAsOf(t *testing.T) {
+	sess := NewSession() // this goroutine's
+	defer sess.Close()
 	c := newTestCluster(t, "a", "b", "c")
 	c.createIndex("snap-p", 1)
 	for i := 0; i < 40; i++ {
@@ -680,7 +694,7 @@ func TestSnapshot_ShardPageAsOf(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := snapAllDocs(t, c, "snap-p")
+	want := snapAllDocs(sess, t, c, "snap-p")
 	ctx := context.Background()
 	// writes whose deletes may find nothing
 	loose := func(reqs ...WriteReq) {

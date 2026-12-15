@@ -561,7 +561,7 @@ func (n *Node) Get(ctx context.Context, index, id string) (*DocRec, error) {
 }
 
 // getLocal reads a document from this node's own replica (tests, admin).
-func (n *Node) getLocal(index, id string) (*DocRec, error) {
+func (n *Node) getLocal(sess *Session, index, id string) (*DocRec, error) {
 	meta := n.curView().catalog[index]
 	if meta == nil {
 		return nil, ErrNotFound
@@ -570,7 +570,7 @@ func (n *Node) getLocal(index, id string) (*DocRec, error) {
 	if lr == nil {
 		return nil, ErrNoReplica{Shard: index}
 	}
-	return lr.sh.Get(id)
+	return lr.sh.Get(sess, id)
 }
 
 // CreateIndex records a new index and waits until the controller has

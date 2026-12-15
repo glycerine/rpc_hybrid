@@ -143,6 +143,8 @@ func TestRetry_CreateWhosePrimaryDiedBeforeAnswering(t *testing.T) {
 // write to the next primary, which does not hold it and applies it: the
 // client gets an answer, and the document was made once.
 func TestRetry_WriteThePrimaryCouldNotCommit(t *testing.T) {
+	sess := NewSession() // this goroutine's
+	defer sess.Close()
 	c := newTestCluster(t, "a", "b", "c", "d") // three hold the shard; the fourth coordinates
 	c.createIndex("t", 1)
 	c.bulk("t", WriteReq{Op: OpIndex, ID: "warm", Source: docSrc(0)})
@@ -174,7 +176,7 @@ func TestRetry_WriteThePrimaryCouldNotCommit(t *testing.T) {
 		done <- answer{res, err}
 	}()
 	eventually(t, "the write applied on the primary", func() bool {
-		d, _ := c.node(p).getLocal("t", "d")
+		d, _ := c.node(p).getLocal(sess, "t", "d")
 		return d != nil
 	})
 	c.mem.SetLive(p, false) // deposed while it waits for its backups

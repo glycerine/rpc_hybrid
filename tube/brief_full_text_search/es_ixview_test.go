@@ -23,6 +23,8 @@ func esTestShard(t testing.TB, mappings string) *Shard {
 // hits and scores, in both dialects, as random writes, updates and
 // deletes go on.
 func TestES_IxViewEqualsFullScan(t *testing.T) {
+	sess := NewSession() // this goroutine's
+	defer sess.Close()
 	s := esTestShard(t, corpusMapping)
 	defer s.Close()
 	ctx := context.Background()
@@ -36,10 +38,10 @@ func TestES_IxViewEqualsFullScan(t *testing.T) {
 			}
 			reqs = append(reqs, w)
 		}
-		if _, _, err := s.ApplyPrimary(1, reqs); err != nil {
+		if _, _, err := s.ApplyPrimary(sess, 1, reqs); err != nil {
 			t.Fatal(err)
 		}
-		recs, err := shardDocs(s)
+		recs, err := shardDocs(sess, s)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -63,7 +65,7 @@ func TestES_IxViewEqualsFullScan(t *testing.T) {
 					}
 					viewed, _ := compileFor([]byte(corpusMapping), []byte(qs), sb, nil, 0)
 					viewed.env.os = os
-					got := viewed.evalView("c", v, 0)
+					got := viewed.evalView(sess, "c", v, 0)
 					sortScored(viewed.sort, got)
 					release()
 					if len(got) != len(want) {
@@ -80,10 +82,10 @@ func TestES_IxViewEqualsFullScan(t *testing.T) {
 		}
 	}
 	// docs installed without ops (a copy) are seen
-	if err := s.InstallDocs([]DocRec{{ID: "zzz", Source: []byte(`{"tag":"copied","body":"copied text"}`)}}); err != nil {
+	if err := s.InstallDocs(sess, []DocRec{{ID: "zzz", Source: []byte(`{"tag":"copied","body":"copied text"}`)}}); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.RebuildIndex(); err != nil {
+	if err := s.RebuildIndex(sess); err != nil {
 		t.Fatal(err)
 	}
 	v, release, err := ixViewOf(ctx, s, []byte(corpusMapping))
@@ -91,7 +93,7 @@ func TestES_IxViewEqualsFullScan(t *testing.T) {
 		t.Fatal(err)
 	}
 	c, _ := compileFor([]byte(corpusMapping), []byte(`{"term":{"tag":"copied"}}`), nil, nil, 0)
-	hs := c.evalView("c", v, 0)
+	hs := c.evalView(sess, "c", v, 0)
 	release()
 	if len(hs) != 1 || hs[0].d.rec.ID != "zzz" {
 		t.Fatalf("installed doc not seen: %v", hs)
