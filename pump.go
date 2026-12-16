@@ -4,8 +4,6 @@ import (
 	"context"
 	"fmt"
 	"time"
-
-	"github.com/glycerine/idem"
 )
 
 func prettyPrintCircuitMap(m map[string]*Circuit) (s string) {
@@ -115,12 +113,18 @@ func (pb *LocalPeer) peerbackPump() {
 				// none if we have to connections and thus might need
 				// an autocli(!)
 				const forbidAutoCli = true
-				madeAutoCli, queueSendCh, err := pb.U.SendOneWayMessage(pb.Ctx, msg, -2, forbidAutoCli)
+				// Not pb.Ctx: a peer shutting down because its
+				// context was cancelled must still tell the remote
+				// end of each circuit, or that end waits forever.
+				// With pb.Ctx cancelled, the send's select picked
+				// ctx.Done over a free send slot half the time, and
+				// the notice was silently lost.
+				madeAutoCli, queueSendCh, err := pb.U.SendOneWayMessage(context.Background(), msg, -2, forbidAutoCli)
 				_ = madeAutoCli
 				if err == ErrAntiDeadlockMustQueue {
 					countErrAntiDeadlockMustQueue++
 					//vv("ErrAntiDeadlockMustQueue count=%v", countErrAntiDeadlockMustQueue)
-					go closeCktInBackgroundToAvoidDeadlock(queueSendCh.sendCh, msg, pb.Halt)
+					go closeCktInBackgroundToAvoidDeadlock(queueSendCh, msg)
 				} else {
 					//vv("pump cleanupCkt() sent CallPeerEndCircuit msg to '%v' for cktID '%v'", msg.HDR.ToPeerName, ckt.CircuitID)
 				}
@@ -467,16 +471,20 @@ func (pb *LocalPeer) TellRemoteWeShutdown(rem *RemotePeer) {
 	_ = madeNewAutoCli
 	if err == ErrAntiDeadlockMustQueue {
 		//vv("err == ErrAntiDeadlockMustQueue, closing in background goro")
-		go closeCktInBackgroundToAvoidDeadlock(queueSendCh.sendCh, shut, pb.Halt)
+		go closeCktInBackgroundToAvoidDeadlock(queueSendCh, shut)
 	}
 }
 
-func closeCktInBackgroundToAvoidDeadlock(queueSendCh chan *Message, msg *Message, halt *idem.Halter) {
+// closeCktInBackgroundToAvoidDeadlock sends a circuit-end or peer-
+// shutdown notice that could not be queued at once. It gives up only when
+// the connection's send loop is gone, or after 5 seconds; not when the
+// peer that sends it halts, since a peer sends these as it shuts down.
+func closeCktInBackgroundToAvoidDeadlock(lc *LoopComm, msg *Message) {
 	//vv("top closeCktInBackgroundToAvoidDeadlock b/c ErrAntiDeadlockMustQueue seen, closing ckt in background.")
 	//defer vv("end closeCktInBackgroundToAvoidDeadlock b/c ErrAntiDeadlockMustQueue seen, closing ckt in background.")
 	select {
-	case queueSendCh <- msg:
-	case <-halt.ReqStop.Chan:
+	case lc.sendCh <- msg:
+	case <-lc.sendLoopGone:
 	case <-time.After(5 * time.Second):
 	}
 }

@@ -1636,6 +1636,11 @@ func (p *peerAPI) StartLocalPeer(
 // without talking to say two different instances
 // by mistake.
 //
+// shuttingDown reports whether lpb has begun to shut down.
+func (lpb *LocalPeer) shuttingDown() bool {
+	return lpb.Ctx.Err() != nil || lpb.Halt.ReqStop.IsClosed()
+}
+
 // unlockedStartLocalPeer is
 // called by StartLocalPeer ckt.go:1185 just above. onRemote=false/onOriginLocalSide
 // called by bootstrapCircuit ckt.go:1581 below. onRemote=true/onRemote2ndSide
@@ -1672,7 +1677,12 @@ func (p *peerAPI) unlockedStartLocalPeer(
 		knownLocalPeer.mut.Lock()
 		//vv("knownLocalPeer.active = %p", knownLocalPeer.active)
 		if knownLocalPeer.active != nil {
-			ncur := knownLocalPeer.active.Len()
+			ncur := 0
+			for _, v := range knownLocalPeer.active.GetValSlice() {
+				if !v.shuttingDown() {
+					ncur++
+				}
+			}
 			//vv("ncur = %v", ncur) // ncur == 0 when 410 red. 1 when green.
 			if ncur >= lim {
 				//vv("at limit, reject making another") // seen 410 (when green only)
@@ -1688,7 +1698,19 @@ func (p *peerAPI) unlockedStartLocalPeer(
 
 	// made this from 1 -> 100 bufferred for tube.
 	newCircuitCh := make(chan *Circuit, 100) // must be buffered >= 1, see below.
-	ctx1, canc1 := context.WithCancelCause(ctx)
+	// A peer that a remote's CallPeerStartCircuitAtMostOne starts is
+	// shared: later requests, on other connections, attach to it. So its
+	// life must not be the life of the connection that happened to start
+	// it (ctx is that connection's): when that connection closed, the
+	// peer died under circuits other connections had just attached, and
+	// their owners waited forever. It ends when its service function
+	// returns, or when the host halts (its Halt is the host's child).
+	shared := isRemoteSide == onRemote2ndSide && preferExtant
+	parent := ctx
+	if shared {
+		parent = context.Background()
+	}
+	ctx1, canc1 := context.WithCancelCause(parent)
 
 	var localPeerID string
 	if pleaseAssignNewPeerID == "" {
@@ -1709,6 +1731,16 @@ func (p *peerAPI) unlockedStartLocalPeer(
 	knownLocalPeer.active.Set(localPeerID, lpb)
 	knownLocalPeer.mut.Unlock()
 
+	if shared {
+		go func() {
+			select {
+			case <-lpb.Halt.ReqStop.Chan:
+				canc1(fmt.Errorf("shared peer '%v' halted", peerServiceName))
+			case <-ctx1.Done():
+			}
+		}()
+	}
+
 	go func() {
 		//vv("launching new peerServiceFunc invocation for '%v':'%v'", peerServiceName, peerName)
 		if p.isSim {
@@ -1718,10 +1750,13 @@ func (p *peerAPI) unlockedStartLocalPeer(
 		err := knownLocalPeer.peerServiceFunc(lpb, ctx1, newCircuitCh)
 
 		//vv("peerServiceFunc has returned: '%v'; clean up the lbp!", peerServiceName)
+		// Leave the active map first, so that no new circuit is
+		// attached to a peer that is going away.
+		knownLocalPeer.mut.Lock()
+		knownLocalPeer.active.Del(localPeerID)
+		knownLocalPeer.mut.Unlock()
 		canc1(fmt.Errorf("peerServiceFunc '%v' finished. returned err = '%v'", peerServiceName, err))
 		lpb.Close()
-		// this handles locking on its own.
-		knownLocalPeer.active.Del(localPeerID)
 
 	}()
 
@@ -1960,6 +1995,13 @@ func (s *peerAPI) bootstrapCircuit(isCli bool, msg *Message, ctx context.Context
 		needNewLocalPeer = true
 	} else {
 		lpbsClone = knownLocalPeer.active.GetMapCloneAtomic()
+		// A peer shutting down is not available: a circuit
+		// attached to it would die with it.
+		for k, v := range lpbsClone {
+			if v.shuttingDown() {
+				delete(lpbsClone, k)
+			}
+		}
 		curServiceCount = len(lpbsClone)
 		if curServiceCount > 0 {
 			i := 0
@@ -2008,7 +2050,9 @@ func (s *peerAPI) bootstrapCircuit(isCli bool, msg *Message, ctx context.Context
 				// but we still had a map entry. don't freak out.
 				needNewLocalPeer = true
 			case 1:
-				lpb = knownLocalPeer.active.GetValSlice()[0]
+				for _, v := range lpbsClone {
+					lpb = v
+				}
 				if lpb == nil {
 					panic("not allowed to store nil lpb in knownLocalPeer!")
 				}

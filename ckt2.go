@@ -297,16 +297,13 @@ func (p *peerAPI) implRemotePeerAndGetCircuit(callCtx context.Context, lpb *Loca
 	if callCtx != nil {
 		ctx = callCtx
 	}
-	var loopy *LoopComm
-	madeNewAutoCli, loopy, err = p.u.SendOneWayMessage(ctx, msg, errWriteDur, false)
-	_ = loopy
-	if err != nil {
-		err0 = fmt.Errorf("error requesting CallPeerStartCircuit from remote: '%v'; netAddr='%v'; remoteAddr='%v'", err, netAddr, remoteAddr)
-		ckt = nil
-		ackMsg = nil
-		return
-	}
-
+	// Register the circuit with our pump before the request
+	// that starts it leaves: the remote may answer on the
+	// circuit at once, and the pump drops a frame for a
+	// circuit it does not know yet. That lost the first reply
+	// (jsync's ownership hello, a dir transfer's first frame)
+	// and left both ends waiting. newCircuit with tellRemote
+	// true already registers before it sends.
 	rpb := &RemotePeer{
 		LocalPeer: lpb,
 		PeerID:    pleaseAssignNewRemotePeerID,
@@ -327,6 +324,16 @@ func (p *peerAPI) implRemotePeerAndGetCircuit(callCtx context.Context, lpb *Loca
 			ckt.Close(err)
 			ckt = nil
 		}
+		ackMsg = nil
+		return
+	}
+	var loopy *LoopComm
+	madeNewAutoCli, loopy, err = p.u.SendOneWayMessage(ctx, msg, errWriteDur, false)
+	_ = loopy
+	if err != nil {
+		err0 = fmt.Errorf("error requesting CallPeerStartCircuit from remote: '%v'; netAddr='%v'; remoteAddr='%v'", err, netAddr, remoteAddr)
+		ckt.Close(err0)
+		ckt = nil
 		ackMsg = nil
 		return
 	}
