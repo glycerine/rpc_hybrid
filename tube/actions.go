@@ -473,18 +473,35 @@ func (s *TubeNode) DeleteKey(ctx context.Context, path, key Key, waitForDur time
 // ShowKeys lists the keys in directory path. Its child directories
 // are listed by ListDir.
 func (s *TubeNode) ShowKeys(ctx context.Context, path Key, waitForDur time.Duration, sess *Session) (tkt *Ticket, err error) {
-	return s.readDir(ctx, path, SHOW_KEYS, fmt.Sprintf("show keys (%v)", path), waitForDur, sess)
+	return s.readDir(ctx, path, "", SHOW_KEYS, fmt.Sprintf("show keys (%v)", path), waitForDur, sess)
 }
 
 // ListDir lists the child directories of path, each as a leaf of
 // tkt.KeyValRangeScan whose Key is the child's name.
 func (s *TubeNode) ListDir(ctx context.Context, path Key, waitForDur time.Duration, sess *Session) (tkt *Ticket, err error) {
-	return s.readDir(ctx, path, LIST_DIR, fmt.Sprintf("list directory (%v)", path), waitForDur, sess)
+	return s.readDir(ctx, path, "", LIST_DIR, fmt.Sprintf("list directory (%v)", path), waitForDur, sess)
 }
 
-// readDir submits SHOW_KEYS or LIST_DIR on path and waits for it.
-func (s *TubeNode) readDir(ctx context.Context, path Key, op TicketOp, desc string, waitForDur time.Duration, sess *Session) (tkt *Ticket, err error) {
-	tkt = s.NewTicket(desc, path, "", nil, s.PeerID, s.name, op, waitForDur, ctx)
+// Resolve returns, in tkt.Val, the real path that path names, with
+// every link on it followed, the last segment's too, as realpath does.
+// tkt.Vtype is VtypeDir for a directory, or VtypeKey for a key. A walker
+// that follows links can skip real paths it has visited. See "Resolving
+// a path and reading a link" in KEYSPACE.md.
+func (s *TubeNode) Resolve(ctx context.Context, path Key, waitForDur time.Duration, sess *Session) (tkt *Ticket, err error) {
+	return s.readDir(ctx, path, "", RESOLVE_PATH, fmt.Sprintf("resolve (%v)", path), waitForDur, sess)
+}
+
+// Readlink returns, in tkt.Val, the target of the link name in
+// directory path, without following it. Links on path are followed.
+// It fails with ErrNotSymlink when name is a key or a directory.
+func (s *TubeNode) Readlink(ctx context.Context, path, name Key, waitForDur time.Duration, sess *Session) (tkt *Ticket, err error) {
+	return s.readDir(ctx, path, name, READ_LINK, fmt.Sprintf("readlink (%v) '%v'", path, name), waitForDur, sess)
+}
+
+// readDir submits a read of directory path (SHOW_KEYS, LIST_DIR,
+// RESOLVE_PATH, or READ_LINK of key) and waits for it.
+func (s *TubeNode) readDir(ctx context.Context, path, key Key, op TicketOp, desc string, waitForDur time.Duration, sess *Session) (tkt *Ticket, err error) {
+	tkt = s.NewTicket(desc, path, key, nil, s.PeerID, s.name, op, waitForDur, ctx)
 	if sess != nil {
 		tkt.SessionID = sess.SessionID
 		tkt.SessionSerial = sess.SessionSerial
@@ -950,6 +967,28 @@ func (s *TubeNode) doListDir(tkt *Ticket) {
 	tkt.KeyValRangeScan, tkt.Err = s.state.KVstore.ListDir(tkt.Path)
 }
 
+func (s *TubeNode) doResolvePath(tkt *Ticket) {
+	if s.state.KVstore == nil {
+		tkt.Err = ErrKeyNotFound
+		return
+	}
+	var real Key
+	real, tkt.Vtype, tkt.Err = s.state.KVstore.Resolve(tkt.Path)
+	tkt.Val = Val(real)
+}
+
+func (s *TubeNode) doReadLink(tkt *Ticket) {
+	if s.state.KVstore == nil {
+		tkt.Err = ErrKeyNotFound
+		return
+	}
+	target, err := s.state.KVstore.Readlink(tkt.Path, tkt.Key)
+	tkt.Err = err
+	if err == nil {
+		tkt.Val, tkt.Vtype = Val(target), VtypeSymlink
+	}
+}
+
 // MoveDir moves directory path, with everything below it, to newPath,
 // making newPath's missing ancestors. newPath must not exist and must not
 // lie inside path. A live lease on any key below path blocks the move.
@@ -1283,6 +1322,40 @@ func (s *Session) ListDir(ctx context.Context, path Key, waitForDur time.Duratio
 	}
 	s.SessionSerial++
 	return s.cli.ListDir(ctx, path, waitForDur, s)
+}
+
+// Resolve returns, in tkt.Val, the real path that path names, with
+// every link followed; tkt.Vtype is VtypeDir or VtypeKey.
+// if ctx is nil we will use s.ctx
+func (s *Session) Resolve(ctx context.Context, path Key, waitForDur time.Duration) (tkt *Ticket, err error) {
+	if s.cli == nil {
+		return nil, fmt.Errorf("error in Session.Resolve: cli is nil, Session.Errs='%v'", s.Errs)
+	}
+	if ctx == nil {
+		ctx = s.ctx
+	}
+	if err = s.prepareCommand(ctx); err != nil {
+		return nil, err
+	}
+	s.SessionSerial++
+	return s.cli.Resolve(ctx, path, waitForDur, s)
+}
+
+// Readlink returns, in tkt.Val, the target of the link name in
+// directory path, without following it.
+// if ctx is nil we will use s.ctx
+func (s *Session) Readlink(ctx context.Context, path, name Key, waitForDur time.Duration) (tkt *Ticket, err error) {
+	if s.cli == nil {
+		return nil, fmt.Errorf("error in Session.Readlink: cli is nil, Session.Errs='%v'", s.Errs)
+	}
+	if ctx == nil {
+		ctx = s.ctx
+	}
+	if err = s.prepareCommand(ctx); err != nil {
+		return nil, err
+	}
+	s.SessionSerial++
+	return s.cli.Readlink(ctx, path, name, waitForDur, s)
 }
 
 func (s *Session) ReadKeyRange(ctx context.Context, path, key, keyEndx Key, descend bool, waitForDur time.Duration) (tkt *Ticket, err error) {

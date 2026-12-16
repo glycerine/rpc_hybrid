@@ -14,10 +14,12 @@ import (
 // operation, reading only replicated state, so every replica follows
 // them the same way.
 
-// The Vtype of the leaves ListDir returns.
+// The Vtype of the leaves ListDir returns, and of Resolve's and
+// Readlink's replies.
 const (
 	VtypeDir     = "tube/dir"     // a child directory
 	VtypeSymlink = "tube/symlink" // a symbolic link; Value is the target's path text
+	VtypeKey     = "tube/key"     // Resolve's answer when the path names a key
 )
 
 // maxLinkHops is how many links one operation may follow before it
@@ -292,4 +294,122 @@ func linksTx(tx yogadb.ReadOnlyDB, p Path) (names []Key, targets []string) {
 		return true
 	})
 	return
+}
+
+// Resolve returns the real path pathText names, with every link on it
+// followed, the last segment's too, as realpath does. vtype is VtypeDir
+// when it names a directory (the root resolves to "/"), or VtypeKey when
+// its last segment, after following, is a key and not a directory. A
+// directory wins when a key and a directory share the name. It fails
+// with ErrKeyNotFound when the path names nothing or a link on it
+// dangles, and with ErrLinkLoop past maxLinkHops links.
+func (s *KVStore) Resolve(pathText Key) (real Key, vtype string, err error) {
+	p, err := parsePathArg(pathText)
+	if err != nil {
+		return "", "", err
+	}
+	if err := s.ensureDB(); err != nil {
+		return "", "", err
+	}
+	var opErr error
+	err = s.parView(func(tx yogadb.ReadOnlyDB) error {
+		w := &linkWalk{}
+		d, exists, err := w.dir(tx, p)
+		if err != nil {
+			return viewErr(err, &opErr)
+		}
+		if exists && w.dangling == nil {
+			real, vtype = Key(d.String()), VtypeDir
+			return nil
+		}
+		// Not a directory: a key, perhaps through a link. A walk that
+		// stopped at a link to a key set dangling above, so start over.
+		notFound := w.dangling
+		if !p.IsRoot() {
+			kw := &linkWalk{}
+			kd, k, err := kw.leaf(tx, p.Parent(), p[len(p)-1])
+			if err != nil {
+				return viewErr(err, &opErr)
+			}
+			if kw.dangling == nil {
+				_, found, _, _, err := tx.Get(leafRow(kd, k))
+				if err != nil {
+					return err
+				}
+				if found {
+					real, vtype = Key(kd.Child(k).String()), VtypeKey
+					return nil
+				}
+			} else if notFound == nil {
+				notFound = kw.dangling
+			}
+		}
+		if notFound == nil {
+			notFound = &parValidationError{fmt.Errorf("%w: '%v' names no directory or key", ErrKeyNotFound, p)}
+		}
+		return viewErr(notFound, &opErr)
+	})
+	if err == nil {
+		err = opErr
+	}
+	if err != nil {
+		return "", "", err
+	}
+	return real, vtype, nil
+}
+
+// Readlink returns the target text of the link name in directory
+// pathText, without following it, as readlink does. Links on pathText
+// are followed. It fails with ErrNotSymlink when name is a key or a
+// directory, and with ErrKeyNotFound when it is nothing or the
+// directory does not exist.
+func (s *KVStore) Readlink(pathText, name Key) (target Key, err error) {
+	p, err := parsePathArg(pathText)
+	if err != nil {
+		return "", err
+	}
+	if err := s.ensureDB(); err != nil {
+		return "", err
+	}
+	var opErr error
+	err = s.parView(func(tx yogadb.ReadOnlyDB) error {
+		w := &linkWalk{}
+		d, exists, err := w.dir(tx, p)
+		if err != nil {
+			return viewErr(err, &opErr)
+		}
+		if w.dangling != nil {
+			return viewErr(w.dangling, &opErr)
+		}
+		if !exists {
+			return viewErr(&parValidationError{fmt.Errorf("%w: no directory '%v'", ErrKeyNotFound, p)}, &opErr)
+		}
+		val, found, _, _, err := tx.Get(linkRow(d, name))
+		if err != nil {
+			return err
+		}
+		if found {
+			target = Key(val)
+			return nil
+		}
+		isDir, err := dirExistsTx(tx, d.Child(name))
+		if err != nil {
+			return err
+		}
+		_, isKey, _, _, err := tx.Get(leafRow(d, name))
+		if err != nil {
+			return err
+		}
+		if isDir || isKey {
+			return viewErr(&parValidationError{fmt.Errorf("%w: '%v' in '%v'", ErrNotSymlink, name, d)}, &opErr)
+		}
+		return viewErr(&parValidationError{fmt.Errorf("%w: no '%v' in '%v'", ErrKeyNotFound, name, d)}, &opErr)
+	})
+	if err == nil {
+		err = opErr
+	}
+	if err != nil {
+		return "", err
+	}
+	return target, nil
 }

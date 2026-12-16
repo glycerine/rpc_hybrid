@@ -90,6 +90,18 @@ func (d *Dir) Symlink(ctx context.Context, target Path, name Key, waitForDur tim
 
 // MoveTo moves the directory, with everything below it, to newPath. On
 // success the handle names the new place.
+// Resolve returns, in tkt.Val, the real path of d, with every link
+// on it followed; tkt.Vtype is VtypeDir or VtypeKey.
+func (d *Dir) Resolve(ctx context.Context, waitForDur time.Duration) (*Ticket, error) {
+	return d.sess.Resolve(ctx, d.path.Text(), waitForDur)
+}
+
+// Readlink returns, in tkt.Val, the target of the link name in d,
+// without following it.
+func (d *Dir) Readlink(ctx context.Context, name Key, waitForDur time.Duration) (*Ticket, error) {
+	return d.sess.Readlink(ctx, d.path.Text(), name, waitForDur)
+}
+
 func (d *Dir) MoveTo(ctx context.Context, newPath Path, waitForDur time.Duration) (*Ticket, error) {
 	tkt, err := d.sess.MoveDir(ctx, d.path.Text(), newPath.Text(), waitForDur)
 	if err == nil {

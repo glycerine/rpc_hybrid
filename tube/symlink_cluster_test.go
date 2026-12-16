@@ -99,6 +99,26 @@ func TestKVSymlinksReplicated(t *testing.T) {
 
 		refused(ErrBadPath.Error())(leader.DeleteDir(ctx, "fav/sys", true, 0, nil))
 
+		// Resolve and Readlink, from the leader and from a follower
+		for _, node := range []*TubeNode{leader, follower} {
+			tkt, err := node.Resolve(ctx, "fav/sys", 0, nil)
+			if err != nil || string(tkt.Val) != "/"+sys || tkt.Vtype != VtypeDir {
+				t.Fatalf("%v: Resolve fav/sys: %v", node.name, err)
+			}
+			tkt, err = node.Resolve(ctx, "fav/star", 0, nil)
+			if err != nil || string(tkt.Val) != "/"+sys+"/sun" || tkt.Vtype != VtypeKey {
+				t.Fatalf("%v: Resolve fav/star: %v", node.name, err)
+			}
+			tkt, err = node.Readlink(ctx, "fav", "sys", 0, nil)
+			if err != nil || string(tkt.Val) != "/"+sys || tkt.Vtype != VtypeSymlink {
+				t.Fatalf("%v: Readlink fav sys: %v", node.name, err)
+			}
+		}
+		refused(ErrLinkLoop.Error())(leader.Resolve(ctx, "loop/a", 0, nil))
+		refused(ErrKeyNotFound.Error())(leader.Resolve(ctx, "nowhere", 0, nil))
+		refused(ErrNotSymlink.Error())(leader.Readlink(ctx, sys, "sun", 0, nil))
+		refused(ErrBadPath.Error())(leader.Resolve(ctx, "a//b", 0, nil))
+
 		want := sameTreeOnEveryReplica(t, ctx, c, leader)
 		if !strings.Contains(want, "link:'sys' -> '/universe/solarsystem'") || strings.Contains(want, "link:'p'") {
 			t.Fatalf("replicated tree is not the expected one:\n%v", want)

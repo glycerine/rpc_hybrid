@@ -349,6 +349,7 @@ var (
 	ErrDirHasChildren    = fmt.Errorf("directory has child directories; delete it recursively")
 	ErrLinkLoop          = fmt.Errorf("too many levels of symbolic links")
 	ErrNameInUse         = fmt.Errorf("name in use")
+	ErrNotSymlink        = fmt.Errorf("not a symbolic link")
 	ErrAlreadyStarted    = fmt.Errorf("TubeNode.Start is already running on this node")
 	ErrLeaderStepDown    = fmt.Errorf("leader stepped down before the request finished; its outcome is unknown, so retry it (sessions dedup retries)")
 )

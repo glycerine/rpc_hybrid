@@ -220,6 +220,15 @@ func TestKVDirHandle(t *testing.T) {
 		if _, err := fav.Child("u").List(ctx, 0); err != nil {
 			t.Fatalf("list through a link made by the handle: %v", err)
 		}
+		if rl, err := fav.Readlink(ctx, "u", 0); err != nil || string(rl.Val) != "/galaxy" {
+			t.Fatalf("Readlink through the handle: %v", err)
+		}
+		if rs, err := fav.Child("u").Resolve(ctx, 0); err != nil || string(rs.Val) != "/galaxy" || rs.Vtype != VtypeDir {
+			t.Fatalf("Resolve through the handle: %v", err)
+		}
+		if _, err := fav.Readlink(ctx, "nothing", 0); err == nil || !strings.Contains(err.Error(), ErrKeyNotFound.Error()) {
+			t.Fatalf("Readlink of nothing through the handle: %v", err)
+		}
 		if _, err := sess.DirAt("a//b"); !errors.Is(err, ErrBadPath) {
 			t.Fatalf("DirAt of a bad path: %v", err)
 		}

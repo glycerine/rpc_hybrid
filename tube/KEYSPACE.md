@@ -1,8 +1,9 @@
 # KEYSPACE.md: nested key paths for the Tube key-value store
 
-Status: built, symbolic links included, except `READ_SUBTREE` and tup
-`find` (see Implementation steps). The code is in `keypath.go`, `kv.go`,
-`symlink.go`, `dirhandle.go`, `actions.go` and `cmd/tup/paths.go`.
+Status: built, symbolic links, `Resolve` and `Readlink` included, except
+`READ_SUBTREE` and tup `find` (see Implementation steps). The code is in
+`keypath.go`, `kv.go`, `symlink.go`, `dirhandle.go`, `actions.go` and
+`cmd/tup/paths.go`.
 
 ## Goal
 
@@ -360,12 +361,62 @@ is a leaf of the result. Its `Vtype` says which it is:
 
 `ShowKeys` and the range scans return keys only, never links.
 
+### Resolving a path and reading a link
+
+Links can make cycles: `/a/l -> /a` makes `/a/l/l/l/…` endless. Every
+server-side recursion is safe. A recursive `DeleteDir` or `MoveDir`, and
+`subtreeLeaves`, follow links only while resolving the path they are given;
+inside the subtree they scan its row range, where a link is one row and is
+never descended. A client that walks a tree with `ListDir` is safe too, if
+it descends only into `VtypeDir` entries, as `find` does without `-L`.
+
+A client that wants to follow links while it walks needs two more reads:
+
+- **`Resolve(p)`** returns the real path `p` names: every link on it is
+  followed, the last segment's too, as `realpath` does. A walker that
+  follows links keeps the real paths it has visited and skips a directory
+  it has seen, so a cycle ends. The reply's `Val` is the real path's text,
+  in canonical form, and its `Vtype` says what it names:
+  - `VtypeDir` for a directory. The root resolves to `/`.
+  - `VtypeKey` ("tube/key") for a key, when the last segment (after
+    following) is a key and not a directory. A directory wins when a key
+    and a directory share the name, as everywhere else.
+
+  It fails with `ErrKeyNotFound` when `p` names nothing, or a link on it
+  dangles, and with `ErrLinkLoop` past 40 links.
+- **`Readlink(p, name)`** returns the target of link `name` in directory
+  `p` without following it, as `readlink` does. Links on `p` are followed.
+  The reply's `Val` is the target's path text, as stored, and its `Vtype`
+  is `VtypeSymlink`. It fails with `ErrNotSymlink` ("not a symbolic link")
+  when `name` is a key or a directory, and with `ErrKeyNotFound` when it is
+  nothing, or `p` does not exist.
+
+Both are reads, served like `ListDir`, including from the leader's read
+lease. They return their answer in the reply's `Val` and `Vtype`, which
+every reply and session-replay path already carries, so `Ticket` gains no
+field. A walker that follows links:
+
+    walk(p Path):
+        r := Resolve(p.Text())              // the real path
+        if r.Vtype != VtypeDir { return }   // a link to a key
+        if visited[r.Val] { return }        // a cycle, or a second way in
+        visited[r.Val] = true
+        real := ParsePath(r.Val)
+        for each child c in ListDir(r.Val): // directories and links
+            walk(real.Child(c.Key))         // Resolve follows a link
+
 ### API and tickets
 
     // on TubeNode, with a trailing sess; and on Session
     Symlink(ctx, target, link Key, waitForDur) (*Ticket, error)
     // on a Dir handle: makes the link name in d, pointing at target
     d.Symlink(ctx, target Path, name Key, waitForDur)
+
+    // reads, also on TubeNode with a trailing sess
+    Resolve(ctx, path Key, waitForDur) (*Ticket, error)       // RESOLVE_PATH (22)
+    Readlink(ctx, path, name Key, waitForDur) (*Ticket, error) // READ_LINK (23)
+    d.Resolve(ctx, waitForDur)   // resolves d's own path
+    d.Readlink(ctx, name, waitForDur)
 
 `link` is the full path of the new link, the link's name being its last
 segment: `Symlink(ctx, "/universe/solarsystem/sun", "/fav/star", …)` makes
@@ -428,6 +479,8 @@ trailing `sess` argument:
 | `DeleteDir(ctx, p, recursive, …)` | `DELETE_DIR` | replaces `DeleteTable` |
 | `MoveDir(ctx, old, new, …)` | `MOVE_DIR` | replaces `RenameTable` |
 | `Symlink(ctx, target, link, …)` | `MAKE_SYMLINK` | see Symbolic links |
+| `Resolve(ctx, p, …)` | `RESOLVE_PATH` | `p`'s real path, every link followed |
+| `Readlink(ctx, p, name, …)` | `READ_LINK` | link `name`'s target, not followed |
 
 Programs that build paths can use a directory handle instead of formatting
 strings. Its methods build the same tickets:
@@ -454,7 +507,9 @@ every replica gets the same segments.
 The ops `MAKE_TABLE`, `DELETE_TABLE` and `RENAME_TABLE` are renamed to
 `MAKE_DIR`, `DELETE_DIR` and `MOVE_DIR`. `LIST_DIR` (20) is added; it is a read,
 served like `SHOW_KEYS`. `MAKE_SYMLINK` (21) is added; its target travels in
-`NewPath`. `READ_SUBTREE` comes later.
+`NewPath`. `RESOLVE_PATH` (22) and `READ_LINK` (23) are added; they are
+reads, served like `LIST_DIR`, and answer in `Val` and `Vtype`.
+`READ_SUBTREE` comes later.
 
 On the server, every op works on `Path`. That covers the apply functions, the
 reads, `leaderServedLocalRead` and `validateTicketKeySizes`, which then
@@ -508,7 +563,7 @@ directory.
 
 ## Implementation steps
 
-Steps 1 to 5 are built. The tests:
+Steps 1 to 7 are built. The tests:
 
 1. **The `Path` type, `ParsePath`/`String`, and `enc`/`dec`** (`keypath.go`).
    `keypath_test.go`:
@@ -565,4 +620,15 @@ Steps 1 to 5 are built. The tests:
      a `Dir` handle.
    - `TestParseLn` (tup): `ln` with and without `-s`, with no link name,
      relative paths, and a link into a directory.
-7. **Later:** `READ_SUBTREE` and tup `find`.
+7. **Resolving a path and reading a link** (`symlink.go`; see Resolving a
+   path and reading a link). Tests:
+   - `TestKVStoreResolveAndReadlink`: `Resolve` of the root, a real
+     directory, a key, a path through links, a link to a directory and to a
+     key as the last segment, a key and a directory sharing a name; refusing
+     nothing, a dangling link and a loop. `Readlink` of a link, through a
+     linked directory, and refusing a key, a directory, nothing, and a
+     missing directory. A walk that follows links over a tree with a cycle
+     visits each real directory once.
+   - `TestKVSymlinksReplicated` (cluster) adds `Resolve` and `Readlink`
+     through a client session and a `Dir` handle, and a refusal of each.
+8. **Later:** `READ_SUBTREE` and tup `find`.

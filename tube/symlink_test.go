@@ -573,3 +573,136 @@ func TestKVStoreSymlinksAgainstOracle(t *testing.T) {
 	defer clone.Close()
 	o.checkAgainst(t, clone, -1)
 }
+
+// Resolve and Readlink, and a walk that follows links over a tree with
+// a cycle (see "Resolving a path and reading a link" in KEYSPACE.md).
+func TestKVStoreResolveAndReadlink(t *testing.T) {
+	store := newKVStore()
+	defer store.Close()
+	must := func(err error) {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	must(store.MakeDir("/a/b"))
+	must(writeThrough(store, Path{"a"}, "k", "v"))
+	must(writeThrough(store, Path{"a", "b"}, "x", "1"))
+	must(store.MakeDir("/a/both"))                        // a directory ...
+	must(writeThrough(store, Path{"a"}, "both", "a key")) // ... and a key, one name
+	must(store.MakeSymlink("/l", "/a/b"))
+	must(store.MakeSymlink("/a/kl", "/a/k"))
+	must(store.MakeSymlink("/a/b/up", "/a")) // a cycle: /a/b/up/b/up/...
+	must(store.MakeSymlink("/loop1", "/loop2"))
+	must(store.MakeSymlink("/loop2", "/loop1"))
+	must(store.MakeSymlink("/dang", "/nowhere"))
+
+	for _, c := range []struct {
+		path, real, vtype string
+		err               error
+	}{
+		{"", "/", VtypeDir, nil},
+		{"/", "/", VtypeDir, nil},
+		{"/a/b", "/a/b", VtypeDir, nil},
+		{"/l", "/a/b", VtypeDir, nil},            // a link as the last segment
+		{"/l/up/b", "/a/b", VtypeDir, nil},       // links along the way
+		{"/l/up/b/up/b/up", "/a", VtypeDir, nil}, // round the cycle
+		{"/l/x", "/a/b/x", VtypeKey, nil},        // a key through a linked directory
+		{"/a/k", "/a/k", VtypeKey, nil},          // a key
+		{"/a/kl", "/a/k", VtypeKey, nil},         // a link to a key
+		{"/a/both", "/a/both", VtypeDir, nil},    // the directory wins
+		{"/nothing", "", "", ErrKeyNotFound},     // nothing
+		{"/a/nothing/deeper", "", "", ErrKeyNotFound},
+		{"/a/k/below", "", "", ErrKeyNotFound}, // a key is not a directory
+		{"/dang", "", "", ErrKeyNotFound},      // a dangling link
+		{"/dang/x", "", "", ErrKeyNotFound},    // below a dangling link
+		{"/loop1", "", "", ErrLinkLoop},        // a loop
+		{"/loop1/x", "", "", ErrLinkLoop},
+	} {
+		real, vtype, err := store.Resolve(Key(c.path))
+		if c.err != nil {
+			if !errors.Is(err, c.err) || real != "" || vtype != "" {
+				t.Fatalf("Resolve(%q) = %q %q %v; want error %v", c.path, real, vtype, err, c.err)
+			}
+			continue
+		}
+		if err != nil || string(real) != c.real || vtype != c.vtype {
+			t.Fatalf("Resolve(%q) = %q %q %v; want %q %q", c.path, real, vtype, err, c.real, c.vtype)
+		}
+	}
+
+	for _, c := range []struct {
+		path, name, target string
+		err                error
+	}{
+		{"/", "l", "/a/b", nil},
+		{"/l", "up", "/a", nil},        // through a linked directory
+		{"/a", "kl", "/a/k", nil},      // a link to a key, not followed
+		{"/", "dang", "/nowhere", nil}, // a dangling link has a target
+		{"/", "loop1", "/loop2", nil},  // and so does a loop
+		{"/a", "k", "", ErrNotSymlink}, // a key
+		{"/a", "b", "", ErrNotSymlink}, // a directory
+		{"/a", "none", "", ErrKeyNotFound},
+		{"/none", "x", "", ErrKeyNotFound},
+		{"/dang", "x", "", ErrKeyNotFound},
+		{"/loop1", "x", "", ErrLinkLoop},
+	} {
+		target, err := store.Readlink(Key(c.path), Key(c.name))
+		if c.err != nil {
+			if !errors.Is(err, c.err) || target != "" {
+				t.Fatalf("Readlink(%q, %q) = %q %v; want error %v", c.path, c.name, target, err, c.err)
+			}
+			continue
+		}
+		if err != nil || string(target) != c.target {
+			t.Fatalf("Readlink(%q, %q) = %q %v; want %q", c.path, c.name, target, err, c.target)
+		}
+	}
+
+	// The walk KEYSPACE.md sketches: follow every link, and skip a real
+	// path already visited. It must end, and visit each directory once.
+	visits := map[string]int{}
+	var keys []string
+	var walk func(p Path)
+	walk = func(p Path) {
+		real, vtype, err := store.Resolve(p.Text())
+		if err != nil { // dangling, or a loop
+			return
+		}
+		if vtype != VtypeDir {
+			keys = append(keys, string(real))
+			return
+		}
+		visits[string(real)]++
+		if visits[string(real)] > 1 {
+			return
+		}
+		rp, err := ParsePath(string(real))
+		if err != nil {
+			t.Fatal(err)
+		}
+		scan, err := store.ListDir(real)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for name := range scan.Ascend() {
+			walk(rp.Child(name))
+		}
+	}
+	walk(nil)
+	var dirs []string
+	for d := range visits {
+		dirs = append(dirs, d)
+	}
+	sort.Strings(dirs)
+	if fmt.Sprint(dirs) != "[/ /a /a/b /a/both]" {
+		t.Fatalf("the walk visited %q", dirs)
+	}
+	// "/" once from the start; /a also through up, /a/b also through l.
+	if visits["/"] != 1 || visits["/a"] != 2 || visits["/a/b"] != 2 || visits["/a/both"] != 1 {
+		t.Fatalf("visit counts %v", visits)
+	}
+	if fmt.Sprint(keys) != "[/a/k]" {
+		t.Fatalf("keys reached through links: %q", keys)
+	}
+}

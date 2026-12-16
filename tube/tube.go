@@ -1366,7 +1366,8 @@ s.nextElection='%v' < shouldHaveElectTO '%v'`,
 			s.handleLocalCircuitDisconnectRequest(disco)
 
 		case tkt := <-s.readReqCh:
-			// SHOW_KEYS, READ_KEYRANGE, READ_PREFIX_RANGE, and READ use readReqCh.
+			// SHOW_KEYS, LIST_DIR, RESOLVE_PATH, READ_LINK, READ_KEYRANGE,
+			// READ_PREFIX_RANGE, and READ use readReqCh.
 
 			s.countReadCh++
 			//vv("%v got ticket on countReadCh=%v <-s.readReqCh: '%v'", s.me(), s.countReadCh, tkt)
@@ -5740,6 +5741,9 @@ const (
 	LIST_DIR TicketOp = 20 // the child directories of Path; a read.
 
 	MAKE_SYMLINK TicketOp = 21 // a symbolic link at Path to NewPath.
+
+	RESOLVE_PATH TicketOp = 22 // Path's real path in Val, every link followed; a read.
+	READ_LINK    TicketOp = 23 // link Key's target in directory Path, in Val; a read.
 )
 
 func (t TicketOp) String() (r string) {
@@ -5778,6 +5782,10 @@ func (t TicketOp) String() (r string) {
 		return "MOVE_DIR"
 	case LIST_DIR:
 		return "LIST_DIR"
+	case RESOLVE_PATH:
+		return "RESOLVE_PATH"
+	case READ_LINK:
+		return "READ_LINK"
 	case READ_KEYRANGE:
 		return "READ_KEYRANGE"
 	case READ_PREFIX_RANGE:
@@ -10967,6 +10975,14 @@ func (s *TubeNode) commitWhatWeCan(calledOnLeader bool) (saved bool) {
 			s.doListDir(tkt)
 			tkt.Applied = true
 
+		case RESOLVE_PATH:
+			s.doResolvePath(tkt)
+			tkt.Applied = true
+
+		case READ_LINK:
+			s.doReadLink(tkt)
+			tkt.Applied = true
+
 		case READ:
 			s.doReadKey(tkt)
 			tkt.Applied = true
@@ -12346,6 +12362,10 @@ func (s *TubeNode) leaderServedLocalRead(tkt *Ticket, isWriteCheckLease bool) bo
 		s.doShowKeys(tkt)
 	case LIST_DIR:
 		s.doListDir(tkt)
+	case RESOLVE_PATH:
+		s.doResolvePath(tkt)
+	case READ_LINK:
+		s.doReadLink(tkt)
 	case READ_KEYRANGE:
 		s.doReadKeyRange(tkt)
 	case READ_PREFIX_RANGE:
@@ -16825,7 +16845,8 @@ func (s *TubeNode) appliedSessionDuplicate(tkt *Ticket) (dup bool, prior *Ticket
 	}
 	switch tkt.Op {
 	case READ, WRITE, CAS, DELETE_KEY, READ_KEYRANGE, READ_PREFIX_RANGE,
-		MAKE_DIR, DELETE_DIR, MOVE_DIR, SHOW_KEYS, LIST_DIR, MAKE_SYMLINK:
+		MAKE_DIR, DELETE_DIR, MOVE_DIR, SHOW_KEYS, LIST_DIR, MAKE_SYMLINK,
+		RESOLVE_PATH, READ_LINK:
 	default:
 		return
 	}
@@ -16839,7 +16860,8 @@ func (s *TubeNode) appliedSessionDuplicate(tkt *Ticket) (dup bool, prior *Ticket
 		return true, p
 	}
 	switch tkt.Op {
-	case READ, READ_KEYRANGE, READ_PREFIX_RANGE, SHOW_KEYS, LIST_DIR:
+	case READ, READ_KEYRANGE, READ_PREFIX_RANGE, SHOW_KEYS, LIST_DIR,
+		RESOLVE_PATH, READ_LINK:
 		// reads are idempotent; as at admission, only a
 		// cached result is replayed.
 		return
@@ -16860,7 +16882,7 @@ func (s *TubeNode) leaderDoneEarlyOnSessionStuff(tkt *Ticket) (doneEarly, needSa
 	switch tkt.Op {
 	case READ, WRITE, CAS, DELETE_KEY, READ_KEYRANGE, READ_PREFIX_RANGE,
 		MAKE_DIR, DELETE_DIR, MOVE_DIR, SHOW_KEYS, LIST_DIR, MAKE_SYMLINK,
-		MEMBERSHIP_SET_UPDATE:
+		RESOLVE_PATH, READ_LINK, MEMBERSHIP_SET_UPDATE:
 		// check these below
 	default: // NOOP, MEMBERSHIP_*, SESS_*
 		// ignore all else as far as dedup goes.
@@ -16992,7 +17014,8 @@ func (s *TubeNode) leaderDoneEarlyOnSessionStuff(tkt *Ticket) (doneEarly, needSa
 	// smaller numbered WRITE ops; per
 	// https://martin.kleppmann.com/2016/02/08/how-to-do-distributed-locking.html
 	switch tkt.Op {
-	case READ, READ_KEYRANGE, READ_PREFIX_RANGE, SHOW_KEYS, LIST_DIR:
+	case READ, READ_KEYRANGE, READ_PREFIX_RANGE, SHOW_KEYS, LIST_DIR,
+		RESOLVE_PATH, READ_LINK:
 		// reads are idempotent so no need to reject them.
 		// only need to analyze writes...
 	default:
@@ -17676,7 +17699,8 @@ func (s *TubeNode) validateTicketKeySizes(tkt *Ticket) (err error) {
 		if _, err = ParsePath(string(tkt.NewPath)); err == nil {
 			err = linkSizeError(tkt.Path)
 		}
-	case DELETE_DIR, DELETE_KEY, READ, SHOW_KEYS, LIST_DIR, READ_KEYRANGE, READ_PREFIX_RANGE:
+	case DELETE_DIR, DELETE_KEY, READ, SHOW_KEYS, LIST_DIR, READ_KEYRANGE, READ_PREFIX_RANGE,
+		RESOLVE_PATH, READ_LINK:
 		_, err = ParsePath(string(tkt.Path))
 	}
 	if v, ok := err.(*parValidationError); ok {
@@ -17716,7 +17740,8 @@ func (s *TubeNode) commandSpecificLocalActionsThenReplicateTicket(tkt *Ticket, f
 		s.changeMembership(tkt)
 		//vv("%v changeMembership finished, returning from commandSpecificLocalActionsThenReplicateTicket without doing replicateTicket().", s.me())
 		return
-	case READ, SHOW_KEYS, LIST_DIR, READ_KEYRANGE, READ_PREFIX_RANGE:
+	case READ, SHOW_KEYS, LIST_DIR, READ_KEYRANGE, READ_PREFIX_RANGE,
+		RESOLVE_PATH, READ_LINK:
 		if s.leaderServedLocalRead(tkt, false) {
 			//vv("%v leaderServedLocalRead true, returning early! tkt='%v'", s.name, tkt.Short())
 			tkt.Stage += ":RedirectTicketToLeaderMsg_leaderServedLocalRead_true"
