@@ -4113,6 +4113,14 @@ func TestPar_live_membership_transition_and_damaged_restart(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
+		// The fixture holds back every node's first election
+		// timer so the test can pick the leader. A restart must
+		// arm it, as in production: a replica redials a lost
+		// peer only on an election timeout. Without it, if the
+		// peers refuse the restart's first circuit (the old
+		// incarnation still looks live) and redial only its dead
+		// address, the two voters never meet again.
+		c.NoInitialLeaderTimeout = false
 		restarted := NewTubeNode(old.name, &old.cfg)
 		c.Nodes[1] = restarted
 		c.Halt.AddChild(restarted.Halt)
@@ -4374,6 +4382,9 @@ func TestPar_live_removed_replica_snapshot_after_reconfiguration(t *testing.T) {
 		}
 		// Neither the first payload nor its identifier can be reconstructed.
 		// This replica needs a snapshot but still has the old saved voter set.
+		// Arm the restart's election timer, as in production (see
+		// TestPar_live_membership_transition_and_damaged_restart).
+		c.NoInitialLeaderTimeout = false
 		restarted := NewTubeNode(old.name, &old.cfg)
 		c.Nodes[2] = restarted
 		c.Halt.AddChild(restarted.Halt)
