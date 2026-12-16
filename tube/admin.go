@@ -350,6 +350,7 @@ var (
 	ErrLinkLoop          = fmt.Errorf("too many levels of symbolic links")
 	ErrNameInUse         = fmt.Errorf("name in use")
 	ErrNotSymlink        = fmt.Errorf("not a symbolic link")
+	ErrSymlinkBacklink   = fmt.Errorf("a symbolic link must point strictly below its own directory, past no other symbolic link (AllowSymlinkBacklink is false)")
 	ErrAlreadyStarted    = fmt.Errorf("TubeNode.Start is already running on this node")
 	ErrLeaderStepDown    = fmt.Errorf("leader stepped down before the request finished; its outcome is unknown, so retry it (sessions dedup retries)")
 )

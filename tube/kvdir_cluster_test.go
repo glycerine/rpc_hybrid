@@ -210,20 +210,24 @@ func TestKVDirHandle(t *testing.T) {
 			t.Fatal("deleted directory still lists")
 		}
 		// a link made through the handle
-		if _, err := sess.Dir(Path{"galaxy"}).MakeDir(ctx, 0); err != nil {
+		// (AllowSymlinkBacklink is false: links only point down)
+		if _, err := sess.Dir(Path{"fav", "galaxy"}).MakeDir(ctx, 0); err != nil {
 			t.Fatal(err)
 		}
 		fav := sess.Dir(Path{"fav"})
-		if _, err := fav.Symlink(ctx, Path{"galaxy"}, "u", 0); err != nil {
+		if _, err := fav.Symlink(ctx, Path{"fav", "galaxy"}, "u", 0); err != nil {
 			t.Fatal(err)
+		}
+		if _, err := fav.Symlink(ctx, Path{"elsewhere"}, "up", 0); err == nil || !strings.Contains(err.Error(), ErrSymlinkBacklink.Error()) {
+			t.Fatalf("a link out of its directory: %v; want %v", err, ErrSymlinkBacklink)
 		}
 		if _, err := fav.Child("u").List(ctx, 0); err != nil {
 			t.Fatalf("list through a link made by the handle: %v", err)
 		}
-		if rl, err := fav.Readlink(ctx, "u", 0); err != nil || string(rl.Val) != "/galaxy" {
+		if rl, err := fav.Readlink(ctx, "u", 0); err != nil || string(rl.Val) != "/fav/galaxy" {
 			t.Fatalf("Readlink through the handle: %v", err)
 		}
-		if rs, err := fav.Child("u").Resolve(ctx, 0); err != nil || string(rs.Val) != "/galaxy" || rs.Vtype != VtypeDir {
+		if rs, err := fav.Child("u").Resolve(ctx, 0); err != nil || string(rs.Val) != "/fav/galaxy" || rs.Vtype != VtypeDir {
 			t.Fatalf("Resolve through the handle: %v", err)
 		}
 		if _, err := fav.Readlink(ctx, "nothing", 0); err == nil || !strings.Contains(err.Error(), ErrKeyNotFound.Error()) {

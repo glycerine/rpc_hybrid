@@ -13,6 +13,7 @@ import (
 // stop deleting a link to it; DeleteDir refuses a link; and every
 // replica ends with the same tree.
 func TestKVSymlinksReplicated(t *testing.T) {
+	allowBacklinksForTest(t)
 	bubbleOrNot(t, func(t *testing.T) {
 		c, _, leadi, _ := SetupTestCluster(t, 3, 0, 8733)
 		defer c.Close()

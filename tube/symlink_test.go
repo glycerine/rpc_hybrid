@@ -75,7 +75,17 @@ func keysOf(t *testing.T, store *KVStore, p Path) []string {
 	return out
 }
 
+// allowBacklinksForTest lets links point anywhere, as
+// AllowSymlinkBacklink = true does, for the rest of the test: for tests
+// of cycles and of links across the tree.
+func allowBacklinksForTest(t *testing.T) {
+	old := allowSymlinkBacklink
+	allowSymlinkBacklink = true
+	t.Cleanup(func() { allowSymlinkBacklink = old })
+}
+
 func TestKVStoreSymlinkEdges(t *testing.T) {
+	allowBacklinksForTest(t)
 	store := newKVStore()
 	defer store.Close()
 	must := func(err error) {
@@ -408,6 +418,7 @@ func (o *linkOracle) checkAgainst(t *testing.T, store *KVStore, step int) {
 // loops and dangling links are common, give the results the oracle
 // predicts; after every step every directory, link and key matches.
 func TestKVStoreSymlinksAgainstOracle(t *testing.T) {
+	allowBacklinksForTest(t)
 	r := mathrand.New(mathrand.NewSource(3))
 	name := func() Key { return Key([]string{"a", "b", "c"}[r.Intn(3)]) }
 	path := func() (p Path) {
@@ -577,6 +588,7 @@ func TestKVStoreSymlinksAgainstOracle(t *testing.T) {
 // Resolve and Readlink, and a walk that follows links over a tree with
 // a cycle (see "Resolving a path and reading a link" in KEYSPACE.md).
 func TestKVStoreResolveAndReadlink(t *testing.T) {
+	allowBacklinksForTest(t)
 	store := newKVStore()
 	defer store.Close()
 	must := func(err error) {

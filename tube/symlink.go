@@ -22,6 +22,56 @@ const (
 	VtypeKey     = "tube/key"     // Resolve's answer when the path names a key
 )
 
+// AllowSymlinkBacklink, when false, keeps symbolic links from ever
+// making a cycle: MakeSymlink accepts only a target strictly below the
+// link's own directory, not through the link's own name, and past no
+// other symbolic link; and MoveDir carries the targets of the links it
+// moves along with them. See "Links only point down" in KEYSPACE.md.
+// When true, a link may point anywhere, and following one may loop
+// until ErrLinkLoop.
+const AllowSymlinkBacklink = false
+
+// allowSymlinkBacklink is AllowSymlinkBacklink, except that tests of
+// cycles and of links across the tree set it to true.
+var allowSymlinkBacklink = AllowSymlinkBacklink
+
+// downwardTarget checks target against the rule that holds when
+// allowSymlinkBacklink is false, for a link named name whose directory
+// was given as given and is really d. It returns the target to store:
+// target with given replaced by d, so a target written through the
+// same links as the link's own path is accepted.
+func downwardTarget(tx yogadb.ReadOnlyDB, given, d Path, name Key, target Path) (Path, error) {
+	refuse := func(why string, args ...any) error {
+		return &parValidationError{fmt.Errorf("%w: link '%v' in '%v' to '%v': %v", ErrSymlinkBacklink, name, d, target, fmt.Sprintf(why, args...))}
+	}
+	var tail Path
+	switch {
+	case d.Contains(target):
+		tail = target[len(d):]
+	case given.Contains(target):
+		tail = target[len(given):]
+	default:
+		return nil, refuse("the target is not below the link's directory")
+	}
+	if len(tail) == 0 {
+		return nil, refuse("the target is the link's own directory")
+	}
+	if tail[0] == name {
+		return nil, refuse("the target lies through the link itself")
+	}
+	real := append(append(Path(nil), d...), tail...)
+	for i := len(d); i < len(real); i++ {
+		_, found, _, _, err := tx.Get(linkRow(real[:i], real[i]))
+		if err != nil {
+			return nil, err
+		}
+		if found {
+			return nil, refuse("'%v' on the way is a symbolic link", real[:i+1])
+		}
+	}
+	return real, nil
+}
+
 // maxLinkHops is how many links one operation may follow before it
 // fails with ErrLinkLoop. Linux allows 40 too.
 const maxLinkHops = 40
@@ -171,7 +221,9 @@ func viewErr(err error, opErr *error) error {
 // MakeSymlink makes a symbolic link at linkText pointing at targetText,
 // making missing directories on the link's path. The target need not
 // exist. It fails with ErrNameInUse if the link's directory already
-// holds a key, a link or a directory of that name.
+// holds a key, a link or a directory of that name, and, unless
+// AllowSymlinkBacklink, with ErrSymlinkBacklink if the target is not
+// strictly below the link's directory or lies through a link.
 func (s *KVStore) MakeSymlink(linkText, targetText Key) error {
 	lp, err := parsePathArg(linkText)
 	if err != nil {
@@ -219,6 +271,11 @@ func (s *KVStore) MakeSymlink(linkText, targetText Key) error {
 				if found {
 					return inUse(r.what)
 				}
+			}
+		}
+		if !allowSymlinkBacklink {
+			if target, err = downwardTarget(tx, lp.Parent(), d, name, target); err != nil {
+				return err
 			}
 		}
 		if err := ensureDirTx(tx, d); err != nil {

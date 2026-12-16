@@ -512,7 +512,9 @@ func (s *KVStore) DeleteDir(pathText Key, recursive bool) error {
 // making newText's missing ancestors. newText must not exist, and must
 // not lie inside oldText. Leaves keep their versions, leases and values.
 // Links on both paths are followed, but not a link that either last
-// segment names. Links that move keep their targets, as in Unix.
+// segment names. Links that move keep their targets, as in Unix, unless
+// AllowSymlinkBacklink is false: then a moved link's target, which lies
+// below the link, moves with it, so links still only point down.
 func (s *KVStore) MoveDir(oldText, newText Key) error {
 	oldp, err := parsePathArg(oldText)
 	if err != nil {
@@ -574,10 +576,24 @@ func (s *KVStore) MoveDir(oldText, newText Key) error {
 		oldp, newp := oldReal, newReal
 		oldStart, newStart := subtreeStart(oldp), subtreeStart(newp)
 		var rows []KVRow
+		var rebaseErr error
 		tx.AscendRange(oldStart, subtreeEnd(oldp), func(k string, v []byte, _ uint64, _ yogadb.HLC) bool {
-			rows = append(rows, KVRow{K: newStart + k[len(oldStart):], V: append([]byte(nil), v...)})
+			v = append([]byte(nil), v...)
+			if !allowSymlinkBacklink {
+				// links only point down, so a moved link's target
+				// moves with it (see AllowSymlinkBacklink)
+				if _, kind, _, ok := decodeRow(k); ok && kind == rowLink {
+					if v, rebaseErr = rebaseTarget(v, oldp, newp); rebaseErr != nil {
+						return false
+					}
+				}
+			}
+			rows = append(rows, KVRow{K: newStart + k[len(oldStart):], V: v})
 			return true
 		})
+		if rebaseErr != nil {
+			return rebaseErr
+		}
 		// Check every new row's size before the first write, so a move
 		// that does not fit fails without a change.
 		for _, r := range rows {
@@ -598,6 +614,21 @@ func (s *KVStore) MoveDir(oldText, newText Key) error {
 		}
 		return nil
 	})
+}
+
+// rebaseTarget moves a link target that lies in oldp to the same place
+// in newp. A target outside oldp, from a store made while
+// AllowSymlinkBacklink was true, is left as it is.
+func rebaseTarget(v []byte, oldp, newp Path) ([]byte, error) {
+	target, err := ParsePath(string(v))
+	if err != nil {
+		return nil, fmt.Errorf("corrupt symbolic link target '%s': %w", v, err)
+	}
+	if !oldp.Contains(target) {
+		return v, nil
+	}
+	moved := append(append(Path(nil), newp...), target[len(oldp):]...)
+	return []byte(moved.String()), nil
 }
 
 func (s *KVStore) PutLeaf(pathText Key, lf *leased.Leaf) error {

@@ -1,6 +1,7 @@
 # KEYSPACE.md: nested key paths for the Tube key-value store
 
-Status: built, symbolic links, `Resolve` and `Readlink` included, except
+Status: built, symbolic links, `Resolve`, `Readlink` and links that only
+point down included, except
 `READ_SUBTREE` and tup `find` (see Implementation steps). The code is in
 `keypath.go`, `kv.go`, `symlink.go`, `dirhandle.go`, `actions.go` and
 `cmd/tup/paths.go`.
@@ -254,7 +255,9 @@ It is one log entry and one transaction. It:
 - creates `new`'s parent directories;
 - refuses if the subtree holds a live lease, because moving a key changes its
   identity under its leasor;
-- keeps each leaf's version, lease and value.
+- keeps each leaf's version, lease and value;
+- carries the targets of the links it moves along with them, while
+  `AllowSymlinkBacklink` is false (see Links only point down).
 
 It costs O(subtree) at apply time, as delete does.
 
@@ -270,8 +273,10 @@ It costs O(subtree) at apply time, as delete does.
 ## Symbolic links
 
 A symbolic link is a named entry in a directory that points at another path:
-a key or a directory. A link may point anywhere, including at a target that
-does not exist yet (a dangling link), as in Unix.
+a key or a directory. The target may not exist yet (a dangling link), as in
+Unix. By default a link may only point down, below its own directory, so
+links never make a cycle (see Links only point down). With
+`AllowSymlinkBacklink` true, a link may point anywhere.
 
 ### Storage
 
@@ -344,7 +349,8 @@ function of the replicated state, so every replica follows them the same way.
   that points at no directory (dangling, or at a key) fails `MakeDir` and
   any write below it with "key not found", rather than making the target.
 - **Loops**: following stops after 40 links within one operation and fails
-  with `ErrLinkLoop`, as Linux stops with `ELOOP`.
+  with `ErrLinkLoop`, as Linux stops with `ELOOP`. Loops need
+  `AllowSymlinkBacklink`; by default links only point down and cannot loop.
 - **Cost**: a path or key with no links costs no more lookups than before.
   The server first looks the path up literally and follows links only when
   that lookup misses. By invariant I1, a directory that exists literally has
@@ -361,9 +367,53 @@ is a leaf of the result. Its `Vtype` says which it is:
 
 `ShowKeys` and the range scans return keys only, never links.
 
+### Links only point down
+
+`const AllowSymlinkBacklink = false` (`symlink.go`). While it is false, the
+links in the store never make a cycle, so a walker may follow every link
+without keeping the paths it has visited, and `ErrLinkLoop` cannot happen.
+
+Forbidding only links to an ancestor is not enough. `/a/l -> /b` with
+`/b/m -> /a` loops through two links, neither pointing at its own ancestor,
+and `/a/l -> /a/m/x` with `/a/m -> /a/l/y` loops between siblings. So
+`MakeSymlink` accepts a link named `n` in real directory `d` only when its
+target, `t`:
+
+1. lies strictly below `d`: `t` is `d/s/…`, with at least one segment `s`;
+2. does not lie through the link itself: `s` is not `n`;
+3. passes no other link: no segment of `t` below `d`, the last one
+   included, is a link now.
+
+Otherwise it fails with `ErrSymlinkBacklink`. A target written through the
+same links as the link's own path is accepted and stored as the real path:
+with `/fav -> /x/fav`, `ln -s /fav/a /fav/b` stores `/x/fav/a`. That is what
+tup sends for a relative target typed in a directory reached through a link.
+
+Why no cycle can form:
+
+- **Depth.** Following a link in real directory `d` lands strictly below
+  `d`, so each step of a walk, whether into a directory or through a link,
+  goes strictly deeper in the real tree. A walk ends at the tree's depth.
+- **Links made later.** Rule 3 checks only the links that exist when the
+  link is made. A link made later on the target's path is itself checked
+  then, and points below its own directory, so the depth argument holds.
+  Each link's target passes only links made after it, so following links
+  is never circular.
+- **Moves.** `MoveDir` copies link rows unchanged, which would leave a moved
+  link pointing at its old place, possibly above it. So while the constant
+  is false, `MoveDir` rewrites each moved link's target, which lies in the
+  moved subtree, to the same place in the new subtree. A link outside the
+  moved subtree that pointed into it now dangles, as in Unix.
+
+The constant is a compile-time choice. The package's tests of loops and of
+links across the tree turn it on for themselves (`allowBacklinksForTest`).
+A store made with it true keeps its existing links if it is turned off;
+`MoveDir` then leaves a target outside the moved subtree as it is.
+
 ### Resolving a path and reading a link
 
-Links can make cycles: `/a/l -> /a` makes `/a/l/l/l/…` endless. Every
+With `AllowSymlinkBacklink` true, links can make cycles: `/a/l -> /a` makes
+`/a/l/l/l/…` endless. Every
 server-side recursion is safe. A recursive `DeleteDir` or `MoveDir`, and
 `subtreeLeaves`, follow links only while resolving the path they are given;
 inside the subtree they scan its row range, where a link is one row and is
@@ -375,7 +425,9 @@ A client that wants to follow links while it walks needs two more reads:
 - **`Resolve(p)`** returns the real path `p` names: every link on it is
   followed, the last segment's too, as `realpath` does. A walker that
   follows links keeps the real paths it has visited and skips a directory
-  it has seen, so a cycle ends. The reply's `Val` is the real path's text,
+  it has seen, so a cycle ends. (While links only point down, no cycle
+  exists; the visited set then only saves walking a subtree twice when two
+  paths lead to it.) The reply's `Val` is the real path's text,
   in canonical form, and its `Vtype` says what it names:
   - `VtypeDir` for a directory. The root resolves to `/`.
   - `VtypeKey` ("tube/key") for a key, when the last segment (after
@@ -437,6 +489,8 @@ that both parse and that the link's row fits the key limit.
 
 - Both paths may be relative to the current directory. tup resolves the
   target to an absolute path before making the link.
+- By default the target must lie below the link's directory (see Links
+  only point down): `ln -s sub/x name` works, `ln -s ../x name` is refused.
 - As with Unix `ln -s`, if `new_link_path` is an existing directory, the link
   is made inside it, named after the target's last segment.
 - `ls` shows a link as `name -> /target/path`.
@@ -563,7 +617,7 @@ directory.
 
 ## Implementation steps
 
-Steps 1 to 7 are built. The tests:
+Steps 1 to 8 are built. The tests:
 
 1. **The `Path` type, `ParsePath`/`String`, and `enc`/`dec`** (`keypath.go`).
    `keypath_test.go`:
@@ -631,4 +685,19 @@ Steps 1 to 7 are built. The tests:
      visits each real directory once.
    - `TestKVSymlinksReplicated` (cluster) adds `Resolve` and `Readlink`
      through a client session and a `Dir` handle, and a refusal of each.
-8. **Later:** `READ_SUBTREE` and tup `find`.
+8. **Links only point down** (`symlink.go`, `kv.go`; see Links only point
+   down). The tests of steps 6 and 7 turn `AllowSymlinkBacklink` on. Tests:
+   - `TestKVStoreLinksOnlyPointDown`: links to a sibling directory, below
+     one, to a key, deep in the tree and from the root accepted; links to
+     the own directory, the root, an ancestor, across the tree, to itself,
+     through itself, through and at another link refused; a target written
+     through links stored as the real path; `MoveDir` carrying moved links'
+     targets, and leaving a link into the moved subtree dangling.
+   - `TestKVStoreLinksOnlyPointDownNeverLoop`: 6000 random mkdirs, writes,
+     links, moves and deletes. After every step every link points down, and
+     a walk from the root that follows every link, with no visited set,
+     goes strictly deeper at each step. Dropping rule 3 or the rewrite in
+     `MoveDir` fails it.
+   - `TestKVDirHandle` (cluster) now runs with the constant false: a link
+     down through a `Dir` handle, and a link out of its directory refused.
+9. **Later:** `READ_SUBTREE` and tup `find`.
