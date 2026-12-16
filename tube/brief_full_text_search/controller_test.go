@@ -100,7 +100,17 @@ func TestControllerLease_TakeoverWhenHolderNotLive(t *testing.T) {
 // replaced only after its lease expires plus the clock-drift bound.
 func TestControllerLease_TakeoverAfterExpiry(t *testing.T) {
 	t.Parallel()
-	c := newTestCluster(t, "a", "b", "c")
+	// a 1 s lease, as in TestControllerLease_SingleHolder: under a loaded
+	// parallel suite a stall let the holder's 200 ms lease lapse and move
+	// before it was stopped, and the new holder's fresh lease was then
+	// taken for the stopped one's last renewal
+	c := &testCluster{t: t, net: NewMemNetwork(), cp: NewMemControlPlane(), mem: NewMemMembership(),
+		nodes: map[NodeID]*Node{}, infos: map[NodeID]NodeInfo{},
+		tweak: func(cfg *NodeConfig) { cfg.LeaseDur = time.Second }}
+	t.Cleanup(c.close)
+	for i, id := range []NodeID{"a", "b", "c"} {
+		c.add(NodeInfo{ID: id, Domain: fmt.Sprintf("rack%d", i%3)})
+	}
 	eventually(t, "a controller", func() bool { return len(controllers(c)) == 1 })
 	old, _ := readLease(t, c.cp)
 	// stop it without telling membership
@@ -110,6 +120,9 @@ func TestControllerLease_TakeoverAfterExpiry(t *testing.T) {
 	c.mu.Unlock()
 	n.Close()
 	stopped, _ := readLease(t, c.cp) // its last renewal
+	if stopped.Holder != old.Holder || stopped.Epoch != old.Epoch {
+		t.Fatalf("the lease moved before its holder was stopped (a stall longer than half a lease): %+v -> %+v", old, stopped)
+	}
 	cfg := clusterNodeConfig(NodeInfo{}, c)
 	cfg.fill()
 	drift := cfg.ClockDrift
