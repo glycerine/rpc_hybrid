@@ -67,7 +67,7 @@ BRIEF_COMPARE_INGEST=/path/to/corpus go test -run TestIngestSpeed -v ./tube/brie
  * Quickwit runs only if Docker and its docker image are present. 
    The test never pulls the image; pull it first with
    docker pull quickwit/quickwit:latest.
-								
+
 disk space used
 ---------------
 
@@ -138,6 +138,50 @@ BRIEF_COMPARE_INGEST=test_vectors/corpus.tar.gz go test -run TestIngestSpeed -v 
 
 * It logs both the space allocated (what du counts) and file 
   sizes for each part, for brief and Quickwit.
+
+## query languages
+
+Brief supports four query languages plus a scripting language, derived from OpenSearch.
+
+1. Elasticsearch Query DSL — structured JSON
+
+~~~
+  {"query":{"bool":{"must":[
+    {"match":{"title":"database"}},
+    {"range":{"year":{"gte":2020}}}
+  ]}}}
+~~~
+
+  Composable Boolean expressions, full-text search, fuzzy matching, nested documents, BM25 ranking, geospatial queries, vector search and aggregations.
+
+2. Lucene query syntax — compact text
+
+~~~
+  title:"distributed database" AND year:[2020 TO 2026]
+~~~
+
+Supports parentheses, wildcards, Boolean operators, field selection and ranges.
+
+3. OpenSearch PPL — Piped Processing Language
+
+~~~
+  source=orders | where price > 100 | stats count() by country
+~~~
+
+Unix-style pipelines with filtering, projection, aggregation, sorting, deduplication and computed columns.
+
+4. OpenSearch SQL
+
+~~~
+  SELECT country, count(*) FROM orders WHERE price > 100 GROUP BY country
+~~~
+
+Translates eligible predicates into the underlying Query DSL.
+
+5. Painless
+
+A subset of Elasticsearch's scripting language for computed fields, sorting and predicates.
+
 
 ## a simple demo (a web search interface, like Google)
 
